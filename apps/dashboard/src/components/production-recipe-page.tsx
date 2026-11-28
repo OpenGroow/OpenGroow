@@ -3,10 +3,10 @@
 import { use, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowLeft, Play, Check, Copy, FileText, History, Layers, Pencil, ShieldCheck, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Braces, Play, Check, Copy, FileText, History, Layers, Pencil, ShieldCheck, Trash2, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -14,13 +14,23 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { RecipeOriginBadges } from "@/src/components/recipe-list";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
+import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { recipeDeletionMessage, recipeTargetLabel, type RecipeTarget, type RecipeVersionContent } from "@/src/lib/production-recipe-form";
 
 // One Production Recipe (issue #143, ADR-088): its content, version history, edit
 // (saves a new version), delete, and the Mission type it is written for.
 
-type Version = RecipeVersionContent & { version: number; createdAt: number };
+type Validation = { status: "accepted" | "rejected" | "stale"; schemaVersion: string; validatedAt: number; issues?: Issue[] };
+type Version = RecipeVersionContent & {
+  version: number;
+  createdAt: number;
+  /** ADR-092: the complete technical configuration, absent on a version written before. */
+  technicalRecipe?: Record<string, unknown>;
+  /** The latest validation record of the production server, null when it has none. */
+  validation?: Validation | null;
+  usable?: boolean;
+};
 type RecipeDetail = {
   _id: string;
   templateId: string;
@@ -28,6 +38,8 @@ type RecipeDetail = {
   name: string;
   description: string;
   latest: Version | null;
+  /** Its Mission type is produced through an MCP: a version needs an accepted validation to be usable. */
+  production?: boolean;
   /** Bundled recipes come from their Template and are read-only; absent means Custom. */
   origin?: "bundled" | "custom";
   isDefault?: boolean;
@@ -49,11 +61,14 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   const setTarget = useMutation(api.production_recipes.setTarget);
   const removeRecipe = useMutation(api.production_recipes.remove);
   const duplicateRecipe = useMutation(api.production_recipes.duplicate);
+  const revalidate = useAction(api.recipe_validation_node.revalidate);
   const convex = useConvex();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [validating, setValidating] = useState(false);
+  const [validationNote, setValidationNote] = useState<string | null>(null);
 
   if (recipe === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (recipe === null) {
@@ -72,6 +87,21 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   const viewingOld = shown !== null && recipe.latest !== null && shown.version !== recipe.latest.version;
 
   const bundled = recipe.origin === "bundled";
+
+  async function handleRevalidate(version: number) {
+    setError(null);
+    setValidationNote(null);
+    setValidating(true);
+    try {
+      const result = await revalidate({ instanceId, recipeId: id, version });
+      if (!result.ok && result.kind === "unavailable") setValidationNote(`The production server cannot be reached: ${result.message}`);
+      else if (!result.ok && result.kind === "error") setError(result.message);
+    } catch (e) {
+      setError(extractConvexErrorMessage(e, "Could not validate the recipe."));
+    } finally {
+      setValidating(false);
+    }
+  }
 
   async function handleDuplicate() {
     setError(null);
@@ -118,7 +148,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
               {recipe.latest && !bundled ? (
                 <Button type="button" variant="outline" onClick={() => setEditing(true)}>
                   <Pencil className="size-4" />
-                  Edit
+                  {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
                 </Button>
               ) : null}
               {bundled ? null : (
@@ -170,6 +200,9 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
               </Button>
             </p>
           ) : null}
+          {recipe.production ? (
+            <ValidationCard version={shown} validating={validating} note={validationNote} onValidate={() => handleRevalidate(shown.version)} />
+          ) : null}
           <VersionContent version={shown} />
         </section>
       ) : null}
@@ -199,6 +232,18 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
         </Card>
       </section>
 
+      {recipe.production ? (
+        <TechnicalRecipeEditorDialog
+          instanceId={instanceId}
+          recipeId={recipeId}
+          templateId={recipe.templateId}
+          missionType={recipe.missionType}
+          initial={recipe.latest ?? undefined}
+          open={editing}
+          onOpenChange={setEditing}
+          onSaved={() => setSelected(null)}
+        />
+      ) : (
       <ProductionRecipeFormDialog
         mode="edit"
         open={editing}
@@ -209,6 +254,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
           setSelected(null);
         }}
       />
+      )}
     </div>
   );
 }
@@ -269,9 +315,39 @@ function FoldedText({ text }: { text: string }) {
   );
 }
 
+const VALIDATION_LABEL = { accepted: "Validated", rejected: "Refused by the production server", stale: "Stale: the schema version changed" } as const;
+
+/** Whether the production server accepted this version, and the issues it reported. A version that is not accepted is unusable. */
+function ValidationCard({ version, validating, note, onValidate }: { version: Version; validating: boolean; note: string | null; onValidate: () => void }) {
+  const validation = version.validation ?? null;
+  const hasTechnical = version.technicalRecipe !== undefined;
+  return (
+    <ContentCard icon={BadgeCheck} title="Validation">
+      <p className="m-0 text-sm text-foreground">
+        {validation ? `${VALIDATION_LABEL[validation.status]} (schema version ${validation.schemaVersion})` : "Not validated yet"}
+        {validation?.status === "accepted" ? "" : ": this version cannot be used for a production Mission, Schedule or Planned Content."}
+      </p>
+      {validation?.issues ? <IssueList issues={validation.issues} /> : null}
+      {note ? <p role="status" className="m-0 text-sm text-muted-foreground">{note}</p> : null}
+      {hasTechnical ? (
+        <Button type="button" variant="outline" className="w-fit" disabled={validating} onClick={onValidate}>
+          Validate again
+        </Button>
+      ) : (
+        <p className="m-0 text-sm text-muted-foreground">This version has no Technical Recipe. Complete the technical part to save a usable version.</p>
+      )}
+    </ContentCard>
+  );
+}
+
 function VersionContent({ version }: { version: Version }) {
   return (
     <div className="grid gap-6">
+      {version.technicalRecipe ? (
+        <ContentCard icon={Braces} title="Technical Recipe" copyText={JSON.stringify(version.technicalRecipe, null, 2)}>
+          <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-surface-raised p-3 text-xs">{JSON.stringify(version.technicalRecipe, null, 2)}</pre>
+        </ContentCard>
+      ) : null}
       {version.prompt ? (
         <ContentCard icon={Layers} title="Prompt" copyText={version.prompt}>
           <FoldedText text={version.prompt} />
