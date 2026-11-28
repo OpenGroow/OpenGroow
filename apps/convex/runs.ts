@@ -220,14 +220,44 @@ export const storeProductionManifest = internalMutation({
   },
 });
 
-/** Counts one failed submission of the stored manifest (transient failures, ADR-092) and returns the count. */
-export const recordProductionSubmitFailure = internalMutation({
+/** How long a submitter holds a Run's submission before another tick may take it over (a crashed one never releases). */
+export const PRODUCTION_SUBMIT_LEASE_MS = 120_000;
+
+/**
+ * Claims the submission of a Production Run (ADR-092): one submitter at a time. Refused while another holds an
+ * unexpired lease or when the Run is no longer `running`; an expired lease is taken over. The returned `claimedAt`
+ * identifies the lease: only its holder may record a failure.
+ */
+export const claimProductionSubmission = internalMutation({
   args: { runId: v.id("runs") },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ claimed: false } | { claimed: true; claimedAt: number }> => {
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.status !== "running" || run.production === undefined) return { claimed: false };
+    const now = Date.now();
+    const claimedAt = run.production.submitClaimedAt;
+    if (claimedAt !== undefined && now - claimedAt < PRODUCTION_SUBMIT_LEASE_MS) return { claimed: false };
+    await ctx.db.patch(args.runId, { production: { ...run.production, submitClaimedAt: now }, updatedAt: now });
+    return { claimed: true, claimedAt: now };
+  },
+});
+
+/**
+ * Counts one failed submission of the stored manifest (transient failures, ADR-092) and releases the lease, so the
+ * next tick resubmits the same manifest without waiting for the lease to expire. Only the holder of the lease it names
+ * counts: a submitter whose lease was released or taken over counts nothing (`null`), so overlapping ticks never
+ * double-count one failure.
+ */
+export const recordProductionSubmitFailure = internalMutation({
+  args: { runId: v.id("runs"), claimedAt: v.number() },
+  handler: async (ctx, args): Promise<number | null> => {
     const run = await ctx.db.get(args.runId);
     if (!run?.production) throw new Error(`Run has no Production Manifest: ${args.runId}`);
+    if (run.production.submitClaimedAt !== args.claimedAt) return null;
     const submitAttempts = run.production.submitAttempts + 1;
-    await ctx.db.patch(args.runId, { production: { ...run.production, submitAttempts }, updatedAt: Date.now() });
+    await ctx.db.patch(args.runId, {
+      production: { ...run.production, submitAttempts, submitClaimedAt: undefined },
+      updatedAt: Date.now(),
+    });
     return submitAttempts;
   },
 });

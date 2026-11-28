@@ -390,13 +390,16 @@ async function submitProduction(
     runId,
     manifest: assembleProductionManifest({ ...snapshot, technicalRecipe: snapshot.technicalRecipe }, decision.content),
   });
+  // One submitter at a time: an overlapping tick leaves the submission to the holder of the lease.
+  const claim = await ctx.runMutation(internal.runs.claimProductionSubmission, { runId });
+  if (!claim.claimed) return;
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
   const endpoint = resolveTemplateMcpEndpoint(template, decision.production.server, apiKey);
   let jobId: string;
   try {
     jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
   } catch (err) {
-    await handleProductionSubmitFailure(ctx, runId, err, state);
+    await handleProductionSubmitFailure(ctx, runId, claim.claimedAt, err, state);
     return;
   }
 
@@ -421,11 +424,17 @@ async function submitProduction(
 async function handleProductionSubmitFailure(
   ctx: ActionCtx,
   runId: Id<"runs">,
+  claimedAt: number,
   err: unknown,
   state: { parent: RunParent; retryableFailureCount: number },
 ): Promise<void> {
-  const submitAttempts =
-    classifyMcpFailure(err) === "transient" ? await ctx.runMutation(internal.runs.recordProductionSubmitFailure, { runId }) : 0;
+  let submitAttempts = 0;
+  if (classifyMcpFailure(err) === "transient") {
+    // Counts the failure and releases the lease. Null: this submitter's lease is gone, another tick owns the Run.
+    const counted = await ctx.runMutation(internal.runs.recordProductionSubmitFailure, { runId, claimedAt });
+    if (counted === null) return;
+    submitAttempts = counted;
+  }
   const decision = decideProductionFailure(err, { submitAttempts, retryableFailureCount: state.retryableFailureCount });
   switch (decision.type) {
     case "retrySubmit":

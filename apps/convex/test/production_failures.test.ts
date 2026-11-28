@@ -305,6 +305,31 @@ describe("production failures by class", () => {
     expect(await runCount(t)).toBe(1);
   });
 
+  it("releases the submission lease on a transient failure and counts it once, whoever reports it", async () => {
+    const { t, runId } = await dispatched({ validate_manifest: [{ http: 503 }] });
+    await agentWrites(t, runId, GOOD);
+    // The failed submitter released its lease: the stored manifest is resubmitted by the very next tick.
+    expect((await runOf(t, runId)).production?.submitClaimedAt).toBeUndefined();
+    await tick(t);
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+
+    // Overlapping ticks: only the holder of the lease counts a failure; a stale or duplicate report counts nothing.
+    const t2 = convexTest(schema, modules);
+    const seeded = await seedPendingRun(t2, "make_clip");
+    fakeProductionMcp({ validate_manifest: [{ http: 503 }, { http: 503 }] });
+    await t2.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    await t2.run(async (ctx) => {
+      await ctx.db.patch(seeded.runId, { production: { manifest: { format: "vertical" }, submitAttempts: 0 } });
+    });
+    const claim = await t2.mutation(internal.runs.claimProductionSubmission, { runId: seeded.runId });
+    if (!claim.claimed) throw new Error("expected the claim");
+    expect((await t2.mutation(internal.runs.claimProductionSubmission, { runId: seeded.runId })).claimed).toBe(false);
+    expect(await t2.mutation(internal.runs.recordProductionSubmitFailure, { runId: seeded.runId, claimedAt: claim.claimedAt })).toBe(1);
+    expect(await t2.mutation(internal.runs.recordProductionSubmitFailure, { runId: seeded.runId, claimedAt: claim.claimedAt })).toBeNull();
+    expect((await runOf(t2, seeded.runId)).production?.submitAttempts).toBe(1);
+    expect((await t2.mutation(internal.runs.claimProductionSubmission, { runId: seeded.runId })).claimed).toBe(true);
+  });
+
   it("fails with production_submit_failed once the transient budget is spent, without running the Agent again", async () => {
     const { t, runId, missionId } = await dispatched({ validate_manifest: [{ http: 503 }, { http: 503 }, { http: 503 }, { http: 503 }] });
     await agentWrites(t, runId, GOOD);
