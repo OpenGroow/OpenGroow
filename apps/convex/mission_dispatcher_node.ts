@@ -43,7 +43,8 @@ import {
   resolveMissionTypePublish,
 } from "./mission_dispatcher/blocker_codes.js";
 import { assembleProductionManifest, renderContentSchemaSection } from "./mission_dispatcher/production.js";
-import { fetchContentSchema, submitProductionManifest } from "./mission_dispatcher/production_node.js";
+import { McpToolError } from "./mcp_errors.js";
+import { fetchContentSchema,submitProductionManifest } from "./mission_dispatcher/production_node.js";
 import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
 import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command.js";
 import {
@@ -383,9 +384,26 @@ async function submitProduction(
     runId,
     manifest: assembleProductionManifest({ ...snapshot, technicalRecipe: snapshot.technicalRecipe }, decision.content),
   });
+  // One submitter at a time: an overlapping tick leaves the submission to the holder of the lease.
+  const { claimed } = await ctx.runMutation(internal.runs.claimProductionSubmission, { runId });
+  if (!claimed) return;
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
   const endpoint = resolveTemplateMcpEndpoint(template, decision.production.server, apiKey);
-  const jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
+  let jobId: string;
+  try {
+    jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
+  } catch (err) {
+    // The key was used for another manifest: no retry can change that.
+    if (err instanceof McpToolError && err.envelope?.errorCode === "idempotency_conflict") {
+      await ctx.runMutation(internal.runs.markFailed, {
+        runId,
+        code: "idempotency_conflict",
+        message: "the production service already holds a different production for this Run",
+      });
+      return;
+    }
+    throw err;
+  }
 
   await ctx.runMutation(internal.runs.markAwaitingJob, {
     runId,

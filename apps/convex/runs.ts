@@ -220,6 +220,26 @@ export const storeProductionManifest = internalMutation({
   },
 });
 
+/** How long a submitter holds a Run's submission before another tick may take it over (a crashed one never releases). */
+export const PRODUCTION_SUBMIT_LEASE_MS = 120_000;
+
+/**
+ * Claims the submission of a Production Run (ADR-092): one submitter at a time. Refused while another holds an
+ * unexpired lease or when the Run is no longer `running`; an expired lease is taken over.
+ */
+export const claimProductionSubmission = internalMutation({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args): Promise<{ claimed: boolean }> => {
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.status !== "running" || run.production === undefined) return { claimed: false };
+    const now = Date.now();
+    const claimedAt = run.production.submitClaimedAt;
+    if (claimedAt !== undefined && now - claimedAt < PRODUCTION_SUBMIT_LEASE_MS) return { claimed: false };
+    await ctx.db.patch(args.runId, { production: { ...run.production, submitClaimedAt: now }, updatedAt: now });
+    return { claimed: true };
+  },
+});
+
 export const markAwaitingJob = internalMutation({
   args: {
     runId: v.id("runs"),

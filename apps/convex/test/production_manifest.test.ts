@@ -85,7 +85,8 @@ const studio = fixtureTemplate(TEMPLATE, {
  * keyed per Project by `idempotencyKey`, the Template's polling and resource tools). Answers over the fetch stub, so
  * the real `callMcpTool` is exercised. `onProduce` runs when the produce tool is called.
  */
-function fakeProductionMcp(opts: { onProduce?: () => Promise<void> } = {}) {
+function fakeProductionMcp(opts: { onProduce?: () => Promise<void>; dropAnswerOnce?: boolean } = {}) {
+  let answerDropped = false;
   const calls: Array<{ tool: string; args: Json; authorization: string | undefined }> = [];
   const keys = new Map<string, { jobId: string; manifest: string }>();
   const ok = (body: unknown) => ({ content: [{ type: "text", text: JSON.stringify(body) }] });
@@ -105,6 +106,12 @@ function fakeProductionMcp(opts: { onProduce?: () => Promise<void> } = {}) {
         const key = args.idempotencyKey as string;
         const manifest = JSON.stringify(args.manifest);
         const known = keys.get(key);
+        if (known && known.manifest !== manifest) {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ isError: true, errorCategory: "conflict", errorCode: "idempotency_conflict", isRetryable: false }) }],
+            isError: true,
+          };
+        }
         if (known) return ok({ jobId: known.jobId, deduplicated: true });
         const jobId = `job-${keys.size + 1}`;
         keys.set(key, { jobId, manifest });
@@ -127,6 +134,11 @@ function fakeProductionMcp(opts: { onProduce?: () => Promise<void> } = {}) {
       calls.push({ tool: params.name, args: params.arguments, authorization: headers.Authorization });
       if (params.name === "produce_clip") await opts.onProduce?.();
       const result = handle(params.name, params.arguments);
+      // The submitter crashes after the MCP started the production: the answer never arrives.
+      if (params.name === "produce_clip" && opts.dropAnswerOnce && !answerDropped) {
+        answerDropped = true;
+        throw new TypeError("fetch failed");
+      }
       return {
         ok: true,
         status: 200,
@@ -136,7 +148,7 @@ function fakeProductionMcp(opts: { onProduce?: () => Promise<void> } = {}) {
       };
     }),
   );
-  return { calls, called: (tool: string) => calls.filter((c) => c.tool === tool) };
+  return { calls, keys, called: (tool: string) => calls.filter((c) => c.tool === tool) };
 }
 
 async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
@@ -309,5 +321,99 @@ describe("production through the Production Manifest", () => {
     expect(context).not.toContain("Content Schema");
     expect(context).toContain("Write short punchy lines.");
   });
-});
 
+  describe("one production per Run", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A Production Run dispatched to its Agent; the submission follows the Agent's result. */
+    async function dispatched(t: T, opts: Parameters<typeof fakeProductionMcp>[0] = {}) {
+      const mcp = fakeProductionMcp(opts);
+      const seeded = await seedPendingRun(t, "make_clip");
+      await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+      return { ...seeded, mcp };
+    }
+
+    it("submits once when ticks overlap", async () => {
+      const t = convexTest(schema, modules);
+      let secondTickStarted = false;
+      const { runId, mcp } = await dispatched(t, {
+        // A second tick starts while the first one is inside the production call.
+        onProduce: async () => {
+          if (secondTickStarted) return;
+          secondTickStarted = true;
+          await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+        },
+      });
+
+      await agentWrites(t, runId, { status: "success", content: CONTENT, publishable: DRAFT });
+
+      expect(mcp.called("produce_clip")).toHaveLength(1);
+      expect(mcp.called("validate_manifest")).toHaveLength(1);
+      await t.run(async (ctx) => {
+        const run = (await ctx.db.get(runId))!;
+        expect(run.status).toBe("awaiting_job");
+        expect(run.mcpJob?.jobId).toBe("job-1");
+      });
+    });
+
+    it("gives the same job when a submission is replayed after a crash with the same Run id", async () => {
+      const t = convexTest(schema, modules);
+      const { runId, mcp } = await dispatched(t, { dropAnswerOnce: true });
+      vi.useFakeTimers({ toFake: ["Date"] });
+
+      // The first submitter dies after the MCP started the production.
+      await agentWrites(t, runId, { status: "success", content: CONTENT, publishable: DRAFT }).catch(() => undefined);
+      await t.run(async (ctx) => {
+        expect((await ctx.db.get(runId))!.status).toBe("running");
+      });
+      expect(mcp.keys.size).toBe(1);
+
+      // The lease expires; the next tick submits the stored manifest again.
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+
+      expect(mcp.called("produce_clip").map((c) => c.args.idempotencyKey)).toEqual([runId, runId]);
+      expect(mcp.keys.size).toBe(1);
+      await t.run(async (ctx) => {
+        const run = (await ctx.db.get(runId))!;
+        expect(run.status).toBe("awaiting_job");
+        expect(run.mcpJob?.jobId).toBe("job-1");
+      });
+    });
+
+    it("leaves a leased submission alone until the lease expires", async () => {
+      const t = convexTest(schema, modules);
+      const { runId, mcp } = await dispatched(t, { dropAnswerOnce: true });
+      vi.useFakeTimers({ toFake: ["Date"] });
+
+      await agentWrites(t, runId, { status: "success", content: CONTENT, publishable: DRAFT }).catch(() => undefined);
+      expect(mcp.called("produce_clip")).toHaveLength(1);
+
+      await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+      expect(mcp.called("produce_clip")).toHaveLength(1);
+
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+      expect(mcp.called("produce_clip")).toHaveLength(2);
+    });
+
+    it("fails the Run, terminally, when the key was already used for a different manifest", async () => {
+      const t = convexTest(schema, modules);
+      const { runId, mcp } = await dispatched(t);
+      mcp.keys.set(runId, { jobId: "job-other", manifest: JSON.stringify({ other: true }) });
+
+      await agentWrites(t, runId, { status: "success", content: CONTENT, publishable: DRAFT });
+      await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+
+      expect(mcp.called("produce_clip")).toHaveLength(1);
+      await t.run(async (ctx) => {
+        const run = (await ctx.db.get(runId))!;
+        expect(run.status).toBe("failed");
+        expect(run.errorMessage).toContain("idempotency_conflict");
+        expect(run.mcpJob).toBeUndefined();
+      });
+    });
+  });
+});
