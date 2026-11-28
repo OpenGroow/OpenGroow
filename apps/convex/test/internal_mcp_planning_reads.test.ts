@@ -123,19 +123,20 @@ describe("list_mission_types and list_production_recipes: format and Source requ
     for (const entry of [...types, ...out.recipes]) expect(entry).not.toHaveProperty("kind");
   });
 
-  it("returns the origin and Default of each recipe: a Bundled Recipe is bundled, the Default is marked, a Custom Recipe is custom", async () => {
+  it("returns the origin of each recipe, and no Default: a Bundled Recipe is bundled, a Custom Recipe is custom", async () => {
     const token = await seedProject(PROJECT_A);
     const f = await family(PROJECT_A, "F");
     await t.run(async (ctx) => {
-      await ctx.db.insert("productionRecipes", { instanceId: PROJECT_A, templateId: PLANNER, missionType: "make_image", name: "Default one", description: "d", bundledId: "freeform", isDefault: true } as never);
+      await ctx.db.insert("productionRecipes", { instanceId: PROJECT_A, templateId: PLANNER, missionType: "make_image", name: "Bundled one", description: "d", bundledId: "freeform" } as never);
       await ctx.db.insert("productionRecipes", { instanceId: PROJECT_A, templateId: PLANNER, missionType: "make_image", name: "Other bundled", description: "d", bundledId: "other" } as never);
     });
     await recipe(PROJECT_A, f, "Mine", "make_image");
     const out = await call(token, "list_production_recipes");
     const by = (name: string) => out.recipes.find((r: { name: string }) => r.name === name);
-    expect(by("Default one")).toMatchObject({ origin: "bundled", isDefault: true });
-    expect(by("Other bundled")).toMatchObject({ origin: "bundled", isDefault: false });
-    expect(by("Mine")).toMatchObject({ origin: "custom", isDefault: false });
+    expect(by("Bundled one")).toMatchObject({ origin: "bundled" });
+    expect(by("Other bundled")).toMatchObject({ origin: "bundled" });
+    expect(by("Mine")).toMatchObject({ origin: "custom" });
+    for (const recipe of out.recipes) expect(recipe).not.toHaveProperty("isDefault");
   });
 
   it("returns contentType and sourceRequired per recipe, keeping the existing fields", async () => {

@@ -638,8 +638,8 @@ describe("InstanceMissionsContent — mission list", () => {
 
   describe("Production Recipe picker (ADR-091)", () => {
     const RECIPES = [
-      { _id: "recipe-custom", name: "Calm reaction", description: "", latestVersion: 2, origin: "custom", isDefault: false },
-      { _id: "recipe-default", name: "Freeform", description: "", latestVersion: 1, origin: "bundled", isDefault: true },
+      { _id: "recipe-custom", name: "Calm reaction", description: "", latestVersion: 2, origin: "custom" },
+      { _id: "recipe-default", name: "Freeform", description: "", latestVersion: 1, origin: "bundled" },
     ];
     // create_letter_video is creative, create_marketing_video operational.
     const kinded = {
@@ -681,18 +681,10 @@ describe("InstanceMissionsContent — mission list", () => {
       });
     };
 
-    it("preselects the Default Recipe, has no empty choice and sends it explicitly", async () => {
+    it("preselects nothing, marks no Default, and refuses to submit until one is chosen", async () => {
       const createMission = await renderVideoForm(RECIPES);
-      expect(recipeSelect()?.value).toBe("recipe-default");
-      expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Calm reaction (v2)", "Freeform (Default) (v1)"]);
-      expect(document.body.textContent).not.toContain("No recipe");
-      await submit();
-      expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ recipe: { recipeId: "recipe-default" } }));
-    });
-
-    it("preselects nothing when no recipe is the Default, and refuses to submit until one is chosen", async () => {
-      const createMission = await renderVideoForm(RECIPES.map((r) => ({ ...r, isDefault: false })));
       expect(recipeSelect()?.value).toBe("");
+      expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Choose a recipe...", "Calm reaction (v2)", "Freeform (v1)"]);
       await submit();
       expect(createMission).not.toHaveBeenCalled();
       await setValue(recipeSelect()!, "recipe-custom");
@@ -707,13 +699,13 @@ describe("InstanceMissionsContent — mission list", () => {
       expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ recipe: { recipeId: "recipe-custom" } }));
     });
 
-    it("falls back to the Default when the Mission type changes and comes back", async () => {
+    it("falls back to no choice when the Mission type changes and comes back", async () => {
       await renderVideoForm(RECIPES);
       await setValue(recipeSelect()!, "recipe-custom");
       const first = typeSelect().value;
       await setValue(typeSelect(), "create_marketing_video");
       await setValue(typeSelect(), first);
-      expect(recipeSelect()!.value).toBe("recipe-default");
+      expect(recipeSelect()!.value).toBe("");
     });
 
     it("shows no recipe choice for an operational Mission type", async () => {

@@ -15,7 +15,7 @@ import { createManualMission, insertMissionAndDispatch } from "./missions.js";
 import { normalizeMissionBrief } from "./mission_brief.js";
 import { newRunBlock } from "./template_runnable.js";
 import { assertValidPublishAt } from "./publish_at.js";
-import { assertScheduleRunnable, defaultRecipeOf, resolveScheduleRecipe } from "./schedule_recipes.js";
+import { assertScheduleRunnable, bundledRecipeOf, resolveScheduleRecipe } from "./schedule_recipes.js";
 import { isCreativeMissionType } from "./mission_recipe.js";
 import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets.js";
 
@@ -28,7 +28,7 @@ export const create = mutation({
     frequency: frequencyV,
     timezone: v.string(),
     autoPublish: v.optional(v.boolean()),
-    // Required for a creative Mission type (ADR-091): the form preselects the Default Recipe.
+    // Required for a creative Mission type (ADR-091): the form preselects nothing.
     recipeId: v.optional(v.id("productionRecipes")),
     // Optional Mission Brief copied to every Mission this Schedule creates.
     brief: v.optional(v.string()),
@@ -77,7 +77,7 @@ export const createDefaults = internalMutation({
     instanceId: v.string(),
     templateId: v.string(),
     timezone: v.string(),
-    defaults: v.array(v.object({ type: v.string(), payload: v.any(), frequency: frequencyV })),
+    defaults: v.array(v.object({ type: v.string(), payload: v.any(), frequency: frequencyV, recipe: v.optional(v.string()) })),
   },
   handler: async (ctx, args) => {
     const { ownerId } = args;
@@ -86,25 +86,29 @@ export const createDefaults = internalMutation({
       .withIndex("by_instance_template", (q) => q.eq("instanceId", args.instanceId).eq("templateId", args.templateId))
       .collect();
     const now = Date.now();
-    // Resolve every recipe first: a creative Default Schedule records its Default Recipe explicitly. Agent activation
-    // provisions the Bundled Recipes just before calling this, and provisioning guarantees one (the package validator
-    // requires exactly one), so a missing one is an integrity problem (recipes not provisioned, Template outdated):
-    // fail with nothing created rather than skip it silently. The caller (Agent activation) records the error without
-    // failing the activation, and the next activation retries.
+    // Resolve every recipe first: a creative Default Schedule names its Bundled Recipe by id (ADR-092) and records it
+    // explicitly. Agent activation provisions the Bundled Recipes just before calling this, so a missing or unknown
+    // one is an integrity problem (recipes not provisioned, Template outdated): fail with nothing created rather
+    // than skip it silently. The caller (Agent activation) records the error without failing the activation, and
+    // the next activation retries.
     const pending: { entry: (typeof args.defaults)[number]; recipeId: Id<"productionRecipes"> | undefined }[] = [];
-    const missing: string[] = [];
+    const problems: string[] = [];
     for (const entry of args.defaults) {
       if (existing.some((schedule) => schedule.type === entry.type)) continue;
       if (!(await isCreativeMissionType(ctx, args.instanceId, args.templateId, entry.type))) {
         pending.push({ entry, recipeId: undefined });
         continue;
       }
-      const recipe = await defaultRecipeOf(ctx, args.instanceId, args.templateId, entry.type);
+      if (entry.recipe === undefined) {
+        problems.push(`the creative Mission type ${entry.type} names no recipe`);
+        continue;
+      }
+      const recipe = await bundledRecipeOf(ctx, args.instanceId, args.templateId, entry.type, entry.recipe);
       if (recipe) pending.push({ entry, recipeId: recipe._id });
-      else missing.push(entry.type);
+      else problems.push(`the recipe "${entry.recipe}" of ${entry.type} is not provisioned`);
     }
-    if (missing.length > 0) {
-      throw new Error(`Default Schedules of ${args.templateId} not created: no Default Recipe for the creative Mission type(s) ${missing.join(", ")}`);
+    if (problems.length > 0) {
+      throw new Error(`Default Schedules of ${args.templateId} not created: ${problems.join("; ")}`);
     }
     for (const { entry, recipeId } of pending) {
       const frequency = frequencyOf(entry.frequency);

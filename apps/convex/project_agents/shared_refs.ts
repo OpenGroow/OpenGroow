@@ -10,6 +10,8 @@ export type StoredProjectAgent = {
   openclawAgentName?: string;
   status: string;
   mcpServerKeys: string[];
+  /** Why a production server could not be removed from the runtime (ADR-092); absent when isolated. */
+  isolationError?: string;
   config?: Record<string, unknown>;
   skills?: ProjectAgentSkill[];
   /** Mission types the operator hides from this Agent (ADR-053). */
@@ -54,6 +56,15 @@ export const upsertProjectAgentMutation = internal.project_agents
     skills?: ProjectAgentSkill[];
   },
   Id<"projectAgents">
+>;
+
+/** Stores the outcome of an isolation resynchronisation (ADR-092): the Agent's recorded keys and why a removal failed. */
+export const recordIsolationMutation = internal.project_agents
+  .recordIsolation as unknown as FunctionReference<
+  "mutation",
+  "internal",
+  { instanceId: string; templateId: string; mcpServerKeys: string[]; isolationError?: string },
+  null
 >;
 
 export const claimNewProjectAgentMutation = internal.project_agents

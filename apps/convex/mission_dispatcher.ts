@@ -74,6 +74,8 @@ export const loadDispatchInputs = internalQuery({
         ...(run.humanFeedback !== undefined ? { humanFeedback: run.humanFeedback } : {}),
       },
       workspaceKey: projectAgent.workspaceKey,
+      mcpServerKeys: projectAgent.mcpServerKeys,
+      ...(projectAgent.isolationError !== undefined ? { isolationError: projectAgent.isolationError } : {}),
       config: projectAgent.config ?? null,
     };
   },

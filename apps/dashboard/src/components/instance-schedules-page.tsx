@@ -176,7 +176,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
   const autoPublishAllowed = supportsAutoPublish(manifests, effectiveTemplateId, type);
   const publishDecl = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.publish;
   const declaresPublish = publishDecl !== undefined;
-  // A creative Mission type needs a recipe (ADR-091): the Default is preselected, there is no fallback to another one.
+  // A creative Mission type needs a recipe (ADR-091): nothing is preselected, there is no fallback to another one.
   const isCreative = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.kind === "creative";
   const [createOpen, setCreateOpen] = useState(false);
   const { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
