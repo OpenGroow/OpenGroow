@@ -8,6 +8,7 @@ import { MissionPayloadEditor } from "./mission-payload-editor";
 import { ScheduleCadenceEditor } from "./schedule-cadence-editor";
 import { PublishChannelPicker } from "./publish-channel-picker";
 import { RecipeField, useRecipeChoice } from "./production-recipe-select";
+import { MISSION_BRIEF_MAX_CHARS, MissionBriefField } from "./mission-brief-field";
 import { RunNowButton, ScheduleRecipePicker } from "./schedule-row-controls";
 import {
   AUTO_PUBLISH_SCHEDULE_HINT,
@@ -134,6 +135,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
   const runScheduleNow = useMutation(api.schedules.runNow);
   const updateScheduleFrequency = useMutation(api.schedules.updateFrequency);
   const setScheduleAutoPublish = useMutation(api.schedules.setAutoPublish);
+  const setScheduleBrief = useMutation(api.schedules.setBrief);
 
   const activeAgents = agents?.filter((a) => a.status === "active") ?? [];
 
@@ -155,6 +157,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
   const [hour, setHour] = useState(9);
   const [minute, setMinute] = useState(0);
   const [autoPublish, setAutoPublish] = useState(false);
+  const [brief, setBrief] = useState("");
 
   const effectiveTemplateId = templateId || activeAgents[0]?.templateId || "";
   const effectiveManifest = manifests.find((m) => m.id === effectiveTemplateId);
@@ -261,7 +264,9 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
         timezone,
         ...(autoPublishAllowed && autoPublish ? { autoPublish: true } : {}),
         ...(chosenRecipeId ? { recipeId: chosenRecipeId } : {}),
+        ...(brief.trim() ? { brief: brief.trim() } : {}),
       });
+      setBrief("");
       setCreateOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create schedule.");
@@ -418,6 +423,8 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
             {isCreative ? (
               <RecipeField recipes={offeredRecipes} value={chosenRecipeId} onChange={setRecipeId} testId="schedule-recipe" />
             ) : null}
+
+            <MissionBriefField value={brief} onChange={setBrief} />
 
             {autoPublishAllowed && !declaresPublish && (
               <AutoPublishToggle
@@ -831,6 +838,23 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
                                       {payloadErrors[schedule._id] ? (
                                         <span className="text-xs text-destructive">{payloadErrors[schedule._id]}</span>
                                       ) : null}
+                                    </div>
+                                    <div className="grid gap-1">
+                                      <span className="font-semibold text-muted-foreground">Brief</span>
+                                      <Textarea
+                                        data-testid="schedule-brief-editor"
+                                        aria-label="Schedule brief"
+                                        key={`brief-${schedule._id}-${schedule.updatedAt}`}
+                                        defaultValue={schedule.brief ?? ""}
+                                        maxLength={MISSION_BRIEF_MAX_CHARS}
+                                        rows={3}
+                                        placeholder="Copied to every Mission this Schedule creates"
+                                        onBlur={(e) => {
+                                          if (e.target.value !== (schedule.brief ?? "")) {
+                                            void setScheduleBrief({ scheduleId: schedule._id, brief: e.target.value });
+                                          }
+                                        }}
+                                      />
                                     </div>
                                   </div>
                                 </div>

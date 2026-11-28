@@ -12,6 +12,7 @@ import { frequencyV } from "./validators.js";
 import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { createManualMission, insertMissionAndDispatch } from "./missions.js";
+import { normalizeMissionBrief } from "./mission_brief.js";
 import { newRunBlock } from "./template_runnable.js";
 import { assertValidPublishAt } from "./publish_at.js";
 import { assertScheduleRunnable, defaultRecipeOf, resolveScheduleRecipe } from "./schedule_recipes.js";
@@ -29,8 +30,11 @@ export const create = mutation({
     autoPublish: v.optional(v.boolean()),
     // Required for a creative Mission type (ADR-091): the form preselects the Default Recipe.
     recipeId: v.optional(v.id("productionRecipes")),
+    // Optional Mission Brief copied to every Mission this Schedule creates.
+    brief: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const brief = normalizeMissionBrief(args.brief);
     assertValidPublishAt(args.payload);
     const ownerId = await ownerIdFor(ctx, args.instanceId);
     await assertKnownPublishTargets(ctx, args.instanceId, args.payload);
@@ -50,6 +54,7 @@ export const create = mutation({
       type: args.type,
       payload: args.payload,
       ...(recipeId ? { recipeId } : {}),
+      ...(brief !== undefined ? { brief } : {}),
       ...(args.autoPublish !== undefined ? { autoPublish: args.autoPublish } : {}),
       ...frequency,
       timezone: args.timezone,
@@ -200,6 +205,19 @@ export const updatePayload = mutation({
   },
 });
 
+// Replaces the Mission Brief of a Schedule (empty clears it). Only Missions created from now on get it.
+export const setBrief = mutation({
+  args: { scheduleId: v.id("schedules"), brief: v.string() },
+  handler: async (ctx, args) => {
+    const schedule = await ctx.db.get(args.scheduleId);
+    if (!schedule) throw new Error("Forbidden");
+    const ownerId = await ownerIdFor(ctx, schedule.instanceId);
+    if (schedule.ownerId !== ownerId) throw new Error("Forbidden");
+    const brief = normalizeMissionBrief(args.brief);
+    await ctx.db.patch(args.scheduleId, { brief, updatedAt: Date.now() });
+  },
+});
+
 // Toggles the `autoPublish` default of an existing Schedule. It only affects the
 // Missions created from now on (the tick copies it onto each new Mission); Missions
 // already spawned keep their own value. Allowed whatever the Schedule's status,
@@ -227,7 +245,13 @@ export const runNow = mutation({
     return await createManualMission(
       ctx,
       ownerId,
-      { instanceId: schedule.instanceId, templateId: schedule.templateId, type: schedule.type, payload: schedule.payload },
+      {
+        instanceId: schedule.instanceId,
+        templateId: schedule.templateId,
+        type: schedule.type,
+        payload: schedule.payload,
+        ...(schedule.brief !== undefined ? { brief: schedule.brief } : {}),
+      },
       schedule.recipeId ? { recipeId: schedule.recipeId } : undefined,
     );
   },
@@ -296,6 +320,7 @@ export const fireOccurrence = internalMutation({
       templateId: schedule.templateId,
       type: schedule.type,
       payload: schedule.payload,
+      ...(schedule.brief !== undefined ? { brief: schedule.brief } : {}),
       // The same validation as the Composer: a creative Mission type without a compatible recipe is refused.
       ...(schedule.recipeId ? { recipe: { recipeId: schedule.recipeId } } : {}),
       ...(schedule.autoPublish !== undefined ? { autoPublish: schedule.autoPublish } : {}),
