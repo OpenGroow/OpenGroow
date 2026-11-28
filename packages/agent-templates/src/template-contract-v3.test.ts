@@ -28,7 +28,6 @@ describe("Template contract v3: production and technicalRecipe", () => {
       {
         missionType: "make_clip",
         id: "quick",
-        default: false,
         name: "Quick clip",
         description: "One scene, a title and a voice-over.",
         technicalRecipe: {
@@ -39,7 +38,7 @@ describe("Template contract v3: production and technicalRecipe", () => {
         instructions: "Write the title and the voice-over from the Mission Brief.",
         constraints: ["Title under 40 characters"],
       },
-      expect.objectContaining({ id: "story", default: false }),
+      expect.objectContaining({ id: "story" }),
     ]);
     expect(validatePackage(production())).toEqual({ ok: true, id: "@acme/production", version: "1.0.0" });
   });
@@ -49,7 +48,6 @@ describe("Template contract v3: production and technicalRecipe", () => {
     if (!result.ok) throw new Error(result.reason);
     const post = result.template.recipes?.find((r) => r.missionType === "write_post");
     expect(post?.technicalRecipe).toBeUndefined();
-    expect(post?.default).toBe(false);
   });
 
   it("refuses the default flag from version 3", () => {
@@ -188,8 +186,8 @@ describe("Template contract v3: versions below 3", () => {
     if (!studio.ok) throw new Error(studio.reason);
     expect(profileSchemaVersionOf(studio.template.manifest)).toBe(2);
     expect(isTemplateVersionRunnable(studio.template.manifest)).toBe(false);
-    // Its recipes, with their default flag, stay readable.
-    expect(studio.template.recipes?.some((r) => r.default)).toBe(true);
+    // Its recipes stay readable.
+    expect(studio.template.recipes?.length).toBeGreaterThan(0);
   });
 
   it("runs a version 3 manifest", () => {

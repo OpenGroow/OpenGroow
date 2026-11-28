@@ -28,14 +28,13 @@ describe("Template contract v2: kind and Bundled Recipes", () => {
     ]);
   });
 
-  it("exposes the recipe files with the Template, the Default flagged", () => {
+  it("exposes the recipe files with the Template, a version 2 `default` read for compatibility only", () => {
     const result = clawPackageToTemplate(asRecord(studio()));
     if (!result.ok) throw new Error(result.reason);
     expect(result.template.recipes).toEqual([
       {
         missionType: "write_post",
         id: "freeform",
-        default: true,
         name: "Freeform",
         description: "Neutral recipe that follows the Mission Brief.",
         instructions: "Write the post the Mission Brief asks for, without imposing a style.",
@@ -44,7 +43,6 @@ describe("Template contract v2: kind and Bundled Recipes", () => {
       {
         missionType: "write_post",
         id: "punchy",
-        default: false,
         name: "Punchy",
         description: "Short sentences and a strong opening line.",
         prompt: "Open with the most surprising fact.",

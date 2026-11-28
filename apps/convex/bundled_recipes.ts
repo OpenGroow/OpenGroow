@@ -38,9 +38,8 @@ const sameContent = (a: RecipeContent, b: RecipeContent) =>
  * Makes the Bundled Recipes of one Template match its manifest:
  * - a declared recipe absent from the Project is added with Version 1;
  * - a declared recipe whose file content changed gets exactly one new Version; unchanged content adds none;
- * - the Default mark follows the manifest;
  * - a Bundled Recipe the Template no longer ships becomes a Custom Recipe (its identity, versions, snapshots and
- *   references stay; only the Bundled and Default marks go);
+ *   references stay; only the Bundled mark goes);
  * - a Custom Recipe is never read or changed, so a returning Bundled Recipe gets a new row beside it.
  * A Template version below schemaVersion 2 (outdated) ships no recipes and is left alone.
  */
