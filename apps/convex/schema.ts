@@ -249,6 +249,12 @@ const runSharedFields = {
   updatedAt: v.number(),
 };
 
+/**
+ * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written. OpenGroow never reads
+ * inside it, so only its being an object is a rule here.
+ */
+const technicalRecipeV = v.record(v.string(), v.any());
+
 export default defineSchema({
   ...publisherTables,
   ...analyticsTables,
@@ -425,6 +431,10 @@ export default defineSchema({
         recipeName: v.string(),
         version: v.number(),
         prompt: v.optional(v.string()),
+        // ADR-092: a full copy of the Technical Recipe of the version, and the Recipe Schema version it is
+        // written for. Absent on a Mission made before it, and on a Mission type without `production`.
+        technicalRecipe: v.optional(technicalRecipeV),
+        schemaVersion: v.optional(v.number()),
         instructions: v.string(),
         constraints: v.array(v.string()),
       }),
@@ -809,6 +819,10 @@ export default defineSchema({
     recipeId: v.id("productionRecipes"),
     version: v.number(),
     prompt: v.optional(v.string()),
+    // ADR-092: the complete technical configuration and the Recipe Schema version it is written for, written once
+    // with the version like the Creative Instructions: a version is never patched. Absent on a version written before.
+    technicalRecipe: v.optional(technicalRecipeV),
+    schemaVersion: v.optional(v.number()),
     instructions: v.string(),
     constraints: v.array(v.string()),
     createdAt: v.number(),

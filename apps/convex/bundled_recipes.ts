@@ -14,8 +14,20 @@ import { findSnapshot, toClawFiles } from "./template_registry_store.js";
 
 export type ProvisionResult = { created: number; versionsAdded: number; becameCustom: number };
 
+/** Structural equality of two JSON values, key order aside: a Technical Recipe is compared as a value. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => key in b && sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
+
 const sameContent = (a: RecipeContent, b: RecipeContent) =>
   (a.prompt ?? "") === (b.prompt ?? "") &&
+  sameJson(a.technicalRecipe, b.technicalRecipe) &&
+  a.schemaVersion === b.schemaVersion &&
   a.instructions === b.instructions &&
   a.constraints.length === b.constraints.length &&
   a.constraints.every((constraint, i) => constraint === b.constraints[i]);

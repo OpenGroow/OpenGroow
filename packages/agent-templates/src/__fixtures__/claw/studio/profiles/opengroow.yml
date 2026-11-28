@@ -1,4 +1,4 @@
-schemaVersion: 2
+schemaVersion: 3
 category: marketing
 mcpServers: []
 missionTypes:
@@ -10,7 +10,6 @@ missionTypes:
     recipes:
       - id: freeform
         path: recipes/write_post/freeform.yml
-        default: true
       - id: punchy
         path: recipes/write_post/punchy.yml
   - type: moderate

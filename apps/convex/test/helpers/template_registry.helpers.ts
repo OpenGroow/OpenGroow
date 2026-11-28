@@ -23,7 +23,7 @@ export function fixtureTemplate(
       category: "test",
       mcpServers: [],
       visibility: "development",
-      schemaVersion: 2,
+      schemaVersion: 3,
       ...manifest,
     },
     agentsMd: "# Agents\n",

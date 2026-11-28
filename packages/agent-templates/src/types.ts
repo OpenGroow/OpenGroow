@@ -374,7 +374,7 @@ export type BundledRecipeDeclaration = {
   id: string;
   /** Safe relative path of a `.yml` file inside the package's `recipes/` folder. */
   path: string;
-  /** Exactly one recipe per creative Mission type is the Default Recipe. */
+  /** Version 2 only: exactly one recipe per creative Mission type is the Default Recipe. Refused from version 3 (ADR-092). */
   default?: boolean;
 };
 
@@ -388,9 +388,26 @@ export type BundledRecipe = {
   default: boolean;
   name: string;
   description: string;
+  /** Version 2 only: a verbatim prompt. From version 3 a permanent prompt belongs to `technicalRecipe`. */
   prompt?: string;
+  /**
+   * Version 3, Mission types with `production`: the complete technical
+   * configuration, stored and submitted as written; OpenGroow never reads it
+   * (ADR-092). Absent on a Mission type without `production`.
+   */
+  technicalRecipe?: Record<string, unknown>;
+  /** The Recipe Schema version `technicalRecipe` is written for; present with it. */
+  schemaVersion?: number;
   instructions: string;
   constraints: string[];
+};
+
+/** Declares that a creative Mission type is produced by OpenGroow through the server's production tool (ADR-092). */
+export type MissionTypeProduction = {
+  /** MCP server name from `mcpServers`. Convex-only for the whole Template: never exposed to the Agent. */
+  server: string;
+  /** The tool that takes the Production Manifest and an idempotency key. */
+  produceTool: string;
 };
 
 /**
@@ -417,6 +434,11 @@ export type MissionType = {
    * Agent workspace; the file content is exposed as `AgentTemplate.recipes`.
    */
   recipes?: BundledRecipeDeclaration[];
+  /**
+   * Schema version 3, creative types only: the production tool of the
+   * Mission type. Absent: the former pipeline (the Agent calls the MCP).
+   */
+  production?: MissionTypeProduction;
   label: string;
   /** Optional description of what the Mission type produces, read by the Agents that choose one. */
   description?: string;

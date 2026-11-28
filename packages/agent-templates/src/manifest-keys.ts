@@ -28,6 +28,7 @@ import type {
   AgentManifest,
   BoundedHttpEffect,
   BundledRecipeDeclaration,
+  MissionTypeProduction,
   ExternalJobPollingContract,
   ExternalJobTerminalStateMap,
   JobTypeDeclaration,
@@ -72,9 +73,10 @@ const LEAF_REQUIREMENT = keySetOf<LeafRequirementField>({
 const GROUP_REQUIREMENT = keySetOf<Extract<RequirementField, { type: "group" }>>({ type: true, label: true, fields: true });
 const SKILL = keySetOf<TemplateSkillDeclaration>({ source: true, spec: true, version: true });
 const MISSION_TYPE = keySetOf<MissionType>({
-  type: true, kind: true, recipes: true, label: true, description: true, payload: true, agentsMd: true, fields: true, sessionDurationMs: true,
+  type: true, kind: true, recipes: true, production: true, label: true, description: true, payload: true, agentsMd: true, fields: true, sessionDurationMs: true,
   review: true, blockers: true, contextProviders: true, publish: true, analytics: true, defaultSchedule: true,
 });
+const PRODUCTION = keySetOf<MissionTypeProduction>({ server: true, produceTool: true });
 const PAYLOAD_FIELD = keySetOf<MissionPayloadField>({
   key: true, label: true, required: true, type: true, options: true, min: true, max: true,
 });
@@ -252,6 +254,7 @@ function checkMissionType(missionType: unknown, path: string): string | undefine
         ),
       ),
     () => eachItem(missionType.recipes, dot(path, "recipes"), (recipe, at) => unknownKeyIn(recipe, BUNDLED_RECIPE, at)),
+    () => unknownKeyIn(missionType.production, PRODUCTION, dot(path, "production")),
     () => unknownKeyIn(missionType.sessionDurationMs, SESSION_DURATION, dot(path, "sessionDurationMs")),
     () => (missionType.review === undefined ? undefined : checkReview(missionType.review, dot(path, "review"))),
     () => eachItem(missionType.blockers, dot(path, "blockers"), (blocker, at) => unknownKeyIn(blocker, BLOCKER, at)),

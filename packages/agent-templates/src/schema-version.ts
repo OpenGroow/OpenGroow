@@ -4,18 +4,27 @@
  * version?", from the manifest stored with it.
  */
 
-/** The profile schema version this deployment writes: `kind` on every Mission type and Bundled Recipes. */
-export const CURRENT_PROFILE_SCHEMA_VERSION = 2;
+/**
+ * The profile schema version this deployment writes: `kind` and Bundled Recipes
+ * (version 2), `production` and a Technical Recipe per Bundled Recipe, with no
+ * Default Recipe (version 3, ADR-092).
+ */
+export const CURRENT_PROFILE_SCHEMA_VERSION = 3;
 
 /**
  * Schema versions this deployment reads. Version 1 stays readable so the
  * history of a stored version (Missions, Runs, Artifacts, Publications, Recipe
  * Snapshots) keeps resolving; it is outdated, not executable.
  */
-export const SUPPORTED_PROFILE_SCHEMA_VERSIONS: readonly number[] = [1, 2];
+export const SUPPORTED_PROFILE_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3];
+
+/** Reads "1 and 2" or "1, 2 and 3": the versions a message says OpenGroow reads. */
+export function describeSupportedVersions(versions: readonly number[] = SUPPORTED_PROFILE_SCHEMA_VERSIONS): string {
+  return versions.length < 2 ? versions.join("") : `${versions.slice(0, -1).join(", ")} and ${versions[versions.length - 1]}`;
+}
 
 /** The first profile schema version a new Run may start from. */
-export const MIN_RUNNABLE_PROFILE_SCHEMA_VERSION = 2;
+export const MIN_RUNNABLE_PROFILE_SCHEMA_VERSION = 3;
 
 /**
  * The schema version a manifest was read under. A manifest stored before the
@@ -27,7 +36,7 @@ export function profileSchemaVersionOf(manifest: { schemaVersion?: number }): nu
 
 /**
  * Whether a new Run may start from a stored Template version. Derived from the
- * stored manifest, never stored itself: a version below 2 is outdated, readable
+ * stored manifest, never stored itself: a version below 3 is outdated, readable
  * for history but never executed again until the Project updates the Template.
  */
 export function isTemplateVersionRunnable(manifest: { schemaVersion?: number }): boolean {

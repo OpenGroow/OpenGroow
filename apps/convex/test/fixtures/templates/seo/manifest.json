@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "@opengroow/seo",
   "name": "SEO Agent",
   "description": "A specialised marketing agent for search engine optimisation: site audits, SERP analysis, keyword research, article generation, and image generation.",

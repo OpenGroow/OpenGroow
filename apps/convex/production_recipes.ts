@@ -23,13 +23,25 @@ const contentArgs = {
   constraints: v.array(v.string()),
 };
 
-export type RecipeContent = { prompt?: string; instructions: string; constraints: string[] };
+/**
+ * The content of one Recipe Version: Technical Recipe (ADR-092) and Creative Instructions. `prompt` is the
+ * pre-version-3 verbatim prompt: read, kept on old versions, never written by a new one.
+ */
+export type RecipeContent = {
+  prompt?: string;
+  technicalRecipe?: Record<string, unknown>;
+  schemaVersion?: number;
+  instructions: string;
+  constraints: string[];
+};
 
-/** Trims the content and drops blank constraint lines. */
+/** Trims the Creative Instructions and drops blank constraint lines. The Technical Recipe is kept as it is. */
 export function cleanContent(args: RecipeContent): RecipeContent {
   const prompt = args.prompt?.trim();
   return {
     ...(prompt ? { prompt } : {}),
+    ...(args.technicalRecipe === undefined ? {} : { technicalRecipe: args.technicalRecipe }),
+    ...(args.schemaVersion === undefined ? {} : { schemaVersion: args.schemaVersion }),
     instructions: args.instructions.trim(),
     constraints: args.constraints.map((c) => c.trim()).filter((c) => c !== ""),
   };
@@ -121,6 +133,8 @@ function versionView(version: Doc<"productionRecipeVersions">) {
   return {
     version: version.version,
     prompt: version.prompt,
+    technicalRecipe: version.technicalRecipe,
+    schemaVersion: version.schemaVersion,
     instructions: version.instructions,
     constraints: version.constraints,
     createdAt: version.createdAt,
