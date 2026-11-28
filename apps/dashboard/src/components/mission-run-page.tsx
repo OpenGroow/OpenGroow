@@ -15,6 +15,7 @@ import { RunTraceView } from "@/src/components/trace/run-trace-view";
 import { TranscriptPanel } from "@/src/components/workspace-logs-transcript";
 import type { TranscriptState } from "@/src/components/workspace-logs.types";
 import { useRuntimeInstanceId } from "@/src/hooks/use-runtime-instance-id";
+import { ProductionManifestView } from "@/src/components/production-manifest-view";
 import { missionHref, missionRunHref } from "@/src/lib/instance-path";
 import { titleCase } from "@/src/lib/mission-type";
 
@@ -68,6 +69,7 @@ function MissionRunHeader({ instanceId, missionId, runId, children }: RunViewPro
           Run{mission ? ` of ${titleCase(mission.type)}` : ""}
         </h1>
         <TabNav items={tabs} current={pathname} label="Run sections" />
+        <ProductionManifestView production={run?.production} />
       </header>
       {children}
     </section>
