@@ -28,7 +28,7 @@ const modules = {
 const PROJECT_A = "project-a";
 const PROJECT_B = "project-b";
 const STRATEGIST = "example/strategist";
-const TOOLS = ["list_mission_types", "list_sources", "list_generation_sources", "get_source", "get_production_recipe"];
+const TOOLS = ["list_mission_types", "list_sources", "list_generation_sources", "get_source", "get_production_recipe", "get_recipe_schema"];
 const internalServer = (tools: string[]) => ({ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } });
 
 useTemplateRegistry(
@@ -39,6 +39,7 @@ useTemplateRegistry(
       missionTypes: [
         { type: "make_image", label: "Make image", agentsMd: "a.md", publish: { kind: "image" }, kind: "creative" },
         { type: "note", label: "Note", agentsMd: "b.md" },
+        { type: "make_video", label: "Video", kind: "creative", fields: [], production: { server: "video-mcp", produceTool: "produce_video" } },
       ],
     } as never),
   ],
@@ -205,5 +206,39 @@ describe("get_production_recipe", () => {
     await seed(PROJECT_B);
     const foreign = await t.run((ctx) => ctx.db.insert("productionRecipes", { instanceId: PROJECT_B, templateId: STRATEGIST, missionType: "make_image", name: "F", description: "d" }));
     expect((await call(token, "get_production_recipe", { recipeId: foreign })).error).toMatch(/not found/);
+  });
+});
+
+describe("get_recipe_schema and the Technical Recipe of get_production_recipe (ADR-092)", () => {
+  const cache = (projectId: string) =>
+    t.run((ctx) => ctx.db.insert("recipeSchemaCache", { instanceId: projectId, templateId: STRATEGIST, server: "video-mcp", schemaVersion: "1", schema: { type: "object", required: ["scenes"] }, fetchedAt: 5 }));
+
+  it("serves the cached Recipe Schema of a Mission type produced through a production server", async () => {
+    const { token } = await seed(PROJECT_A);
+    await cache(PROJECT_A);
+    expect(await call(token, "get_recipe_schema", { templateId: STRATEGIST, missionType: "make_video" })).toEqual({
+      schemaVersion: "1", schema: { type: "object", required: ["scenes"] }, fetchedAt: 5,
+    });
+  });
+
+  it("never serves the cache of another Project", async () => {
+    const { token } = await seed(PROJECT_A);
+    await cache(PROJECT_B);
+    expect((await call(token, "get_recipe_schema", { templateId: STRATEGIST, missionType: "make_video" })).error).toMatch(/not available yet/);
+  });
+
+  it("says a Mission type with no production server has no Recipe Schema", async () => {
+    const { token } = await seed(PROJECT_A);
+    expect((await call(token, "get_recipe_schema", { templateId: STRATEGIST, missionType: "make_image" })).error).toMatch(/no Recipe Schema/);
+  });
+
+  it("returns the Technical Recipe of a recipe's latest version", async () => {
+    const { token } = await seed(PROJECT_A);
+    const recipeId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("productionRecipes", { instanceId: PROJECT_A, templateId: STRATEGIST, missionType: "make_video", name: "Reel", description: "" });
+      await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT_A, recipeId: id, version: 1, technicalRecipe: { scenes: [] }, instructions: "Be calm", constraints: [], createdAt: 1 });
+      return id;
+    });
+    expect((await call(token, "get_production_recipe", { recipeId })).latestVersion).toMatchObject({ technicalRecipe: { scenes: [] }, instructions: "Be calm" });
   });
 });

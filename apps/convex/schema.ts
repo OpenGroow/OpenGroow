@@ -566,6 +566,8 @@ export default defineSchema({
           idea: v.optional(v.string()),
           sourceIds: v.optional(v.array(v.id("sources"))),
           instructions: v.optional(v.string()),
+          // ADR-092: set when the owner asks to change an existing recipe; `idea` is then the change request.
+          baseRecipeId: v.optional(v.id("productionRecipes")),
           // 1 for the first try, +1 per retry after a refused result.
           tryCount: v.number(),
           // The first Run of the generation (itself for the first try): links the tries as one operation.

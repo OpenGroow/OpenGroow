@@ -1,0 +1,142 @@
+/** @vitest-environment jsdom */
+
+import * as React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProductionRecipeContent } from "../src/components/production-recipe-page";
+
+globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// AI modification in the Recipe Editor (ADR-092, #244): a change request, a proposal shown for review, never saved
+// automatically; saving is the editor's validating save, which appends the next Version.
+
+const actions: Record<string, ReturnType<typeof vi.fn>> = { "validation.save": vi.fn(), "validation.revalidate": vi.fn(), "validation.refresh": vi.fn() };
+const mutations: Record<string, ReturnType<typeof vi.fn>> = { "generation.start": vi.fn() };
+let generations: unknown[];
+
+const GOOD = { scenes: [{ layout: "full" }] };
+const LATEST = { version: 2, technicalRecipe: GOOD, instructions: "Be calm", constraints: ["No dialogue"], createdAt: 1, validation: { status: "accepted", schemaVersion: "1", validatedAt: 1 }, usable: true };
+const RECIPE = { _id: "rec-1", templateId: "@example/video", missionType: "create_letter_video", name: "Reel", description: "d", origin: "custom", production: true, latest: LATEST };
+
+vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
+vi.mock("convex/react", () => ({
+  usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
+  useQuery: (key: string) =>
+    key === "recipes.get" ? RECIPE : key === "recipes.listVersions" ? [LATEST] : key === "recipes.listTargets" ? [] : key === "generation.list" ? { generations } : undefined,
+  useMutation: (key: string) => mutations[key] ?? vi.fn(),
+  useAction: (key: string) => actions[key],
+  useConvex: () => ({ query: vi.fn() }),
+}));
+vi.mock("@convex/_generated/api", () => ({
+  api: {
+    production_recipes: {
+      saveVersion: "recipes.saveVersion", remove: "recipes.remove", deletionImpact: "recipes.deletionImpact", get: "recipes.get",
+      listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
+    },
+    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate", refreshSchema: "validation.refresh" },
+    recipe_validation: { cachedSchema: "validation.cached" },
+    recipe_generation: { generateRecipe: "generation.start" },
+    recipe_generation_views: { listGenerations: "generation.list" },
+  },
+}));
+
+const PROPOSAL = { technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", baseRecipeId: "rec-1" };
+
+describe("Modify with AI in the Recipe Editor", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(async () => {
+    for (const a of [...Object.values(actions), ...Object.values(mutations)]) a.mockReset();
+    actions["validation.refresh"]!.mockResolvedValue({ ok: true, schemaVersion: "1", schema: {}, fetchedAt: 1 });
+    mutations["generation.start"]!.mockResolvedValue({ runId: "run-1" });
+    generations = [];
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Edit");
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  const press = async (label: string) => {
+    const button = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
+    expect(button, `button ${label}`).toBeDefined();
+    await act(async () => button!.click());
+  };
+  const fill = async (selector: string, value: string) => {
+    const field = document.body.querySelector(selector) as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const rerender = () => act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+  const technical = () => (document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value;
+
+  it("starts a generation from the change request, based on this recipe", async () => {
+    await fill("#recipe-ai-request", "  Make the scenes shorter ");
+    await press("Propose a change");
+    expect(mutations["generation.start"]).toHaveBeenCalledWith({ instanceId: "p1", idea: "Make the scenes shorter", baseRecipeId: "rec-1" });
+  });
+
+  it("asks for a change request before it can start", async () => {
+    const button = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Propose a change") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it("shows the proposal without touching the editor or saving anything, then loads it into the fields on request", async () => {
+    generations = [{ generationId: "run-1", runId: "run-1", state: "ready_to_review", proposal: PROPOSAL }];
+    await rerender();
+    expect(document.body.textContent).toContain("A proposal is ready");
+    expect(document.body.textContent).toContain("Shorter scenes");
+    expect(technical()).toBe(JSON.stringify(GOOD, null, 2));
+    expect(actions["validation.save"]).not.toHaveBeenCalled();
+
+    await press("Load the proposal into the editor");
+    expect(technical()).toBe(JSON.stringify({ scenes: [] }, null, 2));
+    expect((document.body.querySelector("#recipe-instructions") as HTMLTextAreaElement).value).toBe("Be calm and brief");
+    expect((document.body.querySelector("#recipe-constraints") as HTMLTextAreaElement).value).toBe("No dialogue\nShort");
+    expect(actions["validation.save"]).not.toHaveBeenCalled();
+  });
+
+  it("saves a loaded proposal only through the validating save, as the next version", async () => {
+    actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, schemaVersion: "1" });
+    generations = [{ generationId: "run-1", runId: "run-1", state: "ready_to_review", proposal: PROPOSAL }];
+    await rerender();
+    await press("Load the proposal into the editor");
+    await act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
+    expect(actions["validation.save"]).toHaveBeenCalledWith({
+      instanceId: "p1", recipeId: "rec-1", technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"],
+    });
+  });
+
+  it("ignores a proposal that changes another recipe", async () => {
+    generations = [{ generationId: "run-2", runId: "run-2", state: "ready_to_review", proposal: { ...PROPOSAL, baseRecipeId: "rec-9" } }];
+    await rerender();
+    expect(document.body.textContent).not.toContain("A proposal is ready");
+  });
+
+  it("says when the AI is preparing a proposal and why one failed", async () => {
+    await fill("#recipe-ai-request", "Shorter");
+    await press("Propose a change");
+    generations = [{ generationId: "run-1", runId: "run-1", state: "in_progress" }];
+    await rerender();
+    expect(document.body.textContent).toContain("preparing a proposal");
+    generations = [{ generationId: "run-1", runId: "run-1", state: "failed", reason: "technicalRecipe recipe.scenes: is required" }];
+    await rerender();
+    expect(document.body.textContent).toContain("No proposal: technicalRecipe recipe.scenes: is required");
+  });
+
+  it("shows the server's refusal to start", async () => {
+    mutations["generation.start"]!.mockRejectedValue(new Error("Agent busy: it is working on another Run"));
+    await fill("#recipe-ai-request", "Shorter");
+    await press("Propose a change");
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Agent busy");
+  });
+});

@@ -289,10 +289,11 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       });
       return;
     case "persistRecipeProposal":
-      await ctx.runMutation(internal.runs.markCompleted, {
+      // The proposal's Technical Recipe is validated by the production MCP here, in an action, never in a mutation.
+      await ctx.runAction(internal.recipe_generation_node.persistProposal, {
         runId: state.runId,
         result: { status: "success", summary: "Recipe Generation result received" },
-        recipeProposalEnvelope: decision.envelope,
+        envelope: decision.envelope,
       });
       return;
     case "markFailed": {

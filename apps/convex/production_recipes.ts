@@ -153,7 +153,7 @@ function versionView(version: Doc<"productionRecipeVersions">) {
 }
 
 /** The Run holding a Recipe Proposal of this Project that has created no Recipe yet, or throws. */
-async function requireOpenProposal(ctx: QueryCtx, instanceId: string, runId: Id<"runs">) {
+export async function requireOpenProposal(ctx: QueryCtx, instanceId: string, runId: Id<"runs">) {
   const run = await ctx.db.get(runId);
   if (!run || run.instanceId !== instanceId || !("recipeGeneration" in run)) throw new Error("Recipe Proposal not found");
   if (!run.recipeProposal || typeof run.recipeProposal !== "object" || !("proposal" in run.recipeProposal)) throw new Error("This generation holds no Recipe Proposal");

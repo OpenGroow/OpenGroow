@@ -23,6 +23,7 @@ export const RECIPE_GENERATION_TOOLS = [
   "list_production_recipes",
   "get_production_recipe",
   "list_mission_types",
+  "get_recipe_schema",
 ] as const;
 
 /** The statuses of a Run in flight. */
@@ -34,13 +35,14 @@ export type GenerationPin = NonNullable<Extract<Doc<"runs">, { recipeGeneration?
 
 /** The `recipeGeneration` pin of a Run: the idea, the Sources and the instructions carry over, the rest is set per try. */
 export function buildGenerationPin(
-  base: { idea?: string; sourceIds: Id<"sources">[]; instructions?: string },
+  base: { idea?: string; sourceIds: Id<"sources">[]; instructions?: string; baseRecipeId?: GenerationPin["baseRecipeId"] },
   extra: { tryCount: number; generationId?: GenerationPin["generationId"]; feedback?: string },
 ): GenerationPin {
   return {
     ...(base.idea ? { idea: base.idea } : {}),
     sourceIds: base.sourceIds,
     ...(base.instructions ? { instructions: base.instructions } : {}),
+    ...(base.baseRecipeId ? { baseRecipeId: base.baseRecipeId } : {}),
     tryCount: extra.tryCount,
     ...(extra.generationId ? { generationId: extra.generationId } : {}),
     ...(extra.feedback ? { feedback: extra.feedback } : {}),

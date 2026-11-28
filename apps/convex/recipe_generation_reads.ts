@@ -3,6 +3,8 @@ import type { QueryCtx } from "./_generated/server.js";
 import { boundedLimit } from "./planning_reads.js";
 import { MAX_GENERATION_SOURCES, isReadableSource, runningGenerationRun } from "./recipe_generation_shared.js";
 import { latestVersion } from "./production_recipe_reads.js";
+import { productionOf } from "./recipe_validation_reads.js";
+import { getTemplateRegistry } from "./template_registry.js";
 
 // The Internal MCP's reads for a Recipe Generation (ADR-087, ticket #190). Read-only. The
 // pinned Creative Family comes from the Agent's running Standalone Run, never from arguments.
@@ -86,6 +88,20 @@ export async function getSource(ctx: Pick<QueryCtx, "db">, scope: Scope, args: R
   };
 }
 
+/** The cached Recipe Schema of a Mission type's production server (ADR-092): read-only, never validates. */
+export async function getRecipeSchema(ctx: QueryCtx, scope: Scope, args: Record<string, unknown>) {
+  if (typeof args.templateId !== "string" || typeof args.missionType !== "string") throw new Error("templateId and missionType are required.");
+  const template = await getTemplateRegistry(ctx).resolve(scope.instanceId, args.templateId);
+  const production = template ? productionOf(template.manifest, args.missionType) : undefined;
+  if (!production) throw new Error("This Mission type is not produced through a production server: it has no Recipe Schema and its recipes take no Technical Recipe.");
+  const row = await ctx.db
+    .query("recipeSchemaCache")
+    .withIndex("by_target", (q) => q.eq("instanceId", scope.instanceId).eq("templateId", args.templateId as string).eq("server", production.server))
+    .unique();
+  if (!row) throw new Error("The Recipe Schema is not available yet: OpenGroow is reading it from the production server. Try again in a moment.");
+  return { schemaVersion: row.schemaVersion, schema: row.schema, fetchedAt: row.fetchedAt };
+}
+
 export async function getProductionRecipe(ctx: QueryCtx, scope: Scope, args: Record<string, unknown>) {
   const id = typeof args.recipeId === "string" ? ctx.db.normalizeId("productionRecipes", args.recipeId) : null;
   const recipe = id ? await ctx.db.get(id) : null;
@@ -97,6 +113,6 @@ export async function getProductionRecipe(ctx: QueryCtx, scope: Scope, args: Rec
     description: recipe.description,
     templateId: recipe.templateId,
     missionType: recipe.missionType,
-    latestVersion: version ? { version: version.version, prompt: version.prompt, instructions: version.instructions, constraints: version.constraints, createdAt: version.createdAt } : null,
+    latestVersion: version ? { version: version.version, prompt: version.prompt, technicalRecipe: version.technicalRecipe, instructions: version.instructions, constraints: version.constraints, createdAt: version.createdAt } : null,
   };
 }
