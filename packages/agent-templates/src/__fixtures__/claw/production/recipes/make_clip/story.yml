@@ -1,6 +1,6 @@
 name: Story clip
 description: Three scenes that tell a short story.
-schemaVersion: 1
+schemaVersion: "1"
 technicalRecipe:
   scenes:
     - layout: title-over-footage

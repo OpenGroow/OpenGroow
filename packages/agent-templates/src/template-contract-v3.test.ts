@@ -34,7 +34,7 @@ describe("Template contract v3: production and technicalRecipe", () => {
           scenes: [{ layout: "title-over-footage", durationSeconds: 8 }],
           output: { width: 1080, height: 1920 },
         },
-        schemaVersion: 1,
+        schemaVersion: "1",
         instructions: "Write the title and the voice-over from the Mission Brief.",
         constraints: ["Title under 40 characters"],
       },
@@ -109,16 +109,34 @@ describe("Template contract v3: production and technicalRecipe", () => {
   });
 
   it("refuses a Bundled Recipe of a production Mission type without a technicalRecipe", () => {
-    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace(/technicalRecipe:\n(  .*\n)+/, "").replace("schemaVersion: 1\n", ""));
+    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace(/technicalRecipe:\n(  .*\n)+/, "").replace('schemaVersion: "1"\n', ""));
     expect(reasonOf(files)).toContain("recipes/make_clip/quick.yml");
     expect(reasonOf(files)).toContain("technicalRecipe");
   });
 
   it("refuses a technicalRecipe without its schemaVersion, and a schemaVersion without technicalRecipe", () => {
-    const noVersion = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace("schemaVersion: 1\n", ""));
+    const noVersion = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace('schemaVersion: "1"\n', ""));
     expect(reasonOf(noVersion)).toContain("schemaVersion");
-    const noRecipe = editFile(production(), "recipes/write_post/freeform.yml", (t) => `${t}schemaVersion: 1\n`);
+    const noRecipe = editFile(production(), "recipes/write_post/freeform.yml", (t) => `${t}schemaVersion: "1"\n`);
     expect(reasonOf(noRecipe)).toContain("schemaVersion");
+  });
+
+  it("refuses a recipe schemaVersion written as a YAML number and tells to quote it", () => {
+    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace('schemaVersion: "1"', "schemaVersion: 2"));
+    expect(reasonOf(files)).toContain("recipes/make_clip/quick.yml");
+    expect(reasonOf(files)).toContain("quote");
+  });
+
+  it("refuses an empty recipe schemaVersion", () => {
+    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace('schemaVersion: "1"', 'schemaVersion: ""'));
+    expect(reasonOf(files)).toContain("schemaVersion");
+  });
+
+  it.each(["2.1", "v2", "2025-01"])("accepts the opaque recipe schemaVersion %s as written", (version) => {
+    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace('schemaVersion: "1"', `schemaVersion: "${version}"`));
+    const result = clawPackageToTemplate(asRecord(files));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(JSON.stringify(result)).toContain(`"schemaVersion":"${version}"`);
   });
 
   it.each([
@@ -131,7 +149,7 @@ describe("Template contract v3: production and technicalRecipe", () => {
   });
 
   it("refuses a technicalRecipe on a Mission type without production", () => {
-    const files = editFile(production(), "recipes/write_post/freeform.yml", (t) => `${t}schemaVersion: 1\ntechnicalRecipe:\n  scenes: []\n`);
+    const files = editFile(production(), "recipes/write_post/freeform.yml", (t) => `${t}schemaVersion: "1"\ntechnicalRecipe:\n  scenes: []\n`);
     const reason = reasonOf(files);
     expect(reason).toContain("technicalRecipe");
     expect(reason).toContain("production");

@@ -97,10 +97,19 @@ describe("saving a Technical Recipe", () => {
     expect(await records(t, recipeId)).toEqual([]);
   });
 
-  it("refuses to store a Version whose Recipe Schema version is not a whole number", async () => {
+  it.each(["2.1", "v2", "2025-01", "2"])("stores the Recipe Schema version %s verbatim: it is an opaque string", async (version) => {
     const { t, owner, recipeId } = await setup();
-    stubProductionMcp({ schemaVersion: "1.5" });
-    expect(await save(owner, recipeId)).toMatchObject({ ok: false, kind: "error", message: expect.stringContaining("Recipe Schema version") });
+    stubProductionMcp({ schemaVersion: version });
+    expect(await save(owner, recipeId)).toMatchObject({ ok: true, version: 2, schemaVersion: version });
+    const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
+    expect(stored.schemaVersion).toBe(version);
+    expect(await records(t, recipeId)).toEqual([expect.objectContaining({ version: 2, status: "accepted", schemaVersion: version })]);
+  });
+
+  it("refuses to store a Version when the MCP answers its schema version as a number", async () => {
+    const { t, owner, recipeId } = await setup();
+    stubProductionMcp({ schemaVersion: 2 as never });
+    expect(await save(owner, recipeId)).toMatchObject({ ok: false, kind: "error" });
     expect(await versions(t, recipeId)).toHaveLength(1);
     expect(await records(t, recipeId)).toEqual([]);
   });
@@ -203,7 +212,7 @@ describe("Bundled Recipes", () => {
       await ctx.db.patch(recipeId, { bundledId: "reel" });
       const v = (await ctx.db.query("productionRecipeVersions").collect()).find((x) => x.recipeId === recipeId)!;
       await ctx.db.delete(v._id);
-      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId, version: 1, technicalRecipe: GOOD, schemaVersion: 1, instructions: "i", constraints: [], createdAt: Date.now() });
+      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId, version: 1, technicalRecipe: GOOD, schemaVersion: "1", instructions: "i", constraints: [], createdAt: Date.now() });
     });
     expect(await records(t, recipeId)).toEqual([]);
     await t.action(internal.recipe_validation_node.validateVersion, { recipeId, version: 1 });
@@ -221,7 +230,7 @@ describe("Bundled Recipes", () => {
     } as never);
     await t.run(async (ctx) => {
       await ctx.db.insert("productionRecipeVersions", {
-        instanceId: INSTANCE, recipeId, version: 3, technicalRecipe: { title: "x" }, schemaVersion: 1, instructions: "i", constraints: [], createdAt: Date.now(),
+        instanceId: INSTANCE, recipeId, version: 3, technicalRecipe: { title: "x" }, schemaVersion: "1", instructions: "i", constraints: [], createdAt: Date.now(),
       });
     });
     await t.action(internal.recipe_validation_node.validateVersion, { recipeId, version: 3 });
@@ -234,7 +243,7 @@ describe("provisioning a Bundled Recipe of a production Mission type", () => {
   const bundledTemplate = {
     ...videoTemplate(),
     recipes: [
-      { missionType: TYPE, id: "reel", name: "Reel", description: "d", technicalRecipe: GOOD, schemaVersion: 1, instructions: "Be calm.", constraints: [] },
+      { missionType: TYPE, id: "reel", name: "Reel", description: "d", technicalRecipe: GOOD, schemaVersion: "1", instructions: "Be calm.", constraints: [] },
     ],
   } as never;
   const scheduled = (t: T) => t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
@@ -324,7 +333,7 @@ describe("provisioning a Bundled Recipe of a production Mission type", () => {
 describe("completing the technical part of a legacy recipe (#245)", () => {
   const bundledTemplate = {
     ...videoTemplate(),
-    recipes: [{ missionType: TYPE, id: "reel", name: "Bundled reel", description: "d", technicalRecipe: GOOD, schemaVersion: 1, instructions: "Be calm.", constraints: [] }],
+    recipes: [{ missionType: TYPE, id: "reel", name: "Bundled reel", description: "d", technicalRecipe: GOOD, schemaVersion: "1", instructions: "Be calm.", constraints: [] }],
   } as never;
 
   it("offers the Technical Recipe of the Bundled Recipes of the same type, and saves the edited copy as the next Version", async () => {

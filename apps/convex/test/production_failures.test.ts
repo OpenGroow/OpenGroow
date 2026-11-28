@@ -44,7 +44,8 @@ const PROJECT = "inst-production";
 const TEMPLATE = "@acme/studio";
 const OWNER = "owner-production";
 const API_KEY = "key-production";
-const SCHEMA_VERSION = "1";
+// An opaque string, not a whole number: it must travel verbatim.
+const SCHEMA_VERSION = "2.1";
 
 const TECHNICAL_RECIPE = { format: "vertical", scenes: 2 };
 const CONTENT = { scenes: [{ text: "First line" }, { text: "Second line" }] };
@@ -108,6 +109,9 @@ function fakeProductionMcp(script: Record<string, Reply[]> = {}) {
       case "get_content_schema":
         return ok({ schemaVersion: SCHEMA_VERSION, schema: { type: "object" } });
       case "validate_manifest":
+        if (typeof (args.manifest as Json | undefined)?.schemaVersion !== "string" || (args.manifest as Json).schemaVersion !== SCHEMA_VERSION) {
+          return { content: [{ type: "text", text: JSON.stringify({ isError: true, errorCategory: "conflict", errorCode: "schema_version_mismatch", isRetryable: false }) }], isError: true };
+        }
         return ok({ valid: true, schemaVersion: SCHEMA_VERSION });
       case "produce_clip": {
         const key = args.idempotencyKey as string;
@@ -170,7 +174,7 @@ async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
         recipeId,
         recipeName: "Quick clip",
         version: 1,
-        ...(missionType === "make_clip" ? { technicalRecipe: TECHNICAL_RECIPE, schemaVersion: 1 } : {}),
+        ...(missionType === "make_clip" ? { technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION } : {}),
         instructions: "Write short punchy lines.",
         constraints: ["Under 40 characters"],
       },
@@ -380,7 +384,7 @@ describe("production failures by class", () => {
       const snapshot = (await ctx.db.get(missionId))!.recipeSnapshot!;
       const recipeId = snapshot.recipeId!;
       await ctx.db.insert("productionRecipeVersions", {
-        instanceId: PROJECT, recipeId, version: 1, technicalRecipe: TECHNICAL_RECIPE, schemaVersion: 1, instructions: "i", constraints: [], createdAt: Date.now(),
+        instanceId: PROJECT, recipeId, version: 1, technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION, instructions: "i", constraints: [], createdAt: Date.now(),
       });
       const now = Date.now();
       const scheduleId = await ctx.db.insert("schedules", {
@@ -400,7 +404,7 @@ describe("production failures by class", () => {
     expect((await runOf(t, runId)).errorMessage).toContain("schema_version_mismatch");
     expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: "2" })]);
     expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "paused", pausedReason: "recipe unavailable", recipeId });
-    expect(await t.run((ctx) => ctx.db.query("productionRecipeVersions").collect())).toEqual([expect.objectContaining({ technicalRecipe: TECHNICAL_RECIPE, schemaVersion: 1 })]);
+    expect(await t.run((ctx) => ctx.db.query("productionRecipeVersions").collect())).toEqual([expect.objectContaining({ technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION })]);
   });
 
   it("records the version as stale when the mismatch is met at dispatch, before the Agent runs", async () => {
@@ -489,13 +493,23 @@ describe("production failures by class", () => {
     expect(mcp.called("validate_manifest")).toEqual([]);
   });
 
-  it("records the version as stale when the MCP reports its supported version as a number", async () => {
+  it("keeps the supported version the MCP reports verbatim, and falls back to the snapshot's when it is not a string", async () => {
+    const t = convexTest(schema, modules);
+    const { missionId } = await seedPendingRun(t, "make_clip");
+    const { recipeId } = await seedVersionAndSchedule(t, missionId);
+    fakeProductionMcp({ get_content_schema: [failing("conflict", "schema_version_mismatch", { details: { supportedSchemaVersion: "2025-01.b" } })] });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: "2025-01.b" })]);
+  });
+
+  it("records the snapshot's own version as stale when the MCP reports a numeric one", async () => {
     const t = convexTest(schema, modules);
     const { missionId } = await seedPendingRun(t, "make_clip");
     const { recipeId } = await seedVersionAndSchedule(t, missionId);
     fakeProductionMcp({ get_content_schema: [failing("conflict", "schema_version_mismatch", { details: { supportedSchemaVersion: 2 } })] });
     await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
 
-    expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: "2" })]);
+    expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: SCHEMA_VERSION })]);
   });
 });

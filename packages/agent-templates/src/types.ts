@@ -396,7 +396,7 @@ export type BundledRecipe = {
    */
   technicalRecipe?: Record<string, unknown>;
   /** The Recipe Schema version `technicalRecipe` is written for; present with it. */
-  schemaVersion?: number;
+  schemaVersion?: string;
   instructions: string;
   constraints: string[];
 };

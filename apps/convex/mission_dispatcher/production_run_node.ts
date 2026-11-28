@@ -27,7 +27,7 @@ import { fetchContentSchema, submitProductionManifest } from "./production_node.
 type Snapshot = {
   recipeId?: Id<"productionRecipes">;
   version?: number;
-  schemaVersion?: number;
+  schemaVersion?: string;
   technicalRecipe?: Record<string, unknown>;
 };
 
@@ -156,7 +156,7 @@ async function recordStaleOnVersionMismatch(ctx: ActionCtx, snapshot: Snapshot |
   if (classifyMcpFailure(err) !== "schema_version_mismatch" || snapshot?.recipeId === undefined || snapshot.version === undefined) return;
   const details = err instanceof McpToolError ? err.envelope?.details : undefined;
   const reported = details?.supportedSchemaVersion ?? details?.schemaVersion;
-  const supported = typeof reported === "string" || typeof reported === "number" ? reported : (snapshot.schemaVersion ?? "unknown");
+  const supported = typeof reported === "string" && reported !== "" ? reported : (snapshot.schemaVersion ?? "unknown");
   await ctx.runMutation(internal.recipe_validation.recordStaleFromRun, {
     recipeId: snapshot.recipeId,
     version: snapshot.version,

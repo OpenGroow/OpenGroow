@@ -173,8 +173,11 @@ function readRecipeFile(
     if (!isRecord(technicalRecipe)) {
       return fail(`${at}: ${path} is missing "technicalRecipe" (an object: the complete technical configuration, as the production Recipe Schema defines it)`);
     }
-    if (typeof recipeSchemaVersion !== "number" || !Number.isInteger(recipeSchemaVersion) || recipeSchemaVersion < 1) {
-      return fail(`${at}: ${path} is missing "schemaVersion" (a positive integer: the Recipe Schema version "technicalRecipe" is written for)`);
+    if (typeof recipeSchemaVersion === "number") {
+      return fail(`${at}: ${path} "schemaVersion" is a number: the Recipe Schema version is an opaque string, quote it (schemaVersion: "${recipeSchemaVersion}")`);
+    }
+    if (typeof recipeSchemaVersion !== "string" || recipeSchemaVersion.trim() === "") {
+      return fail(`${at}: ${path} is missing "schemaVersion" (a non-empty string: the Recipe Schema version "technicalRecipe" is written for, such as "2")`);
     }
   }
   if (data.prompt !== undefined && (typeof data.prompt !== "string" || data.prompt.trim().length === 0)) {
@@ -190,7 +193,7 @@ function readRecipeFile(
       name: data.name as string,
       description: data.description as string,
       ...(typeof data.prompt === "string" ? { prompt: data.prompt } : {}),
-      ...(isRecord(technicalRecipe) ? { technicalRecipe, schemaVersion: recipeSchemaVersion as number } : {}),
+      ...(isRecord(technicalRecipe) ? { technicalRecipe, schemaVersion: recipeSchemaVersion as string } : {}),
       instructions: data.instructions as string,
       constraints: constraints as string[],
     },

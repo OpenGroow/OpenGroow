@@ -9,7 +9,7 @@ import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
 import { McpToolError, classifyMcpFailure } from "./mcp_errors.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/external_job_poll_node.js";
-import { productionOf, schemaVersionNumber } from "./recipe_validation_reads.js";
+import { productionOf } from "./recipe_validation_reads.js";
 import { technicalRecipeV } from "./schema.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
@@ -61,7 +61,7 @@ function failureOf(err: unknown): Failure {
       return { ok: false, kind: "rejected", message: envelope?.message ?? message, issues: (envelope?.issues ?? []) as Issue[] };
     case "schema_version_mismatch": {
       const supported = envelope?.details?.supportedSchemaVersion;
-      return { ok: false, kind: "stale", message: envelope?.message ?? message, ...(typeof supported === "string" || typeof supported === "number" ? { supportedSchemaVersion: String(supported) } : {}) };
+      return { ok: false, kind: "stale", message: envelope?.message ?? message, ...(typeof supported === "string" && supported !== "" ? { supportedSchemaVersion: supported } : {}) };
     }
     case "transient":
       return { ok: false, kind: "unavailable", message };
@@ -102,13 +102,10 @@ async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: R
     return failureOf(err);
   }
   const body = (answer ?? {}) as { valid?: unknown; schemaVersion?: unknown };
-  if (body.valid !== true || typeof body.schemaVersion !== "string") {
+  if (body.valid !== true || typeof body.schemaVersion !== "string" || body.schemaVersion === "") {
     return { ok: false, kind: "error", message: "The production server gave an answer that cannot be read" };
   }
-  // A Version is stored with its Recipe Schema version as a number: one that is not a whole number is refused here.
-  if (schemaVersionNumber(body.schemaVersion) === undefined) {
-    return { ok: false, kind: "error", message: `The production server answered a Recipe Schema version that cannot be read ("${body.schemaVersion}"): the recipe was not saved` };
-  }
+  // The Recipe Schema version is an opaque string: kept and copied verbatim, never parsed.
   return { schemaVersion: body.schemaVersion };
 }
 

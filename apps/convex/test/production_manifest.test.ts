@@ -43,7 +43,8 @@ const PROJECT = "inst-production";
 const TEMPLATE = "@acme/studio";
 const OWNER = "owner-production";
 const API_KEY = "key-production";
-const SCHEMA_VERSION = "1";
+// An opaque string, not a whole number: it must travel verbatim.
+const SCHEMA_VERSION = "2.1";
 
 const TECHNICAL_RECIPE = { format: "vertical", scenes: 2 };
 const CONTENT = { scenes: [{ text: "First line" }, { text: "Second line" }] };
@@ -101,6 +102,9 @@ function fakeProductionMcp(opts: { onProduce?: () => Promise<void>; dropAnswerOn
         });
       }
       case "validate_manifest":
+        if (typeof (args.manifest as Json | undefined)?.schemaVersion !== "string" || (args.manifest as Json).schemaVersion !== SCHEMA_VERSION) {
+          return { content: [{ type: "text", text: JSON.stringify({ isError: true, errorCategory: "conflict", errorCode: "schema_version_mismatch", isRetryable: false }) }], isError: true };
+        }
         return ok({ valid: true, schemaVersion: SCHEMA_VERSION });
       case "produce_clip": {
         const key = args.idempotencyKey as string;
@@ -183,7 +187,7 @@ async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
         recipeId,
         recipeName: "Quick clip",
         version: 1,
-        ...(missionType === "make_clip" ? { technicalRecipe: TECHNICAL_RECIPE, schemaVersion: 1 } : {}),
+        ...(missionType === "make_clip" ? { technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION } : {}),
         instructions: "Write short punchy lines.",
         constraints: ["Under 40 characters"],
       },

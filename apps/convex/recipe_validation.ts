@@ -8,7 +8,7 @@ import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } 
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { technicalRecipeV, validationIssuesV } from "./schema.js";
-import { productionOf, requireSchemaVersionNumber, type ValidationStatus } from "./recipe_validation_reads.js";
+import { productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
 
 // Validation of Recipe Versions by the production MCP (ADR-092, #238). The record is append-only and separate from
 // the version, which is never patched. A version of a Mission type that declares `production` is usable when its
@@ -48,11 +48,11 @@ async function appendRecord(
  * pauses its Schedules. The version itself is never patched.
  */
 export const recordStaleFromRun = internalMutation({
-  args: { recipeId: v.id("productionRecipes"), version: v.number(), schemaVersion: v.union(v.string(), v.number()) },
+  args: { recipeId: v.id("productionRecipes"), version: v.number(), schemaVersion: v.string() },
   handler: async (ctx, args) => {
     const recipe = await ctx.db.get(args.recipeId);
     if (!recipe) return null;
-    await appendRecord(ctx, recipe, { version: args.version, status: "stale", schemaVersion: String(args.schemaVersion) });
+    await appendRecord(ctx, recipe, { version: args.version, status: "stale", schemaVersion: args.schemaVersion });
     return null;
   },
 });
@@ -105,7 +105,7 @@ export const insertValidatedVersion = internalMutation({
       recipe,
       cleanContent({
         technicalRecipe: args.technicalRecipe,
-        schemaVersion: requireSchemaVersionNumber(args.schemaVersion),
+        schemaVersion: args.schemaVersion,
         instructions: args.instructions,
         constraints: args.constraints,
       }),
@@ -233,7 +233,7 @@ export const insertValidatedRecipe = internalMutation({
       recipe,
       cleanContent({
         technicalRecipe: args.technicalRecipe,
-        schemaVersion: requireSchemaVersionNumber(args.schemaVersion),
+        schemaVersion: args.schemaVersion,
         instructions: args.instructions,
         constraints: args.constraints,
       }),
