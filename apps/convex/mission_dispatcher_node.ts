@@ -37,20 +37,15 @@ import { buildSourceScoringRunFile } from "./source_scoring.js";
 import { buildStrategicReviewRunFile } from "./strategic_review_jobs.js";
 import { buildContentPlanningRunFile } from "./content_planning_dispatch.js";
 import { parentMissionId, type RunParent } from "./run_parent.js";
-import { McpToolError, classifyMcpFailure } from "./mcp_errors.js";
-import { MAX_RETRYABLE_JOB_FAILURES } from "./mission_dispatcher/external_job_polling.js";
 import { runOutputsFilePath } from "./mission_dispatcher/reconciliation.js";
 import {
   resolveMissionTypeBlockerCodes,
   resolveMissionTypeProduction,
   resolveMissionTypePublish,
 } from "./mission_dispatcher/blocker_codes.js";
-import { MAX_PRODUCTION_SUBMIT_ATTEMPTS, assembleProductionManifest, decideProductionFailure, renderContentSchemaSection } from "./mission_dispatcher/production.js";
-import { fetchContentSchema, submitProductionManifest } from "./mission_dispatcher/production_node.js";
-import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
+import { dispatchProductionContext, submitProduction } from "./mission_dispatcher/production_run_node.js";
 import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command.js";
 import {
-  loadProjectAgentApiKey,
   pollExternalJobRun,
   normalizeExternalJobPollPayload,
 } from "./mission_dispatcher/external_job_poll_node.js";
@@ -362,121 +357,6 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
   }
 }
 
-/**
- * Submit a Production Run's content (ADR-092), happy path: assemble the Production Manifest from the Recipe
- * Snapshot's Technical Recipe and the Agent's content, store it on the Run, then validate and submit it keyed by the
- * Run id. The Run parks as `awaiting_job` and the existing polling takes over. Every MCP call is here, in an action.
- */
-async function submitProduction(
-  ctx: ActionCtx,
-  run: ReconcileRun,
-  runId: Id<"runs">,
-  decision: Extract<ReconcileDecision, { type: "submitProduction" }>,
-  state: { parent: RunParent; retryableFailureCount: number },
-): Promise<void> {
-  const inputs = await ctx.runQuery(internal.mission_dispatcher.loadProductionInputs, { runId });
-  const snapshot = inputs?.recipeSnapshot;
-  if (!snapshot?.technicalRecipe) {
-    await ctx.runMutation(internal.runs.markFailed, {
-      runId,
-      code: "technical_recipe_missing",
-      message: "the Recipe Snapshot of this Mission has no Technical Recipe: complete the recipe, then retry",
-    });
-    return;
-  }
-  const template = await getTemplateRegistry(ctx).resolve(run.instanceId, run.templateId, runTemplateVersion(run));
-  if (!template) throw new Error(`Template not found: ${run.templateId}`);
-
-  const manifest = await ctx.runMutation(internal.runs.storeProductionManifest, {
-    runId,
-    manifest: assembleProductionManifest({ ...snapshot, technicalRecipe: snapshot.technicalRecipe }, decision.content),
-  });
-  // One submitter at a time: an overlapping tick leaves the submission to the holder of the lease.
-  const claim = await ctx.runMutation(internal.runs.claimProductionSubmission, { runId });
-  if (!claim.claimed) return;
-  const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = resolveTemplateMcpEndpoint(template, decision.production.server, apiKey);
-  let jobId: string;
-  try {
-    jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
-  } catch (err) {
-    await recordStaleOnVersionMismatch(ctx, snapshot, err);
-    await handleProductionSubmitFailure(ctx, runId, claim.claimedAt, err, state);
-    return;
-  }
-
-  await ctx.runMutation(internal.runs.markAwaitingJob, {
-    runId,
-    job: {
-      serverName: decision.production.server,
-      jobId,
-      summary: decision.summary,
-      reviewQuestions: [],
-      jobType: decision.production.produceTool,
-      missionType: run.missionType,
-      ...(decision.publishableDraft !== undefined ? { publishableDraft: decision.publishableDraft } : {}),
-    },
-  });
-}
-
-/**
- * A schema version mismatch makes the snapshot's Recipe Version stale (ADR-092 section 7.1): a validation record is
- * appended, never a patch of the version, and the Schedules using the recipe pause. Other failures record nothing.
- */
-async function recordStaleOnVersionMismatch(
-  ctx: ActionCtx,
-  snapshot: { recipeId?: Id<"productionRecipes">; version?: number; schemaVersion?: number } | null | undefined,
-  err: unknown,
-): Promise<void> {
-  if (classifyMcpFailure(err) !== "schema_version_mismatch" || snapshot?.recipeId === undefined || snapshot.version === undefined) return;
-  const details = err instanceof McpToolError ? err.envelope?.details : undefined;
-  const supported = details?.supportedSchemaVersion ?? details?.schemaVersion;
-  await ctx.runMutation(internal.recipe_validation.recordStaleFromRun, {
-    recipeId: snapshot.recipeId,
-    version: snapshot.version,
-    schemaVersion: typeof supported === "string" ? supported : String(snapshot.schemaVersion ?? 1),
-  });
-}
-
-/**
- * A failed submission, by class of failure (ADR-092 section 5). Only invalid content runs the Agent again; a transient
- * failure leaves the Run `running` so the next tick submits the same stored manifest; everything else fails the Run.
- */
-async function handleProductionSubmitFailure(
-  ctx: ActionCtx,
-  runId: Id<"runs">,
-  claimedAt: number,
-  err: unknown,
-  state: { parent: RunParent; retryableFailureCount: number },
-): Promise<void> {
-  let submitAttempts = 0;
-  if (classifyMcpFailure(err) === "transient") {
-    // Counts the failure and releases the lease. Null: this submitter's lease is gone, another tick owns the Run.
-    const counted = await ctx.runMutation(internal.runs.recordProductionSubmitFailure, { runId, claimedAt });
-    if (counted === null) return;
-    submitAttempts = counted;
-  }
-  const decision = decideProductionFailure(err, { submitAttempts, retryableFailureCount: state.retryableFailureCount });
-  switch (decision.type) {
-    case "retrySubmit":
-      return;
-    case "retryContent":
-      await ctx.runMutation(internal.runs.markResumed, { runId, intermediateResult: undefined });
-      if (state.parent.kind === "mission") {
-        await ctx.runMutation(internal.missions.resumeMissionAfterRetryableFailure, {
-          missionId: state.parent.missionId,
-          jobType: undefined,
-          error: decision.error,
-          details: decision.details,
-        });
-      }
-      return;
-    case "fail":
-      await ctx.runMutation(internal.runs.markFailed, { runId, code: decision.code, message: decision.message });
-      return;
-  }
-}
-
 export const dispatchPendingRuns = internalAction({
   args: {},
   handler: async (ctx) => {
@@ -669,31 +549,11 @@ export const dispatchPendingRuns = internalAction({
         // Technical Recipe, and the Agent writes content against it. The Technical Recipe itself is never rendered.
         const production = missionTypeManifest?.production;
         if (production && template) {
-          const technicalRecipe = mission.recipeSnapshot?.technicalRecipe;
-          if (!technicalRecipe) {
-            await ctx.runMutation(internal.runs.markFailed, {
-              runId: claimed.runId,
-              code: "technical_recipe_missing",
-              message: `the Recipe Snapshot of this Mission has no Technical Recipe: complete the recipe, then retry`,
-            });
-            continue;
-          }
-          const apiKey = await loadProjectAgentApiKey(ctx, mission.instanceId, mission.templateId);
-          const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
-          try {
-            contextMd += "\n" + renderContentSchemaSection(await fetchContentSchema(endpoint, technicalRecipe));
-          } catch (err) {
-            // Before any Agent runs: whatever the class, the Run fails, and a manual retry meets the same refusal
-            // until the recipe is fixed. Nothing is retried or resumed here.
-            await recordStaleOnVersionMismatch(ctx, mission.recipeSnapshot, err);
-            const decision = decideProductionFailure(err, {
-              submitAttempts: MAX_PRODUCTION_SUBMIT_ATTEMPTS,
-              retryableFailureCount: MAX_RETRYABLE_JOB_FAILURES,
-            });
-            const failure = decision.type === "fail" ? decision : { code: "production_failed", message: String(err) };
-            await ctx.runMutation(internal.runs.markFailed, { runId: claimed.runId, code: failure.code, message: failure.message });
-            continue;
-          }
+          const dispatch = await dispatchProductionContext(ctx, claimed.runId, mission, template, production);
+          // A transient failure left the Run pending: the tick stops, or the next claim would burn the budget at once.
+          if (dispatch.type === "retryLater") return;
+          if (dispatch.type === "failed") continue;
+          contextMd += "\n" + dispatch.section;
         }
 
         const contextPath = `missions/${mission._id}/context.md`;

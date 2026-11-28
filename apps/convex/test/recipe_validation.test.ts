@@ -97,6 +97,14 @@ describe("saving a Technical Recipe", () => {
     expect(await records(t, recipeId)).toEqual([]);
   });
 
+  it("refuses to store a Version whose Recipe Schema version is not a whole number", async () => {
+    const { t, owner, recipeId } = await setup();
+    stubProductionMcp({ schemaVersion: "1.5" });
+    expect(await save(owner, recipeId)).toMatchObject({ ok: false, kind: "error", message: expect.stringContaining("Recipe Schema version") });
+    expect(await versions(t, recipeId)).toHaveLength(1);
+    expect(await records(t, recipeId)).toEqual([]);
+  });
+
   it("with the MCP unreachable nothing is saved", async () => {
     const { t, owner, recipeId } = await setup();
     stubProductionMcp({ unreachable: true });

@@ -445,4 +445,57 @@ describe("production failures by class", () => {
     expect(await execCount(t)).toBe(0);
     expect(mcp.called("get_content_schema")).toHaveLength(2);
   });
+  it("retries a transient failure of get_content_schema at dispatch without running the Agent", async () => {
+    const { t, mcp, runId } = await dispatched({ get_content_schema: [{ http: 503 }] });
+    // Left pending for the next tick: nothing failed, no Agent ran.
+    expect((await runOf(t, runId)).status).toBe("pending");
+    expect(await execCount(t)).toBe(0);
+
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    expect((await runOf(t, runId)).status).toBe("running");
+    expect(await execCount(t)).toBe(1);
+    expect(mcp.called("get_content_schema")).toHaveLength(2);
+  });
+
+  it("fails production_submit_failed at dispatch once the transient budget is spent, never running the Agent", async () => {
+    const { t, runId } = await dispatched({ get_content_schema: [{ http: 503 }, { http: 503 }, { http: 503 }, { http: 503 }] });
+    for (let retry = 0; retry < 2; retry++) {
+      expect((await runOf(t, runId)).status).toBe("pending");
+      await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    }
+    expect((await runOf(t, runId)).status).toBe("pending");
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("production_submit_failed");
+    expect(await execCount(t)).toBe(0);
+  });
+
+  it("fails explicitly, never sending a default version, when the snapshot has no readable schemaVersion", async () => {
+    const t = convexTest(schema, modules);
+    const { missionId, runId } = await seedPendingRun(t, "make_clip");
+    await t.run(async (ctx) => {
+      const { schemaVersion: _dropped, ...snapshot } = (await ctx.db.get(missionId))!.recipeSnapshot!;
+      await ctx.db.patch(missionId, { recipeSnapshot: snapshot });
+    });
+    const mcp = fakeProductionMcp();
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("schema_version_missing");
+    expect(await execCount(t)).toBe(0);
+    expect(mcp.called("validate_manifest")).toEqual([]);
+  });
+
+  it("records the version as stale when the MCP reports its supported version as a number", async () => {
+    const t = convexTest(schema, modules);
+    const { missionId } = await seedPendingRun(t, "make_clip");
+    const { recipeId } = await seedVersionAndSchedule(t, missionId);
+    fakeProductionMcp({ get_content_schema: [failing("conflict", "schema_version_mismatch", { details: { supportedSchemaVersion: 2 } })] });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: "2" })]);
+  });
 });

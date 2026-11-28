@@ -262,6 +262,33 @@ export const recordProductionSubmitFailure = internalMutation({
   },
 });
 
+/**
+ * Counts one transient failure met at dispatch, before the Agent ran (ADR-092), and returns how many there are. The
+ * Run stays `dispatching`: the caller decides between `releaseToPending` and a failure.
+ */
+export const recordDispatchFailure = internalMutation({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args): Promise<number> => {
+    const run = await ctx.db.get(args.runId);
+    if (!run) throw new Error(`Run not found: ${args.runId}`);
+    const dispatchAttempts = (run.dispatchAttempts ?? 0) + 1;
+    await ctx.db.patch(args.runId, { dispatchAttempts, updatedAt: Date.now() });
+    return dispatchAttempts;
+  },
+});
+
+/** Puts a `dispatching` Run back to `pending`, nothing having run, so the next tick dispatches it again. */
+export const releaseToPending = internalMutation({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run) throw new Error(`Run not found: ${args.runId}`);
+    if (run.status !== "dispatching") throw new Error(`illegal transition: releaseToPending from status ${run.status}`);
+    await ctx.db.patch(args.runId, { status: "pending", dispatchedAt: undefined, updatedAt: Date.now() });
+    return null;
+  },
+});
+
 export const markAwaitingJob = internalMutation({
   args: {
     runId: v.id("runs"),
