@@ -81,7 +81,7 @@ describe("classifyMcpFailure", () => {
     ],
     [
       "schema version mismatch",
-      { errorCategory: "conflict", errorCode: "schema_version_mismatch", details: { schemaVersion: 2 } },
+      { errorCategory: "conflict", errorCode: "schema_version_mismatch", details: { schemaVersion: "2" } },
       "schema_version_mismatch",
     ],
     ["retryable external api", { errorCategory: "external_api", isRetryable: true }, "transient"],

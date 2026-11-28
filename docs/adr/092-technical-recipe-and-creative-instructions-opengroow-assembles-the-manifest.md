@@ -9,7 +9,7 @@ A Production Recipe holds creative text only (`prompt`, `instructions`, `constra
 ## Vocabulary
 
 - **Production Recipe** = **Technical Recipe** + **Creative Instructions**. The Technical Recipe is not an entity: it has no table, no identity and no lifecycle. It is the `technicalRecipe` part of a Recipe Version, next to the Creative Instructions (`instructions`, `constraints`).
-- **Production Manifest** = Technical Recipe + **Production Content** + `schemaVersion`. On the wire the MCP names the first two `recipe` and `content`.
+- **Production Manifest** = Technical Recipe + **Production Content** + `schemaVersion` (an opaque string, copied verbatim from the MCP's answer into the Version, the Recipe Snapshot and the manifest; never parsed or compared). On the wire the MCP names the first two `recipe` and `content`.
 - **Recipe Schema** and **Content Schema** are the MCP's. The word "manifest" alone keeps its meaning of Template manifest: the Production Manifest is always written in full.
 
 ## Decision

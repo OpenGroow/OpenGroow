@@ -23,21 +23,24 @@ export function productionDeclarationFor(
   return manifest?.missionTypes?.find((entry) => entry.type === missionType)?.production;
 }
 
-/** The Recipe Schema version a Recipe Snapshot was validated against, or undefined when it has no readable one. */
-export function snapshotSchemaVersion(snapshot: { schemaVersion?: number | undefined }): number | undefined {
-  return Number.isInteger(snapshot.schemaVersion) ? snapshot.schemaVersion : undefined;
+/**
+ * The Recipe Schema version a Recipe Snapshot was validated against, or undefined when it has none. The version is an
+ * opaque string (the MCP's contract): it is never parsed or compared, only copied.
+ */
+export function snapshotSchemaVersion(snapshot: { schemaVersion?: string | undefined }): string | undefined {
+  return typeof snapshot.schemaVersion === "string" && snapshot.schemaVersion !== "" ? snapshot.schemaVersion : undefined;
 }
 
 /**
  * The Production Manifest: the snapshot's Technical Recipe exactly as stored, the Production Content the Agent wrote,
- * and the Recipe Schema version the recipe was written for. The wire carries the version as text. The version is never
+ * and the Recipe Schema version the recipe was written for. The version is an opaque string, copied verbatim. The version is never
  * defaulted: a snapshot without one is refused before this is called.
  */
 export function assembleProductionManifest(
-  snapshot: { technicalRecipe: Record<string, unknown>; schemaVersion: number },
+  snapshot: { technicalRecipe: Record<string, unknown>; schemaVersion: string },
   content: Record<string, unknown>,
 ): ProductionManifest {
-  return { schemaVersion: String(snapshot.schemaVersion), recipe: snapshot.technicalRecipe, content };
+  return { schemaVersion: snapshot.schemaVersion, recipe: snapshot.technicalRecipe, content };
 }
 
 /** The Production Agent's successful result file: the Production Content and the text part of the Publishable. */

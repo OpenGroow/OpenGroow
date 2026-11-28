@@ -63,7 +63,7 @@ describe("installing a version 3 package", () => {
       scenes: [{ layout: "title-over-footage", durationSeconds: 8 }],
       output: { width: 1080, height: 1920 },
     });
-    expect(quick?.schemaVersion).toBe(1);
+    expect(quick?.schemaVersion).toBe("1");
   });
 
   it("refuses a package with a missing recipe file, storing nothing", async () => {

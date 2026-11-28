@@ -25,16 +25,3 @@ export async function latestValidation(ctx: QueryCtx, recipeId: Id<"productionRe
 export async function isVersionUsable(ctx: QueryCtx, recipeId: Id<"productionRecipes">, version: number): Promise<boolean> {
   return (await latestValidation(ctx, recipeId, version))?.status === "accepted";
 }
-
-/** The Recipe Schema version as the number a Version stores, or undefined when the MCP's one is not a whole number. */
-export function schemaVersionNumber(schemaVersion: string): number | undefined {
-  const n = Number(schemaVersion);
-  return schemaVersion.trim() !== "" && Number.isInteger(n) ? n : undefined;
-}
-
-/** The same, refusing a version that cannot be read: a Version is never stored without its Recipe Schema version. */
-export function requireSchemaVersionNumber(schemaVersion: string): number {
-  const n = schemaVersionNumber(schemaVersion);
-  if (n === undefined) throw new Error(`The Recipe Schema version "${schemaVersion}" is not a whole number: the recipe cannot be stored`);
-  return n;
-}

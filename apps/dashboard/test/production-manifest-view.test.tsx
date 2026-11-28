@@ -8,7 +8,7 @@ import { ProductionManifestView } from "../src/components/production-manifest-vi
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const MANIFEST = { schemaVersion: 2, recipe: { layout: "split", style: { palette: "warm" } }, content: { title: "Example title", scenes: [1, 2] } };
+const MANIFEST = { schemaVersion: "2", recipe: { layout: "split", style: { palette: "warm" } }, content: { title: "Example title", scenes: [1, 2] } };
 
 describe("ProductionManifestView", () => {
   let container: HTMLDivElement;

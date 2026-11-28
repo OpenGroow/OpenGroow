@@ -48,8 +48,24 @@ export function stubProductionMcp(options: FakeMcpOptions = {}): FakeMcp {
       const rpc = JSON.parse(init.body) as { params: { name: string; arguments: Record<string, unknown> } };
       const { name, arguments: args } = rpc.params;
       fake.calls.push({ tool: name, args, authorization: init.headers.Authorization ?? null });
-      const schemaVersion = fake.options.schemaVersion ?? "1";
+      const schemaVersion = fake.options.schemaVersion ?? "2";
       if (name === "get_recipe_schema") return ok({ schemaVersion, schema: { type: "object", required: ["scenes"] } });
+      if (name === "get_content_schema") return ok({ schemaVersion, schema: { type: "object" } });
+      if (name === "validate_manifest") {
+        // The version is an opaque string: a number (or any other version than the server's) is a mismatch.
+        const manifest = args.manifest as Record<string, unknown> | undefined;
+        if (manifest?.schemaVersion !== schemaVersion) {
+          return toolError({
+            isError: true,
+            errorCategory: "conflict",
+            errorCode: "schema_version_mismatch",
+            isRetryable: false,
+            message: "Schema version mismatch",
+            details: { supportedSchemaVersion: schemaVersion },
+          });
+        }
+        return ok({ valid: true, schemaVersion });
+      }
       if (name === "validate_recipe") {
         if (fake.options.versionMismatch) {
           return toolError({

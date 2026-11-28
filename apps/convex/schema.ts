@@ -452,7 +452,7 @@ export default defineSchema({
         // ADR-092: a full copy of the Technical Recipe of the version, and the Recipe Schema version it is
         // written for. Absent on a Mission made before it, and on a Mission type without `production`.
         technicalRecipe: v.optional(technicalRecipeV),
-        schemaVersion: v.optional(v.number()),
+        schemaVersion: v.optional(v.string()),
         instructions: v.string(),
         constraints: v.array(v.string()),
       }),
@@ -848,7 +848,7 @@ export default defineSchema({
     // ADR-092: the complete technical configuration and the Recipe Schema version it is written for, written once
     // with the version like the Creative Instructions: a version is never patched. Absent on a version written before.
     technicalRecipe: v.optional(technicalRecipeV),
-    schemaVersion: v.optional(v.number()),
+    schemaVersion: v.optional(v.string()),
     instructions: v.string(),
     constraints: v.array(v.string()),
     createdAt: v.number(),

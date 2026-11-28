@@ -32,7 +32,7 @@ const contentArgs = {
 export type RecipeContent = {
   prompt?: string;
   technicalRecipe?: Record<string, unknown>;
-  schemaVersion?: number;
+  schemaVersion?: string;
   instructions: string;
   constraints: string[];
 };

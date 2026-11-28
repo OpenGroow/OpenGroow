@@ -81,7 +81,7 @@ describe("MissionRunShell", () => {
   });
 
   it("shows the Run's stored Production Manifest read-only on every Run tab", async () => {
-    const manifest = { schemaVersion: 2, recipe: { layout: "split" }, content: { title: "Example" } };
+    const manifest = { schemaVersion: "2", recipe: { layout: "split" }, content: { title: "Example" } };
     useQueryMock.mockImplementation((key: string) =>
       key === "missions.get" ? { type: "create_letter_video" } : { templateId: "@example/video", missionId: "mission-1", production: { manifest, submitAttempts: 0 } },
     );

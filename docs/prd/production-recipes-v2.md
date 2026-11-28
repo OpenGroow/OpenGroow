@@ -62,7 +62,7 @@ A permanent prompt is Technical Recipe; a generation instruction is Creative Ins
 
 Fixed names, not declared: `get_recipe_schema()`, `validate_recipe(recipe)`, `get_content_schema(recipe)`, `validate_manifest(manifest)`. The production tool is declared (`produceTool`) and takes the Production Manifest and an idempotency key.
 
-- Every schema response carries `schemaVersion`; the Production Manifest repeats it.
+- Every schema response carries `schemaVersion`, an opaque string (`"2"`, `"2.1"`, `"2025-01"`): never parsed or compared, only copied verbatim. The Production Manifest repeats it as the same string; a number is a `schema_version_mismatch` for the MCP. A missing one is an explicit failure (`schema_version_missing`), never a default.
 - **Errors use the existing MCP error contract v1** (`errorCategory`, `errorCode`, `isRetryable`, `retry`, `issues`). The four classes OpenGroow tells apart are fixed:
 
   | Class | `errorCategory` / `errorCode` | OpenGroow's reaction |

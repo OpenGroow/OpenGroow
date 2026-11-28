@@ -106,7 +106,7 @@ describe("provisioning a Technical Recipe", () => {
     expect(quick).toMatchObject({
       version: 1,
       technicalRecipe: QUICK_TECHNICAL_RECIPE,
-      schemaVersion: 1,
+      schemaVersion: "1",
       constraints: ["Title under 40 characters"],
     });
     expect(quick.prompt).toBeUndefined();
@@ -144,7 +144,7 @@ describe("provisioning a Technical Recipe", () => {
     const quick = await recipeNamed(owner, "Quick clip");
     const { recipeId } = await owner.mutation(api.production_recipes.duplicate, { instanceId: PROJECT, recipeId: quick._id });
     const copy = (await owner.query(api.production_recipes.get, { instanceId: PROJECT, recipeId }))!;
-    expect(copy.latest).toMatchObject({ technicalRecipe: QUICK_TECHNICAL_RECIPE, schemaVersion: 1 });
+    expect(copy.latest).toMatchObject({ technicalRecipe: QUICK_TECHNICAL_RECIPE, schemaVersion: "1" });
     expect(await versionRows(t)).toHaveLength(4);
   });
 });
@@ -164,7 +164,7 @@ describe("the Recipe Snapshot of a Mission", () => {
       recipeName: "Quick clip",
       version: 1,
       technicalRecipe: QUICK_TECHNICAL_RECIPE,
-      schemaVersion: 1,
+      schemaVersion: "1",
       instructions: "Write the title and the voice-over from the Mission Brief.",
       constraints: ["Title under 40 characters"],
     });
