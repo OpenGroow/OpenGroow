@@ -7,14 +7,13 @@ import { ownedRecipe } from "./production_recipe_reads.js";
 import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } from "./production_recipes.js";
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { productionOf, schemaVersionNumber, type ValidationStatus } from "./recipe_validation_reads.js";
+import { technicalRecipeV, validationIssuesV } from "./schema.js";
+import { productionOf, requireSchemaVersionNumber, type ValidationStatus } from "./recipe_validation_reads.js";
 
 // Validation of Recipe Versions by the production MCP (ADR-092, #238). The record is append-only and separate from
 // the version, which is never patched. A version of a Mission type that declares `production` is usable when its
 // latest record is `accepted`. No MCP call is made here: the Node actions of recipe_validation_node.ts call the MCP
 // and hand the outcome to the mutations below.
-
-const issuesV = v.optional(v.array(v.any()));
 
 /** Appends a validation record. A record that is not `accepted` pauses the Schedules using the recipe. */
 async function appendRecord(
@@ -49,11 +48,11 @@ async function appendRecord(
  * pauses its Schedules. The version itself is never patched.
  */
 export const recordStaleFromRun = internalMutation({
-  args: { recipeId: v.id("productionRecipes"), version: v.number(), schemaVersion: v.string() },
+  args: { recipeId: v.id("productionRecipes"), version: v.number(), schemaVersion: v.union(v.string(), v.number()) },
   handler: async (ctx, args) => {
     const recipe = await ctx.db.get(args.recipeId);
     if (!recipe) return null;
-    await appendRecord(ctx, recipe, { version: args.version, status: "stale", schemaVersion: args.schemaVersion });
+    await appendRecord(ctx, recipe, { version: args.version, status: "stale", schemaVersion: String(args.schemaVersion) });
     return null;
   },
 });
@@ -92,7 +91,7 @@ export const insertValidatedVersion = internalMutation({
   args: {
     instanceId: v.string(),
     recipeId: v.id("productionRecipes"),
-    technicalRecipe: v.record(v.string(), v.any()),
+    technicalRecipe: technicalRecipeV,
     schemaVersion: v.string(),
     instructions: v.string(),
     constraints: v.array(v.string()),
@@ -106,7 +105,7 @@ export const insertValidatedVersion = internalMutation({
       recipe,
       cleanContent({
         technicalRecipe: args.technicalRecipe,
-        ...(schemaVersionNumber(args.schemaVersion) === undefined ? {} : { schemaVersion: schemaVersionNumber(args.schemaVersion)! }),
+        schemaVersion: requireSchemaVersionNumber(args.schemaVersion),
         instructions: args.instructions,
         constraints: args.constraints,
       }),
@@ -123,7 +122,7 @@ export const recordValidation = internalMutation({
     version: v.number(),
     status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
     schemaVersion: v.string(),
-    issues: issuesV,
+    issues: validationIssuesV,
   },
   handler: async (ctx, args) => {
     const recipe = await ctx.db.get(args.recipeId);
@@ -214,7 +213,7 @@ export const insertValidatedRecipe = internalMutation({
     missionType: v.string(),
     name: v.string(),
     description: v.string(),
-    technicalRecipe: v.record(v.string(), v.any()),
+    technicalRecipe: technicalRecipeV,
     schemaVersion: v.string(),
     instructions: v.string(),
     constraints: v.array(v.string()),
@@ -234,7 +233,7 @@ export const insertValidatedRecipe = internalMutation({
       recipe,
       cleanContent({
         technicalRecipe: args.technicalRecipe,
-        ...(schemaVersionNumber(args.schemaVersion) === undefined ? {} : { schemaVersion: schemaVersionNumber(args.schemaVersion)! }),
+        schemaVersion: requireSchemaVersionNumber(args.schemaVersion),
         instructions: args.instructions,
         constraints: args.constraints,
       }),

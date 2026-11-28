@@ -155,6 +155,8 @@ const runSharedFields = {
       submitClaimedAt: v.optional(v.number()),
     }),
   ),
+  // Transient failures met at dispatch before the Agent ran (ADR-092): the budget of the Content Schema call.
+  dispatchAttempts: v.optional(v.number()),
   // Strategic Review Runs only (ADR-085, issue #166): the analysis period and
   // the base Review pinned by Convex when the Run starts, never taken from the
   // Agent. Written once at creation (a retried Run copies them), so every
@@ -263,7 +265,10 @@ const runSharedFields = {
  * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written. OpenGroow never reads
  * inside it, so only its being an object is a rule here.
  */
-const technicalRecipeV = v.record(v.string(), v.any());
+export const technicalRecipeV = v.record(v.string(), v.any());
+
+/** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
+export const validationIssuesV = v.optional(v.array(v.any()));
 
 export default defineSchema({
   ...publisherTables,
@@ -860,7 +865,7 @@ export default defineSchema({
     schemaVersion: v.string(),
     validatedAt: v.number(),
     // The MCP's issues as reported, on a rejection.
-    issues: v.optional(v.array(v.any())),
+    issues: validationIssuesV,
   }).index("by_recipe_version", ["recipeId", "version", "validatedAt"]),
   // The last Recipe Schema read from a Template's production server, for reading when the MCP cannot be reached.
   // One row per (Project, Template, server). It never decides validity: only the MCP does.

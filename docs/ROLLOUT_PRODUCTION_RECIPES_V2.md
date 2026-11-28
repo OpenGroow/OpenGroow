@@ -24,3 +24,9 @@ A Mission type that declares no `production` keeps the former pipeline (the Agen
 - **Hub release**: publish `groowhub-cli`, then the version 3 Templates (steps 2 and 3). Nothing is published from this repository by the clean-up.
 - **Narrow `isDefault`** in `apps/convex/schema.ts` (`productionRecipes`): remove the `isDefault: v.optional(v.boolean())` field only after `dropRecipeDefaultFlag` has completed on every deployment (cloud and every self-host that upgraded). Then `dropRecipeDefaultFlag` itself and its test can go.
 - **Delete the former pipeline** once no Template (official or hub) declares a Mission type without `production` among the creative ones, and none uses `runContext` or `generativeMcpCall`.
+
+## Known limits
+
+- **Technical Recipe and tool-declaring Agents**: the Technical Recipe is never rendered in `context.md`, so an Agent that declares tools (not a `production` Mission type) cannot read it. Only the production pipeline and the Recipe Editor use it.
+- **Isolation and shared servers**: the runtime's MCP list is one list for the Project. The resynchronisation removes a server a `production` names even when another active Agent records the same key (the reference-count rule of deactivation protects ordinary keys only). The other Agent's record is untouched; its own next push merges the entry again if its Template exposes the server.
+- **Transient failure at dispatch**: the Content Schema call is retried at the next tick, within the same bounded budget as the submission (ADR-033), and the Run stays `pending` meanwhile. The dispatch tick stops at that Run, so other pending Runs wait for the next tick.

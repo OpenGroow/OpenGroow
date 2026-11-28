@@ -8,7 +8,6 @@ import { productionServerNames } from "./mcp_servers.js";
 import { sendAndAwait } from "./runtime_calls.js";
 import {
   getByInstanceAndTemplateQuery,
-  listActiveByInstanceQuery,
   recordIsolationMutation,
 } from "./shared_refs.js";
 
@@ -19,9 +18,11 @@ export type IsolationResult = { ok: true } | { ok: false; errorMessage: string }
  * `production` names is not exposed to the Agent, so a key it still records
  * for one is removed from the runtime (`removeMcpServers` deletes the whole
  * entry, header included). The runtime's MCP servers are one list for the
- * Project: a key another active Agent also records stays. The Agent's recorded
- * keys change only once the removal is confirmed; a failure keeps the key
- * (production Runs stay refused) and is stored for the owner.
+ * Project, so the entry is removed even when another active Agent records the
+ * same key (the reference-count rule of deactivation protects ordinary keys,
+ * not a server a `production` names). The Agent's recorded keys change only
+ * once the removal is confirmed; a failure keeps the key (production Runs stay
+ * refused) and is stored for the owner.
  */
 export async function resyncMcpIsolation(
   ctx: ActionCtx,
@@ -41,12 +42,10 @@ export async function resyncMcpIsolation(
     return { ok: true };
   }
 
-  const active = await ctx.runQuery(listActiveByInstanceQuery, { instanceId });
-  const holders = new Map<string, number>();
-  for (const other of active) {
-    for (const key of other.mcpServerKeys) holders.set(key, (holders.get(key) ?? 0) + 1);
-  }
-  const keysToRemove = stale.filter((key) => holders.get(key) === 1);
+  // Unlike an ordinary key at deactivation, no reference count applies: a production-declared server is never left
+  // exposed in the Project's runtime, whoever else records it. Another Agent of a Template that declares no production
+  // for it may merge it again at its own next push; that is its own configuration, not this Agent's.
+  const keysToRemove = stale;
 
   if (keysToRemove.length > 0) {
     let errorMessage: string | undefined;

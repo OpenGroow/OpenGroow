@@ -249,15 +249,29 @@ describe("production server isolation (ADR-092)", () => {
     expect(agent.isolationError).toBeUndefined();
   });
 
-  it("keeps a key another active Agent still holds, but stops recording it for this Agent", async () => {
+  it("removes the production server from the Project's runtime even when another active Agent records it", async () => {
     await seedLegacyRuntime();
+    const t = await seed({ extraAgents: [{ templateId: "plain", keys: [PRODUCTION_SERVER] }] });
+
+    const outcomes = await t.action(internal.project_agents_node.reconcileInstanceAgents, { instanceId: PROJECT, templateId: TEMPLATE });
+
+    // The runtime list is Project-wide: a production-declared server is never left exposed, whoever else records it.
+    expect(outcomes).toEqual([{ templateId: TEMPLATE, status: "refreshed" }]);
+    expect(Object.keys(await readServers())).toEqual([OTHER_SERVER]);
+    expect((await agentRecord(t)).mcpServerKeys).toEqual([OTHER_SERVER]);
+  });
+
+  it("with the removal failing and another Agent holding the key, keeps this Agent's record and the refusal", async () => {
+    await seedLegacyRuntime();
+    runtime.failRemove = true;
     const t = await seed({ extraAgents: [{ templateId: "plain", keys: [PRODUCTION_SERVER] }] });
 
     await t.action(internal.project_agents_node.reconcileInstanceAgents, { instanceId: PROJECT, templateId: TEMPLATE });
 
-    expect(Object.keys(await readServers()).sort()).toEqual([PRODUCTION_SERVER, OTHER_SERVER]);
-    expect((await agentRecord(t)).mcpServerKeys).toEqual([OTHER_SERVER]);
-    expect((await agentRecord(t, "plain")).mcpServerKeys).toEqual([PRODUCTION_SERVER]);
+    expect(Object.keys(await readServers())).toContain(PRODUCTION_SERVER);
+    const agent = await agentRecord(t);
+    expect(agent.mcpServerKeys).toContain(PRODUCTION_SERVER);
+    expect(agent.isolationError).toMatch(/clip-mcp.*gateway unreachable/);
   });
 
   it("refuses a production Run while the Agent still records the server", async () => {

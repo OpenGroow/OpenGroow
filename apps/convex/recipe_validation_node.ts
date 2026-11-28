@@ -9,7 +9,8 @@ import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
 import { McpToolError, classifyMcpFailure } from "./mcp_errors.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/external_job_poll_node.js";
-import { productionOf } from "./recipe_validation_reads.js";
+import { productionOf, schemaVersionNumber } from "./recipe_validation_reads.js";
+import { technicalRecipeV } from "./schema.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
 // revalidation, the validation of Bundled Recipes, and the Recipe Schema cache. No mutation calls an MCP: the outcome
@@ -60,7 +61,7 @@ function failureOf(err: unknown): Failure {
       return { ok: false, kind: "rejected", message: envelope?.message ?? message, issues: (envelope?.issues ?? []) as Issue[] };
     case "schema_version_mismatch": {
       const supported = envelope?.details?.supportedSchemaVersion;
-      return { ok: false, kind: "stale", message: envelope?.message ?? message, ...(typeof supported === "string" ? { supportedSchemaVersion: supported } : {}) };
+      return { ok: false, kind: "stale", message: envelope?.message ?? message, ...(typeof supported === "string" || typeof supported === "number" ? { supportedSchemaVersion: String(supported) } : {}) };
     }
     case "transient":
       return { ok: false, kind: "unavailable", message };
@@ -104,6 +105,10 @@ async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: R
   if (body.valid !== true || typeof body.schemaVersion !== "string") {
     return { ok: false, kind: "error", message: "The production server gave an answer that cannot be read" };
   }
+  // A Version is stored with its Recipe Schema version as a number: one that is not a whole number is refused here.
+  if (schemaVersionNumber(body.schemaVersion) === undefined) {
+    return { ok: false, kind: "error", message: `The production server answered a Recipe Schema version that cannot be read ("${body.schemaVersion}"): the recipe was not saved` };
+  }
   return { schemaVersion: body.schemaVersion };
 }
 
@@ -134,7 +139,7 @@ export const saveVersion = action({
   args: {
     instanceId: v.string(),
     recipeId: v.id("productionRecipes"),
-    technicalRecipe: v.record(v.string(), v.any()),
+    technicalRecipe: technicalRecipeV,
     instructions: v.string(),
     constraints: v.array(v.string()),
   },
