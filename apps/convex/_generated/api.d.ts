@@ -168,6 +168,8 @@ import type * as recipe_generation_run_file from "../recipe_generation_run_file.
 import type * as recipe_generation_shared from "../recipe_generation_shared.js";
 import type * as recipe_generation_views from "../recipe_generation_views.js";
 import type * as recipe_proposal from "../recipe_proposal.js";
+import type * as recipe_validation from "../recipe_validation.js";
+import type * as recipe_validation_node from "../recipe_validation_node.js";
 import type * as recipe_usage from "../recipe_usage.js";
 import type * as run_parent from "../run_parent.js";
 import type * as run_result from "../run_result.js";
@@ -394,6 +396,8 @@ declare const fullApi: ApiFromModules<{
   recipe_generation_shared: typeof recipe_generation_shared;
   recipe_generation_views: typeof recipe_generation_views;
   recipe_proposal: typeof recipe_proposal;
+  recipe_validation: typeof recipe_validation;
+  recipe_validation_node: typeof recipe_validation_node;
   recipe_usage: typeof recipe_usage;
   run_parent: typeof run_parent;
   run_result: typeof run_result;

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import type { AgentTemplate } from "@opengroow/agent-templates";
@@ -8,6 +9,7 @@ import { isRecipeTarget, validateRecipeTarget } from "./production_recipe_rules.
 import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
+import { latestValidation, productionOf } from "./recipe_validation_reads.js";
 
 // Production Recipes (issue #137, ADR-088): a first-class entity of the Project, independent of any Creative
 // Family. A recipe is an identity; each save appends an immutable Recipe Version. Every read and write resolves
@@ -128,6 +130,16 @@ function recipeView(recipe: Doc<"productionRecipes">) {
   };
 }
 
+/** A version with its validation: the latest record of the MCP, and whether it makes the version usable. */
+async function versionWithValidation(ctx: QueryCtx, version: Doc<"productionRecipeVersions">) {
+  const record = await latestValidation(ctx, version.recipeId, version.version);
+  return {
+    ...versionView(version),
+    validation: record ? { status: record.status, schemaVersion: record.schemaVersion, validatedAt: record.validatedAt, issues: record.issues } : null,
+    usable: record?.status === "accepted",
+  };
+}
+
 function versionView(version: Doc<"productionRecipeVersions">) {
   return {
     version: version.version,
@@ -189,6 +201,11 @@ export const saveVersion = mutation({
     await ownerIdFor(ctx, args.instanceId);
     const recipe = await requireOwnedRecipe(ctx, args.instanceId, args.recipeId);
     requireCustom(recipe, "edited");
+    // A Mission type produced through the MCP saves through the Recipe Editor's action, which validates first.
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
+    if (template && productionOf(template.manifest, recipe.missionType)) {
+      throw new Error("A recipe for a production Mission type is saved with its validation by the production server: use the Recipe Editor");
+    }
     return await appendVersion(ctx, recipe, cleanContent(args));
   },
 });
@@ -232,7 +249,12 @@ export const duplicate = mutation({
       description: source.description,
     });
     const recipe = (await ctx.db.get(recipeId))!;
-    await appendVersion(ctx, recipe, cleanContent(latest));
+    const version = await appendVersion(ctx, recipe, cleanContent(latest));
+    // The copy has the source's Technical Recipe but not its validation: an action validates it (no MCP call here).
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, source.templateId);
+    if (latest.technicalRecipe !== undefined && template && productionOf(template.manifest, source.missionType)) {
+      await ctx.scheduler.runAfter(0, internal.recipe_validation_node.validateVersion, { recipeId, version });
+    }
     return { recipeId };
   },
 });
@@ -335,7 +357,13 @@ export const get = query({
     const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
     if (!recipe) return null;
     const latest = await latestVersion(ctx, recipe._id);
-    return { ...recipeView(recipe), latest: latest ? versionView(latest) : null };
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
+    return {
+      ...recipeView(recipe),
+      // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
+      production: template ? productionOf(template.manifest, recipe.missionType) !== undefined : false,
+      latest: latest ? await versionWithValidation(ctx, latest) : null,
+    };
   },
 });
 
@@ -350,7 +378,7 @@ export const listVersions = query({
       .withIndex("by_recipe_version", (q) => q.eq("recipeId", args.recipeId))
       .order("desc")
       .take(VERSION_LIST_CAP);
-    return versions.map(versionView);
+    return await Promise.all(versions.map((version) => versionWithValidation(ctx, version)));
   },
 });
 

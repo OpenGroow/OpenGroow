@@ -847,6 +847,29 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_recipe_version", ["recipeId", "version"]),
+  // The validation of a Recipe Version by the production MCP (ADR-092): append-only and separate from the version,
+  // which is never patched. A version is usable when its latest record is `accepted`. Revalidating appends a record.
+  recipeVersionValidations: defineTable({
+    instanceId: v.string(),
+    recipeId: v.id("productionRecipes"),
+    version: v.number(),
+    status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
+    // The Recipe Schema version the MCP validated against, as the MCP wrote it.
+    schemaVersion: v.string(),
+    validatedAt: v.number(),
+    // The MCP's issues as reported, on a rejection.
+    issues: v.optional(v.array(v.any())),
+  }).index("by_recipe_version", ["recipeId", "version", "validatedAt"]),
+  // The last Recipe Schema read from a Template's production server, for reading when the MCP cannot be reached.
+  // One row per (Project, Template, server). It never decides validity: only the MCP does.
+  recipeSchemaCache: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    schemaVersion: v.string(),
+    schema: v.any(),
+    fetchedAt: v.number(),
+  }).index("by_target", ["instanceId", "templateId", "server"]),
   // Sources (issue #529, ADR-051): the generic, append-only successor of
   // Observations, ingested by Convex from a SourceJob Run's result file.
   // `label` and `family` are copied from the Template's declaration, never

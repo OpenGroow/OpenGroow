@@ -30,6 +30,7 @@ vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
   useQuery: (key: string) => (key === "recipes.list" ? recipes : key === "recipes.get" ? recipe : key === "recipes.listVersions" ? versions : key === "recipes.listTargets" ? targets : key === "analytics.summary" ? summary : undefined),
   useMutation: (key: string) => mutations[key],
+  useAction: () => vi.fn(),
   useConvex: () => ({ query: convexQuery }),
 }));
 vi.mock("@convex/_generated/api", () => ({
@@ -47,6 +48,8 @@ vi.mock("@convex/_generated/api", () => ({
       duplicate: "recipes.duplicate",
     },
     recipe_generation: { generateRecipe: "generation.generate" },
+    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate", refreshSchema: "validation.refresh" },
+    recipe_validation: { cachedSchema: "validation.cached" },
     recipe_generation_views: { listGenerations: "generation.list" },
     creative_families: { list: "families.list" },
     sources: { listByInstance: "sources.list" },
