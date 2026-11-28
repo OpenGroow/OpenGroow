@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "seo-reject-first",
   "name": "SEO Agent (reject-first fixture)",
   "description": "Test fixture: review actions declared with \"reject\" before \"approve\", both gated on to_validate.",

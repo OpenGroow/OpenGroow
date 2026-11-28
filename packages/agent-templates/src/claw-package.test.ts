@@ -92,7 +92,7 @@ describe("clawPackageToTemplate — SEO fixture as a Claw package (issue #649)",
 
   it("records the profile schema version on the manifest, not the Claw one", () => {
     const result = clawPackageToTemplate(readPackage("seo"));
-    expect(result.ok && result.template.manifest.schemaVersion).toBe(2);
+    expect(result.ok && result.template.manifest.schemaVersion).toBe(3);
   });
 });
 
@@ -170,7 +170,7 @@ describe("clawPackageToTemplate — schemaVersion", () => {
   });
 
   it("refuses a newer schema version, naming it and the accepted one", () => {
-    expectRefused(profile("", "schemaVersion: 3"), "schemaVersion", "3", "1 and 2");
+    expectRefused(profile("", "schemaVersion: 4"), "schemaVersion", "4", "1, 2 and 3");
   });
 
   it("refuses schema version 0, which never shipped", () => {

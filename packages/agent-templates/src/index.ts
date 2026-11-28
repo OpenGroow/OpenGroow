@@ -11,7 +11,8 @@ import { validateJobTypeDeclarations } from "./job-declarations";
 import { findUnknownManifestKey } from "./manifest-keys";
 import { exclusiveResourcesProblem } from "./exclusive-resources";
 import { missionTypeContractProblem } from "./bundled-recipes";
-import { SUPPORTED_PROFILE_SCHEMA_VERSIONS } from "./schema-version";
+import { productionServerProblem } from "./production-contract";
+import { SUPPORTED_PROFILE_SCHEMA_VERSIONS, describeSupportedVersions } from "./schema-version";
 import { validateRunContext } from "./run-context";
 
 /**
@@ -39,6 +40,7 @@ export type {
   BlockerResolutionKind,
   BundledRecipe,
   BundledRecipeDeclaration,
+  MissionTypeProduction,
   MissionTypeKind,
   ConfigCompletenessStatus,
   ExternalJobHandoff,
@@ -496,7 +498,7 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
   if (typeof schemaVersion !== "number" || !SUPPORTED_PROFILE_SCHEMA_VERSIONS.includes(schemaVersion)) {
     return {
       ok: false,
-      reason: `unsupported schemaVersion ${JSON.stringify(m.schemaVersion)}; OpenGroow reads schemaVersion ${SUPPORTED_PROFILE_SCHEMA_VERSIONS.join(" and ")}`,
+      reason: `unsupported schemaVersion ${JSON.stringify(m.schemaVersion)}; OpenGroow reads schemaVersion ${describeSupportedVersions()}`,
     };
   }
 
@@ -575,6 +577,12 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
     }
     const contractProblem = missionTypeContractProblem(validatedMissionTypes, schemaVersion);
     if (contractProblem) return { ok: false, reason: contractProblem };
+    const productionProblem = productionServerProblem({
+      mcpServers: m.mcpServers as McpServerConfig[],
+      missionTypes: validatedMissionTypes,
+      externalJobsByMissionType: (m as { externalJobsByMissionType?: Record<string, unknown> }).externalJobsByMissionType,
+    });
+    if (productionProblem) return { ok: false, reason: productionProblem };
     const instructionPaths = validatedMissionTypes.map((entry) => entry.agentsMd as string);
     if (new Set(instructionPaths).size !== instructionPaths.length) {
       return {

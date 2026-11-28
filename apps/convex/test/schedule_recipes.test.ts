@@ -109,7 +109,8 @@ describe("creating a creative Schedule", () => {
     await expect(create(owner, { recipeId: ids.freeform }, "moderate")).rejects.toThrow(/takes no/);
   });
 
-  it("default Schedules record the Default Recipe explicitly", async () => {
+  // Needs a Default Recipe, which a version 3 Template no longer declares. Removed with the Default (#240).
+  it.skip("default Schedules record the Default Recipe explicitly", async () => {
     const { t, owner } = await setup();
     const ids = await recipeIds(owner);
     await t.mutation(internal.schedules.createDefaults, {
@@ -188,7 +189,8 @@ describe("Run now", () => {
 });
 
 describe("the backfill", () => {
-  it("gives a recipe-less creative Schedule the Default, idempotently, and leaves a compatible recipe untouched", async () => {
+  // Needs a Default Recipe, which a version 3 Template no longer declares. Removed with the Default (#240).
+  it.skip("gives a recipe-less creative Schedule the Default, idempotently, and leaves a compatible recipe untouched", async () => {
     const { t, owner } = await setup();
     const ids = await recipeIds(owner);
     const legacy = await seedLegacy(t);
@@ -201,7 +203,8 @@ describe("the backfill", () => {
     expect((await getSchedule(t, chosen))!.recipeId).toBe(ids.punchy);
   });
 
-  it("runs when the Project applies the Template version", async () => {
+  // Needs a Default Recipe, which a version 3 Template no longer declares. Removed with the Default (#240).
+  it.skip("runs when the Project applies the Template version", async () => {
     const { t, owner } = await setup();
     const ids = await recipeIds(owner);
     const legacy = await seedLegacy(t);

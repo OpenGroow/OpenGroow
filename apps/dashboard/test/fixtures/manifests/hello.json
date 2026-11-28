@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "@opengroow/hello",
   "name": "Hello Agent",
   "description": "A minimal demo agent that reads its run file and writes a success result.",

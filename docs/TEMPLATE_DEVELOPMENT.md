@@ -136,7 +136,7 @@ Each type has its own `agentsMd`, so an Agent only reads the instructions of the
 
 ## Mission type kind and Bundled Recipes (ADR-091)
 
-The profile is `schemaVersion: 2`, for every Template (a Source or Strategy Template, with no Mission types, only changes its `schemaVersion`). Every Mission type declares `kind`, with no default and no third value:
+The profile is `schemaVersion: 2` here (version 3 below adds to it), for every Template (a Source or Strategy Template, with no Mission types, only changes its `schemaVersion`). Every Mission type declares `kind`, with no default and no third value:
 
 - `creative`: produces content, so a Production Recipe is required to create a Mission of it. It ships its own **Bundled Recipes**.
 - `operational`: anything else (engaging, linking). It declares no `recipes`.
@@ -177,11 +177,53 @@ constraints:                    # required, may be []
 
 The Default Recipe should be neutral and follow the Mission Brief, so that a user can create freeform content without choosing a recipe. The same folder, git, hub and link installs carry `recipes/` since a package is installed whole.
 
-`pnpm template:validate <folder>` (and the `groowhub-cli` in a hub's CI) refuses, with the Mission type and recipe named: a missing or invalid `kind`, a creative type with no `recipes`, no or two defaults, a duplicate id, a missing or unsafe recipe file (outside `recipes/`, `..`, absolute, another extension) or an invalid one, and a `recipes` declaration on an operational type. Fixtures: `packages/agent-templates/src/__fixtures__/claw/studio` (a valid v2 package) and `legacy` (a stored v1).
+`pnpm template:validate <folder>` (and the `groowhub-cli` in a hub's CI) refuses, with the Mission type and recipe named: a missing or invalid `kind`, a creative type with no `recipes`, no or two defaults, a duplicate id, a missing or unsafe recipe file (outside `recipes/`, `..`, absolute, another extension) or an invalid one, and a `recipes` declaration on an operational type. Fixtures: `packages/agent-templates/src/__fixtures__/claw/studio-v2` (a valid v2 package, still readable), `studio` and `production` (v3) and `legacy` (a stored v1).
+
+### Version 3: `production` and a Technical Recipe per Bundled Recipe (ADR-092)
+
+The profile is `schemaVersion: 3`. Everything above holds, with these changes:
+
+- A **creative** Mission type may declare `production: { server, produceTool }`: the MCP server (declared in `mcpServers`, not the Internal MCP) and the tool that takes the Production Manifest. Only a creative type may. Without it the Mission type keeps the former pipeline, unchanged.
+- **`default` is refused** in a recipe declaration: there is no Default Recipe, and exactly one default is no longer required. A Template ships several complete Bundled Recipes.
+- A recipe file may carry `technicalRecipe` (an object: the complete technical configuration, as the MCP's Recipe Schema defines it) and `schemaVersion` (a positive integer: the Recipe Schema version it is written for). Both are **required together for each recipe of a type that declares `production`**, and refused for a type that does not. `prompt` is refused: a permanent prompt belongs in `technicalRecipe`, guidance on writing in `instructions`. OpenGroow stores the Technical Recipe as written and never reads inside it; the validator does not check it against the Recipe Schema (it cannot reach the MCP).
+- **A server named by `production` is Convex-only for the whole Template**: a Mission type without `production` may not declare an External Job or a review on it.
+
+```yaml
+schemaVersion: 3
+mcpServers:
+  - name: video-mcp
+    transport: streamable-http
+    url: https://video.example.com/mcp
+missionTypes:
+  - type: make_clip
+    kind: creative
+    production:
+      server: video-mcp
+      produceTool: produce_clip
+    recipes:
+      - id: quick
+        path: recipes/make_clip/quick.yml
+```
+
+```yaml
+# recipes/make_clip/quick.yml
+name: Quick clip
+description: One scene, a title and a voice-over.
+schemaVersion: 1
+technicalRecipe:
+  scenes:
+    - layout: title-over-footage
+      durationSeconds: 8
+instructions: Write the title and the voice-over from the Mission Brief.
+constraints:
+  - Title under 40 characters
+```
+
+Installing the Template provisions each recipe with its Technical Recipe in Version 1 (a later change of the file adds exactly one Version; a Version is never patched). A Mission created with it stores a full copy of the Technical Recipe and its `schemaVersion` in its Recipe Snapshot, next to the Creative Instructions. Fixture: `packages/agent-templates/src/__fixtures__/claw/production`.
 
 ### Outdated versions
 
-A Template version stored under `schemaVersion: 1` is **outdated**. It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a version 1 package. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.
+A Template version stored under `schemaVersion: 1` or `2` is **outdated** (since version 3 a new Run starts from version 3 or above only). It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a package under version 1 or 2. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.
 
 ## A default Schedule
 

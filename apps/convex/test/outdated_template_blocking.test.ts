@@ -11,7 +11,7 @@ import { failRecipeGenerationRun } from "../recipe_generation";
 import { settleSourceJobRun } from "../source_jobs";
 import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
 
-// ADR-091 (ticket #210): a Template version below profile schemaVersion 2 is outdated. Nothing new starts from it,
+// ADR-091 (ticket #210): a Template version below profile schemaVersion 3 is outdated. Nothing new starts from it,
 // everything already produced stays readable, and a Schedule or Job skips its occurrences until the Template is updated.
 
 const modules = {
@@ -36,7 +36,7 @@ const TEMPLATE = "@example/writer";
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-outdated", subject: "owner-outdated" };
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 
-const writer = (schemaVersion: 1 | 2) =>
+const writer = (schemaVersion: 1 | 2 | 3) =>
   fixtureTemplate(TEMPLATE, { schemaVersion, missionTypes: [{ type: "write_post", kind: "operational", label: "Post", payload: "{}", agentsMd: "post.md" }] });
 
 type T = ReturnType<typeof convexTest>;
@@ -44,7 +44,7 @@ let t: T;
 let restoreRegistry: (() => void) | undefined;
 
 /** The Project's Template is installed at this schema version (installing the update replaces it). */
-function installWriter(schemaVersion: 1 | 2) {
+function installWriter(schemaVersion: 1 | 2 | 3) {
   restoreRegistry?.();
   restoreRegistry = installTemplateRegistry([PROJECT], [writer(schemaVersion)]);
 }
@@ -72,7 +72,7 @@ const createPost = () => owner().mutation(api.missions.create, { instanceId: PRO
 
 /** A Mission created while the Template was still current, with its first Run. */
 async function missionCreatedBeforeTheTemplateAged(): Promise<{ missionId: Id<"missions">; runId: Id<"runs"> }> {
-  installWriter(2);
+  installWriter(3);
   const created = await createPost();
   installWriter(1);
   return created;
@@ -87,10 +87,16 @@ describe("Mission creation and the new Runs of a Mission", () => {
     expect(await rows("projectCounters")).toEqual([]);
   });
 
+  it("refuses a Mission from a version 2 Template, readable but not runnable since version 3", async () => {
+    installWriter(2);
+    await expect(createPost()).rejects.toThrow(/outdated.*update/i);
+    expect(await rows("missions")).toEqual([]);
+  });
+
   it("creates a Mission once the Template is updated", async () => {
     installWriter(1);
     await expect(createPost()).rejects.toThrow();
-    installWriter(2);
+    installWriter(3);
     const { missionId, runId } = await createPost();
     expect(await t.run((ctx) => ctx.db.get(runId))).toMatchObject({ missionId, status: "pending" });
   });
@@ -147,7 +153,7 @@ describe("Schedules", () => {
     expect((await schedule(id)).lastError).toBeUndefined();
     expect((await schedule(id)).nextRunAt).toBeGreaterThan(NOW);
 
-    installWriter(2);
+    installWriter(3);
     await t.run((ctx) => ctx.db.patch(id, { nextRunAt: NOW - 1 }));
     await t.action(internal.schedules.tick, {});
 
@@ -171,7 +177,7 @@ describe("Jobs and Recipe Generation", () => {
   });
 
   it("skips a due Job pass and a queued Run now without a Run or an error, then runs again after the update", async () => {
-    installWriter(2);
+    installWriter(3);
     const id = await seedJob("strategic_review", { runNowAt: NOW - 10, runtime: { runNowRequestedAt: NOW - 10, runNowRestorePaused: false } });
     installWriter(1);
 
@@ -184,7 +190,7 @@ describe("Jobs and Recipe Generation", () => {
     expect(skipped.lastError).toBeUndefined();
     expect(skipped.nextRunAt).toBeGreaterThan(NOW);
 
-    installWriter(2);
+    installWriter(3);
     await t.run((ctx) => ctx.db.patch(id, { nextRunAt: NOW - 1 }));
     await t.mutation(internal.strategic_review_jobs.tick, {});
     expect(await rows("runs")).toHaveLength(1);
@@ -193,7 +199,7 @@ describe("Jobs and Recipe Generation", () => {
   describe("an automatic retry once the Template is outdated", () => {
     /** A Job of the type with one Run in flight, inserted while the Template was current; the Template then ages. */
     async function jobWithRunInFlight(type: Doc<"jobs">["type"], run: Partial<Doc<"runs">> = {}, runtime: Record<string, unknown> = {}) {
-      installWriter(2);
+      installWriter(3);
       const jobId = await seedJob(type);
       const runId = await t.run((ctx) => ctx.db.insert("runs", {
         jobId, ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, agentName: "writer", sessionKey: "s",
@@ -237,7 +243,7 @@ describe("Jobs and Recipe Generation", () => {
     });
 
     it("a Recipe Generation inserts no Run and its last try says why", async () => {
-      installWriter(2);
+      installWriter(3);
       const runId = await t.run((ctx) => ctx.db.insert("runs", {
         ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, agentName: "writer", sessionKey: "s", status: "failed",
         errorMessage: "invalid_result: bad", createdAt: NOW, updatedAt: NOW, recipeGeneration: { idea: "An idea", sourceIds: [], tryCount: 1 },
@@ -253,7 +259,7 @@ describe("Jobs and Recipe Generation", () => {
   it("refuses a Recipe Generation on an outdated Strategy Agent and inserts no Run", async () => {
     const base = loadFixtureTemplate("strategy-capable");
     const tools = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
-    const strategist = (schemaVersion: 1 | 2) => ({
+    const strategist = (schemaVersion: 1 | 2 | 3) => ({
       ...base,
       manifest: { ...base.manifest, schemaVersion, mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } }] },
     }) as unknown as typeof base;
@@ -265,7 +271,7 @@ describe("Jobs and Recipe Generation", () => {
     expect(await rows("runs")).toEqual([]);
 
     restoreRegistry();
-    restoreRegistry = installTemplateRegistry([PROJECT], [strategist(2)]);
+    restoreRegistry = installTemplateRegistry([PROJECT], [strategist(3)]);
     await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: PROJECT, idea: "A calm morning routine" });
     expect(await rows("runs")).toHaveLength(1);
   });
