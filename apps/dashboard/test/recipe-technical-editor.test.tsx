@@ -19,12 +19,13 @@ const actions: Record<string, ReturnType<typeof vi.fn>> = {
 };
 let recipe: unknown;
 let cached: unknown;
+let sources: unknown = [];
 
 vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
 vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
   useQuery: (key: string) =>
-    key === "recipes.get" ? recipe : key === "recipes.listVersions" ? [(recipe as { latest: unknown }).latest] : key === "recipes.listTargets" ? [] : key === "validation.cached" ? cached : undefined,
+    key === "recipes.get" ? recipe : key === "recipes.listVersions" ? [(recipe as { latest: unknown }).latest] : key === "recipes.listTargets" ? [] : key === "validation.cached" ? cached : key === "recipes.bundledSources" ? sources : undefined,
   useMutation: () => vi.fn(),
   useAction: (key: string) => actions[key],
   useConvex: () => ({ query: vi.fn() }),
@@ -33,7 +34,7 @@ vi.mock("@convex/_generated/api", () => ({
   api: {
     production_recipes: {
       saveVersion: "recipes.saveVersion", remove: "recipes.remove", deletionImpact: "recipes.deletionImpact", get: "recipes.get",
-      listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
+      listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", listBundledTechnicalRecipes: "recipes.bundledSources", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
     },
     recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate", refreshSchema: "validation.refresh" },
     recipe_validation: { cachedSchema: "validation.cached" },
@@ -167,6 +168,34 @@ describe("Recipe Editor of a production recipe", () => {
     expect(container.textContent).toContain("Not validated yet");
     await press("Complete the technical part");
     expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
+  });
+
+  it("copies the Technical Recipe of a Bundled Recipe into the editor of a legacy recipe, then saves the edited copy", async () => {
+    recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
+    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: { scenes: [{ layout: "split" }] } }];
+    actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, schemaVersion: "1" });
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Complete the technical part");
+    expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
+    const select = document.body.querySelector("#recipe-bundled-source") as HTMLSelectElement;
+    expect(select.textContent).toContain("Bundled reel (v3)");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "b1");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await press("Copy its Technical Recipe");
+    expect(JSON.parse((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value)).toEqual({ scenes: [{ layout: "split" }] });
+    await fill("#recipe-technical", '{"scenes":[{"layout":"split","edited":true}]}');
+    await submit();
+    expect(actions["validation.save"]).toHaveBeenCalledWith(expect.objectContaining({ technicalRecipe: { scenes: [{ layout: "split", edited: true }] } }));
+    sources = [];
+  });
+
+  it("a recipe that already has a Technical Recipe offers no Bundled source", async () => {
+    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: {} }];
+    await open();
+    expect(document.body.querySelector("#recipe-bundled-source")).toBeNull();
+    sources = [];
   });
 
   it("a recipe without production keeps the plain editor", async () => {

@@ -268,6 +268,36 @@ describe("provisioning a Bundled Recipe of a production Mission type", () => {
   });
 });
 
+describe("completing the technical part of a legacy recipe (#245)", () => {
+  const bundledTemplate = {
+    ...videoTemplate(),
+    recipes: [{ missionType: TYPE, id: "reel", name: "Bundled reel", description: "d", technicalRecipe: GOOD, schemaVersion: 1, instructions: "Be calm.", constraints: [] }],
+  } as never;
+
+  it("offers the Technical Recipe of the Bundled Recipes of the same type, and saves the edited copy as the next Version", async () => {
+    vi.useFakeTimers();
+    const { t, owner, stranger, recipeId } = await setup();
+    stubProductionMcp({ unreachable: true });
+    const { provisionBundledRecipes } = await import("../bundled_recipes");
+    await t.run((ctx) => provisionBundledRecipes(ctx, { projectId: INSTANCE, templateId: TEMPLATE, template: bundledTemplate }));
+    const bundled = (await t.run((ctx) => ctx.db.query("productionRecipes").collect())).find((r) => r.bundledId === "reel")!;
+    await owner.mutation(api.production_recipes.create, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: "plain_post", name: "Other", description: "", instructions: "i", constraints: [] });
+
+    const sources = await owner.query(api.production_recipes.listBundledTechnicalRecipes, { instanceId: INSTANCE, recipeId });
+    expect(sources).toEqual([{ recipeId: bundled._id, name: "Bundled reel", version: 1, technicalRecipe: GOOD }]);
+    expect(await stranger.query(api.production_recipes.listBundledTechnicalRecipes, { instanceId: INSTANCE, recipeId })).toEqual([]);
+
+    // The copy, edited, is validated and saved as version 2; version 1 is untouched and the recipe stays unusable until then.
+    const before = (await versions(t, recipeId))[0]!;
+    expect((await owner.query(api.production_recipes.get, { instanceId: INSTANCE, recipeId }))?.latest).toMatchObject({ usable: false });
+    stubProductionMcp();
+    expect(await save(owner, recipeId, { ...GOOD, title: "edited" })).toMatchObject({ ok: true, version: 2 });
+    expect(await versions(t, recipeId)).toHaveLength(2);
+    expect((await versions(t, recipeId)).find((v) => v.version === 1)).toEqual(before);
+    expect((await owner.query(api.production_recipes.get, { instanceId: INSTANCE, recipeId }))?.latest).toMatchObject({ version: 2, usable: true });
+  });
+});
+
 describe("the Recipe Schema cache", () => {
   it("is refreshed from the MCP and read back, versioned", async () => {
     const { owner } = await setup();
