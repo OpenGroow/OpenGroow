@@ -261,7 +261,7 @@ describe("an invalid result", () => {
   });
   it("accepts a Bundled Recipe, which is compatible like a Custom one", async () => {
     const runId = await startRun();
-    const bundled = await t.run((ctx) => ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType: "make_video", name: "B", description: "d", bundledId: "freeform", isDefault: true } as never));
+    const bundled = await t.run((ctx) => ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType: "make_video", name: "B", description: "d", bundledId: "freeform" } as never));
     await complete(runId, { rationale: "r", items: [await item({ recipeId: bundled })] });
     expect(await contents()).toMatchObject([{ recipeId: bundled, missionType: "make_video" }]);
   });

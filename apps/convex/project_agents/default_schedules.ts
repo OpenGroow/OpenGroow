@@ -1,6 +1,6 @@
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { AgentTemplate } from "@opengroow/agent-templates";
+import type { AgentTemplate, DefaultScheduleDeclaration } from "@opengroow/agent-templates";
 
 function validTimezone(timezone: string | undefined): string {
   if (!timezone) return "UTC";
@@ -20,6 +20,11 @@ function defaultPayload(raw: string): unknown {
   }
 }
 
+/** The cadence of a declaration, without the recipe it names. */
+function cadenceOf({ recipe: _recipe, ...cadence }: DefaultScheduleDeclaration): Omit<DefaultScheduleDeclaration, "recipe"> {
+  return cadence;
+}
+
 /**
  * Creates the Schedules a Template declares with `missionTypes[].defaultSchedule` once
  * the Agent is active. A Mission type that already has a Schedule is left alone. A failure here
@@ -31,7 +36,7 @@ export async function createDefaultSchedules(
 ): Promise<void> {
   const defaults = (args.template.manifest.missionTypes ?? []).flatMap((missionType) =>
     missionType.defaultSchedule
-      ? [{ type: missionType.type, payload: defaultPayload(missionType.payload), frequency: missionType.defaultSchedule }]
+      ? [{ type: missionType.type, payload: defaultPayload(missionType.payload), frequency: cadenceOf(missionType.defaultSchedule), ...(missionType.defaultSchedule.recipe ? { recipe: missionType.defaultSchedule.recipe } : {}) }]
       : [],
   );
   if (defaults.length === 0) return;

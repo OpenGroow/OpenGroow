@@ -26,7 +26,6 @@ type RecipeRow = {
   latestVersion: number;
   /** Bundled recipes come from their Template and are read-only; absent means Custom. */
   origin?: "bundled" | "custom";
-  isDefault?: boolean;
 };
 type RecipeStats = { recipeId: string; publications: number };
 type Sort = "recent" | "name" | "posts";
@@ -49,12 +48,11 @@ export function RecipeCover({ recipeId, className }: { recipeId: string; classNa
   );
 }
 
-/** The Bundled or Custom badge of a recipe, with the Default mark of a Bundled Recipe. */
-export function RecipeOriginBadges({ recipe }: { recipe: { origin?: "bundled" | "custom"; isDefault?: boolean } }) {
+/** The Bundled or Custom badge of a recipe. */
+export function RecipeOriginBadges({ recipe }: { recipe: { origin?: "bundled" | "custom" } }) {
   return (
     <>
       <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{recipe.origin === "bundled" ? "Bundled" : "Custom"}</span>
-      {recipe.isDefault ? <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">Default</span> : null}
     </>
   );
 }
