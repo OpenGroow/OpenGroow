@@ -37,13 +37,15 @@ import { buildSourceScoringRunFile } from "./source_scoring.js";
 import { buildStrategicReviewRunFile } from "./strategic_review_jobs.js";
 import { buildContentPlanningRunFile } from "./content_planning_dispatch.js";
 import { parentMissionId, type RunParent } from "./run_parent.js";
+import { classifyMcpFailure } from "./mcp_errors.js";
+import { MAX_RETRYABLE_JOB_FAILURES } from "./mission_dispatcher/external_job_polling.js";
 import { runOutputsFilePath } from "./mission_dispatcher/reconciliation.js";
 import {
   resolveMissionTypeBlockerCodes,
   resolveMissionTypeProduction,
   resolveMissionTypePublish,
 } from "./mission_dispatcher/blocker_codes.js";
-import { assembleProductionManifest, renderContentSchemaSection } from "./mission_dispatcher/production.js";
+import { MAX_PRODUCTION_SUBMIT_ATTEMPTS, assembleProductionManifest, decideProductionFailure, renderContentSchemaSection } from "./mission_dispatcher/production.js";
 import { fetchContentSchema, submitProductionManifest } from "./mission_dispatcher/production_node.js";
 import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
 import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command.js";
@@ -343,7 +345,7 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       });
       return;
     case "submitProduction":
-      await submitProduction(ctx, run, state.runId, decision);
+      await submitProduction(ctx, run, state.runId, decision, state);
       return;
     case "markCompleted": {
       const { applied } = await ctx.runMutation(internal.runs.markCompleted, {
@@ -369,6 +371,7 @@ async function submitProduction(
   run: ReconcileRun,
   runId: Id<"runs">,
   decision: Extract<ReconcileDecision, { type: "submitProduction" }>,
+  state: { parent: RunParent; retryableFailureCount: number },
 ): Promise<void> {
   const inputs = await ctx.runQuery(internal.mission_dispatcher.loadProductionInputs, { runId });
   const snapshot = inputs?.recipeSnapshot;
@@ -389,7 +392,13 @@ async function submitProduction(
   });
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
   const endpoint = resolveTemplateMcpEndpoint(template, decision.production.server, apiKey);
-  const jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
+  let jobId: string;
+  try {
+    jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
+  } catch (err) {
+    await handleProductionSubmitFailure(ctx, runId, err, state);
+    return;
+  }
 
   await ctx.runMutation(internal.runs.markAwaitingJob, {
     runId,
@@ -403,6 +412,39 @@ async function submitProduction(
       ...(decision.publishableDraft !== undefined ? { publishableDraft: decision.publishableDraft } : {}),
     },
   });
+}
+
+/**
+ * A failed submission, by class of failure (ADR-092 section 5). Only invalid content runs the Agent again; a transient
+ * failure leaves the Run `running` so the next tick submits the same stored manifest; everything else fails the Run.
+ */
+async function handleProductionSubmitFailure(
+  ctx: ActionCtx,
+  runId: Id<"runs">,
+  err: unknown,
+  state: { parent: RunParent; retryableFailureCount: number },
+): Promise<void> {
+  const submitAttempts =
+    classifyMcpFailure(err) === "transient" ? await ctx.runMutation(internal.runs.recordProductionSubmitFailure, { runId }) : 0;
+  const decision = decideProductionFailure(err, { submitAttempts, retryableFailureCount: state.retryableFailureCount });
+  switch (decision.type) {
+    case "retrySubmit":
+      return;
+    case "retryContent":
+      await ctx.runMutation(internal.runs.markResumed, { runId, intermediateResult: undefined });
+      if (state.parent.kind === "mission") {
+        await ctx.runMutation(internal.missions.resumeMissionAfterRetryableFailure, {
+          missionId: state.parent.missionId,
+          jobType: undefined,
+          error: decision.error,
+          details: decision.details,
+        });
+      }
+      return;
+    case "fail":
+      await ctx.runMutation(internal.runs.markFailed, { runId, code: decision.code, message: decision.message });
+      return;
+  }
 }
 
 export const dispatchPendingRuns = internalAction({
@@ -608,7 +650,19 @@ export const dispatchPendingRuns = internalAction({
           }
           const apiKey = await loadProjectAgentApiKey(ctx, mission.instanceId, mission.templateId);
           const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
-          contextMd += "\n" + renderContentSchemaSection(await fetchContentSchema(endpoint, technicalRecipe));
+          try {
+            contextMd += "\n" + renderContentSchemaSection(await fetchContentSchema(endpoint, technicalRecipe));
+          } catch (err) {
+            // Before any Agent runs: whatever the class, the Run fails, and a manual retry meets the same refusal
+            // until the recipe is fixed. Nothing is retried or resumed here.
+            const decision = decideProductionFailure(err, {
+              submitAttempts: MAX_PRODUCTION_SUBMIT_ATTEMPTS,
+              retryableFailureCount: MAX_RETRYABLE_JOB_FAILURES,
+            });
+            const failure = decision.type === "fail" ? decision : { code: "production_failed", message: String(err) };
+            await ctx.runMutation(internal.runs.markFailed, { runId: claimed.runId, code: failure.code, message: failure.message });
+            continue;
+          }
         }
 
         const contextPath = `missions/${mission._id}/context.md`;
