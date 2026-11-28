@@ -274,6 +274,16 @@ export function renderProductionRecipeSection(info: ProductionRecipeInfo): strin
   return lines.join("\n");
 }
 
+/**
+ * Pure renderer of the `Mission Brief` section: the free text the user gave this Mission, in its own section and
+ * distinct from the payload and the Production Recipe. Returns `null` without a Brief, so no section is rendered.
+ */
+export function renderMissionBriefSection(brief: string | undefined): string | null {
+  if (brief === undefined || brief.trim() === "") return null;
+  const fence = fenceFor(brief);
+  return ["# Mission Brief", "", "The user's brief for this Mission:", "", fence, brief, fence, ""].join("\n");
+}
+
 // ─── Strategic Review period provider (ADR-085, issue #166) ────────────────
 
 /** The period OpenGroow pinned on a Strategic Review Run (epoch ms). */

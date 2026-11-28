@@ -8,7 +8,7 @@ import { createInMemoryTemplateRegistry } from "@opengroow/agent-templates/regis
 import { setTemplateRegistryForTests } from "../template_registry";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate } from "./helpers/template_registry.helpers";
-import { renderProductionRecipeSection } from "../mission_dispatcher/context_providers";
+import { renderMissionBriefSection, renderProductionRecipeSection } from "../mission_dispatcher/context_providers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -302,5 +302,20 @@ describe("renderProductionRecipeSection", () => {
   it("keeps a prompt containing backticks verbatim", () => {
     const md = renderProductionRecipeSection({ ...snapshot, prompt: "use ``` fences" })!;
     expect(md).toContain("````\nuse ``` fences\n````");
+  });
+});
+
+describe("renderMissionBriefSection", () => {
+  it("renders the Brief in its own section", () => {
+    const md = renderMissionBriefSection("Focus on spring")!;
+    expect(md).toContain("# Mission Brief");
+    expect(md).toContain("Focus on spring");
+  });
+  it("renders nothing without a Brief", () => {
+    expect(renderMissionBriefSection(undefined)).toBeNull();
+    expect(renderMissionBriefSection("  ")).toBeNull();
+  });
+  it("fences a Brief that contains backticks", () => {
+    expect(renderMissionBriefSection("see ```code```")).toContain("````");
   });
 });

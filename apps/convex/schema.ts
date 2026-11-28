@@ -429,6 +429,9 @@ export default defineSchema({
         constraints: v.array(v.string()),
       }),
     ),
+    // The Mission Brief: optional free text copied from the Schedule or typed in the Composer, rendered in its own
+    // context section. Distinct from the payload; kept by every Run of the Mission.
+    brief: v.optional(v.string()),
     type: v.string(),
     payload: v.any(),
     status: missionStatusV,
@@ -701,6 +704,8 @@ export default defineSchema({
     templateId: v.string(),
     type: v.string(),
     payload: v.any(),
+    // The Mission Brief copied to every Mission this Schedule creates.
+    brief: v.optional(v.string()),
     // The Production Recipe a creative Schedule produces with (ADR-091). Absent for an operational Mission type, and
     // while the recipe is unavailable (see `pausedReason`).
     recipeId: v.optional(v.id("productionRecipes")),
