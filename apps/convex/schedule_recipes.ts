@@ -18,7 +18,7 @@ export async function resolveScheduleRecipe(
   const creative = await isCreativeMissionType(ctx, args.instanceId, args.templateId, args.type);
   if (args.recipeId === undefined) {
     if (creative) {
-      throw new Error(`Mission type "${args.type}" is creative: a Schedule requires a Production Recipe (the Default Recipe for plain content)`);
+      throw new Error(`Mission type "${args.type}" is creative: a Schedule requires a Production Recipe (pick one)`);
     }
     return undefined;
   }
@@ -38,13 +38,13 @@ export async function assertScheduleRunnable(ctx: QueryCtx, schedule: Doc<"sched
   });
 }
 
-/** The Default Recipe of a Mission type: the Bundled Recipe its Template marked as default. Never created here. */
-export async function defaultRecipeOf(ctx: QueryCtx, instanceId: string, templateId: string, missionType: string): Promise<Doc<"productionRecipes"> | null> {
+/** A Bundled Recipe of a Mission type by the id its Template declares. Never created here. */
+export async function bundledRecipeOf(ctx: QueryCtx, instanceId: string, templateId: string, missionType: string, bundledId: string): Promise<Doc<"productionRecipes"> | null> {
   const rows = await ctx.db
     .query("productionRecipes")
     .withIndex("by_instance_target", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId).eq("missionType", missionType))
     .collect();
-  return rows.find((row) => row.bundledId !== undefined && row.isDefault === true) ?? null;
+  return rows.find((row) => row.bundledId === bundledId) ?? null;
 }
 
 /** The Schedules that use a recipe, for the deletion impact and the pause. */

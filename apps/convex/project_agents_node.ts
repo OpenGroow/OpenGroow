@@ -45,6 +45,7 @@ import { withInternalMcpToken } from "./internal_mcp/activation.js";
 import { createDefaultSchedules } from "./project_agents/default_schedules.js";
 import { provisionBundledRecipesOf } from "./project_agents/bundled_recipes.js";
 import { resolveMcpServers } from "./project_agents/mcp_servers.js";
+import { resyncMcpIsolation } from "./project_agents/mcp_isolation.js";
 import {
   type ActivationResult,
   type RefreshResult,
@@ -384,6 +385,10 @@ async function refreshFromRegistry(
       throw new Error(`Template not found: ${templateId}`);
     }
 
+    // Isolation first (ADR-092): a failed removal is stored for the owner and
+    // keeps production Runs refused; the rest of the refresh is not blocked.
+    const isolation = await resyncMcpIsolation(ctx, instanceId, templateId, template);
+
     let knownWorkspaceAbsolutePath: string | undefined;
     if (options.ensureWorkspace) {
       const created = await sendAndAwait(ctx, instanceId, RUNTIME_WORKSPACE_CREATE, {
@@ -429,6 +434,7 @@ async function refreshFromRegistry(
       openclawAgentName: openClawAgentSlug(templateId),
     });
 
+    if (!isolation.ok) return { status: "error", errorMessage: isolation.errorMessage };
     return { status: "refreshed", workspaceKey: agent.workspaceKey, pluginsChanged: provisioned.pluginsChanged };
   } catch (error) {
     return {
