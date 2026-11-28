@@ -2,7 +2,8 @@
 
 import { renderPublishableSection } from "./publishable.js";
 import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md.js";
-import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER } from "@opengroow/agent-templates";
+import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
+import { productionServerNames } from "./project_agents/mcp_servers.js";
 import { internalAction } from "./_generated/server.js";
 import type { ActionCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
@@ -83,8 +84,11 @@ function buildOpenClawExecCommandText(args: {
  * real cause when one does not answer, instead of letting the Agent work for
  * minutes and only then notice a tool is missing.
  */
-function requiredMcpServers(template: { manifest: { mcpServers: ReadonlyArray<{ name: string }> } } | null | undefined): string[] {
-  return template?.manifest.mcpServers.map((server) => server.name) ?? [];
+function requiredMcpServers(template: AgentTemplate | null | undefined): string[] {
+  if (!template) return [];
+  // A production server is not in the Agent's runtime (ADR-092): it cannot be probed from the Gateway.
+  const production = productionServerNames(template);
+  return template.manifest.mcpServers.map((server) => server.name).filter((name) => !production.has(name));
 }
 
 export const tick = internalAction({
@@ -382,7 +386,7 @@ export const dispatchPendingRuns = internalAction({
         continue;
       }
 
-      const { mission, run, workspaceKey, config } = inputs;
+      const { mission, run, workspaceKey, config, mcpServerKeys, isolationError } = inputs;
 
       try {
         // Every Run of a Mission (first, retry, revision) runs on the Template
@@ -398,6 +402,19 @@ export const dispatchPendingRuns = internalAction({
           continue;
         }
         const runContext = template?.manifest.runContext;
+
+        // A `production` Run never starts while the Agent still holds the
+        // production server in its runtime configuration (ADR-092): the Agent
+        // could call the MCP itself with the credential.
+        const productionServer = template?.manifest.missionTypes?.find((mt) => mt.type === mission.type)?.production?.server;
+        if (productionServer !== undefined && mcpServerKeys.includes(productionServer)) {
+          await ctx.runMutation(internal.runs.markFailed, {
+            runId: claimed.runId,
+            code: "isolation_pending",
+            message: `the Agent still holds the production server "${productionServer}" in its runtime configuration${isolationError ? `: ${isolationError}` : "; it is being removed"}. Retry once it is removed.`,
+          });
+          continue;
+        }
 
         // Declarative context providers (issue #429): for each provider name
         // the Mission type declares, fetch the required data and let the pure

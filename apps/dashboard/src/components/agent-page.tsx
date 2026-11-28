@@ -239,6 +239,7 @@ function AgentOverviewContent({ instanceId, manifest }: { instanceId: string; ma
   return (
     <div className="grid gap-6">
       {persistedError ? <ErrorMessage message={persistedError} link={card.errorLink} /> : null}
+      {card.isolationError ? <ErrorMessage message={card.isolationError} /> : null}
       <AgentOverviewMissions runtimeInstanceId={runtimeInstanceId} projectId={instanceId} manifest={manifest} />
     </div>
   );

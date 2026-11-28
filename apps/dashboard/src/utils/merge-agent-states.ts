@@ -11,6 +11,8 @@ export type AgentCardState = {
   // dashboardUrl when a statusCheck-gated Activation reports the Project as
   // not yet configured, so the error banner can render a real link.
   errorLink?: string;
+  /** A production server that could not be removed from the Agent's runtime (ADR-092): production Runs are refused. */
+  isolationError?: string;
   config?: Record<string, unknown>;
   skills?: ProjectAgentSkill[];
   /** Mission types the operator hides from this Agent (ADR-053). */
@@ -23,6 +25,7 @@ type ProjectAgentRecord = {
   workspaceKey?: string;
   errorMessage?: string;
   errorLink?: string;
+  isolationError?: string;
   mcpServerKeys: string[];
   config?: Record<string, unknown>;
   skills?: ProjectAgentSkill[];
@@ -50,6 +53,7 @@ export function mergeTemplatesWithAgents(
       workspaceKey: record.workspaceKey,
       errorMessage: record.errorMessage,
       errorLink: record.errorLink,
+      isolationError: record.isolationError,
       config: record.config,
       skills: record.skills,
       hiddenMissionTypes: record.hiddenMissionTypes,
