@@ -60,6 +60,12 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
     | { schemaVersion: string; schema: unknown; fetchedAt: number }
     | null
     | undefined;
+  // A recipe written before the Technical Recipe existed copies a Bundled Recipe's, to edit it here (#245).
+  const legacy = initial !== undefined && initial.technicalRecipe === undefined;
+  const sources = useQuery(api.production_recipes.listBundledTechnicalRecipes, open && legacy ? { instanceId, recipeId: recipeId as Id<"productionRecipes"> } : "skip") as
+    | { recipeId: string; name: string; version: number; technicalRecipe: Record<string, unknown> }[]
+    | undefined;
+  const [source, setSource] = React.useState("");
   const [technical, setTechnical] = React.useState("");
   const [instructions, setInstructions] = React.useState("");
   const [constraints, setConstraints] = React.useState("");
@@ -76,6 +82,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
     setConstraints((initial?.constraints ?? []).join("\n"));
     setMessage(null);
     setIssues([]);
+    setSource("");
     setConnection("checking");
     let current = true;
     refreshSchema({ instanceId, templateId, missionType })
@@ -151,6 +158,41 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
               The production server cannot be reached. The last known Recipe Schema is shown for reading
               {cached ? ` (schema version ${cached.schemaVersion})` : ""}; saving is disabled until it answers.
             </p>
+          ) : null}
+          {legacy ? (
+            <div className="grid gap-2">
+              <Label htmlFor="recipe-bundled-source">Start from a Bundled Recipe</Label>
+              {sources && sources.length > 0 ? (
+                <div className="flex gap-2">
+                  <select
+                    id="recipe-bundled-source"
+                    className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                    value={source}
+                    onChange={(e) => setSource(e.target.value)}
+                  >
+                    <option value="">Choose a Bundled Recipe</option>
+                    {sources.map((s) => (
+                      <option key={s.recipeId} value={s.recipeId}>{`${s.name} (v${s.version})`}</option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={source === "" || connection === "offline"}
+                    onClick={() => {
+                      const chosen = sources.find((s) => s.recipeId === source);
+                      if (chosen) setTechnical(JSON.stringify(chosen.technicalRecipe, null, 2));
+                    }}
+                  >
+                    Copy its Technical Recipe
+                  </Button>
+                </div>
+              ) : (
+                <p className="m-0 text-xs text-muted-foreground">
+                  No Bundled Recipe of this Template and Mission type has a Technical Recipe to copy. Write one below.
+                </p>
+              )}
+            </div>
           ) : null}
           {connection === "offline" ? null : (
             <RecipeAiModification
