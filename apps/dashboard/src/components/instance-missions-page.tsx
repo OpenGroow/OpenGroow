@@ -97,7 +97,7 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
   // Manifests load after the Agent list: re-seed once the declared types arrive.
   const declaredKey = declaredMissionTypes.map((t) => t.type).join("\u0000");
   const payloadFields = missionTypes.find((t) => t.type === type)?.fields;
-  // A creative Mission type requires a Production Recipe (ADR-091): the Default is preselected, there is no fallback to
+  // A creative Mission type requires a Production Recipe (ADR-091): nothing is preselected, there is no fallback to
   // another one and no empty choice.
   const isCreative = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.kind === "creative";
   const { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({

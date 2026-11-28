@@ -9,7 +9,7 @@ import { provisionWorkspaceContent } from "./workspace_provisioning.js";
 import { restartGatewayForPlugins } from "./template_plugins.js";
 import type { ConfigCompletenessResult } from "./status_check.js";
 import { upsertProjectAgentMutation } from "./shared_refs.js";
-import { deepMergeRecords } from "./mcp_servers.js";
+import { deepMergeRecords, productionServerNames } from "./mcp_servers.js";
 
 export type ActivationResult =
   | { status: "active"; workspaceKey: string; mcpServerKeys: string[] }
@@ -100,7 +100,10 @@ export async function mergeRuntimeMcpServers(
   const resolvedApiKey = String((agentConfig ?? {}).apiKey ?? "");
   if (resolvedApiKey) {
     const authPatch: Record<string, Record<string, unknown>> = {};
+    const productionServers = productionServerNames(template);
     for (const server of template.manifest.mcpServers) {
+      // A production server is Convex-only: no entry, no credential (ADR-092).
+      if (productionServers.has(server.name)) continue;
       authPatch[server.name] = { headers: { Authorization: `Bearer ${resolvedApiKey}` } };
     }
     serversToMerge = deepMergeRecords(serversToMerge, authPatch);

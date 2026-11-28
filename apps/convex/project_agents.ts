@@ -104,6 +104,33 @@ export const upsert = internalMutation({
 });
 
 /**
+ * Records the outcome of an isolation resynchronisation (ADR-092): the keys the
+ * Agent still holds in the runtime and, when a removal failed, why. Omitting
+ * `isolationError` clears a previous one.
+ */
+export const recordIsolation = internalMutation({
+  args: {
+    instanceId: v.string(),
+    templateId: v.string(),
+    mcpServerKeys: v.array(v.string()),
+    isolationError: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<null> => {
+    const existing = await ctx.db
+      .query("projectAgents")
+      .withIndex("by_instance_template", (q) => q.eq("instanceId", args.instanceId).eq("templateId", args.templateId))
+      .unique();
+    if (!existing) return null;
+    await ctx.db.patch(existing._id, {
+      mcpServerKeys: args.mcpServerKeys,
+      isolationError: args.isolationError,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/**
  * Creates the "activating" record of a new Agent, atomically refusing when
  * the Project already has an Agent of that Template (#655): a Project holds
  * at most one Agent per Template, and two concurrent "Add Agent" calls must

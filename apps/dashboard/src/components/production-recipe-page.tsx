@@ -42,7 +42,6 @@ type RecipeDetail = {
   production?: boolean;
   /** Bundled recipes come from their Template and are read-only; absent means Custom. */
   origin?: "bundled" | "custom";
-  isDefault?: boolean;
 };
 
 type Props = { params: Promise<{ projectId: string; recipeId: string }> };

@@ -2,7 +2,8 @@
 
 import { renderPublishableSection } from "./publishable.js";
 import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md.js";
-import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER } from "@opengroow/agent-templates";
+import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
+import { productionServerNames } from "./project_agents/mcp_servers.js";
 import { internalAction } from "./_generated/server.js";
 import type { ActionCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
@@ -37,9 +38,17 @@ import { buildStrategicReviewRunFile } from "./strategic_review_jobs.js";
 import { buildContentPlanningRunFile } from "./content_planning_dispatch.js";
 import { parentMissionId, type RunParent } from "./run_parent.js";
 import { runOutputsFilePath } from "./mission_dispatcher/reconciliation.js";
-import { resolveMissionTypeBlockerCodes, resolveMissionTypePublish } from "./mission_dispatcher/blocker_codes.js";
+import {
+  resolveMissionTypeBlockerCodes,
+  resolveMissionTypeProduction,
+  resolveMissionTypePublish,
+} from "./mission_dispatcher/blocker_codes.js";
+import { assembleProductionManifest, renderContentSchemaSection } from "./mission_dispatcher/production.js";
+import { fetchContentSchema, submitProductionManifest } from "./mission_dispatcher/production_node.js";
+import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
 import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command.js";
 import {
+  loadProjectAgentApiKey,
   pollExternalJobRun,
   normalizeExternalJobPollPayload,
 } from "./mission_dispatcher/external_job_poll_node.js";
@@ -83,8 +92,11 @@ function buildOpenClawExecCommandText(args: {
  * real cause when one does not answer, instead of letting the Agent work for
  * minutes and only then notice a tool is missing.
  */
-function requiredMcpServers(template: { manifest: { mcpServers: ReadonlyArray<{ name: string }> } } | null | undefined): string[] {
-  return template?.manifest.mcpServers.map((server) => server.name) ?? [];
+function requiredMcpServers(template: AgentTemplate | null | undefined): string[] {
+  if (!template) return [];
+  // A production server is not in the Agent's runtime (ADR-092): it cannot be probed from the Gateway.
+  const production = productionServerNames(template);
+  return template.manifest.mcpServers.map((server) => server.name).filter((name) => !production.has(name));
 }
 
 export const tick = internalAction({
@@ -161,6 +173,7 @@ function loggedDecision(decision: ReconcileDecision) {
   if (decision.type === "persistContentPlan") return { type: "persistContentPlan" as const };
   if (decision.type === "persistRecipeProposal") return { type: "persistRecipeProposal" as const };
   if (decision.type === "markAwaitingJob") return { type: "markAwaitingJob" as const, job: decision.job };
+  if (decision.type === "submitProduction") return { type: "submitProduction" as const, production: decision.production };
   return decision;
 }
 
@@ -226,6 +239,13 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
         runTemplateVersion(run),
       ),
       publish: await resolveMissionTypePublish(
+        registry,
+        run.instanceId,
+        run.templateId,
+        state.missionType,
+        runTemplateVersion(run),
+      ),
+      production: await resolveMissionTypeProduction(
         registry,
         run.instanceId,
         run.templateId,
@@ -322,6 +342,9 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
         ...(decision.sources ? { sources: decision.sources } : {}),
       });
       return;
+    case "submitProduction":
+      await submitProduction(ctx, run, state.runId, decision);
+      return;
     case "markCompleted": {
       const { applied } = await ctx.runMutation(internal.runs.markCompleted, {
         runId: state.runId,
@@ -334,6 +357,52 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       return;
     }
   }
+}
+
+/**
+ * Submit a Production Run's content (ADR-092), happy path: assemble the Production Manifest from the Recipe
+ * Snapshot's Technical Recipe and the Agent's content, store it on the Run, then validate and submit it keyed by the
+ * Run id. The Run parks as `awaiting_job` and the existing polling takes over. Every MCP call is here, in an action.
+ */
+async function submitProduction(
+  ctx: ActionCtx,
+  run: ReconcileRun,
+  runId: Id<"runs">,
+  decision: Extract<ReconcileDecision, { type: "submitProduction" }>,
+): Promise<void> {
+  const inputs = await ctx.runQuery(internal.mission_dispatcher.loadProductionInputs, { runId });
+  const snapshot = inputs?.recipeSnapshot;
+  if (!snapshot?.technicalRecipe) {
+    await ctx.runMutation(internal.runs.markFailed, {
+      runId,
+      code: "technical_recipe_missing",
+      message: "the Recipe Snapshot of this Mission has no Technical Recipe: complete the recipe, then retry",
+    });
+    return;
+  }
+  const template = await getTemplateRegistry(ctx).resolve(run.instanceId, run.templateId, runTemplateVersion(run));
+  if (!template) throw new Error(`Template not found: ${run.templateId}`);
+
+  const manifest = await ctx.runMutation(internal.runs.storeProductionManifest, {
+    runId,
+    manifest: assembleProductionManifest({ ...snapshot, technicalRecipe: snapshot.technicalRecipe }, decision.content),
+  });
+  const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
+  const endpoint = resolveTemplateMcpEndpoint(template, decision.production.server, apiKey);
+  const jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
+
+  await ctx.runMutation(internal.runs.markAwaitingJob, {
+    runId,
+    job: {
+      serverName: decision.production.server,
+      jobId,
+      summary: decision.summary,
+      reviewQuestions: [],
+      jobType: decision.production.produceTool,
+      missionType: run.missionType,
+      ...(decision.publishableDraft !== undefined ? { publishableDraft: decision.publishableDraft } : {}),
+    },
+  });
 }
 
 export const dispatchPendingRuns = internalAction({
@@ -382,7 +451,7 @@ export const dispatchPendingRuns = internalAction({
         continue;
       }
 
-      const { mission, run, workspaceKey, config } = inputs;
+      const { mission, run, workspaceKey, config, mcpServerKeys, isolationError } = inputs;
 
       try {
         // Every Run of a Mission (first, retry, revision) runs on the Template
@@ -398,6 +467,19 @@ export const dispatchPendingRuns = internalAction({
           continue;
         }
         const runContext = template?.manifest.runContext;
+
+        // A `production` Run never starts while the Agent still holds the
+        // production server in its runtime configuration (ADR-092): the Agent
+        // could call the MCP itself with the credential.
+        const productionServer = template?.manifest.missionTypes?.find((mt) => mt.type === mission.type)?.production?.server;
+        if (productionServer !== undefined && mcpServerKeys.includes(productionServer)) {
+          await ctx.runMutation(internal.runs.markFailed, {
+            runId: claimed.runId,
+            code: "isolation_pending",
+            message: `the Agent still holds the production server "${productionServer}" in its runtime configuration${isolationError ? `: ${isolationError}` : "; it is being removed"}. Retry once it is removed.`,
+          });
+          continue;
+        }
 
         // Declarative context providers (issue #429): for each provider name
         // the Mission type declares, fetch the required data and let the pure
@@ -510,6 +592,24 @@ export const dispatchPendingRuns = internalAction({
         if (recipeSection) contextMd += "\n" + recipeSection;
         const briefSection = renderMissionBriefSection(mission.brief);
         if (briefSection) contextMd += "\n" + briefSection;
+
+        // A Mission type with `production` (ADR-092): the MCP derives the Content Schema from the snapshot's
+        // Technical Recipe, and the Agent writes content against it. The Technical Recipe itself is never rendered.
+        const production = missionTypeManifest?.production;
+        if (production && template) {
+          const technicalRecipe = mission.recipeSnapshot?.technicalRecipe;
+          if (!technicalRecipe) {
+            await ctx.runMutation(internal.runs.markFailed, {
+              runId: claimed.runId,
+              code: "technical_recipe_missing",
+              message: `the Recipe Snapshot of this Mission has no Technical Recipe: complete the recipe, then retry`,
+            });
+            continue;
+          }
+          const apiKey = await loadProjectAgentApiKey(ctx, mission.instanceId, mission.templateId);
+          const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
+          contextMd += "\n" + renderContentSchemaSection(await fetchContentSchema(endpoint, technicalRecipe));
+        }
 
         const contextPath = `missions/${mission._id}/context.md`;
         const runPath = `missions/${mission._id}/runs/${run._id}.md`;

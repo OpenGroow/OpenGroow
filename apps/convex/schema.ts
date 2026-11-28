@@ -145,6 +145,16 @@ const genericInstanceRuntimeFields = {
 };
 
 const runSharedFields = {
+  // Production Runs (ADR-092): the Production Manifest OpenGroow assembled, stored before it is submitted and never
+  // changed, so a repeated submission sends the same bytes. `submitAttempts` and `submitClaimedAt` serve the
+  // submission's retries and lease.
+  production: v.optional(
+    v.object({
+      manifest: v.any(),
+      submitAttempts: v.number(),
+      submitClaimedAt: v.optional(v.number()),
+    }),
+  ),
   // Strategic Review Runs only (ADR-085, issue #166): the analysis period and
   // the base Review pinned by Convex when the Run starts, never taken from the
   // Agent. Written once at creation (a retried Run copies them), so every
@@ -336,6 +346,9 @@ export default defineSchema({
     // of parsing it out of free text. Only meaningful alongside errorMessage.
     errorLink: v.optional(v.string()),
     mcpServerKeys: v.array(v.string()),
+    // Set when a server a `production` declaration names could not be removed
+    // from the runtime (ADR-092): production Runs stay refused and the owner sees why.
+    isolationError: v.optional(v.string()),
     config: v.optional(v.record(v.string(), v.any())),
     // Mission types the operator hides from this Agent's creation forms and
     // workspace (ADR-053). A deny-list: absent or empty hides nothing.
@@ -813,7 +826,8 @@ export default defineSchema({
     // Bundled Recipe's identity is (Project, Template, Mission type, bundledId); both fields are cleared when a new
     // Template version no longer ships it, which turns it into a Custom Recipe.
     bundledId: v.optional(v.string()),
-    // The Default Recipe of its Mission type: the Template's choice, only on a Bundled Recipe.
+    // Transitional (ADR-092): there is no Default Recipe any more. Nothing reads or writes this; it leaves the schema
+    // (narrowing) once `dropRecipeDefaultFlag` has run everywhere.
     isDefault: v.optional(v.boolean()),
   })
     // The Create Mission picker: a Project's recipes for one Mission type of one Template.
