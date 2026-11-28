@@ -218,7 +218,7 @@ export function readBundledRecipes(
       if (source === undefined) return fail(`${at}: the package has no ${declared.path}`);
       const file = readRecipeFile(declared.path, source, at, { schemaVersion, production: missionType.production !== undefined });
       if (!file.ok) return file;
-      recipes.push({ missionType: missionType.type, id: declared.id, default: declared.default === true, ...file.value });
+      recipes.push({ missionType: missionType.type, id: declared.id, ...file.value });
     }
   }
   return { ok: true, value: recipes };

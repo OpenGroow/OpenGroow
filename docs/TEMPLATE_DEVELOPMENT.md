@@ -154,7 +154,7 @@ missionTypes:
     recipes:
       - id: freeform                      # unique within the Mission type
         path: recipes/create_article/freeform.yml
-        default: true                     # version 2 only: the recipe a default Schedule takes when it names none
+        default: true                     # version 2 only (outdated, no new Run): refused from version 3
       - id: how-to
         path: recipes/create_article/how-to.yml
   - type: internal_linking
@@ -175,7 +175,7 @@ constraints:                    # required, may be []
   - No more than 120 words
 ```
 
-A neutral recipe that follows the Mission Brief is a good one to ship, but it is chosen like any other: no recipe is preselected. The same folder, git, hub and link installs carry `recipes/` since a package is installed whole.
+A neutral recipe that follows the Mission Brief is a good one to ship, but it is chosen like any other: no recipe is preselected, and from version 3 no recipe is the default. The same folder, git, hub and link installs carry `recipes/` since a package is installed whole.
 
 `pnpm template:validate <folder>` (and the `groowhub-cli` in a hub's CI) refuses, with the Mission type and recipe named: a missing or invalid `kind`, a creative type with no `recipes`, no or two defaults, a duplicate id, a missing or unsafe recipe file (outside `recipes/`, `..`, absolute, another extension) or an invalid one, and a `recipes` declaration on an operational type. Fixtures: `packages/agent-templates/src/__fixtures__/claw/studio-v2` (a valid v2 package, still readable), `studio` and `production` (v3) and `legacy` (a stored v1).
 
@@ -183,7 +183,7 @@ A neutral recipe that follows the Mission Brief is a good one to ship, but it is
 
 The profile is `schemaVersion: 3`. Everything above holds, with these changes:
 
-- A **creative** Mission type may declare `production: { server, produceTool }`: the MCP server (declared in `mcpServers`, not the Internal MCP) and the tool that takes the Production Manifest. Only a creative type may. Without it the Mission type keeps the former pipeline, unchanged.
+- A **creative** Mission type may declare `production: { server, produceTool }`: the MCP server (declared in `mcpServers`, not the Internal MCP) and the tool that takes the Production Manifest. Only a creative type may. Without it the Mission type keeps the former pipeline, unchanged (the Agent calls its MCP itself; `generativeMcpCall`, `runContext`, External Jobs and review still apply to it). That pipeline is deleted once no Template uses it; the deployment order and what remains are in `docs/ROLLOUT_PRODUCTION_RECIPES_V2.md`.
 - **`default` is refused** in a recipe declaration: there is no Default Recipe, and exactly one default is no longer required. A Template ships several complete Bundled Recipes.
 - A recipe file may carry `technicalRecipe` (an object: the complete technical configuration, as the MCP's Recipe Schema defines it) and `schemaVersion` (a positive integer: the Recipe Schema version it is written for). Both are **required together for each recipe of a type that declares `production`**, and refused for a type that does not. `prompt` is refused: a permanent prompt belongs in `technicalRecipe`, guidance on writing in `instructions`. OpenGroow stores the Technical Recipe as written and never reads inside it; the validator does not check it against the Recipe Schema (it cannot reach the MCP).
 - **A default Schedule names its recipe by id**: `defaultSchedule: { unit: weekly, dayOfWeek: 1, hour: 8, minute: 0, recipe: freeform }`. Required on a creative Mission type that declares a `defaultSchedule`, refused on an operational one, and the id must be one of the type's declared recipes. At activation OpenGroow creates the Schedule with that Bundled Recipe; if it is not provisioned, no default Schedule is created and the error is recorded.

@@ -385,7 +385,6 @@ export type BundledRecipeDeclaration = {
 export type BundledRecipe = {
   missionType: string;
   id: string;
-  default: boolean;
   name: string;
   description: string;
   /** Version 2 only: a verbatim prompt. From version 3 a permanent prompt belongs to `technicalRecipe`. */
@@ -430,7 +429,7 @@ export type MissionType = {
   kind?: MissionTypeKind;
   /**
    * The Bundled Recipes of a creative Mission type: files under `recipes/` at
-   * the package root, exactly one being the Default Recipe. Not copied to the
+   * the package root (version 2 declares exactly one `default: true`, version 3 none). Not copied to the
    * Agent workspace; the file content is exposed as `AgentTemplate.recipes`.
    */
   recipes?: BundledRecipeDeclaration[];

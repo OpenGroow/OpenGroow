@@ -34,9 +34,9 @@ describe("installing a version 3 package", () => {
     const t = convexTest(schema, modules);
     await install(t, studio(), origin);
     const template = await resolve(t, "@acme/studio");
-    expect(template?.recipes?.map((r) => [r.missionType, r.id, r.default])).toEqual([
-      ["write_post", "freeform", false],
-      ["write_post", "punchy", false],
+    expect(template?.recipes?.map((r) => [r.missionType, r.id])).toEqual([
+      ["write_post", "freeform"],
+      ["write_post", "punchy"],
     ]);
     expect(isTemplateVersionRunnable(template!.manifest)).toBe(true);
   });
@@ -99,11 +99,11 @@ describe("a version 2 package", () => {
     expect(await resolve(t, "@acme/studio")).toBeFalsy();
   });
 
-  it("stays readable once stored, with its Default flag, and is outdated", async () => {
+  it("stays readable once stored and is outdated", async () => {
     const t = convexTest(schema, modules);
     await t.run((ctx) => storeOutdatedVersion(ctx, { projectId: PROJECT, files: studioV2() }));
     const template = await resolve(t, "@acme/studio", "1.0.0");
-    expect(template?.recipes?.map((r) => [r.id, r.default])).toEqual([["freeform", true], ["punchy", false]]);
+    expect(template?.recipes?.map((r) => r.id)).toEqual(["freeform", "punchy"]);
     expect(isTemplateVersionRunnable(template!.manifest)).toBe(false);
   });
 });

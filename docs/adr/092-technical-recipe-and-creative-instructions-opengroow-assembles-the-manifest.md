@@ -1,6 +1,6 @@
 # ADR-092: A Production Recipe is a Technical Recipe plus Creative Instructions, and OpenGroow assembles the Production Manifest
 
-**Status:** Proposed. Amends ADR-083 (the technical/creative split, the verbatim prompt), ADR-087 (what a Recipe Proposal carries) and ADR-091 (the Default Recipe; the Production Manifest and the structure of recipes leave its "out of scope" list).
+**Status:** Accepted, implemented (epic #221, rollout and clean-up #247; see `docs/ROLLOUT_PRODUCTION_RECIPES_V2.md`). Amends ADR-083 (the technical/creative split, the verbatim prompt), ADR-087 (what a Recipe Proposal carries) and ADR-091 (the Default Recipe; the Production Manifest and the structure of recipes leave its "out of scope" list).
 
 ## Context
 

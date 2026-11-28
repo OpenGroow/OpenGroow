@@ -2,6 +2,8 @@
 
 Decision: ADR-092 (amends ADR-083, ADR-087, ADR-091). Builds on `docs/prd/recipe-first-production.md`.
 
+**Status:** Implemented (tickets #233 to #246 merged, clean-up #247). Deployment order and the manual steps that remain: `docs/ROLLOUT_PRODUCTION_RECIPES_V2.md`.
+
 ## 1. Context
 
 Today a Production Recipe is creative text. The technical configuration of a production lives in the Template's markdown and in Mission fields, the Production Agent retypes it into a manifest and calls the MCP itself, and OpenGroow stores nothing of what was sent. The Default Recipe exists to give "freeform" content, which cannot hold a technical configuration. A Mission has no Brief of its own.

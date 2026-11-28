@@ -342,7 +342,6 @@ export function clawPackageToTemplate(files: ClawPackageFiles): ClawPackageResul
   });
   if (!validation.ok) return fail(`${PROFILE_PATH}: ${validation.reason}`);
   const { manifest } = validation;
-  if (schemaVersion === 2) fillV2DefaultScheduleRecipes(manifest);
 
   // Version 2 and above ship their Bundled Recipes in `recipes/`; the files are read here and never reach the workspace.
   const recipes = schemaVersion === 1 ? undefined : readBundledRecipes(manifest.missionTypes ?? [], files, schemaVersion);
@@ -374,13 +373,4 @@ export function clawPackageToTemplate(files: ClawPackageFiles): ClawPackageResul
       ...(jobInstructions.value ? { jobInstructions: jobInstructions.value } : {}),
     },
   };
-}
-
-/** A version 2 default Schedule names no recipe: it takes the Default Recipe its Mission type declared, so the Convex side only knows ids. */
-function fillV2DefaultScheduleRecipes(manifest: { missionTypes?: { defaultSchedule?: { recipe?: string }; recipes?: { id: string; default?: boolean }[] }[] }): void {
-  for (const missionType of manifest.missionTypes ?? []) {
-    const schedule = missionType.defaultSchedule;
-    const fallback = missionType.recipes?.find((r) => r.default === true);
-    if (schedule && schedule.recipe === undefined && fallback) schedule.recipe = fallback.id;
-  }
 }
