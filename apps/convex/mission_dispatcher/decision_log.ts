@@ -68,6 +68,11 @@ export const reconcileDecisionLogV = v.union(
   v.object({ type: v.literal("persistContentPlan") }),
   // Only the fact: the Recipe Proposal is data, not a decision (ADR-087).
   v.object({ type: v.literal("persistRecipeProposal") }),
+  // Only the fact and where it goes: the Production Content is data, the Production Manifest lives on the Run (ADR-092).
+  v.object({
+    type: v.literal("submitProduction"),
+    production: v.object({ server: v.string(), produceTool: v.string() }),
+  }),
   v.object({
     type: v.literal("markResumed"),
     intermediateResult: v.record(v.string(), v.any()),
