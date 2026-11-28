@@ -5,7 +5,7 @@ import type { AgentTemplate } from "@opengroow/agent-templates";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { ownedRecipe } from "./production_recipe_reads.js";
 import { appendVersion, cleanContent } from "./production_recipes.js";
-import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
+import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { productionOf, schemaVersionNumber, type ValidationStatus } from "./recipe_validation_reads.js";
 
@@ -31,15 +31,32 @@ async function appendRecord(
     validatedAt: Date.now(),
     ...(record.issues === undefined ? {} : { issues: record.issues }),
   });
-  if (record.status === "accepted") return;
   const latest = await ctx.db
     .query("productionRecipeVersions")
     .withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id))
     .order("desc")
     .first();
   if (latest?.version !== record.version) return;
-  for (const schedule of await schedulesUsingRecipe(ctx, recipe._id)) await pauseForUnavailableRecipe(ctx, schedule);
+  // The recipe stays on its Schedules: they resume by themselves when the latest version is accepted.
+  for (const schedule of await schedulesUsingRecipe(ctx, recipe._id)) {
+    if (record.status === "accepted") await resumeAfterRecipeValidated(ctx, schedule);
+    else await pauseUntilRecipeValidated(ctx, schedule);
+  }
 }
+
+/**
+ * A Run failed on a schema version mismatch: the snapshot's version is recorded as stale, which makes it unusable and
+ * pauses its Schedules. The version itself is never patched.
+ */
+export const recordStaleFromRun = internalMutation({
+  args: { recipeId: v.id("productionRecipes"), version: v.number(), schemaVersion: v.string() },
+  handler: async (ctx, args) => {
+    const recipe = await ctx.db.get(args.recipeId);
+    if (!recipe) return null;
+    await appendRecord(ctx, recipe, { version: args.version, status: "stale", schemaVersion: args.schemaVersion });
+    return null;
+  },
+});
 
 /** The recipe and version a validation concerns, with the Template's production server for its Mission type. */
 export const target = internalQuery({

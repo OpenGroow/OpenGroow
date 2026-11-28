@@ -37,7 +37,7 @@ import { buildSourceScoringRunFile } from "./source_scoring.js";
 import { buildStrategicReviewRunFile } from "./strategic_review_jobs.js";
 import { buildContentPlanningRunFile } from "./content_planning_dispatch.js";
 import { parentMissionId, type RunParent } from "./run_parent.js";
-import { classifyMcpFailure } from "./mcp_errors.js";
+import { McpToolError, classifyMcpFailure } from "./mcp_errors.js";
 import { MAX_RETRYABLE_JOB_FAILURES } from "./mission_dispatcher/external_job_polling.js";
 import { runOutputsFilePath } from "./mission_dispatcher/reconciliation.js";
 import {
@@ -399,6 +399,7 @@ async function submitProduction(
   try {
     jobId = await submitProductionManifest(endpoint, decision.production.produceTool, manifest, runId);
   } catch (err) {
+    await recordStaleOnVersionMismatch(ctx, snapshot, err);
     await handleProductionSubmitFailure(ctx, runId, claim.claimedAt, err, state);
     return;
   }
@@ -414,6 +415,25 @@ async function submitProduction(
       missionType: run.missionType,
       ...(decision.publishableDraft !== undefined ? { publishableDraft: decision.publishableDraft } : {}),
     },
+  });
+}
+
+/**
+ * A schema version mismatch makes the snapshot's Recipe Version stale (ADR-092 section 7.1): a validation record is
+ * appended, never a patch of the version, and the Schedules using the recipe pause. Other failures record nothing.
+ */
+async function recordStaleOnVersionMismatch(
+  ctx: ActionCtx,
+  snapshot: { recipeId?: Id<"productionRecipes">; version?: number; schemaVersion?: number } | null | undefined,
+  err: unknown,
+): Promise<void> {
+  if (classifyMcpFailure(err) !== "schema_version_mismatch" || snapshot?.recipeId === undefined || snapshot.version === undefined) return;
+  const details = err instanceof McpToolError ? err.envelope?.details : undefined;
+  const supported = details?.supportedSchemaVersion ?? details?.schemaVersion;
+  await ctx.runMutation(internal.recipe_validation.recordStaleFromRun, {
+    recipeId: snapshot.recipeId,
+    version: snapshot.version,
+    schemaVersion: typeof supported === "string" ? supported : String(snapshot.schemaVersion ?? 1),
   });
 }
 
@@ -664,6 +684,7 @@ export const dispatchPendingRuns = internalAction({
           } catch (err) {
             // Before any Agent runs: whatever the class, the Run fails, and a manual retry meets the same refusal
             // until the recipe is fixed. Nothing is retried or resumed here.
+            await recordStaleOnVersionMismatch(ctx, mission.recipeSnapshot, err);
             const decision = decideProductionFailure(err, {
               submitAttempts: MAX_PRODUCTION_SUBMIT_ATTEMPTS,
               retryableFailureCount: MAX_RETRYABLE_JOB_FAILURES,

@@ -1,5 +1,6 @@
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
+import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
 import { RECIPE_UNAVAILABLE } from "./schedule_reasons.js";
 import { assertRecipeCompatible, isCreativeMissionType } from "./mission_recipe.js";
 
@@ -30,7 +31,8 @@ export async function resolveScheduleRecipe(
 /** Throws unless a creative Schedule carries a compatible recipe; an operational one passes. Used before resuming. */
 export async function assertScheduleRunnable(ctx: QueryCtx, schedule: Doc<"schedules">): Promise<void> {
   if (!(await isCreativeMissionType(ctx, schedule.instanceId, schedule.templateId, schedule.type))) return;
-  if (schedule.pausedReason || !schedule.recipeId) {
+  // A Schedule paused for an unvalidated version keeps its recipe: the compatibility check below decides.
+  if (!schedule.recipeId) {
     throw new Error("This Schedule has no usable Production Recipe: choose a compatible one before resuming it");
   }
   await assertRecipeCompatible(ctx, {
@@ -55,4 +57,26 @@ export async function schedulesUsingRecipe(ctx: QueryCtx, recipeId: Id<"producti
 /** Pauses a Schedule whose recipe is unavailable: the reference is dropped, the reason recorded, nothing replaces it. */
 export async function pauseForUnavailableRecipe(ctx: MutationCtx, schedule: Doc<"schedules">): Promise<void> {
   await ctx.db.patch(schedule._id, { status: "paused", pausedReason: RECIPE_UNAVAILABLE, recipeId: undefined, updatedAt: Date.now() });
+}
+
+/**
+ * Pauses a Schedule whose recipe exists but whose latest version is not usable yet (not validated, or stale): same
+ * reason, but the recipe is kept, so the Schedule resumes by itself once a version is accepted (ADR-092).
+ */
+export async function pauseUntilRecipeValidated(ctx: MutationCtx, schedule: Doc<"schedules">): Promise<void> {
+  // Paused by its owner already: it stays so, with no system reason, and is never resumed by a validation.
+  if (schedule.status === "paused" && schedule.pausedReason === undefined) return;
+  await ctx.db.patch(schedule._id, { status: "paused", pausedReason: RECIPE_UNAVAILABLE, updatedAt: Date.now() });
+}
+
+/** Resumes a Schedule the system paused that still carries its recipe. A Schedule its owner paused is left alone. */
+export async function resumeAfterRecipeValidated(ctx: MutationCtx, schedule: Doc<"schedules">): Promise<void> {
+  if (schedule.status !== "paused" || schedule.pausedReason !== RECIPE_UNAVAILABLE || !schedule.recipeId) return;
+  const now = Date.now();
+  await ctx.db.patch(schedule._id, {
+    status: "active",
+    pausedReason: undefined,
+    nextRunAt: computeNextRunAt(frequencyOf(schedule), schedule.timezone, now),
+    updatedAt: now,
+  });
 }
