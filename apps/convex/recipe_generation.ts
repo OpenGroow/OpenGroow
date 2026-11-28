@@ -8,6 +8,10 @@ import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/j
 import { isActiveFamily, requireOwnedFamily } from "./creative_families.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { requireValidTarget } from "./production_recipes.js";
+import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
+import { productionOf } from "./recipe_validation_reads.js";
+import { internal } from "./_generated/api.js";
+import { projectProductionTargets } from "./recipe_validation.js";
 import { buildRecipeGenerationRunFile } from "./recipe_generation_run_file.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
 import type { RunResult } from "./run_result.js";
@@ -96,6 +100,8 @@ export const generateRecipe = mutation({
     sourceIds: v.optional(v.array(v.id("sources"))),
     familyIds: v.optional(v.array(v.id("creativeFamilies"))),
     instructions: v.optional(v.string()),
+    // ADR-092: change an existing recipe. `idea` is then the change request; the result is its next Version, never a change to a Version.
+    baseRecipeId: v.optional(v.id("productionRecipes")),
   },
   handler: async (ctx, args): Promise<{ runId: Id<"runs"> }> => {
     const ownerId = await ownerIdFor(ctx, args.instanceId);
@@ -105,13 +111,19 @@ export const generateRecipe = mutation({
     }
     const idea = args.idea?.trim() || undefined;
     const sourceIds = await resolveSources(ctx, args.instanceId, ownerId, args.sourceIds ?? [], args.familyIds ?? []);
-    if (!idea && sourceIds.length === 0) throw new Error("A Recipe Generation needs a free idea or at least one Source that is ready.");
+    if (args.baseRecipeId) {
+      const base = await ownedRecipe(ctx, args.instanceId, args.baseRecipeId);
+      if (!base) throw new Error("Production Recipe not found");
+      if (base.bundledId !== undefined) throw new Error("A Bundled Recipe cannot be changed: it comes from its Template. Duplicate it to get a Custom Recipe you can change.");
+      if (!idea) throw new Error("Describe the change you want to make to this recipe.");
+      if (!(await latestVersion(ctx, base._id))) throw new Error("This Production Recipe has no version to change");
+    } else if (!idea && sourceIds.length === 0) throw new Error("A Recipe Generation needs a free idea or at least one Source that is ready.");
     const agent = await eligibleAgent(ctx, args.instanceId);
     if (!agent) throw new Error("No active Agent of this Project declares the tools a Recipe Generation needs.");
     await assertNewRunAllowed(ctx, args.instanceId, agent.templateId);
     if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw new Error("Agent busy: it is working on another Run, try again when it is done.");
     const now = Date.now();
-    const input = { idea, sourceIds, instructions };
+    const input = { idea, sourceIds, instructions, ...(args.baseRecipeId ? { baseRecipeId: args.baseRecipeId } : {}) };
     const runId = await ctx.db.insert("runs", {
       ownerId,
       instanceId: args.instanceId,
@@ -124,6 +136,10 @@ export const generateRecipe = mutation({
       recipeGeneration: buildGenerationPin(input, { tryCount: 1 }),
     });
     await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}`, recipeGeneration: buildGenerationPin(input, { tryCount: 1, generationId: runId }) });
+    // The Agent reads the Recipe Schema from the cache: warm it in the background (no MCP call in a mutation).
+    if ((await projectProductionTargets(ctx, args.instanceId)).length > 0) {
+      await ctx.scheduler.runAfter(0, internal.recipe_validation_node.warmProjectSchemas, { instanceId: args.instanceId });
+    }
     return { runId };
   },
 });
@@ -182,18 +198,36 @@ export async function failRecipeGenerationRun(ctx: MutationCtx, run: Doc<"runs">
     createdAt: now,
     updatedAt: now,
     resumedFromRunId: run._id,
-    recipeGeneration: buildGenerationPin({ idea: pin.idea, sourceIds: pin.sourceIds ?? [], instructions: pin.instructions }, { tryCount: pin.tryCount + 1, generationId: pin.generationId ?? run._id, feedback: reasons.join("\n") }),
+    recipeGeneration: buildGenerationPin({ idea: pin.idea, sourceIds: pin.sourceIds ?? [], instructions: pin.instructions, baseRecipeId: pin.baseRecipeId },{ tryCount: pin.tryCount + 1, generationId: pin.generationId ?? run._id, feedback: reasons.join("\n") }),
   });
   await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}` });
 }
 
 /** What makes a proposal unacceptable beyond its shape: its target and the Sources it cites. */
-async function proposalProblems(ctx: MutationCtx, run: Doc<"runs">, given: readonly Id<"sources">[], proposal: { templateId: string; missionType: string; sourceIds: string[]}): Promise<string[]> {
+async function proposalProblems(ctx: MutationCtx, run: Doc<"runs">, given: readonly Id<"sources">[], proposal: { templateId: string; missionType: string; sourceIds: string[]; technicalRecipe?: unknown; baseRecipeId?: string }): Promise<string[]> {
   const problems: string[] = [];
+  let targetValid = true;
   try {
     await requireValidTarget(ctx, run.instanceId, proposal.templateId, proposal.missionType);
   } catch (error) {
+    targetValid = false;
     problems.push(`target: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (targetValid) {
+    // ADR-092: a Mission type produced through an MCP takes a complete Technical Recipe, and only such a type does.
+    const template = await getTemplateRegistry(ctx).resolve(run.instanceId, proposal.templateId);
+    const production = template ? productionOf(template.manifest, proposal.missionType) : undefined;
+    if (production && proposal.technicalRecipe === undefined) problems.push("technicalRecipe: required for this Mission type: write the complete Technical Recipe, valid against the Recipe Schema (get_recipe_schema).");
+    if (!production && proposal.technicalRecipe !== undefined) problems.push("technicalRecipe: this Mission type is not produced through a production server and takes no Technical Recipe.");
+  }
+  const pinnedBase = "recipeGeneration" in run ? run.recipeGeneration?.baseRecipeId : undefined;
+  if (pinnedBase) {
+    const base = await ctx.db.get(pinnedBase);
+    if (base && (base.templateId !== proposal.templateId || base.missionType !== proposal.missionType)) {
+      problems.push(`target: a change of "${base.name}" keeps its target (${base.templateId}, ${base.missionType}).`);
+    }
+  } else if (proposal.baseRecipeId !== undefined) {
+    problems.push("baseRecipeId: this generation changes no existing recipe, leave it out.");
   }
   const cited = [...new Set(proposal.sourceIds)];
   const documents = await Promise.all(
@@ -217,21 +251,35 @@ async function proposalProblems(ctx: MutationCtx, run: Doc<"runs">, given: reado
  * `{ proposal }` or `{ no_opportunity }`. An invalid result fails the Run, stores nothing and, within the tries budget,
  * starts a new Run with the reasons. A Run already settled is left as it is.
  */
-export async function settleRecipeGenerationRun(ctx: MutationCtx, run: Doc<"runs">, result: RunResult, envelope: unknown): Promise<void> {
+export async function settleRecipeGenerationRun(
+  ctx: MutationCtx,
+  run: Doc<"runs">,
+  result: RunResult,
+  envelope: unknown,
+  /** The production server's verdict on the Technical Recipe, obtained by the action that persists (no MCP call here). */
+  recipeValidation?: { issues?: string[]; unavailable?: string },
+): Promise<void> {
   if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") return;
   if (!("recipeGeneration" in run) || !run.recipeGeneration) return;
   const now = Date.now();
   const parsed = envelope === undefined ? ({ ok: false, errors: ["The Run returned no Recipe Generation result."] as string[] } as const) : parseRecipeResult(envelope);
-  const errors = parsed.ok && parsed.kind === "proposal"
+  const errors: string[] = parsed.ok && parsed.kind === "proposal"
     ? await proposalProblems(ctx, run, run.recipeGeneration.sourceIds ?? [], parsed.proposal)
     : parsed.ok ? [] : parsed.errors;
+  if (recipeValidation?.unavailable && errors.length === 0) {
+    // Not the Agent's fault: no retry, nothing stored.
+    await ctx.db.patch(run._id, { status: "failed", errorMessage: `validation_unavailable: ${recipeValidation.unavailable}`, completedAt: now, updatedAt: now });
+    await failRecipeGenerationRun(ctx, run);
+    return;
+  }
+  if (recipeValidation?.issues?.length) errors.push(...recipeValidation.issues);
   if (!parsed.ok || errors.length > 0) {
     await ctx.db.patch(run._id, { status: "failed", errorMessage: `invalid_result: ${errors.join(" ")}`, completedAt: now, updatedAt: now });
     await failRecipeGenerationRun(ctx, run, errors);
     return;
   }
   const recipeProposal = parsed.kind === "proposal"
-    ? { proposal: parsed.proposal }
+    ? { proposal: { ...parsed.proposal, ...(run.recipeGeneration.baseRecipeId ? { baseRecipeId: run.recipeGeneration.baseRecipeId } : {}) } }
     : { no_opportunity: { reason: parsed.reason, ...(parsed.details ? { details: parsed.details } : {}) } };
   await ctx.db.patch(run._id, { status: "completed", result, recipeProposal, completedAt: now, updatedAt: now });
   await scheduleGenerationFilesCleanup(ctx, run);
@@ -261,7 +309,7 @@ export const loadDispatchInputs = internalQuery({
       workspaceKey: agent.workspaceKey,
       instanceId: run.instanceId,
       templateId: run.templateId,
-      runFile: buildRecipeGenerationRunFile({ idea: run.recipeGeneration.idea, sourceCount: run.recipeGeneration.sourceIds?.length ?? 0, instructions: run.recipeGeneration.instructions, feedback: run.recipeGeneration.feedback }),
+      runFile: buildRecipeGenerationRunFile({ idea: run.recipeGeneration.idea, sourceCount: run.recipeGeneration.sourceIds?.length ?? 0, instructions: run.recipeGeneration.instructions, feedback: run.recipeGeneration.feedback, ...(run.recipeGeneration.baseRecipeId ? { baseRecipeId: run.recipeGeneration.baseRecipeId } : {}) }),
     };
   },
 });

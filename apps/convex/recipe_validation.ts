@@ -4,7 +4,7 @@ import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { ownedRecipe } from "./production_recipe_reads.js";
-import { appendVersion, cleanContent } from "./production_recipes.js";
+import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } from "./production_recipes.js";
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { productionOf, schemaVersionNumber, type ValidationStatus } from "./recipe_validation_reads.js";
@@ -161,5 +161,86 @@ export const cachedSchema = query({
       .withIndex("by_target", (q) => q.eq("instanceId", args.instanceId).eq("templateId", args.templateId).eq("server", production.server))
       .unique();
     return row ? { schemaVersion: row.schemaVersion, schema: row.schema, fetchedAt: row.fetchedAt } : null;
+  },
+});
+
+/** The Project of a Recipe Generation Run and whether a Mission type is produced through an MCP (to validate a proposal). */
+export const generationTarget = internalQuery({
+  args: { runId: v.id("runs"), templateId: v.string(), missionType: v.string() },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run || !("recipeGeneration" in run)) return null;
+    const template = await getTemplateRegistry(ctx).resolve(run.instanceId, args.templateId);
+    return { instanceId: run.instanceId, production: template ? productionOf(template.manifest, args.missionType) !== undefined : false };
+  },
+});
+
+/** The production Mission types of the Project's active Agents, one per production server (to warm the Recipe Schema cache). */
+export async function projectProductionTargets(ctx: QueryCtx, instanceId: string) {
+  const agents = await ctx.db
+    .query("projectAgents")
+    .withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "active"))
+    .take(50);
+  const registry = getTemplateRegistry(ctx);
+  const targets: { instanceId: string; templateId: string; missionType: string }[] = [];
+  const seen = new Set<string>();
+  for (const agent of agents) {
+    const template = await registry.resolve(instanceId, agent.templateId);
+    for (const type of template?.manifest.missionTypes ?? []) {
+      if (!type.production) continue;
+      const key = `${agent.templateId}\n${type.production.server}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      targets.push({ instanceId, templateId: agent.templateId, missionType: type.type });
+    }
+  }
+  return targets;
+}
+
+export const productionTargets = internalQuery({
+  args: { instanceId: v.string() },
+  handler: (ctx, args) => projectProductionTargets(ctx, args.instanceId),
+});
+
+/**
+ * Creates a Recipe from a Recipe Proposal whose Technical Recipe the production server accepted: the recipe, its version 1
+ * and the accepted record in one transaction, and the proposal's Run is tied to it, at most once.
+ */
+export const insertValidatedRecipe = internalMutation({
+  args: {
+    instanceId: v.string(),
+    proposalRunId: v.id("runs"),
+    templateId: v.string(),
+    missionType: v.string(),
+    name: v.string(),
+    description: v.string(),
+    technicalRecipe: v.record(v.string(), v.any()),
+    schemaVersion: v.string(),
+    instructions: v.string(),
+    constraints: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    // The calling action has checked ownership (`authorize`).
+    const name = args.name.trim().replace(/\s+/g, " ");
+    if (name === "") throw new Error("A Production Recipe needs a name");
+    await requireValidTarget(ctx, args.instanceId, args.templateId, args.missionType);
+    const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId);
+    const recipeId = await ctx.db.insert("productionRecipes", {
+      instanceId: args.instanceId, templateId: args.templateId, missionType: args.missionType, name, description: args.description.trim(),
+    });
+    const recipe = (await ctx.db.get(recipeId))!;
+    const version = await appendVersion(
+      ctx,
+      recipe,
+      cleanContent({
+        technicalRecipe: args.technicalRecipe,
+        ...(schemaVersionNumber(args.schemaVersion) === undefined ? {} : { schemaVersion: schemaVersionNumber(args.schemaVersion)! }),
+        instructions: args.instructions,
+        constraints: args.constraints,
+      }),
+    );
+    await appendRecord(ctx, recipe, { version, status: "accepted", schemaVersion: args.schemaVersion });
+    await ctx.db.patch(proposalRun._id, { recipeId });
+    return { recipeId, version };
   },
 });

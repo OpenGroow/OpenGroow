@@ -322,7 +322,7 @@ export const markCompleted = internalMutation({
   // `sources`: the Sources of a SourceJob execution's result file (#564),
   // ingested here so a cancelled Run (early return below) inserts nothing.
   // `strategicReviewEnvelope`: the result file of a strategic_review Run (#168), persisted here.
-  args: { runId: v.id("runs"), result: runResultV, sources: v.optional(v.array(v.any())), strategicReviewEnvelope: v.optional(v.any()), contentPlanEnvelope: v.optional(v.any()), recipeProposalEnvelope: v.optional(v.any()) },
+  args: { runId: v.id("runs"), result: runResultV, sources: v.optional(v.array(v.any())), strategicReviewEnvelope: v.optional(v.any()), contentPlanEnvelope: v.optional(v.any()), recipeProposalEnvelope: v.optional(v.any()), recipeValidation: v.optional(v.object({ issues: v.optional(v.array(v.string())), unavailable: v.optional(v.string()) })) },
   handler: async (ctx, args): Promise<{ applied: boolean }> => {
     const run = await ctx.db.get(args.runId);
     if (!run) throw new Error(`Run not found: ${args.runId}`);
@@ -344,7 +344,7 @@ export const markCompleted = internalMutation({
 
     // A Recipe Generation's result is validated and stored as a Recipe Proposal (or no opportunity).
     if (parent.kind === "standalone") {
-      await settleRecipeGenerationRun(ctx, run, args.result, args.recipeProposalEnvelope);
+      await settleRecipeGenerationRun(ctx, run, args.result, args.recipeProposalEnvelope, args.recipeValidation);
       return { applied: true };
     }
 

@@ -48,6 +48,7 @@ vi.mock("@convex/_generated/api", () => ({
       duplicate: "recipes.duplicate",
     },
     recipe_generation: { generateRecipe: "generation.generate" },
+    recipe_generation_node: { createFromProposal: "generation.createFromProposal" },
     recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate", refreshSchema: "validation.refresh" },
     recipe_validation: { cachedSchema: "validation.cached" },
     recipe_generation_views: { listGenerations: "generation.list" },

@@ -69,6 +69,29 @@ function failureOf(err: unknown): Failure {
   }
 }
 
+/**
+ * Validates a Technical Recipe against the production server of a Mission type (Recipe Generation, proposals). Returns the
+ * Recipe Schema version it validated against, or the failure. Writes nothing.
+ */
+export async function validateForTarget(ctx: ActionCtx, target: { instanceId: string; templateId: string; missionType: string }, technicalRecipe: Record<string, unknown>) {
+  let endpoint;
+  try {
+    endpoint = await endpointFor(ctx, target);
+  } catch (err) {
+    return { ok: false as const, kind: "error" as const, message: err instanceof Error ? err.message : "Unknown error" };
+  }
+  return await validate(endpoint, technicalRecipe);
+}
+
+/** Reads the Recipe Schema of every production server of the Project into the cache. A failure leaves the cache as it was. */
+export const warmProjectSchemas = internalAction({
+  args: { instanceId: v.string() },
+  handler: async (ctx, args) => {
+    const targets = await ctx.runQuery(internal.recipe_validation.productionTargets, { instanceId: args.instanceId });
+    for (const target of targets) await refreshCache(ctx, target).catch(() => undefined);
+  },
+});
+
 /** Asks the MCP to validate a Technical Recipe. Returns the Recipe Schema version it validated against, or the failure. */
 async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: Record<string, unknown>): Promise<{ schemaVersion: string } | Failure> {
   let answer: unknown;

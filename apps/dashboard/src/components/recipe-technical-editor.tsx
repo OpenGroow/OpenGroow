@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
 
 // The Recipe Editor of a recipe whose Mission type is produced through an MCP (ADR-092, #238): the Technical Recipe as
 // JSON, the Creative Instructions as text. Saving asks the production server to validate; its issues are shown as it
@@ -193,6 +194,19 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
               )}
             </div>
           ) : null}
+          {connection === "offline" ? null : (
+            <RecipeAiModification
+              instanceId={instanceId}
+              recipeId={recipeId}
+              onApply={(proposal) => {
+                setTechnical(JSON.stringify(proposal.technicalRecipe ?? {}, null, 2));
+                setInstructions(proposal.instructions);
+                setConstraints(proposal.constraints.join("\n"));
+                setMessage(null);
+                setIssues([]);
+              }}
+            />
+          )}
           <div className="grid gap-2">
             <Label htmlFor="recipe-technical">Technical Recipe (JSON)</Label>
             <Textarea
