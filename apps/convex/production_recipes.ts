@@ -111,10 +111,9 @@ function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
   if (refusal) throw new Error(refusal);
 }
 
-/** Where a recipe comes from, and whether it is the Default Recipe of its Mission type. */
+/** Where a recipe comes from. */
 export const originOf = (recipe: Doc<"productionRecipes">) => ({
   origin: recipe.bundledId === undefined ? ("custom" as const) : ("bundled" as const),
-  isDefault: recipe.bundledId !== undefined && recipe.isDefault === true,
 });
 
 function recipeView(recipe: Doc<"productionRecipes">) {

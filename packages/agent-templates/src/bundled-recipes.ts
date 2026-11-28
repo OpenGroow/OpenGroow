@@ -44,6 +44,10 @@ export function missionTypeContractProblem(
     }
     if (missionType.production !== undefined && schemaVersion < PRODUCTION_SCHEMA_VERSION) return productionVersionProblem(at);
     const { kind, recipes } = missionType;
+    const scheduleRecipe = isRecord(missionType.defaultSchedule) ? missionType.defaultSchedule.recipe : undefined;
+    if (scheduleRecipe !== undefined && kind !== "creative") {
+      return `${at}.defaultSchedule.recipe is only for a creative Mission type: ${kind === "operational" ? "this one is operational" : "declare kind: creative"}`;
+    }
     if (kind === undefined) return `${at}.kind is required from schemaVersion 2: declare "creative" or "operational"`;
     if (kind !== "creative" && kind !== "operational") {
       return `${at}.kind ${JSON.stringify(kind)} is not valid: declare "creative" or "operational"`;
@@ -61,8 +65,21 @@ export function missionTypeContractProblem(
     if (productionProblem) return productionProblem;
     const problem = recipesProblem(recipes, at, schemaVersion);
     if (problem) return problem;
+    const scheduleProblem = defaultScheduleRecipeProblem(missionType.defaultSchedule, recipes, at, schemaVersion);
+    if (scheduleProblem) return scheduleProblem;
   }
   return undefined;
+}
+
+/** A default Schedule of a creative Mission type names one of its recipes by id (from version 3 it must, ADR-092). */
+function defaultScheduleRecipeProblem(schedule: unknown, recipes: unknown, at: string, schemaVersion: number): string | undefined {
+  if (!isRecord(schedule)) return undefined;
+  const where = `${at}.defaultSchedule.recipe`;
+  const ids = Array.isArray(recipes) ? recipes.flatMap((r) => (isRecord(r) && typeof r.id === "string" ? [r.id] : [])) : [];
+  if (schedule.recipe === undefined) {
+    return schemaVersion >= PRODUCTION_SCHEMA_VERSION ? `${where} is required: a creative Mission type's default Schedule names one of its recipes (${ids.join(", ")})` : undefined;
+  }
+  return ids.includes(schedule.recipe as string) ? undefined : `${where} ${JSON.stringify(schedule.recipe)} is not a recipe of this Mission type (declared: ${ids.join(", ")})`;
 }
 
 const productionVersionProblem = (at: string) => `${at}.production needs schemaVersion 3: set "schemaVersion: 3" in the profile`;

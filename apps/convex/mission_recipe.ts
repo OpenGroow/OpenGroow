@@ -103,7 +103,7 @@ export async function resolveMissionRecipeSnapshot(
   const creative = await isCreativeMissionType(ctx, args.instanceId, args.templateId, args.type, args.pinnedVersion);
   if (!args.recipe) {
     if (creative) {
-      throw new Error(`Mission type "${args.type}" is creative: a Mission requires a Production Recipe (pick one compatible with it, the Default Recipe for plain content)`);
+      throw new Error(`Mission type "${args.type}" is creative: a Mission requires a Production Recipe (pick one compatible with it)`);
     }
     return undefined;
   }

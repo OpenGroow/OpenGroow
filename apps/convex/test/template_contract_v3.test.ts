@@ -100,7 +100,7 @@ describe("provisioning a Technical Recipe", () => {
   it("marks no recipe Default", async () => {
     const { owner } = await setup();
     const list = await owner.query(api.production_recipes.list, { instanceId: PROJECT });
-    expect(list.map((r) => r.isDefault)).toEqual([false, false, false]);
+    expect(list.every((r) => !("isDefault" in r))).toBe(true);
   });
 
   it("adds no Version for an update that changes nothing", async () => {

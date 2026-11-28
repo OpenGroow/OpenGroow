@@ -62,6 +62,32 @@ describe("Template contract v3: production and technicalRecipe", () => {
     expect(clawPackageToTemplate(asRecord(production())).ok).toBe(true);
   });
 
+  const SCHEDULE = "    defaultSchedule:\n      unit: daily\n      hour: 8\n      minute: 0\n";
+  const withSchedule = (files: PackageFile[], type: string, extra: string) =>
+    editProfile(files, (y) => y.replace(new RegExp(`(  - type: ${type}\\n(?:    .*\\n|      .*\\n|        .*\\n)*)`), (block) => `${block}${SCHEDULE}${extra}`));
+
+  it("a default Schedule of a creative Mission type names its recipe by id", () => {
+    const files = withSchedule(production(), "write_post", "      recipe: freeform\n");
+    const result = clawPackageToTemplate(asRecord(files));
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.template.manifest.missionTypes?.find((m) => m.type === "write_post")?.defaultSchedule).toEqual({ unit: "daily", hour: 8, minute: 0, recipe: "freeform" });
+  });
+
+  it("refuses a default Schedule of a creative Mission type that names no recipe", () => {
+    const reason = reasonOf(withSchedule(production(), "write_post", ""));
+    expect(reason).toContain("defaultSchedule.recipe");
+  });
+
+  it("refuses a default Schedule naming a recipe the Mission type does not declare", () => {
+    const reason = reasonOf(withSchedule(production(), "write_post", "      recipe: nope\n"));
+    expect(reason).toContain("nope");
+  });
+
+  it("refuses a recipe on the default Schedule of an operational Mission type", () => {
+    const reason = reasonOf(withSchedule(production(), "moderate", "      recipe: freeform\n"));
+    expect(reason).toContain("operational");
+  });
+
   it("refuses production on an operational Mission type", () => {
     const files = editProfile(production(), (y) => `${y}    production:\n      server: video-mcp\n      produceTool: produce_clip\n`);
     const reason = reasonOf(files);
