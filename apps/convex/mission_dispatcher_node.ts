@@ -18,6 +18,7 @@ import {
   CONTEXT_PROVIDER_RENDERERS,
   CONTEXT_PROVIDERS_REQUIRING_CONFIG,
   LEGACY_RECIPE_PROVIDER,
+  renderMissionBriefSection,
   renderProductionRecipeSection,
   VALID_CONTEXT_PROVIDER_NAMES,
 } from "./mission_dispatcher/context_providers.js";
@@ -507,6 +508,8 @@ export const dispatchPendingRuns = internalAction({
         // The Recipe Snapshot of a creative Mission is always rendered, separate from the Mission Brief (ADR-091).
         const recipeSection = renderProductionRecipeSection(mission.recipeSnapshot ?? null);
         if (recipeSection) contextMd += "\n" + recipeSection;
+        const briefSection = renderMissionBriefSection(mission.brief);
+        if (briefSection) contextMd += "\n" + briefSection;
 
         const contextPath = `missions/${mission._id}/context.md`;
         const runPath = `missions/${mission._id}/runs/${run._id}.md`;

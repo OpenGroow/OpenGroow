@@ -187,7 +187,7 @@ describe("InstanceSchedulesContent", () => {
     // engage now declares a `fields` schema (issue #352: the variant is chosen
     // per Mission, not frozen on the Agent) — the payload editor renders the
     // generic select-driven form instead of a raw JSON textarea by default.
-    expect(document.querySelector("textarea")).toBeFalsy();
+    expect(document.querySelector("textarea:not([aria-label=\"Brief\"])")).toBeFalsy();
     const variantSelect = selects.find((select) =>
       Array.from(select.options).some((option) => option.value === "b"),
     );
@@ -259,6 +259,29 @@ describe("InstanceSchedulesContent", () => {
     );
   });
 
+  it("offers an optional Brief limited to 4000 characters and sends it with the Schedule", async () => {
+    const createSchedule = vi.fn();
+    useMutationMock.mockReturnValue(createSchedule);
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "schedules.listByInstance") return [];
+      if (key === "project_agents.listByInstance")
+        return [{ templateId: "@opengroow/seo", openclawAgentName: "seo", status: "active" }];
+      return undefined;
+    });
+    await render();
+    const field = document.querySelector('textarea[aria-label="Brief"]') as HTMLTextAreaElement;
+    expect(field.maxLength).toBe(4000);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, "Focus on spring");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = document.querySelector("form") as HTMLFormElement;
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(createSchedule).toHaveBeenCalledWith(expect.objectContaining({ brief: "Focus on spring" }));
+  });
+
   it("does not submit autoPublish when the toggle is left unchecked", async () => {
     const createSchedule = vi.fn();
     useMutationMock.mockReturnValue(createSchedule);
@@ -309,7 +332,7 @@ describe("InstanceSchedulesContent", () => {
       rawModeToggle.click();
     });
 
-    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
+    const textarea = document.querySelector("textarea:not([aria-label=\"Brief\"])") as HTMLTextAreaElement;
     expect(JSON.parse(textarea.value)).toEqual({ sessionDurationMs: 480000 });
     const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,

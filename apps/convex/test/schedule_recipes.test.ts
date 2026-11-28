@@ -262,3 +262,53 @@ describe("a recipe that goes away", () => {
     expect(await getSchedule(t, scheduleId)).toMatchObject({ status: "paused", pausedReason: "recipe unavailable" });
   });
 });
+
+describe("the Mission Brief of a Schedule", () => {
+  const TOO_LONG = "x".repeat(4_001);
+
+  it("is copied to each Mission the tick and Run now create", async () => {
+    const { t, owner } = await setup();
+    const ids = await recipeIds(owner);
+    const { scheduleId } = await create(owner, { recipeId: ids.freeform, brief: "Focus on spring" });
+    await owner.mutation(api.schedules.runNow, { scheduleId });
+    await t.run((ctx) => ctx.db.patch(scheduleId, { nextRunAt: Date.now() - 1000 }));
+    await t.action(internal.schedules.tick, {});
+    const missions = await t.run((ctx) => ctx.db.query("missions").collect());
+    expect(missions).toHaveLength(2);
+    expect(missions.map((m) => m.brief)).toEqual(["Focus on spring", "Focus on spring"]);
+  });
+
+  it("leaves Missions without a Brief when the Schedule has none", async () => {
+    const { t, owner } = await setup();
+    const ids = await recipeIds(owner);
+    const { scheduleId } = await create(owner, { recipeId: ids.freeform });
+    await owner.mutation(api.schedules.runNow, { scheduleId });
+    const [mission] = await t.run((ctx) => ctx.db.query("missions").collect());
+    expect(mission!.brief).toBeUndefined();
+  });
+
+  it("is limited to 4000 characters, at creation and when edited", async () => {
+    const { owner } = await setup();
+    const ids = await recipeIds(owner);
+    await expect(create(owner, { recipeId: ids.freeform, brief: TOO_LONG })).rejects.toThrow(/brief must be at most 4000 characters/);
+    const { scheduleId } = await create(owner, { recipeId: ids.freeform });
+    await expect(owner.mutation(api.schedules.setBrief, { scheduleId, brief: TOO_LONG })).rejects.toThrow(/4000/);
+    await owner.mutation(api.schedules.setBrief, { scheduleId, brief: "New angle" });
+    expect((await owner.query(api.schedules.listByInstance, { instanceId: PROJECT }))[0]!.brief).toBe("New angle");
+    await owner.mutation(api.schedules.setBrief, { scheduleId, brief: "  " });
+    expect((await owner.query(api.schedules.listByInstance, { instanceId: PROJECT }))[0]!.brief).toBeUndefined();
+  });
+});
+
+describe("the Mission Brief of a manual Mission", () => {
+  it("is stored trimmed, refused over the limit, and kept by a revision Run", async () => {
+    const { t, owner } = await setup();
+    const ids = await recipeIds(owner);
+    const base = { instanceId: PROJECT, templateId: TEMPLATE, type: "write_post", payload: { topic: "x" }, recipe: { recipeId: ids.freeform } };
+    await expect(owner.mutation(api.missions.create, { ...base, brief: "x".repeat(4_001) })).rejects.toThrow(/4000/);
+    const { missionId } = await owner.mutation(api.missions.create, { ...base, brief: "  Be brief  " });
+    expect((await t.run((ctx) => ctx.db.get(missionId)))!.brief).toBe("Be brief");
+    await t.mutation(internal.missions.rejectMission, { missionId, ownerId: OWNER.subject, feedback: "again", eventType: "reject" });
+    expect((await t.run((ctx) => ctx.db.get(missionId)))!.brief).toBe("Be brief");
+  });
+});

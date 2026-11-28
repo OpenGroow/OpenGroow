@@ -37,6 +37,7 @@ export const loadDispatchInputs = internalQuery({
         templateId: mission.templateId,
         ...(mission.templateVersion !== undefined ? { templateVersion: mission.templateVersion } : {}),
         ...(mission.recipeSnapshot !== undefined ? { recipeSnapshot: mission.recipeSnapshot } : {}),
+        ...(mission.brief !== undefined ? { brief: mission.brief } : {}),
         type: mission.type,
         payload: mission.payload,
         ...(mission.lastResult !== undefined ? { lastResult: mission.lastResult } : {}),

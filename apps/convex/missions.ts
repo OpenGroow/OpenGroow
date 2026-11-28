@@ -9,6 +9,7 @@ import { indexingOutcomeV } from "./indexing.js";
 import { findLiveRunForMission } from "./runs.js";
 import { currentTemplateVersion, getTemplateRegistry } from "./template_registry.js";
 import { recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg } from "./mission_recipe.js";
+import { normalizeMissionBrief } from "./mission_brief.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
@@ -102,6 +103,8 @@ export async function insertMissionAndDispatch(
     templateVersion?: string;
     /** The explicit Production Recipe; required for a creative Mission type, refused for any other. */
     recipe?: RecipeArg;
+    /** The Mission Brief, validated again here so no creation path can skip the limit. */
+    brief?: string;
   },
 ): Promise<{ missionId: Id<"missions">; runId: Id<"runs"> }> {
   // The recipe is refused here before anything is written; an outdated Template version is refused by `dispatchRun`,
@@ -114,6 +117,7 @@ export async function insertMissionAndDispatch(
     pinnedVersion: templateVersion,
     recipe: args.recipe,
   });
+  const brief = normalizeMissionBrief(args.brief);
   const number = await nextMissionNumber(ctx, args.instanceId);
   const now = Date.now();
   const missionId = await ctx.db.insert("missions", {
@@ -124,6 +128,7 @@ export async function insertMissionAndDispatch(
     ...(recipeSnapshot !== undefined ? { recipeSnapshot } : {}),
     type: args.type,
     payload: args.payload,
+    ...(brief !== undefined ? { brief } : {}),
     status: "todo",
     number,
     ...(args.name !== undefined ? { name: args.name } : {}),
@@ -151,6 +156,7 @@ type ManualMissionArgs = {
   name?: string;
   autoPublish?: boolean;
   templateVersion?: string;
+  brief?: string;
 };
 
 // The manual creation path (Composer, a Schedule's "Run now") once the owner is known: validates the Mission, checks
@@ -196,6 +202,8 @@ export const create = mutation({
     templateVersion: v.optional(v.string()),
     // The Production Recipe to resolve and freeze on the Mission (ADR-083); required for a creative Mission type (ADR-091).
     recipe: v.optional(recipeArgV),
+    // Optional Mission Brief, up to 4000 characters.
+    brief: v.optional(v.string()),
   },
   handler: async (ctx, { recipe, ...args }) => {
     const ownerId = await ownerIdFor(ctx, args.instanceId);
@@ -218,6 +226,7 @@ export const createForOwner = internalMutation({
     autoPublish: v.optional(v.boolean()),
     // The Schedule's recipe; the same rule as `create`.
     recipe: v.optional(recipeArgV),
+    brief: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     return await insertMissionAndDispatch(ctx, args);
