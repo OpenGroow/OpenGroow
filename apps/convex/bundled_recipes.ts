@@ -4,7 +4,7 @@ import { internalMutation, type MutationCtx } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
 import { appendVersion, cleanContent, type RecipeContent } from "./production_recipes.js";
 import { latestVersion } from "./production_recipe_reads.js";
-import { defaultRecipeOf, pauseForUnavailableRecipe } from "./schedule_recipes.js";
+import { pauseForUnavailableRecipe } from "./schedule_recipes.js";
 import { isRecipeTarget } from "./production_recipe_rules.js";
 import { findSnapshot, toClawFiles } from "./template_registry_store.js";
 
@@ -71,14 +71,13 @@ export async function provisionBundledRecipes(
         name: recipe.name,
         description: recipe.description,
         bundledId: recipe.id,
-        isDefault: recipe.default,
       });
       await appendVersion(ctx, (await ctx.db.get(recipeId))!, content);
       result.created += 1;
       continue;
     }
-    if (existing.name !== recipe.name || existing.description !== recipe.description || (existing.isDefault ?? false) !== recipe.default) {
-      await ctx.db.patch(existing._id, { name: recipe.name, description: recipe.description, isDefault: recipe.default });
+    if (existing.name !== recipe.name || existing.description !== recipe.description) {
+      await ctx.db.patch(existing._id, { name: recipe.name, description: recipe.description });
     }
     const latest = await latestVersion(ctx, existing._id);
     if (!latest || !sameContent(content, cleanContent(latest))) {
@@ -88,7 +87,7 @@ export async function provisionBundledRecipes(
   }
 
   for (const retired of bundled.values()) {
-    await ctx.db.patch(retired._id, { bundledId: undefined, isDefault: undefined });
+    await ctx.db.patch(retired._id, { bundledId: undefined });
     result.becameCustom += 1;
   }
   await settleSchedules(ctx, args.projectId, args.templateId, args.template.manifest);
@@ -97,9 +96,7 @@ export async function provisionBundledRecipes(
 
 /**
  * The Schedules of the Template follow its recipes (ADR-091):
- * - a creative Schedule with no recipe and no pause reason gets the Default Recipe of its Mission type (the backfill);
- *   one that already has a recipe, or was paused because its recipe went away, is left alone: the Default never
- *   replaces a method silently;
+ * - a creative Schedule with no recipe is left alone: no recipe is chosen for the user (ADR-092);
  * - a Schedule whose recipe no longer fits (another target, or a Mission type that is no longer creative) is paused
  *   with the reason "recipe unavailable".
  */
@@ -120,9 +117,6 @@ async function settleSchedules(ctx: MutationCtx, projectId: string, templateId: 
       }
       continue;
     }
-    if (schedule.pausedReason) continue;
-    const fallback = await defaultRecipeOf(ctx, projectId, templateId, schedule.type);
-    if (fallback) await ctx.db.patch(schedule._id, { recipeId: fallback._id, updatedAt: Date.now() });
   }
 }
 

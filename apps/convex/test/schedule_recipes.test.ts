@@ -9,8 +9,8 @@ import { offerTemplateUpdate } from "../template_registry_store";
 import { installTemplatePackage, applyStagedUpdate } from "../template_install";
 import { readClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
-// Schedules carry their Production Recipe (ADR-091): required for a creative Mission type, used by the tick, backfilled
-// with the Default, and paused with a reason when the recipe goes away.
+// Schedules carry their Production Recipe (ADR-091): required for a creative Mission type, used by the tick, never
+// backfilled (ADR-092), and paused with a reason when the recipe goes away.
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../commands.ts": () => import("../commands.js"),
@@ -109,35 +109,31 @@ describe("creating a creative Schedule", () => {
     await expect(create(owner, { recipeId: ids.freeform }, "moderate")).rejects.toThrow(/takes no/);
   });
 
-  // Needs a Default Recipe, which a version 3 Template no longer declares. Removed with the Default (#240).
-  it.skip("default Schedules record the Default Recipe explicitly", async () => {
+  it("default Schedules name their recipe by id, and the Schedule records it", async () => {
     const { t, owner } = await setup();
     const ids = await recipeIds(owner);
     await t.mutation(internal.schedules.createDefaults, {
       ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, timezone: "UTC",
-      defaults: [{ type: "write_post", payload: {}, frequency: DAILY }, { type: "moderate", payload: {}, frequency: DAILY }],
+      defaults: [{ type: "write_post", payload: {}, frequency: DAILY, recipe: "punchy" }, { type: "moderate", payload: {}, frequency: DAILY }],
     });
     const schedules = await owner.query(api.schedules.listByInstance, { instanceId: PROJECT });
-    expect(schedules.find((s) => s.type === "write_post")!.recipeId).toBe(ids.freeform);
+    expect(schedules.find((s) => s.type === "write_post")!.recipeId).toBe(ids.punchy);
     expect(schedules.find((s) => s.type === "moderate")!.recipeId).toBeUndefined();
   });
 
-  it("default Schedules fail loudly, and create none, when a creative Mission type has no Default Recipe to record", async () => {
-    // The registry resolves a creative Mission type, but nothing provisioned its recipes (no installed snapshot).
-    const restore = installTemplateRegistry([PROJECT], [fixtureTemplate("@example/unprovisioned", { missionTypes: [{ type: "make_post", label: "Post", kind: "creative", agentsMd: "a.md" }] } as never)]);
-    try {
+  it.each([[undefined, /write_post names no recipe/], ["nope", /recipe "nope".*write_post/s]])(
+    "default Schedules fail loudly, and create none, when a creative Mission type names %s",
+    async (recipe, message) => {
       const { t, owner } = await setup();
       await expect(
         t.mutation(internal.schedules.createDefaults, {
-          ownerId: OWNER.subject, instanceId: PROJECT, templateId: "@example/unprovisioned", timezone: "UTC",
-          defaults: [{ type: "make_post", payload: {}, frequency: DAILY }],
+          ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, timezone: "UTC",
+          defaults: [{ type: "moderate", payload: {}, frequency: DAILY }, { type: "write_post", payload: {}, frequency: DAILY, ...(recipe ? { recipe } : {}) }],
         }),
-      ).rejects.toThrow(/no Default Recipe.*make_post/s);
+      ).rejects.toThrow(message);
       expect(await owner.query(api.schedules.listByInstance, { instanceId: PROJECT })).toEqual([]);
-    } finally {
-      restore();
-    }
-  });
+    },
+  );
 });
 
 describe("the tick", () => {
@@ -188,9 +184,8 @@ describe("Run now", () => {
   });
 });
 
-describe("the backfill", () => {
-  // Needs a Default Recipe, which a version 3 Template no longer declares. Removed with the Default (#240).
-  it.skip("gives a recipe-less creative Schedule the Default, idempotently, and leaves a compatible recipe untouched", async () => {
+describe("a recipe-less creative Schedule", () => {
+  it("stays recipe-less when recipes are provisioned: nothing is chosen for the user, and a chosen recipe is untouched", async () => {
     const { t, owner } = await setup();
     const ids = await recipeIds(owner);
     const legacy = await seedLegacy(t);
@@ -198,18 +193,16 @@ describe("the backfill", () => {
     const { scheduleId: chosen } = await create(owner, { recipeId: ids.punchy });
     await t.mutation(internal.bundled_recipes.provisionCurrent, { projectId: PROJECT, templateId: TEMPLATE });
     await t.mutation(internal.bundled_recipes.provisionCurrent, { projectId: PROJECT, templateId: TEMPLATE });
-    expect((await getSchedule(t, legacy))!.recipeId).toBe(ids.freeform);
+    expect((await getSchedule(t, legacy))!.recipeId).toBeUndefined();
     expect((await getSchedule(t, operational))!.recipeId).toBeUndefined();
     expect((await getSchedule(t, chosen))!.recipeId).toBe(ids.punchy);
   });
 
-  // Needs a Default Recipe, which a version 3 Template no longer declares. Removed with the Default (#240).
-  it.skip("runs when the Project applies the Template version", async () => {
-    const { t, owner } = await setup();
-    const ids = await recipeIds(owner);
+  it("stays recipe-less when the Project applies a Template version", async () => {
+    const { t } = await setup();
     const legacy = await seedLegacy(t);
     await update(t, studio("1.1.0"));
-    expect((await getSchedule(t, legacy))!.recipeId).toBe(ids.freeform);
+    expect((await getSchedule(t, legacy))!.recipeId).toBeUndefined();
   });
 });
 

@@ -7,23 +7,22 @@ import type { Id } from "@convex/_generated/dataModel";
 import { NativeSelect } from "@/components/ui/native-select";
 
 type RecipeId = Id<"productionRecipes">;
-type OfferedRecipe = { _id: RecipeId; name: string; isDefault?: boolean; latestVersion?: number };
+type OfferedRecipe = { _id: RecipeId; name: string; latestVersion?: number };
 
-/** The `<option>`s of a recipe list: the Default is marked, and a version is shown when the list carries it. */
+/** The `<option>`s of a recipe list: a version is shown when the list carries it. */
 export function RecipeOptions({ recipes }: { recipes: readonly OfferedRecipe[] }) {
   return recipes.map((r) => (
     <option key={r._id} value={r._id}>
       {r.name}
-      {r.isDefault ? " (Default)" : ""}
       {r.latestVersion !== undefined ? ` (v${r.latestVersion})` : ""}
     </option>
   ));
 }
 
 /**
- * The recipe choice of a creative Mission type (ADR-091): the recipes written for the Template and Mission type, the
- * Default preselected when there is one and nothing preselected otherwise. A choice that no longer belongs to the
- * offered list (the type changed, the recipe was deleted) falls back to the Default, never to another recipe.
+ * The recipe choice of a creative Mission type (ADR-091, ADR-092): the recipes written for the Template and Mission
+ * type, with nothing preselected. A choice that no longer belongs to the offered list (the type changed, the recipe
+ * was deleted) falls back to no choice, never to another recipe.
  * `chosenRecipeId` is "" while the user still has to choose, which `recipeMissing` reports.
  */
 export function useRecipeChoice(args: { instanceId: string; templateId: string; type: string; isCreative: boolean; enabled: boolean }) {
@@ -37,7 +36,7 @@ export function useRecipeChoice(args: { instanceId: string; templateId: string; 
     ? ""
     : offeredRecipes?.some((r) => r._id === recipeId)
       ? recipeId
-      : (offeredRecipes?.find((r) => r.isDefault)?._id ?? "");
+      : "";
   return { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing: isCreative && chosenRecipeId === "" };
 }
 
