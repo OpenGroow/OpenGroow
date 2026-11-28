@@ -346,6 +346,9 @@ export default defineSchema({
     // of parsing it out of free text. Only meaningful alongside errorMessage.
     errorLink: v.optional(v.string()),
     mcpServerKeys: v.array(v.string()),
+    // Set when a server a `production` declaration names could not be removed
+    // from the runtime (ADR-092): production Runs stay refused and the owner sees why.
+    isolationError: v.optional(v.string()),
     config: v.optional(v.record(v.string(), v.any())),
     // Mission types the operator hides from this Agent's creation forms and
     // workspace (ADR-053). A deny-list: absent or empty hides nothing.
