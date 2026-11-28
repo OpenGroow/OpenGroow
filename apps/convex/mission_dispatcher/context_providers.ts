@@ -235,7 +235,7 @@ export type ProductionRecipeInfo = {
 } | null;
 
 /** A code fence long enough that the text cannot close it. */
-function fenceFor(text: string): string {
+export function fenceFor(text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
   return "`".repeat(longest + 1);
 }

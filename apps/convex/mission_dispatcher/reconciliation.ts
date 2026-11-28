@@ -11,6 +11,7 @@ import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import type { RunParent } from "../run_parent.js";
 import { jobResultFilePath, standaloneResultFilePath } from "../source_jobs/job_files.js";
 import { sourceRunResultSchema } from "../source_jobs/source_run_result.js";
+import { productionResultSchema } from "./production.js";
 
 /**
  * The salvage-read last-chance grants exactly one final, fresh read (see
@@ -81,6 +82,15 @@ export type ReconcileDecision =
   // never logged, only the job's `sourcePosition` is.
   | { type: "markAwaitingJob"; job: MissionRunJob; sources?: unknown[] }
   | { type: "markCompleted"; result: RunResult }
+  // A Production Run's Agent wrote its Production Content (ADR-092): OpenGroow assembles the Production Manifest,
+  // stores it on the Run and submits it. The content is data, never logged (only its arrival).
+  | {
+      type: "submitProduction";
+      production: { server: string; produceTool: string };
+      content: Record<string, unknown>;
+      summary: string;
+      publishableDraft?: unknown;
+    }
   // A Strategic Review Job's result file (#168): validated and persisted by Convex while the Run completes.
   // The Performance Report is data, never logged (only that an envelope arrived).
   | { type: "persistStrategicReview"; envelope: unknown }
@@ -151,6 +161,28 @@ export function validateDeclaredBlockerCode(
     return undefined;
   }
   return `blocked_external.blockerCode "${result.blockerCode}" is not declared for Mission type "${ctx.missionType}" (declared: ${ctx.blockerCodes.length > 0 ? ctx.blockerCodes.join(", ") : "none"})`;
+}
+
+/**
+ * The Publishable text part an Agent hands over before an MCP job (an in_progress RunResult, or a Production Run's
+ * result): a Mission type that fetches its media when the job ends (`publish.resource`) needs it now, because nobody
+ * runs the Agent again once the job completes. `undefined` when it is fine.
+ */
+function draftPublishableError(
+  ctx: { missionType: string; publish?: { kind: string; resource?: unknown } },
+  draft: { kind: string } | undefined,
+  carrier: string,
+): string | undefined {
+  if (ctx.publish !== undefined && isMcpOwnedKind(ctx.publish.kind)) {
+    return draft !== undefined ? mcpOwnedPublishableError(ctx.missionType, ctx.publish.kind) : undefined;
+  }
+  if (ctx.publish?.resource === undefined) return undefined;
+  if (draft === undefined) {
+    return `publishable is required: Mission type "${ctx.missionType}" declares publish.resource, so ${carrier} must carry the text part of the publishable (kind "${ctx.publish.kind}", caption...) and no media URL`;
+  }
+  return draft.kind !== ctx.publish.kind
+    ? `publishable.kind is "${draft.kind}" but this Mission type declares publish.kind "${ctx.publish.kind}"`
+    : undefined;
 }
 
 /**
@@ -252,6 +284,8 @@ export function decideReconciliation(
     blockerCodes?: readonly string[];
     /** The Mission type's `publish` declaration, when it has one (ADR-069). */
     publish?: { kind: string; require?: readonly string[]; targets?: readonly string[]; resource?: unknown };
+    /** The Mission type's `production` declaration (ADR-092): the Agent then writes content, not a job pointer. */
+    production?: { server: string; produceTool: string };
     retryableFailureCount: number;
   },
 ): ReconcileDecision {
@@ -441,6 +475,22 @@ export function decideReconciliation(
     };
   }
 
+  // A Production Run's success is the Production Content: OpenGroow submits it. Anything else (failed, blocked) is
+  // an ordinary RunResult.
+  if (ctx.production !== undefined && (parsed as { status?: unknown } | null)?.status === "success") {
+    const production = productionResultSchema.safeParse(parsed);
+    if (!production.success) return decideInvalidOutput(formatRunResultIssues(production.error, parsed), ctx);
+    const draftError = draftPublishableError(ctx, production.data.publishable, "the result");
+    if (draftError !== undefined) return decideInvalidOutput(draftError, ctx);
+    return {
+      type: "submitProduction",
+      production: ctx.production,
+      content: production.data.content,
+      summary: production.data.summary ?? "Production submitted.",
+      ...(production.data.publishable !== undefined ? { publishableDraft: production.data.publishable } : {}),
+    };
+  }
+
   const validation = runResultSchema.safeParse(parsed);
   if (!validation.success) {
     return decideInvalidOutput(formatRunResultIssues(validation.error, parsed), ctx);
@@ -453,28 +503,8 @@ export function decideReconciliation(
     if (ctx.sourceScoring === true) {
       return decideInvalidOutput('status "in_progress" is not supported for Source scoring Job Runs', ctx);
     }
-    // A Mission type that fetches its media from the MCP when the job ends
-    // (`publish.resource`) needs the Agent's text part now: nobody runs the
-    // Agent again once the job completes.
-    if (ctx.publish !== undefined && isMcpOwnedKind(ctx.publish.kind)) {
-      if (validation.data.publishable !== undefined) {
-        return decideInvalidOutput(mcpOwnedPublishableError(ctx.missionType, ctx.publish.kind), ctx);
-      }
-    } else if (ctx.publish?.resource !== undefined) {
-      const draft = validation.data.publishable;
-      if (draft === undefined) {
-        return decideInvalidOutput(
-          `publishable is required: Mission type "${ctx.missionType}" declares publish.resource, so the in_progress RunResult must carry the text part of the publishable (kind "${ctx.publish.kind}", caption...) and no media URL`,
-          ctx,
-        );
-      }
-      if (draft.kind !== ctx.publish.kind) {
-        return decideInvalidOutput(
-          `publishable.kind is "${draft.kind}" but this Mission type declares publish.kind "${ctx.publish.kind}"`,
-          ctx,
-        );
-      }
-    }
+    const draftError = draftPublishableError(ctx, validation.data.publishable, "the in_progress RunResult");
+    if (draftError !== undefined) return decideInvalidOutput(draftError, ctx);
     return {
       type: "markAwaitingJob",
       job: {

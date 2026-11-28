@@ -202,6 +202,24 @@ export const markRunning = internalMutation({
   },
 });
 
+/**
+ * Stores the Production Manifest on its Run before any MCP call (ADR-092). A manifest already stored wins: a
+ * submission repeated after a crash sends what the first one stored.
+ */
+export const storeProductionManifest = internalMutation({
+  args: { runId: v.id("runs"), manifest: v.any() },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run) throw new Error(`Run not found: ${args.runId}`);
+    if (run.production !== undefined) return run.production.manifest;
+    await ctx.db.patch(args.runId, {
+      production: { manifest: args.manifest, submitAttempts: 0 },
+      updatedAt: Date.now(),
+    });
+    return args.manifest;
+  },
+});
+
 export const markAwaitingJob = internalMutation({
   args: {
     runId: v.id("runs"),
