@@ -230,6 +230,17 @@ export const loadReconcileState = internalQuery({
   },
 });
 
+/** What submitting a Production Run's manifest needs: the Recipe Snapshot of its Mission. */
+export const loadProductionInputs = internalQuery({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run) return null;
+    const mission = await getRunMission(ctx, run);
+    return { recipeSnapshot: mission?.recipeSnapshot ?? null };
+  },
+});
+
 export const setResultReadCommandId = internalMutation({
   args: { runId: v.id("runs"), commandId: v.id("commands") },
   handler: async (ctx, args) => {
