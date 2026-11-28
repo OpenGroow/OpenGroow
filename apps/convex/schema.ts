@@ -145,6 +145,16 @@ const genericInstanceRuntimeFields = {
 };
 
 const runSharedFields = {
+  // Production Runs (ADR-092): the Production Manifest OpenGroow assembled, stored before it is submitted and never
+  // changed, so a repeated submission sends the same bytes. `submitAttempts` and `submitClaimedAt` serve the
+  // submission's retries and lease.
+  production: v.optional(
+    v.object({
+      manifest: v.any(),
+      submitAttempts: v.number(),
+      submitClaimedAt: v.optional(v.number()),
+    }),
+  ),
   // Strategic Review Runs only (ADR-085, issue #166): the analysis period and
   // the base Review pinned by Convex when the Run starts, never taken from the
   // Agent. Written once at creation (a retried Run copies them), so every

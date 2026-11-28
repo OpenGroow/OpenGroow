@@ -2,6 +2,7 @@ import { publishDeclarationFor, type PublishDeclaration } from "@opengroow/agent
 import type { TemplateRegistry } from "@opengroow/agent-templates/registry";
 import type { RunResult } from "../run_result.js";
 import { validateDeclaredBlockerCode } from "./reconciliation.js";
+import { productionDeclarationFor } from "./production.js";
 
 export async function resolveMissionTypeBlockerCodes(
   registry: TemplateRegistry,
@@ -41,4 +42,15 @@ export async function validateTerminalRunResult(
     missionType,
     blockerCodes: await resolveMissionTypeBlockerCodes(registry, projectId, templateId, missionType, version),
   });
+}
+
+/** The Mission type's `production` declaration (ADR-092), or undefined for the former pipeline. */
+export async function resolveMissionTypeProduction(
+  registry: TemplateRegistry,
+  projectId: string,
+  templateId: string,
+  missionType: string,
+  version?: string,
+) {
+  return productionDeclarationFor((await registry.resolve(projectId, templateId, version))?.manifest, missionType);
 }
