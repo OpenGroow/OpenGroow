@@ -18,6 +18,23 @@ Today a Production Recipe is creative text. The technical configuration of a pro
 
 Variables, Fixed/Guided/Automatic modes, a Compiler in OpenGroow, Production Skills, Recipe Testing, marketplace, creating a Mission from a Planned Content. A Mission type that does not declare `production` keeps its current pipeline (§7.12).
 
+### Recipe Editor: scope and limits
+
+OpenGroow is a marketing orchestrator, not a media editor. The Recipe Editor of this version offers exactly:
+
+- a JSON editor of the Technical Recipe;
+- a text editor of the Creative Instructions;
+- editing a recipe by AI in natural language: the owner describes the change and Recipe Generation (§7.9) returns a complete proposal from the existing recipe (`baseRecipeId`), which the owner reviews in the editor and saves as the next Version;
+- validation by the MCP (§7.1), whose issues the editor shows as they are;
+- reading the real productions of a recipe (§7.13).
+
+Non-goals, for the editor and for OpenGroow as a whole:
+
+- no graphical editor, and no form generated from the Recipe Schema beyond what is needed to show its issues;
+- no layout engine, and no visual description language of OpenGroow's own: the only language is the MCP's Recipe Schema;
+- no dynamic preview of a recipe or of a content in OpenGroow. If a preview is introduced later, it is the production MCP's responsibility, exposed as an MCP capability, never rendered by OpenGroow;
+- no interpretation of the Technical Recipe by OpenGroow beyond storing, validating through the MCP and submitting it.
+
 ## 4. Vocabulary
 
 Two equations, used everywhere (code, UI, docs):
