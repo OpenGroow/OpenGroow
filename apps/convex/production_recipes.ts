@@ -367,6 +367,33 @@ export const get = query({
   },
 });
 
+/**
+ * The Technical Recipes a recipe can copy to complete its technical part (ADR-092, #245): the latest version of each
+ * Bundled Recipe of the same Template and Mission type that has one. Nothing is converted automatically.
+ */
+export const listBundledTechnicalRecipes = query({
+  args: idArgs,
+  handler: async (ctx, args) => {
+    if ((await readOwnerId(ctx, args.instanceId)) === null) return [];
+    const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
+    if (!recipe) return [];
+    const siblings = await ctx.db
+      .query("productionRecipes")
+      .withIndex("by_instance_target", (q) =>
+        q.eq("instanceId", args.instanceId).eq("templateId", recipe.templateId).eq("missionType", recipe.missionType),
+      )
+      .take(RECIPE_LIST_CAP);
+    const sources = [];
+    for (const sibling of siblings) {
+      if (sibling.bundledId === undefined) continue;
+      const latest = await latestVersion(ctx, sibling._id);
+      if (!latest?.technicalRecipe) continue;
+      sources.push({ recipeId: sibling._id, name: sibling.name, version: latest.version, technicalRecipe: latest.technicalRecipe });
+    }
+    return sources;
+  },
+});
+
 /** Every version of a recipe, newest first. */
 export const listVersions = query({
   args: idArgs,
