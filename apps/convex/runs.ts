@@ -220,6 +220,18 @@ export const storeProductionManifest = internalMutation({
   },
 });
 
+/** Counts one failed submission of the stored manifest (transient failures, ADR-092) and returns the count. */
+export const recordProductionSubmitFailure = internalMutation({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run?.production) throw new Error(`Run has no Production Manifest: ${args.runId}`);
+    const submitAttempts = run.production.submitAttempts + 1;
+    await ctx.db.patch(args.runId, { production: { ...run.production, submitAttempts }, updatedAt: Date.now() });
+    return submitAttempts;
+  },
+});
+
 export const markAwaitingJob = internalMutation({
   args: {
     runId: v.id("runs"),

@@ -1,0 +1,374 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { convexTest } from "convex-test";
+import { internal } from "../_generated/api";
+import schema from "../schema";
+import type { Id } from "../_generated/dataModel";
+import {
+  RUNTIME_OPENCLAW_EXEC,
+  RUNTIME_OPENCLAW_EXEC_RESULT,
+  RUNTIME_WORKSPACE_FILE_READ,
+  RUNTIME_WORKSPACE_FILE_READ_RESULT,
+  buildRuntimeResultEventId,
+} from "@opengroow/protocol";
+import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
+
+// Failure handling by class of the Production Manifest pipeline (ADR-092, #241). Same setup as production_manifest.test.ts: dispatch asks the MCP for the Content
+// Schema, the Agent writes the Production Content only, OpenGroow assembles the manifest from the Recipe Snapshot,
+// stores it on the Run, submits it keyed by the Run id, and the existing polling takes over. Driven end to end
+// against an in-test fake honouring the production MCP contract.
+const modules = {
+  "../_generated/api.ts": () => import("../_generated/api.js"),
+  "../commands.ts": () => import("../commands.js"),
+  "../commands_node.ts": () => import("../commands_node.js"),
+  "../connect_tickets.ts": () => import("../connect_tickets.js"),
+  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
+  "../events.ts": () => import("../events.js"),
+  "../health.ts": () => import("../health.js"),
+  "../http.ts": () => import("../http.js"),
+  "../instances.ts": () => import("../instances.js"),
+  "../instances_node.ts": () => import("../instances_node.js"),
+  "../missions.ts": () => import("../missions.js"),
+  "../runs.ts": () => import("../runs.js"),
+  "../project_agents.ts": () => import("../project_agents.js"),
+  "../project_agents_node.ts": () => import("../project_agents_node.js"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
+  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
+};
+
+type T = ReturnType<typeof convexTest>;
+type Json = Record<string, unknown>;
+
+const PROJECT = "inst-production";
+const TEMPLATE = "@acme/studio";
+const OWNER = "owner-production";
+const API_KEY = "key-production";
+const SCHEMA_VERSION = "1";
+
+const TECHNICAL_RECIPE = { format: "vertical", scenes: 2 };
+const CONTENT = { scenes: [{ text: "First line" }, { text: "Second line" }] };
+const DRAFT = { kind: "video", caption: "Watch this", title: "A clip", tags: ["spring"] };
+const MEDIA = { videoUrl: "https://cdn.example.com/v.mp4", coverUrl: "https://cdn.example.com/c.png" };
+
+const studio = fixtureTemplate(TEMPLATE, {
+  mcpServers: [{ name: "studio", transport: "streamable-http", url: "http://studio.example.com/mcp" }],
+  missionTypes: [
+    {
+      type: "make_clip",
+      kind: "creative",
+      label: "Make a clip",
+      payload: "{}",
+      agentsMd: "make_clip.md",
+      production: { server: "studio", produceTool: "produce_clip" },
+      publish: { kind: "video", resource: { tool: "get_video" } },
+    },
+    { type: "write_note", kind: "creative", label: "Write a note", payload: "{}", agentsMd: "write_note.md" },
+  ],
+  externalJobsByMissionType: {
+    make_clip: {
+      produce_clip: {
+        server: "studio",
+        mcpTool: "get_run_status",
+        statusField: "status",
+        terminalStates: { completed: ["completed"], failed: ["failed"] },
+        resultStatus: "needs_human_review",
+        artifactKind: "video",
+        onComplete: "terminal",
+        onFail: "resume_mission",
+      },
+    },
+  },
+});
+
+/** An error envelope of the MCP error contract v1, answered the way a tool answers an `isError` call. */
+type Reply = { envelope: Json } | { http: number } | { text: string };
+const failing = (errorCategory: string, errorCode: string, extra: Json = {}): Reply => ({
+  envelope: { isError: true, errorCategory, errorCode, message: errorCode, ...extra },
+});
+
+/**
+ * A fake of the production MCP over the fetch stub (the real `callMcpTool` runs). `script` maps a tool to the replies
+ * it gives, one per call, before it answers normally. A reply is an error envelope, an HTTP status, or raw text.
+ */
+function fakeProductionMcp(script: Record<string, Reply[]> = {}) {
+  const calls: Array<{ tool: string; args: Json }> = [];
+  const keys = new Map<string, string>();
+  const ok = (body: unknown) => ({ content: [{ type: "text", text: JSON.stringify(body) }] });
+  const json = (status: number, body: unknown) => ({
+    ok: status < 400,
+    status,
+    statusText: status < 400 ? "OK" : "Server Error",
+    headers: { get: () => "application/json" },
+    json: async () => body,
+  });
+
+  function normal(tool: string, args: Json) {
+    switch (tool) {
+      case "get_content_schema":
+        return ok({ schemaVersion: SCHEMA_VERSION, schema: { type: "object" } });
+      case "validate_manifest":
+        return ok({ valid: true, schemaVersion: SCHEMA_VERSION });
+      case "produce_clip": {
+        const key = args.idempotencyKey as string;
+        if (!keys.has(key)) keys.set(key, `job-${keys.size + 1}`);
+        return ok({ jobId: keys.get(key) });
+      }
+      case "get_run_status":
+        return ok({ status: "completed" });
+      case "get_video":
+        return ok(MEDIA);
+      default:
+        throw new Error(`unexpected tool ${tool}`);
+    }
+  }
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init: RequestInit) => {
+      const { params } = JSON.parse(init.body as string) as { params: { name: string; arguments: Json } };
+      calls.push({ tool: params.name, args: params.arguments });
+      const reply = script[params.name]?.shift();
+      if (reply === undefined) return json(200, { result: normal(params.name, params.arguments) });
+      if ("http" in reply) return json(reply.http, {});
+      if ("text" in reply) return json(200, { result: { isError: true, content: [{ type: "text", text: reply.text }] } });
+      return json(200, { result: { isError: true, content: [{ type: "text", text: JSON.stringify(reply.envelope) }] } });
+    }),
+  );
+  return { calls, called: (tool: string) => calls.filter((c) => c.tool === tool) };
+}
+
+async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
+  return await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.db.insert("projectAgents", {
+      instanceId: PROJECT,
+      templateId: TEMPLATE,
+      workspaceKey: "ws-studio",
+      openclawAgentName: "studio",
+      status: "active",
+      mcpServerKeys: [],
+      config: { apiKey: API_KEY },
+      createdAt: now,
+      updatedAt: now,
+    });
+    const recipeId = await ctx.db.insert("productionRecipes", {
+      instanceId: PROJECT,
+      templateId: TEMPLATE,
+      missionType,
+      name: "Quick clip",
+      description: "",
+    });
+    const missionId = await ctx.db.insert("missions", {
+      ownerId: OWNER,
+      instanceId: PROJECT,
+      templateId: TEMPLATE,
+      type: missionType,
+      payload: {},
+      status: "todo",
+      recipeSnapshot: {
+        recipeId,
+        recipeName: "Quick clip",
+        version: 1,
+        ...(missionType === "make_clip" ? { technicalRecipe: TECHNICAL_RECIPE, schemaVersion: 1 } : {}),
+        instructions: "Write short punchy lines.",
+        constraints: ["Under 40 characters"],
+      },
+      brief: "Announce the spring launch.",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const runId = await ctx.db.insert("runs", {
+      missionId,
+      ownerId: OWNER,
+      instanceId: PROJECT,
+      templateId: TEMPLATE,
+      agentName: "studio",
+      sessionKey: `mega-mission-${missionId}`,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { missionId, runId };
+  });
+}
+
+async function contextOf(t: T, missionId: Id<"missions">): Promise<string> {
+  return await t.run(async (ctx) => {
+    const commands = await ctx.db.query("commands").collect();
+    const exec = commands.filter((c) => c.type === RUNTIME_OPENCLAW_EXEC).at(-1)!;
+    const files = (exec.payload as { filesToWrite: Array<{ filePath: string; content: string }> }).filesToWrite;
+    return files.find((f) => f.filePath === `missions/${missionId}/context.md`)!.content;
+  });
+}
+
+/** The Agent finished: exec ok, then its result file read back by the next tick. */
+async function agentWrites(t: T, runId: Id<"runs">, resultFile: unknown) {
+  const exec = await t.run(async (ctx) => (await ctx.db.get(runId))!.dispatchCommandId!);
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.db.insert("events", {
+      instanceId: PROJECT,
+      eventId: buildRuntimeResultEventId(exec),
+      type: RUNTIME_OPENCLAW_EXEC_RESULT,
+      payload: { ok: true },
+      ts: now,
+      createdAt: now,
+    });
+  });
+  await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+  const read = await t.run(async (ctx) => {
+    const run = (await ctx.db.get(runId))!;
+    return (await ctx.db.get(run.resultReadCommandId!))!;
+  });
+  expect(read.type).toBe(RUNTIME_WORKSPACE_FILE_READ);
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.db.insert("events", {
+      instanceId: PROJECT,
+      eventId: buildRuntimeResultEventId(read._id),
+      type: RUNTIME_WORKSPACE_FILE_READ_RESULT,
+      payload: { ok: true, data: { content: JSON.stringify(resultFile) } },
+      ts: now,
+      createdAt: now,
+    });
+  });
+  await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+}
+
+
+const GOOD = { status: "success", content: CONTENT, publishable: DRAFT };
+
+async function execCount(t: T) {
+  return await t.run(async (ctx) => (await ctx.db.query("commands").collect()).filter((c) => c.type === RUNTIME_OPENCLAW_EXEC).length);
+}
+async function runCount(t: T) {
+  return await t.run(async (ctx) => (await ctx.db.query("runs").collect()).length);
+}
+async function runOf(t: T, runId: Id<"runs">) {
+  return await t.run(async (ctx) => (await ctx.db.get(runId))!);
+}
+async function tick(t: T) {
+  await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+}
+
+describe("production failures by class", () => {
+  useTemplateRegistry([PROJECT], [studio]);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function dispatched(script: Record<string, Reply[]>) {
+    const t = convexTest(schema, modules);
+    const seeded = await seedPendingRun(t, "make_clip");
+    const mcp = fakeProductionMcp(script);
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    return { t, mcp, ...seeded };
+  }
+
+  it.each([
+    ["a recipe the MCP refuses", failing("validation", "recipe_invalid"), "recipe_invalid"],
+    ["a schema version mismatch", failing("conflict", "schema_version_mismatch", { details: { schemaVersion: "2" } }), "schema_version_mismatch"],
+    ["an answer that cannot be read", { text: "<html>gateway</html>" } as Reply, "production_failed"],
+    ["an idempotency conflict", failing("conflict", "idempotency_conflict"), "production_failed"],
+  ])("fails the Run for %s, never starting the Agent again", async (_name, reply, code) => {
+    const { t, mcp, runId } = await dispatched({ validate_manifest: [reply] });
+    await agentWrites(t, runId, GOOD);
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain(code);
+    expect(mcp.called("produce_clip")).toEqual([]);
+    expect(await execCount(t)).toBe(1);
+    expect(await runCount(t)).toBe(1);
+  });
+
+  it("submits the same stored manifest again after a transient failure, without running the Agent", async () => {
+    const { t, mcp, runId } = await dispatched({
+      validate_manifest: [{ http: 503 }, failing("external_api", "upstream_down", { isRetryable: true })],
+    });
+    await agentWrites(t, runId, GOOD);
+    expect((await runOf(t, runId)).status).toBe("running");
+    expect((await runOf(t, runId)).production?.submitAttempts).toBe(1);
+
+    await tick(t);
+    expect((await runOf(t, runId)).status).toBe("running");
+    expect((await runOf(t, runId)).production?.submitAttempts).toBe(2);
+
+    await tick(t);
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("awaiting_job");
+    const manifests = mcp.called("validate_manifest").map((c) => c.args.manifest);
+    expect(manifests).toHaveLength(3);
+    expect(new Set(manifests.map((m) => JSON.stringify(m))).size).toBe(1);
+    expect(mcp.called("produce_clip")).toHaveLength(1);
+    expect(await execCount(t)).toBe(1);
+    expect(await runCount(t)).toBe(1);
+  });
+
+  it("fails with production_submit_failed once the transient budget is spent, without running the Agent again", async () => {
+    const { t, runId, missionId } = await dispatched({ validate_manifest: [{ http: 503 }, { http: 503 }, { http: 503 }, { http: 503 }] });
+    await agentWrites(t, runId, GOOD);
+    await tick(t);
+    await tick(t);
+    await tick(t);
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("production_submit_failed");
+    expect(await execCount(t)).toBe(1);
+    expect(await runCount(t)).toBe(1);
+    // The Mission is left for a manual retry, not resumed.
+    const mission = await t.run(async (ctx) => (await ctx.db.get(missionId))!);
+    expect(mission.retryableFailureCount ?? 0).toBe(0);
+  });
+
+  it("runs the Agent again with the MCP's issues for invalid content, until the budget is spent", async () => {
+    const issue = { path: "scenes[0].text", problem: "too long", expected: "at most 40 characters" };
+    const script = { validate_manifest: [1, 2, 3, 4].map(() => failing("validation", "content_invalid", { issues: [issue] })) };
+    const t = convexTest(schema, modules);
+    const first = await seedPendingRun(t, "make_clip");
+    const mcp = fakeProductionMcp(script);
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    let runId = first.runId;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await agentWrites(t, runId, GOOD);
+      // A fresh Run, dispatched with the issues in its context.
+      const next = await t.run(async (ctx) => (await ctx.db.query("runs").collect()).find((r) => r.status === "pending"));
+      expect(next).toBeDefined();
+      await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+      expect(await contextOf(t, first.missionId)).toContain("scenes[0].text");
+      runId = next!._id;
+    }
+    await agentWrites(t, runId, GOOD);
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("production_content_invalid");
+    expect(mcp.called("produce_clip")).toEqual([]);
+    expect(await runCount(t)).toBe(4);
+  });
+
+  it("fails at dispatch, before the Agent runs, when the MCP refuses the recipe, and again on a manual retry", async () => {
+    const { t, mcp, runId, missionId } = await dispatched({
+      get_content_schema: [failing("validation", "recipe_invalid"), failing("validation", "recipe_invalid")],
+    });
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("recipe_invalid");
+    expect(await execCount(t)).toBe(0);
+
+    // A manual retry creates a Run on the same Snapshot: it fails fast the same way.
+    const retried = await t.run(async (ctx) => {
+      const mission = (await ctx.db.get(missionId))!;
+      return await ctx.db.insert("runs", {
+        missionId, ownerId: OWNER, instanceId: PROJECT, templateId: TEMPLATE, agentName: "studio",
+        sessionKey: `mega-mission-${missionId}-2`, status: "pending", createdAt: mission.createdAt, updatedAt: Date.now(),
+      });
+    });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    expect((await runOf(t, retried)).status).toBe("failed");
+    expect(await execCount(t)).toBe(0);
+    expect(mcp.called("get_content_schema")).toHaveLength(2);
+  });
+});
