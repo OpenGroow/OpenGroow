@@ -32,6 +32,7 @@ const modules = {
   "../project_agents.ts": () => import("../project_agents.js"),
   "../project_agents_node.ts": () => import("../project_agents_node.js"),
   "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../recipe_validation.ts": () => import("../recipe_validation.js"),
   "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
   "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
 };
@@ -372,6 +373,54 @@ describe("production failures by class", () => {
     expect(run.errorMessage).toContain("production_content_invalid");
     expect(mcp.called("produce_clip")).toEqual([]);
     expect(await runCount(t)).toBe(4);
+  });
+
+  async function seedVersionAndSchedule(t: T, missionId: Id<"missions">) {
+    return await t.run(async (ctx) => {
+      const snapshot = (await ctx.db.get(missionId))!.recipeSnapshot!;
+      const recipeId = snapshot.recipeId!;
+      await ctx.db.insert("productionRecipeVersions", {
+        instanceId: PROJECT, recipeId, version: 1, technicalRecipe: TECHNICAL_RECIPE, schemaVersion: 1, instructions: "i", constraints: [], createdAt: Date.now(),
+      });
+      const now = Date.now();
+      const scheduleId = await ctx.db.insert("schedules", {
+        ownerId: OWNER, instanceId: PROJECT, templateId: TEMPLATE, type: "make_clip", payload: {}, unit: "daily", hour: 9, minute: 0, timezone: "UTC",
+        status: "active", recipeId, nextRunAt: now + 1000, createdAt: now, updatedAt: now,
+      });
+      return { recipeId, scheduleId };
+    });
+  }
+  const validations = (t: T) => t.run((ctx) => ctx.db.query("recipeVersionValidations").collect());
+
+  it("records the snapshot's version as stale and pauses its Schedules when a submit meets a schema version mismatch", async () => {
+    const { t, runId, missionId } = await dispatched({ validate_manifest: [failing("conflict", "schema_version_mismatch", { details: { supportedSchemaVersion: "2" } })] });
+    const { recipeId, scheduleId } = await seedVersionAndSchedule(t, missionId);
+    await agentWrites(t, runId, GOOD);
+
+    expect((await runOf(t, runId)).errorMessage).toContain("schema_version_mismatch");
+    expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: "2" })]);
+    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "paused", pausedReason: "recipe unavailable", recipeId });
+    expect(await t.run((ctx) => ctx.db.query("productionRecipeVersions").collect())).toEqual([expect.objectContaining({ technicalRecipe: TECHNICAL_RECIPE, schemaVersion: 1 })]);
+  });
+
+  it("records the version as stale when the mismatch is met at dispatch, before the Agent runs", async () => {
+    const t = convexTest(schema, modules);
+    const { missionId, runId } = await seedPendingRun(t, "make_clip");
+    const { recipeId, scheduleId } = await seedVersionAndSchedule(t, missionId);
+    fakeProductionMcp({ get_content_schema: [failing("conflict", "schema_version_mismatch", { details: { supportedSchemaVersion: "2" } })] });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    expect((await runOf(t, runId)).errorMessage).toContain("schema_version_mismatch");
+    expect(await execCount(t)).toBe(0);
+    expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale" })]);
+    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "paused", pausedReason: "recipe unavailable" });
+  });
+
+  it("records nothing for the other classes of failure", async () => {
+    const { t, runId, missionId } = await dispatched({ validate_manifest: [failing("validation", "recipe_invalid")] });
+    await seedVersionAndSchedule(t, missionId);
+    await agentWrites(t, runId, GOOD);
+    expect(await validations(t)).toEqual([]);
   });
 
   it("fails at dispatch, before the Agent runs, when the MCP refuses the recipe, and again on a manual retry", async () => {

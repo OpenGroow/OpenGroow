@@ -4,7 +4,7 @@ import { internalMutation, type MutationCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { appendVersion, cleanContent, type RecipeContent } from "./production_recipes.js";
 import { latestVersion } from "./production_recipe_reads.js";
-import { pauseForUnavailableRecipe } from "./schedule_recipes.js";
+import { pauseForUnavailableRecipe, pauseUntilRecipeValidated } from "./schedule_recipes.js";
 import { isRecipeTarget } from "./production_recipe_rules.js";
 import { findSnapshot, toClawFiles } from "./template_registry_store.js";
 import { internal } from "./_generated/api.js";
@@ -138,7 +138,7 @@ async function settleSchedules(ctx: MutationCtx, projectId: string, templateId: 
         await pauseForUnavailableRecipe(ctx, schedule);
       } else if (productionOf(manifest, schedule.type)) {
         const latest = await latestVersion(ctx, recipe._id);
-        if (!latest || !(await isVersionUsable(ctx, recipe._id, latest.version))) await pauseForUnavailableRecipe(ctx, schedule);
+        if (!latest || !(await isVersionUsable(ctx, recipe._id, latest.version))) await pauseUntilRecipeValidated(ctx, schedule);
       }
       continue;
     }

@@ -255,6 +255,51 @@ describe("provisioning a Bundled Recipe of a production Mission type", () => {
     expect(await scheduled(t)).toHaveLength(1);
   });
 
+  it("keeps the recipe of a paused Schedule while its version is unvalidated, and resumes it once accepted", async () => {
+    vi.useFakeTimers();
+    const { t } = await setup();
+    stubProductionMcp({ unreachable: true });
+    const { provisionBundledRecipes } = await import("../bundled_recipes");
+    await t.run((ctx) => provisionBundledRecipes(ctx, { projectId: INSTANCE, templateId: TEMPLATE, template: bundledTemplate }));
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const recipe = (await t.run((ctx) => ctx.db.query("productionRecipes").collect())).find((r) => r.bundledId === "reel")!;
+    const scheduleId = await t.run((ctx) =>
+      ctx.db.insert("schedules", {
+        ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, unit: "daily", hour: 9, minute: 0, timezone: "UTC",
+        status: "active", recipeId: recipe._id, nextRunAt: Date.now() + 1000, createdAt: Date.now(), updatedAt: Date.now(),
+      }),
+    );
+    await t.run((ctx) => provisionBundledRecipes(ctx, { projectId: INSTANCE, templateId: TEMPLATE, template: bundledTemplate }));
+    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "paused", pausedReason: "recipe unavailable", recipeId: recipe._id });
+
+    stubProductionMcp();
+    await t.action(internal.recipe_validation_node.validateVersion, { recipeId: recipe._id, version: 1 });
+    const resumed = await t.run((ctx) => ctx.db.get(scheduleId));
+    expect(resumed).toMatchObject({ status: "active", recipeId: recipe._id });
+    expect(resumed!.pausedReason).toBeUndefined();
+    expect(resumed!.nextRunAt).toBeGreaterThan(Date.now());
+  });
+
+  it("keeps the recipe when a version turns stale, and does not resume a Schedule its owner paused", async () => {
+    const { t, owner, recipeId } = await setup();
+    const fake = stubProductionMcp();
+    await save(owner, recipeId);
+    const make = () => owner.mutation(api.schedules.create, {
+      instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, frequency: DAILY, timezone: "UTC", recipeId,
+    } as never);
+    const { scheduleId } = await make();
+    const { scheduleId: byOwner } = await make();
+    await owner.mutation(api.schedules.pause, { scheduleId: byOwner });
+    fake.options.versionMismatch = true;
+    await owner.action(api.recipe_validation_node.revalidate, { instanceId: INSTANCE, recipeId, version: 2 });
+    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "paused", pausedReason: "recipe unavailable", recipeId });
+    await expect(owner.mutation(api.schedules.resume, { scheduleId })).rejects.toThrow(/not validated/);
+    fake.options.versionMismatch = false;
+    await owner.action(api.recipe_validation_node.revalidate, { instanceId: INSTANCE, recipeId, version: 2 });
+    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "active", recipeId });
+    expect(await t.run((ctx) => ctx.db.get(byOwner))).toMatchObject({ status: "paused" });
+  });
+
   it("a duplicate carries the Technical Recipe but not the validation: its own is scheduled", async () => {
     vi.useFakeTimers();
     const { t, owner, recipeId } = await setup();
