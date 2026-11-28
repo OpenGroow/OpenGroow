@@ -10,6 +10,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { AutoPublishToggle, supportsAutoPublish, type AutoPublishControl } from "./auto-publish-toggle";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { ProductionManifestView } from "@/src/components/production-manifest-view";
 import { missionRunHref } from "@/src/lib/instance-path";
 import { blockedExternalResult } from "@/src/lib/mission-result";
 import { BlockedNotice } from "@/src/components/blocked-notice";
@@ -200,6 +201,7 @@ function RunRow({
       {run.errorMessage && !summary && (
         <p className="m-0 text-sm text-destructive">{run.errorMessage}</p>
       )}
+      <ProductionManifestView production={run.production} />
       {additionalDetails !== undefined && (
         <details className="rounded-xl border border-border bg-muted px-3 py-2">
           <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">

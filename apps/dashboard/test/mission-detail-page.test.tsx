@@ -457,6 +457,20 @@ describe("MissionDetailContent", () => {
     expect(row.textContent).toContain("Article written successfully");
   });
 
+  it("shows a Run's stored Production Manifest in the Run history, and none for a Run without one", async () => {
+    const manifest = { schemaVersion: 2, recipe: { layout: "split" }, content: { title: "Example" } };
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return BASE_MISSION;
+      if (key === "runs.listByMission") return [{ ...BASE_RUN, production: { manifest, submitAttempts: 1 } }, { ...BASE_RUN, _id: "run-0" }];
+      return undefined;
+    });
+    await render();
+    await openRunHistory();
+    const views = document.querySelectorAll('[data-testid="production-manifest"]');
+    expect(views).toHaveLength(1);
+    expect(JSON.parse(views[0]!.querySelector("pre")!.textContent!)).toEqual(manifest);
+  });
+
   it("opens a Run's Prompt and Logs under the Mission, not under the Agent", async () => {
     useQueryMock.mockImplementation((key: string) => {
       if (key === "missions.get") return BASE_MISSION;

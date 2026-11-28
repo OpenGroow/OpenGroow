@@ -4,6 +4,7 @@ import { summarizeByRecipe } from "../analytics_recipe.js";
 import { recipeCatalog } from "../recipe_usage.js";
 import { listPlannedContents, listSources, missionTypeContentTypes, contentTypeOf } from "../planning_reads.js";
 import { getProductionRecipe, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads.js";
+import { getProductionManifest } from "../production_manifest_reads.js";
 import { isRecipeTarget } from "../production_recipe_rules.js";
 import { readStrategicMemory } from "../strategic_reviews.js";
 import { getTemplateRegistry } from "../template_registry.js";
@@ -245,6 +246,12 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
     description: "One Production Recipe of the Project with its target (Template and Mission type) and its latest version (prompt, instructions, constraints).",
     inputSchema: { type: "object", properties: { recipeId: { type: "string", description: "The Production Recipe id." } }, required: ["recipeId"], additionalProperties: false },
     run: (ctx, scope, args) => getProductionRecipe(ctx, scope, args),
+  },
+  get_production_manifest: {
+    description:
+      "The Production Manifest of one Run of the Project, exactly as OpenGroow stored and submitted it (the Technical Recipe of the Recipe Snapshot plus the Production Content, with its schemaVersion), to see what a Publication was produced from. runId is the Run of a Publication (from list_publications). manifest is null for a Run that was not produced from one. Read-only; holds no credential.",
+    inputSchema: { type: "object", properties: { runId: { type: "string", description: "The Run id." } }, required: ["runId"], additionalProperties: false },
+    run: (ctx, scope, args) => getProductionManifest(ctx, scope, args),
   },
   list_planned_contents: {
     description:
