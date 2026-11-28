@@ -167,20 +167,18 @@ describe("a Project migrated from v1 to v2 in one Template update", () => {
     await applyUpdate(t, studio("2.0.0"));
   });
 
-  it("provisions the Bundled Recipes at Version 1, none marked Default, next to the existing Custom Recipe", async () => {
+  it("provisions the Bundled Recipes at Version 1 next to the existing Custom Recipe", async () => {
     const list = await owner.query(api.production_recipes.list, { instanceId: PROJECT });
     const bundled = list.filter((r) => r.origin === "bundled");
-    expect(bundled.map((r) => [r.name, r.latestVersion, r.isDefault]).sort()).toEqual([["Freeform", 1, false], ["Punchy", 1, false]]);
+    expect(bundled.map((r) => [r.name, r.latestVersion]).sort()).toEqual([["Freeform", 1], ["Punchy", 1]]);
     expect(list.find((r) => r._id === ids.customRecipe)).toMatchObject({ name: "My hook", origin: "custom" });
     expect(list).toHaveLength(3);
   });
 
-  // The Default Recipe backfill needs a Default: a version 3 Template declares none. Removed with the Default (#240).
-  it.skip("backfills the creative Schedule without a recipe with the Default, and leaves the others untouched", async () => {
-    const freeform = (await owner.query(api.production_recipes.list, { instanceId: PROJECT })).find((r) => r.name === "Freeform")!._id;
+  it("leaves the creative Schedule without a recipe as it is (no recipe is chosen for the user), and the others untouched", async () => {
     const [recipeLess, chosen, operational] = await t.run((ctx) => Promise.all([ids.recipeLess, ids.chosen, ids.operationalSchedule].map((id) => ctx.db.get(id))));
-    expect(recipeLess!.recipeId).toBe(freeform);
     const untouched = (id: Id<"schedules">) => before.schedules.find((s) => idOf(s) === id);
+    expect(recipeLess).toEqual(untouched(ids.recipeLess));
     expect(chosen).toEqual(untouched(ids.chosen));
     expect(chosen!.recipeId).toBe(ids.customRecipe);
     expect(operational).toEqual(untouched(ids.operationalSchedule));

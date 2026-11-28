@@ -175,16 +175,16 @@ describe("Production Recipes UI", () => {
     expect(names()).toEqual(["Charlie"]);
   });
 
-  it("shows Bundled or Custom on each recipe and the Default Recipe", async () => {
+  it("shows Bundled or Custom on each recipe, and no Default", async () => {
     recipes = [
-      REC({ _id: "rec-1", name: "Freeform", origin: "bundled", isDefault: true }),
-      REC({ _id: "rec-2", name: "Punchy", origin: "bundled", isDefault: false }),
-      REC({ _id: "rec-3", name: "Mine", origin: "custom", isDefault: false }),
+      REC({ _id: "rec-1", name: "Freeform", origin: "bundled" }),
+      REC({ _id: "rec-2", name: "Punchy", origin: "bundled" }),
+      REC({ _id: "rec-3", name: "Mine", origin: "custom" }),
     ];
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
     const card = (name: string) => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li')).find((li) => li.querySelector("a")?.textContent === name)!;
     expect(card("Freeform").textContent).toContain("Bundled");
-    expect(card("Freeform").textContent).toContain("Default");
+    expect(container.textContent).not.toContain("Default");
     expect(card("Punchy").textContent).toContain("Bundled");
     expect(card("Punchy").textContent).not.toContain("Default");
     expect(card("Mine").textContent).toContain("Custom");
@@ -201,7 +201,7 @@ describe("Production Recipes UI", () => {
   };
 
   it("offers Duplicate on a Bundled Recipe and hides Delete, and offers both on a Custom Recipe", async () => {
-    recipes = [REC({ _id: "rec-1", name: "Freeform", origin: "bundled", isDefault: true })];
+    recipes = [REC({ _id: "rec-1", name: "Freeform", origin: "bundled" })];
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
     expect(await openMenu("Freeform")).toEqual(["Open", "Duplicate"]);
     await act(async () => root.unmount());
@@ -212,7 +212,7 @@ describe("Production Recipes UI", () => {
   });
 
   it("duplicates a recipe from its card", async () => {
-    recipes = [REC({ _id: "rec-1", name: "Freeform", origin: "bundled", isDefault: true })];
+    recipes = [REC({ _id: "rec-1", name: "Freeform", origin: "bundled" })];
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
     await openMenu("Freeform");
     const item = Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent?.trim() === "Duplicate") as HTMLElement;
@@ -283,7 +283,7 @@ describe("Production Recipes UI", () => {
 
   it("shows a Bundled Recipe read-only: no Edit, Delete or Mission type change, but Duplicate", async () => {
     mutations["recipes.duplicate"]!.mockResolvedValue({ recipeId: "rec-copy" });
-    recipe = { ...RECIPE, origin: "bundled", isDefault: true };
+    recipe = { ...RECIPE, origin: "bundled" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
     expect(buttons).toContain("Duplicate");
@@ -291,14 +291,14 @@ describe("Production Recipes UI", () => {
     expect(buttons).not.toContain("Delete");
     expect(container.querySelector('select[data-slot="native-select"]')).toBeNull();
     expect(container.textContent).toContain("Bundled");
-    expect(container.textContent).toContain("Default");
+    expect(container.textContent).not.toContain("Default");
     expect(container.textContent).toContain("Close-up of a woman");
     await press("Duplicate");
     expect(mutations["recipes.duplicate"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1" });
   });
 
   it("keeps Edit, Delete and the Mission type on a Custom Recipe", async () => {
-    recipe = { ...RECIPE, origin: "custom", isDefault: false };
+    recipe = { ...RECIPE, origin: "custom" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
     expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Edit", "Delete"]));

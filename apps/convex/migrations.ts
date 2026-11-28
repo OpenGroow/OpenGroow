@@ -346,7 +346,19 @@ export const provisionBundledRecipes = migrations.define({
   },
 });
 
-const RUN_SETTLED = new Set(["completed", "failed", "cancelled"]);
+/**
+ * ADR-092: there is no Default Recipe. Clears the flag it left on every Production Recipe. Idempotent. The field
+ * leaves the schema (the narrowing step) once this has run everywhere.
+ */
+export const dropRecipeDefaultFlag = migrations.define({
+  table: "productionRecipes",
+  migrateOne: async (ctx, recipe) => {
+    if (!("isDefault" in recipe)) return;
+    await ctx.db.patch(recipe._id, { isDefault: undefined });
+  },
+});
+
+const RUN_SETTLED =new Set(["completed", "failed", "cancelled"]);
 
 /**
  * ADR-088: a Recipe Generation Run is pinned to its input (an idea and Sources), not to a Creative Family. A Run
