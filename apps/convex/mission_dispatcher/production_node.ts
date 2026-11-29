@@ -96,8 +96,6 @@ export async function fetchJobStatus(endpoint: Endpoint, jobId: string): Promise
     if (legacy) throw new ProductionContractV1Error(`get_job_status answered with "${legacy}"`);
     throw new Error(`get_job_status answered with an unknown status ${JSON.stringify(status)}: expected pending, running, completed or failed`);
   }
-  const legacy = v1Key(body);
-  if (legacy) throw new ProductionContractV1Error(`get_job_status answered with "${legacy}"`);
   const next = body.nextPollAfterSeconds;
   const error = body.error && typeof body.error === "object" ? (body.error as JobError) : undefined;
   return { status: status as JobStatus, ...(typeof next === "number" ? { nextPollAfterSeconds: next } : {}), ...(error ? { error } : {}) };

@@ -45,7 +45,7 @@ function retryDelayMs(error: JobError | undefined): number {
 /** Only a transient error (configuration errors never are) that the server marks retryable earns a new attempt. */
 function isRetryableJobError(error: JobError | undefined): boolean {
   if (!error || error.isRetryable !== true) return false;
-  return error.errorCategory === undefined || error.errorCategory === "external_api" || error.errorCategory === "database";
+  return error.errorCategory === "external_api" || error.errorCategory === "database";
 }
 
 /** What one poll made of the Job: a decision to apply, or the video of a completed Job to attach to the result. */
