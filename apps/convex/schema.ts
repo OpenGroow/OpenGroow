@@ -153,6 +153,10 @@ const runSharedFields = {
       manifest: v.any(),
       submitAttempts: v.number(),
       submitClaimedAt: v.optional(v.number()),
+      // Contract v2: how many Jobs were started for this Run (the first included), and when a failed Job's new attempt
+      // may be submitted. Each attempt uses its own idempotency key (`<runId>`, then `<runId>:2`, ...).
+      jobAttempts: v.optional(v.number()),
+      retryNotBefore: v.optional(v.number()),
     }),
   ),
   // Transient failures met at dispatch before the Agent ran (ADR-092): the budget of the Content Schema call.
@@ -874,6 +878,8 @@ export default defineSchema({
     templateId: v.string(),
     server: v.string(),
     schemaVersion: v.string(),
+    // The server's hash of the schema as it composes it for the Project (contract v2): the cache is keyed by it.
+    revision: v.optional(v.string()),
     schema: v.any(),
     fetchedAt: v.number(),
   }).index("by_target", ["instanceId", "templateId", "server"]),

@@ -8,7 +8,7 @@ import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } 
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { technicalRecipeV, validationIssuesV } from "./schema.js";
-import { productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
+import { latestValidation, productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
 
 // Validation of Recipe Versions by the production MCP (ADR-092, #238). The record is append-only and separate from
 // the version, which is never patched. A version of a Mission type that declares `production` is usable when its
@@ -132,9 +132,35 @@ export const recordValidation = internalMutation({
   },
 });
 
+/**
+ * The recipes of the Project, written for the production server whose Recipe Schema changed, lose their `accepted`
+ * validation: a `stale` record is appended to the latest version of each (never a patch of the version), which makes it
+ * unusable and pauses its Schedules until it is validated again.
+ */
+async function invalidateForRevisionChange(ctx: MutationCtx, instanceId: string, templateId: string, server: string, schemaVersion: string) {
+  const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
+  if (!template) return;
+  const missionTypes = (template.manifest.missionTypes ?? []).filter((type) => type.production?.server === server).map((type) => type.type);
+  for (const missionType of missionTypes) {
+    const recipes = await ctx.db
+      .query("productionRecipes")
+      .withIndex("by_instance_target", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId).eq("missionType", missionType))
+      .collect();
+    for (const recipe of recipes) {
+      const latest = await ctx.db
+        .query("productionRecipeVersions")
+        .withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id))
+        .order("desc")
+        .first();
+      if (!latest || (await latestValidation(ctx, recipe._id, latest.version))?.status !== "accepted") continue;
+      await appendRecord(ctx, recipe, { version: latest.version, status: "stale", schemaVersion });
+    }
+  }
+}
+
 /** Stores the Recipe Schema last read from a production server: one row per (Project, Template, server). */
 export const cacheSchema = internalMutation({
-  args: { instanceId: v.string(), templateId: v.string(), server: v.string(), schemaVersion: v.string(), schema: v.any() },
+  args: { instanceId: v.string(), templateId: v.string(), server: v.string(), schemaVersion: v.string(), revision: v.string(), schema: v.any() },
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("recipeSchemaCache")
@@ -143,6 +169,12 @@ export const cacheSchema = internalMutation({
     const row = { ...args, fetchedAt: Date.now() };
     if (existing) await ctx.db.replace(existing._id, row);
     else await ctx.db.insert("recipeSchemaCache", row);
+    // A changed revision means the schema changed (also through the Project configuration or a nested Provider): the
+    // recipes written for the former one are no longer known to be valid. A first read, or a cache written before
+    // revisions existed, invalidates nothing.
+    if (existing?.revision !== undefined && existing.revision !== args.revision) {
+      await invalidateForRevisionChange(ctx, args.instanceId, args.templateId, args.server, args.schemaVersion);
+    }
     return row.fetchedAt;
   },
 });
@@ -159,7 +191,7 @@ export const cachedSchema = query({
       .query("recipeSchemaCache")
       .withIndex("by_target", (q) => q.eq("instanceId", args.instanceId).eq("templateId", args.templateId).eq("server", production.server))
       .unique();
-    return row ? { schemaVersion: row.schemaVersion, schema: row.schema, fetchedAt: row.fetchedAt } : null;
+    return row ? { schemaVersion: row.schemaVersion, ...(row.revision !== undefined ? { revision: row.revision } : {}), schema: row.schema, fetchedAt: row.fetchedAt } : null;
   },
 });
 

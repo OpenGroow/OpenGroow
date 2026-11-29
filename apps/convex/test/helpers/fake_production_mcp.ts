@@ -10,6 +10,12 @@ export type FakeMcpOptions = {
   schemaVersion?: string;
   /** No answer at all: fetch rejects. */
   unreachable?: boolean;
+  /** The `revision` of the Recipe Schema (contract v2). Mutable between calls: a change is a changed schema. */
+  revision?: string;
+  /** Defaults the server applies: `validate_recipe` answers the recipe with these added where it left them out. */
+  defaults?: Record<string, unknown>;
+  /** Answers like a v1 server: no `revision`, no resolved recipe. */
+  v1?: boolean;
   /** `validate_recipe` answers a `schema_version_mismatch` conflict. */
   versionMismatch?: boolean;
 };
@@ -49,7 +55,9 @@ export function stubProductionMcp(options: FakeMcpOptions = {}): FakeMcp {
       const { name, arguments: args } = rpc.params;
       fake.calls.push({ tool: name, args, authorization: init.headers.Authorization ?? null });
       const schemaVersion = fake.options.schemaVersion ?? "2";
-      if (name === "get_recipe_schema") return ok({ schemaVersion, schema: { type: "object", required: ["scenes"] } });
+      if (name === "get_recipe_schema") {
+        return ok({ schemaVersion, ...(fake.options.v1 ? {} : { revision: fake.options.revision ?? "rev-1" }), schema: { type: "object", required: ["scenes"] } });
+      }
       if (name === "get_content_schema") return ok({ schemaVersion, schema: { type: "object" } });
       if (name === "validate_manifest") {
         // The version is an opaque string: a number (or any other version than the server's) is a mismatch.
@@ -88,7 +96,7 @@ export function stubProductionMcp(options: FakeMcpOptions = {}): FakeMcp {
             issues: [{ path: "recipe.scenes", problem: "is required", expected: "array" }],
           });
         }
-        return ok({ valid: true, schemaVersion });
+        return ok({ valid: true, schemaVersion, ...(fake.options.v1 ? {} : { recipe: { ...fake.options.defaults, ...recipe } }) });
       }
       throw new Error(`fake MCP: unknown tool ${name}`);
     }),

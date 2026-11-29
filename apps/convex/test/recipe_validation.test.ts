@@ -88,6 +88,22 @@ describe("saving a Technical Recipe", () => {
     expect(await records(t, recipeId)).toEqual([expect.objectContaining({ version: 2, status: "accepted", schemaVersion: "1" })]);
   });
 
+  it("stores the resolved recipe the MCP returned, defaults applied, not the one the user wrote", async () => {
+    const { t, owner, recipeId } = await setup();
+    stubProductionMcp({ defaults: { fps: 30, scenes: [] } });
+    expect(await save(owner, recipeId)).toMatchObject({ ok: true, version: 2 });
+    const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
+    expect(stored.technicalRecipe).toEqual({ fps: 30, ...GOOD });
+  });
+
+  it("refuses a server that does not return the resolved recipe, and stores nothing", async () => {
+    const { t, owner, recipeId } = await setup();
+    stubProductionMcp({ v1: true });
+    expect(await save(owner, recipeId)).toMatchObject({ ok: false, kind: "error", message: expect.stringContaining("former contract (v1)") });
+    expect(await versions(t, recipeId)).toHaveLength(1);
+    expect(await records(t, recipeId)).toEqual([]);
+  });
+
   it("a rejection inserts nothing and shows the issues as reported", async () => {
     const { t, owner, recipeId } = await setup();
     stubProductionMcp();
@@ -380,6 +396,35 @@ describe("the Recipe Schema cache", () => {
     // A cached schema never makes a version valid: the unreachable MCP leaves no record.
     expect(await save(owner, recipeId)).toMatchObject({ ok: false, kind: "unavailable" });
     expect(await records(t, recipeId)).toEqual([]);
+  });
+
+  it("is keyed by the revision of the schema, and a changed revision marks the validated recipes stale", async () => {
+    const { t, owner, recipeId } = await setup();
+    const fake = stubProductionMcp({ revision: "rev-a" });
+    const refresh = () => owner.action(api.recipe_validation_node.refreshSchema, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE });
+    await save(owner, recipeId);
+    expect(await owner.query(api.recipe_validation.cachedSchema, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE })).toMatchObject({ revision: "rev-a" });
+
+    // Same revision: nothing is invalidated.
+    await refresh();
+    expect((await records(t, recipeId)).map((r) => r.status)).toEqual(["accepted"]);
+
+    // The schema changed (Project configuration, nested Provider...): the recipe is no longer known to be valid.
+    fake.options.revision = "rev-b";
+    await refresh();
+    expect((await records(t, recipeId)).map((r) => r.status)).toEqual(["accepted", "stale"]);
+    expect(await owner.query(api.recipe_validation.cachedSchema, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE })).toMatchObject({ revision: "rev-b" });
+    // Validating it again accepts it against the new revision, without a new invalidation.
+    await owner.action(api.recipe_validation_node.revalidate, { instanceId: INSTANCE, recipeId });
+    expect((await records(t, recipeId)).map((r) => r.status)).toEqual(["accepted", "stale", "accepted"]);
+  });
+
+  it("refuses a server whose Recipe Schema has no revision: it speaks the former contract", async () => {
+    const { owner } = await setup();
+    stubProductionMcp({ v1: true });
+    const result = await owner.action(api.recipe_validation_node.refreshSchema, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("former contract (v1)") });
+    expect(await owner.query(api.recipe_validation.cachedSchema, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE })).toBeNull();
   });
 
   it("is not readable by a stranger", async () => {

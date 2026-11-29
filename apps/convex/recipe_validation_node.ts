@@ -18,6 +18,9 @@ import { technicalRecipeV } from "./schema.js";
 
 const MCP_TIMEOUT_MS = 20_000;
 
+const V1_SERVER_MESSAGE = (detail: string) =>
+  `The production server speaks the former contract (v1): ${detail}. Only contract v2 is supported: update the server`;
+
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
 export type ValidationOutcome =
@@ -93,20 +96,27 @@ export const warmProjectSchemas = internalAction({
   },
 });
 
-/** Asks the MCP to validate a Technical Recipe. Returns the Recipe Schema version it validated against, or the failure. */
-async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: Record<string, unknown>): Promise<{ schemaVersion: string } | Failure> {
+/**
+ * Asks the MCP to validate a Technical Recipe. Returns the Recipe Schema version it validated against and the RESOLVED
+ * recipe (every default of the schema applied): that one is what is stored, so a later change of a default never alters
+ * a Version (contract v2). A server that returns no resolved recipe speaks the former contract and is refused.
+ */
+async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: Record<string, unknown>): Promise<{ schemaVersion: string; recipe: Record<string, unknown> } | Failure> {
   let answer: unknown;
   try {
     answer = await call(endpoint, "validate_recipe", { recipe: technicalRecipe });
   } catch (err) {
     return failureOf(err);
   }
-  const body = (answer ?? {}) as { valid?: unknown; schemaVersion?: unknown };
+  const body = (answer ?? {}) as { valid?: unknown; schemaVersion?: unknown; recipe?: unknown };
   if (body.valid !== true || typeof body.schemaVersion !== "string" || body.schemaVersion === "") {
     return { ok: false, kind: "error", message: "The production server gave an answer that cannot be read" };
   }
+  if (typeof body.recipe !== "object" || body.recipe === null || Array.isArray(body.recipe)) {
+    return { ok: false, kind: "error", message: V1_SERVER_MESSAGE("validate_recipe answered without the resolved recipe") };
+  }
   // The Recipe Schema version is an opaque string: kept and copied verbatim, never parsed.
-  return { schemaVersion: body.schemaVersion };
+  return { schemaVersion: body.schemaVersion, recipe: body.recipe as Record<string, unknown> };
 }
 
 /** Reads the Recipe Schema and stores it in the cache; returns it, or the failure with the cache untouched. */
@@ -118,14 +128,18 @@ async function refreshCache(ctx: ActionCtx, target: { instanceId: string; templa
   } catch (err) {
     return failureOf(err);
   }
-  const body = (answer ?? {}) as { schemaVersion?: unknown; schema?: unknown };
+  const body = (answer ?? {}) as { schemaVersion?: unknown; revision?: unknown; schema?: unknown };
   if (typeof body.schemaVersion !== "string" || typeof body.schema !== "object" || body.schema === null) {
     return { ok: false as const, kind: "error" as const, message: "The production server gave a Recipe Schema that cannot be read" };
   }
+  // The cache is keyed by `revision` (contract v2); a server without one speaks the former contract.
+  if (typeof body.revision !== "string" || body.revision === "") {
+    return { ok: false as const, kind: "error" as const, message: V1_SERVER_MESSAGE("get_recipe_schema answered without a revision") };
+  }
   const fetchedAt: number = await ctx.runMutation(internal.recipe_validation.cacheSchema, {
-    instanceId: target.instanceId, templateId: target.templateId, server: endpoint.server, schemaVersion: body.schemaVersion, schema: body.schema,
+    instanceId: target.instanceId, templateId: target.templateId, server: endpoint.server, schemaVersion: body.schemaVersion, revision: body.revision, schema: body.schema,
   });
-  return { ok: true as const, schemaVersion: body.schemaVersion, schema: body.schema, fetchedAt };
+  return { ok: true as const, schemaVersion: body.schemaVersion, revision: body.revision, schema: body.schema, fetchedAt };
 }
 
 /**
@@ -145,15 +159,16 @@ export const saveVersion = action({
     const target = await ctx.runQuery(internal.recipe_validation.target, { recipeId: args.recipeId });
     if (!target) throw new Error("Production Recipe not found");
     if (target.bundled) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template. Duplicate it to get a Custom Recipe you can change");
+    // The Recipe Schema is read first: a changed revision invalidates the recipes written for the former one, and the
+    // Version saved below is validated against the new one. A failure here changes nothing about the save.
+    await refreshCache(ctx, target).catch(() => undefined);
     const endpoint = await endpointFor(ctx, target);
     const verdict = await validate(endpoint, args.technicalRecipe);
     if ("ok" in verdict) return verdict;
     const version: number = await ctx.runMutation(internal.recipe_validation.insertValidatedVersion, {
-      instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: args.technicalRecipe,
+      instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: verdict.recipe,
       schemaVersion: verdict.schemaVersion, instructions: args.instructions, constraints: args.constraints,
     });
-    // The Recipe Schema is refreshed when a version is saved; a failure here changes nothing about the save.
-    await refreshCache(ctx, target).catch(() => undefined);
     return { ok: true, version, schemaVersion: verdict.schemaVersion };
   },
 });
@@ -165,6 +180,7 @@ async function revalidateVersion(ctx: ActionCtx, recipeId: Id<"productionRecipes
   if (!target.version.technicalRecipe) {
     throw new Error("This version has no Technical Recipe: complete the technical part and save it as a new version");
   }
+  await refreshCache(ctx, target).catch(() => undefined);
   const endpoint = await endpointFor(ctx, target);
   const verdict = await validate(endpoint, target.version.technicalRecipe);
   const record = (status: "accepted" | "rejected" | "stale", schemaVersion: string, issues?: Issue[]) =>
@@ -194,10 +210,8 @@ export const revalidate = action({
 export const validateVersion = internalAction({
   args: { recipeId: v.id("productionRecipes"), version: v.number() },
   handler: async (ctx, args): Promise<ValidationOutcome> => {
-    const outcome = await revalidateVersion(ctx, args.recipeId, args.version);
-    const target = await ctx.runQuery(internal.recipe_validation.target, { recipeId: args.recipeId, version: args.version });
-    if (target) await refreshCache(ctx, target).catch(() => undefined);
-    return outcome;
+    // The Recipe Schema is read inside the revalidation, before the MCP validates.
+    return await revalidateVersion(ctx, args.recipeId, args.version);
   },
 });
 

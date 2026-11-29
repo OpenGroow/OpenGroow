@@ -36,6 +36,7 @@ export type McpFailureClass =
   | "recipe_invalid"
   | "content_invalid"
   | "schema_version_mismatch"
+  | "idempotency_conflict"
   | "transient"
   | "other";
 
@@ -57,6 +58,7 @@ export function classifyMcpFailure(err: unknown): McpFailureClass {
     if (env.errorCategory === "conflict" && env.errorCode === "schema_version_mismatch") {
       return "schema_version_mismatch";
     }
+    if (env.errorCategory === "conflict" && env.errorCode === "idempotency_conflict") return "idempotency_conflict";
     if ((env.errorCategory === "external_api" || env.errorCategory === "database") && env.isRetryable === true) {
       return "transient";
     }
