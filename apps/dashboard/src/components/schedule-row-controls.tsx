@@ -31,7 +31,7 @@ export function ScheduleRecipePicker({ instanceId, schedule }: { instanceId: str
         <option value="" disabled>
           Select...
         </option>
-        <RecipeOptions recipes={offered ?? []} />
+        <RecipeOptions recipes={(offered ?? []).filter((r) => r.selectable !== false)} />
       </NativeSelect>
       {error ? <span role="alert" className="text-destructive">{error}</span> : null}
     </label>

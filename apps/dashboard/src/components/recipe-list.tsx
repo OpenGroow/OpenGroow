@@ -13,6 +13,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkIt
 import { NativeSelect } from "@/components/ui/native-select";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { recipeDeletionMessage, type RecipeTarget } from "@/src/lib/production-recipe-form";
+import { isReadOnlyRecipe, recipeOriginLabel, type RecipeOrigin } from "@/src/lib/recipe-origin";
+import { ProvidedRecipesRefresh } from "@/src/components/provided-recipes-refresh";
+import { StatusBadge } from "@/components/opengroow/status-badge";
 
 // The Project's Production Recipes as a gallery, on the Recipes page (issue #143, ADR-088).
 
@@ -24,8 +27,10 @@ type RecipeRow = {
   name: string;
   description: string;
   latestVersion: number;
-  /** Bundled recipes come from their Template and are read-only; absent means Custom. */
-  origin?: "bundled" | "custom";
+  /** Bundled and Provided recipes are read-only; absent means Custom. */
+  origin?: RecipeOrigin;
+  /** False once a Provided Recipe left its catalogue (withdrawn). */
+  available?: boolean;
 };
 type RecipeStats = { recipeId: string; publications: number };
 type Sort = "recent" | "name" | "posts";
@@ -48,11 +53,12 @@ export function RecipeCover({ recipeId, className }: { recipeId: string; classNa
   );
 }
 
-/** The Bundled or Custom badge of a recipe. */
-export function RecipeOriginBadges({ recipe }: { recipe: { origin?: "bundled" | "custom" } }) {
+/** The origin badge of a recipe (Bundled, Custom or Provided), and a Withdrawn badge once a Provided Recipe left its catalogue. */
+export function RecipeOriginBadges({ recipe }: { recipe: { origin?: RecipeOrigin; available?: boolean } }) {
   return (
     <>
-      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{recipe.origin === "bundled" ? "Bundled" : "Custom"}</span>
+      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{recipeOriginLabel(recipe.origin)}</span>
+      {recipe.available === false ? <StatusBadge tone="warning" label="Withdrawn" /> : null}
     </>
   );
 }
@@ -83,7 +89,7 @@ function RecipeCard({ recipe, instanceId, target, posts, onDelete, onDuplicate }
                     <Copy />
                     Duplicate
                   </DropdownMenuItem>
-                  {recipe.origin === "bundled" ? null : (
+                  {isReadOnlyRecipe(recipe.origin) ? null : (
                     <DropdownMenuItem onClick={onDelete}>
                       <Trash2 />
                       Delete
@@ -136,6 +142,11 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
   const targetOf = (recipe: RecipeRow) => targetByKey.get(typeKey(recipe));
   const postsOf = (recipe: RecipeRow): number | undefined => (summary === undefined ? undefined : (postsById.get(recipe._id) ?? 0));
   const types = [...new Map((recipes ?? []).map((recipe) => [typeKey(recipe), targetOf(recipe)?.label ?? recipe.missionType])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  // One Refresh per Template whose production server provides recipes in this Project.
+  const providers = [...new Set((recipes ?? []).filter((r) => r.origin === "provided").map((r) => r.templateId))].map((templateId) => ({
+    templateId,
+    templateName: (targets ?? []).find((t) => t.templateId === templateId)?.templateName ?? templateId,
+  }));
   const needle = search.trim().toLowerCase();
   const visible = (recipes ?? [])
     .filter((recipe) => (type === "all" || typeKey(recipe) === type) && (needle === "" || `${recipe.name} ${recipe.description}`.toLowerCase().includes(needle)))
@@ -186,6 +197,9 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
         </div>
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
+      {providers.map((p) => (
+        <ProvidedRecipesRefresh key={p.templateId} instanceId={instanceId} templateId={p.templateId} templateName={p.templateName} />
+      ))}
       {recipes === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : recipes.length === 0 ? (
