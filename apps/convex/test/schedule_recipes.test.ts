@@ -9,8 +9,8 @@ import { offerTemplateUpdate } from "../template_registry_store";
 import { installTemplatePackage, applyStagedUpdate } from "../template_install";
 import { readClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
-// Schedules carry their Production Recipe (ADR-091): required for a creative Mission type, used by the tick, backfilled
-// with the Default, and paused with a reason when the recipe goes away.
+// Schedules carry their Production Recipe (ADR-091): required for a creative Mission type, used by the tick, never
+// backfilled (ADR-092), and paused with a reason when the recipe goes away.
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../commands.ts": () => import("../commands.js"),
@@ -109,34 +109,31 @@ describe("creating a creative Schedule", () => {
     await expect(create(owner, { recipeId: ids.freeform }, "moderate")).rejects.toThrow(/takes no/);
   });
 
-  it("default Schedules record the Default Recipe explicitly", async () => {
+  it("default Schedules name their recipe by id, and the Schedule records it", async () => {
     const { t, owner } = await setup();
     const ids = await recipeIds(owner);
     await t.mutation(internal.schedules.createDefaults, {
       ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, timezone: "UTC",
-      defaults: [{ type: "write_post", payload: {}, frequency: DAILY }, { type: "moderate", payload: {}, frequency: DAILY }],
+      defaults: [{ type: "write_post", payload: {}, frequency: DAILY, recipe: "punchy" }, { type: "moderate", payload: {}, frequency: DAILY }],
     });
     const schedules = await owner.query(api.schedules.listByInstance, { instanceId: PROJECT });
-    expect(schedules.find((s) => s.type === "write_post")!.recipeId).toBe(ids.freeform);
+    expect(schedules.find((s) => s.type === "write_post")!.recipeId).toBe(ids.punchy);
     expect(schedules.find((s) => s.type === "moderate")!.recipeId).toBeUndefined();
   });
 
-  it("default Schedules fail loudly, and create none, when a creative Mission type has no Default Recipe to record", async () => {
-    // The registry resolves a creative Mission type, but nothing provisioned its recipes (no installed snapshot).
-    const restore = installTemplateRegistry([PROJECT], [fixtureTemplate("@example/unprovisioned", { missionTypes: [{ type: "make_post", label: "Post", kind: "creative", agentsMd: "a.md" }] } as never)]);
-    try {
+  it.each([[undefined, /write_post names no recipe/], ["nope", /recipe "nope".*write_post/s]])(
+    "default Schedules fail loudly, and create none, when a creative Mission type names %s",
+    async (recipe, message) => {
       const { t, owner } = await setup();
       await expect(
         t.mutation(internal.schedules.createDefaults, {
-          ownerId: OWNER.subject, instanceId: PROJECT, templateId: "@example/unprovisioned", timezone: "UTC",
-          defaults: [{ type: "make_post", payload: {}, frequency: DAILY }],
+          ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, timezone: "UTC",
+          defaults: [{ type: "moderate", payload: {}, frequency: DAILY }, { type: "write_post", payload: {}, frequency: DAILY, ...(recipe ? { recipe } : {}) }],
         }),
-      ).rejects.toThrow(/no Default Recipe.*make_post/s);
+      ).rejects.toThrow(message);
       expect(await owner.query(api.schedules.listByInstance, { instanceId: PROJECT })).toEqual([]);
-    } finally {
-      restore();
-    }
-  });
+    },
+  );
 });
 
 describe("the tick", () => {
@@ -187,8 +184,8 @@ describe("Run now", () => {
   });
 });
 
-describe("the backfill", () => {
-  it("gives a recipe-less creative Schedule the Default, idempotently, and leaves a compatible recipe untouched", async () => {
+describe("a recipe-less creative Schedule", () => {
+  it("stays recipe-less when recipes are provisioned: nothing is chosen for the user, and a chosen recipe is untouched", async () => {
     const { t, owner } = await setup();
     const ids = await recipeIds(owner);
     const legacy = await seedLegacy(t);
@@ -196,17 +193,16 @@ describe("the backfill", () => {
     const { scheduleId: chosen } = await create(owner, { recipeId: ids.punchy });
     await t.mutation(internal.bundled_recipes.provisionCurrent, { projectId: PROJECT, templateId: TEMPLATE });
     await t.mutation(internal.bundled_recipes.provisionCurrent, { projectId: PROJECT, templateId: TEMPLATE });
-    expect((await getSchedule(t, legacy))!.recipeId).toBe(ids.freeform);
+    expect((await getSchedule(t, legacy))!.recipeId).toBeUndefined();
     expect((await getSchedule(t, operational))!.recipeId).toBeUndefined();
     expect((await getSchedule(t, chosen))!.recipeId).toBe(ids.punchy);
   });
 
-  it("runs when the Project applies the Template version", async () => {
-    const { t, owner } = await setup();
-    const ids = await recipeIds(owner);
+  it("stays recipe-less when the Project applies a Template version", async () => {
+    const { t } = await setup();
     const legacy = await seedLegacy(t);
     await update(t, studio("1.1.0"));
-    expect((await getSchedule(t, legacy))!.recipeId).toBe(ids.freeform);
+    expect((await getSchedule(t, legacy))!.recipeId).toBeUndefined();
   });
 });
 
@@ -260,5 +256,55 @@ describe("a recipe that goes away", () => {
       ),
     );
     expect(await getSchedule(t, scheduleId)).toMatchObject({ status: "paused", pausedReason: "recipe unavailable" });
+  });
+});
+
+describe("the Mission Brief of a Schedule", () => {
+  const TOO_LONG = "x".repeat(4_001);
+
+  it("is copied to each Mission the tick and Run now create", async () => {
+    const { t, owner } = await setup();
+    const ids = await recipeIds(owner);
+    const { scheduleId } = await create(owner, { recipeId: ids.freeform, brief: "Focus on spring" });
+    await owner.mutation(api.schedules.runNow, { scheduleId });
+    await t.run((ctx) => ctx.db.patch(scheduleId, { nextRunAt: Date.now() - 1000 }));
+    await t.action(internal.schedules.tick, {});
+    const missions = await t.run((ctx) => ctx.db.query("missions").collect());
+    expect(missions).toHaveLength(2);
+    expect(missions.map((m) => m.brief)).toEqual(["Focus on spring", "Focus on spring"]);
+  });
+
+  it("leaves Missions without a Brief when the Schedule has none", async () => {
+    const { t, owner } = await setup();
+    const ids = await recipeIds(owner);
+    const { scheduleId } = await create(owner, { recipeId: ids.freeform });
+    await owner.mutation(api.schedules.runNow, { scheduleId });
+    const [mission] = await t.run((ctx) => ctx.db.query("missions").collect());
+    expect(mission!.brief).toBeUndefined();
+  });
+
+  it("is limited to 4000 characters, at creation and when edited", async () => {
+    const { owner } = await setup();
+    const ids = await recipeIds(owner);
+    await expect(create(owner, { recipeId: ids.freeform, brief: TOO_LONG })).rejects.toThrow(/brief must be at most 4000 characters/);
+    const { scheduleId } = await create(owner, { recipeId: ids.freeform });
+    await expect(owner.mutation(api.schedules.setBrief, { scheduleId, brief: TOO_LONG })).rejects.toThrow(/4000/);
+    await owner.mutation(api.schedules.setBrief, { scheduleId, brief: "New angle" });
+    expect((await owner.query(api.schedules.listByInstance, { instanceId: PROJECT }))[0]!.brief).toBe("New angle");
+    await owner.mutation(api.schedules.setBrief, { scheduleId, brief: "  " });
+    expect((await owner.query(api.schedules.listByInstance, { instanceId: PROJECT }))[0]!.brief).toBeUndefined();
+  });
+});
+
+describe("the Mission Brief of a manual Mission", () => {
+  it("is stored trimmed, refused over the limit, and kept by a revision Run", async () => {
+    const { t, owner } = await setup();
+    const ids = await recipeIds(owner);
+    const base = { instanceId: PROJECT, templateId: TEMPLATE, type: "write_post", payload: { topic: "x" }, recipe: { recipeId: ids.freeform } };
+    await expect(owner.mutation(api.missions.create, { ...base, brief: "x".repeat(4_001) })).rejects.toThrow(/4000/);
+    const { missionId } = await owner.mutation(api.missions.create, { ...base, brief: "  Be brief  " });
+    expect((await t.run((ctx) => ctx.db.get(missionId)))!.brief).toBe("Be brief");
+    await t.mutation(internal.missions.rejectMission, { missionId, ownerId: OWNER.subject, feedback: "again", eventType: "reject" });
+    expect((await t.run((ctx) => ctx.db.get(missionId)))!.brief).toBe("Be brief");
   });
 });

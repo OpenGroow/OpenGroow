@@ -4,6 +4,7 @@ import type { QueryCtx } from "./_generated/server.js";
 import { isRecipeTarget } from "./production_recipe_rules.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { getTemplateRegistry } from "./template_registry.js";
+import { isVersionUsable, productionOf } from "./recipe_validation_reads.js";
 
 // The recipe argument of `missions.create` and the Recipe Snapshot it produces
 // (issue #137, ADR-083). Every check runs before anything is written, so a
@@ -37,7 +38,7 @@ type MissionRecipeArgs = {
  */
 export async function assertRecipeCompatible(
   ctx: QueryCtx,
-  args: MissionRecipeArgs & { recipeId: Id<"productionRecipes"> },
+  args: MissionRecipeArgs & { recipeId: Id<"productionRecipes">; version?: number | undefined },
 ): Promise<Doc<"productionRecipes">> {
   const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
   if (!recipe) throw new Error("Production Recipe not found");
@@ -50,13 +51,27 @@ export async function assertRecipeCompatible(
       `Mission type "${args.type}" is not creative in the Template version this Mission is pinned to${args.pinnedVersion ? ` (${args.pinnedVersion})` : ""}: it takes no Production Recipe`,
     );
   }
+  await assertVersionUsable(ctx, recipe, template.manifest, args.version);
   return recipe;
+}
+
+/**
+ * For a Mission type that declares `production` (ADR-092), the version used (the latest by default) must have an
+ * accepted validation record: a version the MCP did not accept is selected by no Mission, Schedule or Planned Content.
+ */
+async function assertVersionUsable(ctx: QueryCtx, recipe: Doc<"productionRecipes">, manifest: Parameters<typeof productionOf>[0], version: number | undefined) {
+  if (!productionOf(manifest, recipe.missionType)) return;
+  const number = version ?? (await latestVersion(ctx, recipe._id))?.version;
+  if (number !== undefined && (await isVersionUsable(ctx, recipe._id, number))) return;
+  throw new Error(
+    `Version ${number ?? "?"} of this Production Recipe is not validated by the production server: it cannot be used until it is (save it again from the Recipe Editor, or validate it)`,
+  );
 }
 
 /** Copies a version of a compatible recipe into a Recipe Snapshot. */
 export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs & { recipe: RecipeArg }): Promise<RecipeSnapshot> {
   const { recipe: arg } = args;
-  const recipe = await assertRecipeCompatible(ctx, { ...args, recipeId: arg.recipeId });
+  const recipe = await assertRecipeCompatible(ctx, { ...args, recipeId: arg.recipeId, version: arg.version });
   const version =
     arg.version === undefined
       ? await latestVersion(ctx, recipe._id)
@@ -71,6 +86,9 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
     recipeName: recipe.name,
     version: version.version,
     ...(version.prompt === undefined ? {} : { prompt: version.prompt }),
+    // A full copy (ADR-092), so the snapshot still reads when the recipe is deleted and a later Version changes nothing.
+    ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: structuredClone(version.technicalRecipe) }),
+    ...(version.schemaVersion === undefined ? {} : { schemaVersion: version.schemaVersion }),
     instructions: version.instructions,
     constraints: version.constraints,
   };
@@ -100,7 +118,7 @@ export async function resolveMissionRecipeSnapshot(
   const creative = await isCreativeMissionType(ctx, args.instanceId, args.templateId, args.type, args.pinnedVersion);
   if (!args.recipe) {
     if (creative) {
-      throw new Error(`Mission type "${args.type}" is creative: a Mission requires a Production Recipe (pick one compatible with it, the Default Recipe for plain content)`);
+      throw new Error(`Mission type "${args.type}" is creative: a Mission requires a Production Recipe (pick one compatible with it)`);
     }
     return undefined;
   }

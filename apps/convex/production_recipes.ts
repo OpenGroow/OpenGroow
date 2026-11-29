@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import type { AgentTemplate } from "@opengroow/agent-templates";
@@ -8,6 +9,7 @@ import { isRecipeTarget, validateRecipeTarget } from "./production_recipe_rules.
 import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
+import { latestValidation, productionOf } from "./recipe_validation_reads.js";
 
 // Production Recipes (issue #137, ADR-088): a first-class entity of the Project, independent of any Creative
 // Family. A recipe is an identity; each save appends an immutable Recipe Version. Every read and write resolves
@@ -23,13 +25,25 @@ const contentArgs = {
   constraints: v.array(v.string()),
 };
 
-export type RecipeContent = { prompt?: string; instructions: string; constraints: string[] };
+/**
+ * The content of one Recipe Version: Technical Recipe (ADR-092) and Creative Instructions. `prompt` is the
+ * pre-version-3 verbatim prompt: read, kept on old versions, never written by a new one.
+ */
+export type RecipeContent = {
+  prompt?: string;
+  technicalRecipe?: Record<string, unknown>;
+  schemaVersion?: string;
+  instructions: string;
+  constraints: string[];
+};
 
-/** Trims the content and drops blank constraint lines. */
+/** Trims the Creative Instructions and drops blank constraint lines. The Technical Recipe is kept as it is. */
 export function cleanContent(args: RecipeContent): RecipeContent {
   const prompt = args.prompt?.trim();
   return {
     ...(prompt ? { prompt } : {}),
+    ...(args.technicalRecipe === undefined ? {} : { technicalRecipe: args.technicalRecipe }),
+    ...(args.schemaVersion === undefined ? {} : { schemaVersion: args.schemaVersion }),
     instructions: args.instructions.trim(),
     constraints: args.constraints.map((c) => c.trim()).filter((c) => c !== ""),
   };
@@ -99,10 +113,9 @@ function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
   if (refusal) throw new Error(refusal);
 }
 
-/** Where a recipe comes from, and whether it is the Default Recipe of its Mission type. */
+/** Where a recipe comes from. */
 export const originOf = (recipe: Doc<"productionRecipes">) => ({
   origin: recipe.bundledId === undefined ? ("custom" as const) : ("bundled" as const),
-  isDefault: recipe.bundledId !== undefined && recipe.isDefault === true,
 });
 
 function recipeView(recipe: Doc<"productionRecipes">) {
@@ -117,10 +130,22 @@ function recipeView(recipe: Doc<"productionRecipes">) {
   };
 }
 
+/** A version with its validation: the latest record of the MCP, and whether it makes the version usable. */
+async function versionWithValidation(ctx: QueryCtx, version: Doc<"productionRecipeVersions">) {
+  const record = await latestValidation(ctx, version.recipeId, version.version);
+  return {
+    ...versionView(version),
+    validation: record ? { status: record.status, schemaVersion: record.schemaVersion, validatedAt: record.validatedAt, issues: record.issues } : null,
+    usable: record?.status === "accepted",
+  };
+}
+
 function versionView(version: Doc<"productionRecipeVersions">) {
   return {
     version: version.version,
     prompt: version.prompt,
+    technicalRecipe: version.technicalRecipe,
+    schemaVersion: version.schemaVersion,
     instructions: version.instructions,
     constraints: version.constraints,
     createdAt: version.createdAt,
@@ -128,7 +153,7 @@ function versionView(version: Doc<"productionRecipeVersions">) {
 }
 
 /** The Run holding a Recipe Proposal of this Project that has created no Recipe yet, or throws. */
-async function requireOpenProposal(ctx: QueryCtx, instanceId: string, runId: Id<"runs">) {
+export async function requireOpenProposal(ctx: QueryCtx, instanceId: string, runId: Id<"runs">) {
   const run = await ctx.db.get(runId);
   if (!run || run.instanceId !== instanceId || !("recipeGeneration" in run)) throw new Error("Recipe Proposal not found");
   if (!run.recipeProposal || typeof run.recipeProposal !== "object" || !("proposal" in run.recipeProposal)) throw new Error("This generation holds no Recipe Proposal");
@@ -176,6 +201,11 @@ export const saveVersion = mutation({
     await ownerIdFor(ctx, args.instanceId);
     const recipe = await requireOwnedRecipe(ctx, args.instanceId, args.recipeId);
     requireCustom(recipe, "edited");
+    // A Mission type produced through the MCP saves through the Recipe Editor's action, which validates first.
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
+    if (template && productionOf(template.manifest, recipe.missionType)) {
+      throw new Error("A recipe for a production Mission type is saved with its validation by the production server: use the Recipe Editor");
+    }
     return await appendVersion(ctx, recipe, cleanContent(args));
   },
 });
@@ -219,7 +249,12 @@ export const duplicate = mutation({
       description: source.description,
     });
     const recipe = (await ctx.db.get(recipeId))!;
-    await appendVersion(ctx, recipe, cleanContent(latest));
+    const version = await appendVersion(ctx, recipe, cleanContent(latest));
+    // The copy has the source's Technical Recipe but not its validation: an action validates it (no MCP call here).
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, source.templateId);
+    if (latest.technicalRecipe !== undefined && template && productionOf(template.manifest, source.missionType)) {
+      await ctx.scheduler.runAfter(0, internal.recipe_validation_node.validateVersion, { recipeId, version });
+    }
     return { recipeId };
   },
 });
@@ -322,7 +357,40 @@ export const get = query({
     const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
     if (!recipe) return null;
     const latest = await latestVersion(ctx, recipe._id);
-    return { ...recipeView(recipe), latest: latest ? versionView(latest) : null };
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
+    return {
+      ...recipeView(recipe),
+      // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
+      production: template ? productionOf(template.manifest, recipe.missionType) !== undefined : false,
+      latest: latest ? await versionWithValidation(ctx, latest) : null,
+    };
+  },
+});
+
+/**
+ * The Technical Recipes a recipe can copy to complete its technical part (ADR-092, #245): the latest version of each
+ * Bundled Recipe of the same Template and Mission type that has one. Nothing is converted automatically.
+ */
+export const listBundledTechnicalRecipes = query({
+  args: idArgs,
+  handler: async (ctx, args) => {
+    if ((await readOwnerId(ctx, args.instanceId)) === null) return [];
+    const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
+    if (!recipe) return [];
+    const siblings = await ctx.db
+      .query("productionRecipes")
+      .withIndex("by_instance_target", (q) =>
+        q.eq("instanceId", args.instanceId).eq("templateId", recipe.templateId).eq("missionType", recipe.missionType),
+      )
+      .take(RECIPE_LIST_CAP);
+    const sources = [];
+    for (const sibling of siblings) {
+      if (sibling.bundledId === undefined) continue;
+      const latest = await latestVersion(ctx, sibling._id);
+      if (!latest?.technicalRecipe) continue;
+      sources.push({ recipeId: sibling._id, name: sibling.name, version: latest.version, technicalRecipe: latest.technicalRecipe });
+    }
+    return sources;
   },
 });
 
@@ -337,7 +405,7 @@ export const listVersions = query({
       .withIndex("by_recipe_version", (q) => q.eq("recipeId", args.recipeId))
       .order("desc")
       .take(VERSION_LIST_CAP);
-    return versions.map(versionView);
+    return await Promise.all(versions.map((version) => versionWithValidation(ctx, version)));
   },
 });
 

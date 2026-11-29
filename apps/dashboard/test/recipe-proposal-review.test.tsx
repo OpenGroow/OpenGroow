@@ -11,13 +11,15 @@ globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const create = vi.fn();
+const createFromProposal = vi.fn();
 vi.mock("convex/react", () => ({
   useQuery: (key: string) =>
     key === "views.proposalSources" ? [{ sourceId: "src-1", title: "Example source" }] : key === "recipes.listTargets" ? [{ templateId: "@example/video-demo", templateName: "Video Demo", missionType: "make_post", label: "Post" }] : undefined,
   useMutation: () => create,
+  useAction: () => createFromProposal,
 }));
 vi.mock("@convex/_generated/api", () => ({
-  api: { production_recipes: { create: "recipes.create", listTargets: "recipes.listTargets" }, recipe_generation_views: { proposalSources: "views.proposalSources" } },
+  api: { production_recipes: { create: "recipes.create", listTargets: "recipes.listTargets" }, recipe_generation_node: { createFromProposal: "node.createFromProposal" }, recipe_generation_views: { proposalSources: "views.proposalSources" } },
 }));
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
@@ -33,6 +35,7 @@ describe("RecipeProposalReview", () => {
   const onClose = vi.fn();
   beforeEach(() => {
     create.mockReset().mockResolvedValue(null);
+    createFromProposal.mockReset();
     onClose.mockReset();
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -86,5 +89,36 @@ describe("RecipeProposalReview", () => {
     expect(document.body.querySelector("form")).toBeNull();
     expect(document.body.querySelector('a[href="/projects/p1/recipes/rec-1"]')).not.toBeNull();
     expect(document.body.textContent).toContain("It works");
+  });
+
+  describe("a proposal with a Technical Recipe (ADR-092)", () => {
+    const TECHNICAL = { scenes: [{ layout: "full" }] };
+    const WITH_TECHNICAL: Generation = { ...GENERATION, proposal: { ...PROPOSAL, technicalRecipe: TECHNICAL } };
+
+    it("shows the Technical Recipe read-only and saves nothing until the owner saves", async () => {
+      await render(WITH_TECHNICAL);
+      expect(document.body.querySelector('[aria-label="Technical Recipe"]')?.textContent).toContain('"layout": "full"');
+      expect(create).not.toHaveBeenCalled();
+      expect(createFromProposal).not.toHaveBeenCalled();
+    });
+
+    it("creates the recipe through the validating action, tied to the proposal's Run", async () => {
+      createFromProposal.mockResolvedValue({ ok: true, version: 1, schemaVersion: "1", recipeId: "rec-9" });
+      await render(WITH_TECHNICAL);
+      await submit();
+      expect(createFromProposal).toHaveBeenCalledWith({
+        instanceId: "p1", proposalRunId: "run-1", templateId: "@example/video-demo", missionType: "make_post", name: "Reaction clip",
+        description: "A reaction", technicalRecipe: TECHNICAL, instructions: "Write a hook", constraints: ["short"],
+      });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("keeps the form open and says nothing was saved when the production server refuses", async () => {
+      createFromProposal.mockResolvedValue({ ok: false, kind: "rejected", message: "The recipe is not valid", issues: [] });
+      await render(WITH_TECHNICAL);
+      await submit();
+      expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("nothing was saved");
+      expect(document.body.querySelector("form")).not.toBeNull();
+    });
   });
 });

@@ -10,7 +10,7 @@ const without = (files: PackageFile[], path: string) => files.filter((f) => f.pa
 const editProfile = (files: PackageFile[], edit: (yaml: string) => string) =>
   withFile(files, PROFILE, edit(read(files, PROFILE)));
 
-const studio = () => readClawPackageFixture("studio");
+const studio = () => readClawPackageFixture("studio-v2");
 const reasonOf = (files: PackageFile[]) => {
   const result = clawPackageToTemplate(asRecord(files));
   if (result.ok) throw new Error("expected the package to be refused");
@@ -26,17 +26,15 @@ describe("Template contract v2: kind and Bundled Recipes", () => {
       ["write_post", "creative"],
       ["moderate", "operational"],
     ]);
-    expect(validatePackage(studio())).toEqual({ ok: true, id: "@acme/studio", version: "1.0.0" });
   });
 
-  it("exposes the recipe files with the Template, the Default flagged", () => {
+  it("exposes the recipe files with the Template, a version 2 `default` read for compatibility only", () => {
     const result = clawPackageToTemplate(asRecord(studio()));
     if (!result.ok) throw new Error(result.reason);
     expect(result.template.recipes).toEqual([
       {
         missionType: "write_post",
         id: "freeform",
-        default: true,
         name: "Freeform",
         description: "Neutral recipe that follows the Mission Brief.",
         instructions: "Write the post the Mission Brief asks for, without imposing a style.",
@@ -45,7 +43,6 @@ describe("Template contract v2: kind and Bundled Recipes", () => {
       {
         missionType: "write_post",
         id: "punchy",
-        default: false,
         name: "Punchy",
         description: "Short sentences and a strong opening line.",
         prompt: "Open with the most surprising fact.",
@@ -150,14 +147,14 @@ describe("Template contract: stored versions", () => {
     expect(result.template.missionAgentsMd?.write_post).toContain("Write the post");
   });
 
-  it("derives outdated from the stored manifest: below 2, or no schemaVersion at all, is not runnable", () => {
+  it("derives outdated from the stored manifest: below 3, or no schemaVersion at all, is not runnable", () => {
     const v1 = clawPackageToTemplate(asRecord(readClawPackageFixture("legacy")));
     const v2 = clawPackageToTemplate(asRecord(studio()));
     if (!v1.ok || !v2.ok) throw new Error("fixtures must be readable");
     expect(profileSchemaVersionOf(v1.template.manifest)).toBe(1);
     expect(isTemplateVersionRunnable(v1.template.manifest)).toBe(false);
     expect(profileSchemaVersionOf(v2.template.manifest)).toBe(2);
-    expect(isTemplateVersionRunnable(v2.template.manifest)).toBe(true);
+    expect(isTemplateVersionRunnable(v2.template.manifest)).toBe(false);
     // A manifest stored before schemaVersion was recorded on it.
     const { schemaVersion: _recorded, ...stored } = v1.template.manifest;
     expect(profileSchemaVersionOf(stored)).toBe(1);
@@ -167,7 +164,7 @@ describe("Template contract: stored versions", () => {
   it("refuses to publish a v1 package: the validator is for the current contract", () => {
     const result = validatePackage(readClawPackageFixture("legacy"));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join("\n")).toContain("schemaVersion 2");
+    if (!result.ok) expect(result.errors.join("\n")).toContain("schemaVersion 3");
   });
 
   it("refuses a v1 package that declares kind or recipes", () => {
@@ -175,9 +172,9 @@ describe("Template contract: stored versions", () => {
     expect(reasonOf(files)).toContain("schemaVersion 2");
   });
 
-  it("refuses a schemaVersion it does not know, as an older deployment refuses 2", () => {
-    const files = editProfile(studio(), (y) => y.replace("schemaVersion: 2", "schemaVersion: 3"));
-    expect(reasonOf(files)).toContain("unsupported schemaVersion 3");
-    expect(reasonOf(files)).toContain("1 and 2");
+  it("refuses a schemaVersion it does not know, as an older deployment refuses 3", () => {
+    const files = editProfile(studio(), (y) => y.replace("schemaVersion: 2", "schemaVersion: 4"));
+    expect(reasonOf(files)).toContain("unsupported schemaVersion 4");
+    expect(reasonOf(files)).toContain("1, 2 and 3");
   });
 });

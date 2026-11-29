@@ -145,6 +145,18 @@ const genericInstanceRuntimeFields = {
 };
 
 const runSharedFields = {
+  // Production Runs (ADR-092): the Production Manifest OpenGroow assembled, stored before it is submitted and never
+  // changed, so a repeated submission sends the same bytes. `submitAttempts` and `submitClaimedAt` serve the
+  // submission's retries and lease.
+  production: v.optional(
+    v.object({
+      manifest: v.any(),
+      submitAttempts: v.number(),
+      submitClaimedAt: v.optional(v.number()),
+    }),
+  ),
+  // Transient failures met at dispatch before the Agent ran (ADR-092): the budget of the Content Schema call.
+  dispatchAttempts: v.optional(v.number()),
   // Strategic Review Runs only (ADR-085, issue #166): the analysis period and
   // the base Review pinned by Convex when the Run starts, never taken from the
   // Agent. Written once at creation (a retried Run copies them), so every
@@ -249,6 +261,15 @@ const runSharedFields = {
   updatedAt: v.number(),
 };
 
+/**
+ * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written. OpenGroow never reads
+ * inside it, so only its being an object is a rule here.
+ */
+export const technicalRecipeV = v.record(v.string(), v.any());
+
+/** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
+export const validationIssuesV = v.optional(v.array(v.any()));
+
 export default defineSchema({
   ...publisherTables,
   ...analyticsTables,
@@ -330,6 +351,9 @@ export default defineSchema({
     // of parsing it out of free text. Only meaningful alongside errorMessage.
     errorLink: v.optional(v.string()),
     mcpServerKeys: v.array(v.string()),
+    // Set when a server a `production` declaration names could not be removed
+    // from the runtime (ADR-092): production Runs stay refused and the owner sees why.
+    isolationError: v.optional(v.string()),
     config: v.optional(v.record(v.string(), v.any())),
     // Mission types the operator hides from this Agent's creation forms and
     // workspace (ADR-053). A deny-list: absent or empty hides nothing.
@@ -425,10 +449,17 @@ export default defineSchema({
         recipeName: v.string(),
         version: v.number(),
         prompt: v.optional(v.string()),
+        // ADR-092: a full copy of the Technical Recipe of the version, and the Recipe Schema version it is
+        // written for. Absent on a Mission made before it, and on a Mission type without `production`.
+        technicalRecipe: v.optional(technicalRecipeV),
+        schemaVersion: v.optional(v.string()),
         instructions: v.string(),
         constraints: v.array(v.string()),
       }),
     ),
+    // The Mission Brief: optional free text copied from the Schedule or typed in the Composer, rendered in its own
+    // context section. Distinct from the payload; kept by every Run of the Mission.
+    brief: v.optional(v.string()),
     type: v.string(),
     payload: v.any(),
     status: missionStatusV,
@@ -540,6 +571,8 @@ export default defineSchema({
           idea: v.optional(v.string()),
           sourceIds: v.optional(v.array(v.id("sources"))),
           instructions: v.optional(v.string()),
+          // ADR-092: set when the owner asks to change an existing recipe; `idea` is then the change request.
+          baseRecipeId: v.optional(v.id("productionRecipes")),
           // 1 for the first try, +1 per retry after a refused result.
           tryCount: v.number(),
           // The first Run of the generation (itself for the first try): links the tries as one operation.
@@ -701,6 +734,8 @@ export default defineSchema({
     templateId: v.string(),
     type: v.string(),
     payload: v.any(),
+    // The Mission Brief copied to every Mission this Schedule creates.
+    brief: v.optional(v.string()),
     // The Production Recipe a creative Schedule produces with (ADR-091). Absent for an operational Mission type, and
     // while the recipe is unavailable (see `pausedReason`).
     recipeId: v.optional(v.id("productionRecipes")),
@@ -798,7 +833,8 @@ export default defineSchema({
     // Bundled Recipe's identity is (Project, Template, Mission type, bundledId); both fields are cleared when a new
     // Template version no longer ships it, which turns it into a Custom Recipe.
     bundledId: v.optional(v.string()),
-    // The Default Recipe of its Mission type: the Template's choice, only on a Bundled Recipe.
+    // Transitional (ADR-092): there is no Default Recipe any more. Nothing reads or writes this; it leaves the schema
+    // (narrowing) once `dropRecipeDefaultFlag` has run everywhere.
     isDefault: v.optional(v.boolean()),
   })
     // The Create Mission picker: a Project's recipes for one Mission type of one Template.
@@ -809,11 +845,38 @@ export default defineSchema({
     recipeId: v.id("productionRecipes"),
     version: v.number(),
     prompt: v.optional(v.string()),
+    // ADR-092: the complete technical configuration and the Recipe Schema version it is written for, written once
+    // with the version like the Creative Instructions: a version is never patched. Absent on a version written before.
+    technicalRecipe: v.optional(technicalRecipeV),
+    schemaVersion: v.optional(v.string()),
     instructions: v.string(),
     constraints: v.array(v.string()),
     createdAt: v.number(),
   })
     .index("by_recipe_version", ["recipeId", "version"]),
+  // The validation of a Recipe Version by the production MCP (ADR-092): append-only and separate from the version,
+  // which is never patched. A version is usable when its latest record is `accepted`. Revalidating appends a record.
+  recipeVersionValidations: defineTable({
+    instanceId: v.string(),
+    recipeId: v.id("productionRecipes"),
+    version: v.number(),
+    status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
+    // The Recipe Schema version the MCP validated against, as the MCP wrote it.
+    schemaVersion: v.string(),
+    validatedAt: v.number(),
+    // The MCP's issues as reported, on a rejection.
+    issues: validationIssuesV,
+  }).index("by_recipe_version", ["recipeId", "version", "validatedAt"]),
+  // The last Recipe Schema read from a Template's production server, for reading when the MCP cannot be reached.
+  // One row per (Project, Template, server). It never decides validity: only the MCP does.
+  recipeSchemaCache: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    schemaVersion: v.string(),
+    schema: v.any(),
+    fetchedAt: v.number(),
+  }).index("by_target", ["instanceId", "templateId", "server"]),
   // Sources (issue #529, ADR-051): the generic, append-only successor of
   // Observations, ingested by Convex from a SourceJob Run's result file.
   // `label` and `family` are copied from the Template's declaration, never

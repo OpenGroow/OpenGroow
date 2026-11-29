@@ -235,7 +235,7 @@ export type ProductionRecipeInfo = {
 } | null;
 
 /** A code fence long enough that the text cannot close it. */
-function fenceFor(text: string): string {
+export function fenceFor(text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
   return "`".repeat(longest + 1);
 }
@@ -272,6 +272,16 @@ export function renderProductionRecipeSection(info: ProductionRecipeInfo): strin
     lines.push("## Constraints", "", ...info.constraints.map((c) => `- ${singleLine(c)}`), "");
   }
   return lines.join("\n");
+}
+
+/**
+ * Pure renderer of the `Mission Brief` section: the free text the user gave this Mission, in its own section and
+ * distinct from the payload and the Production Recipe. Returns `null` without a Brief, so no section is rendered.
+ */
+export function renderMissionBriefSection(brief: string | undefined): string | null {
+  if (brief === undefined || brief.trim() === "") return null;
+  const fence = fenceFor(brief);
+  return ["# Mission Brief", "", "The user's brief for this Mission:", "", fence, brief, fence, ""].join("\n");
 }
 
 // ─── Strategic Review period provider (ADR-085, issue #166) ────────────────

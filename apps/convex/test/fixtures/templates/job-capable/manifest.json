@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "job-capable",
   "name": "Job-capable fixture",
   "description": "A fixture that explicitly declares all generic Jobs.",

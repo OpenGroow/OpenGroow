@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Film, ListChecks, ListOrdered, ScrollText, Sparkles, X } from "lucide-react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -22,6 +22,8 @@ export type RecipeProposal = {
   templateId: string;
   missionType: string;
   prompt?: string;
+  /** ADR-092: the complete technical configuration, already validated by the production server. */
+  technicalRecipe?: Record<string, unknown>;
   instructions: string;
   constraints: string[];
   rationale: string;
@@ -92,6 +94,13 @@ function ProposalContext({ instanceId, generation, proposal }: { instanceId: str
           {fullRationale ? "View less" : "View more"}
         </Button>
       </div>
+      {proposal.technicalRecipe ? (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t border-border pt-4">
+          <h4 className="m-0 text-sm font-semibold text-foreground">Technical Recipe</h4>
+          <p className="m-0 text-xs text-muted-foreground">Validated by the production server. Saved with the recipe; edit it afterwards in the Recipe Editor.</p>
+          <pre aria-label="Technical Recipe" className="m-0 max-h-64 overflow-auto rounded-lg bg-card p-3 text-xs">{JSON.stringify(proposal.technicalRecipe, null, 2)}</pre>
+        </div>
+      ) : null}
       <div className="border-t border-border pt-4">
         {proposal.sourceIds && proposal.sourceIds.length > 0 ? <CitedSources instanceId={instanceId} runId={generation.runId} /> : <p className="m-0 text-sm text-muted-foreground">Generated from your idea, with no Source.</p>}
       </div>
@@ -122,6 +131,7 @@ export function RecipeProposalReview({
 }) {
   const targets = useQuery(api.production_recipes.listTargets, { instanceId }) as RecipeTarget[] | undefined;
   const create = useMutation(api.production_recipes.create);
+  const createFromProposal = useAction(api.recipe_generation_node.createFromProposal);
   const proposal = generation ? proposalOf(generation) : undefined;
   if (!generation || !proposal) return null;
 
@@ -190,6 +200,15 @@ export function RecipeProposalReview({
       initial={{ ...(proposal.prompt ? { prompt: proposal.prompt } : {}), instructions: proposal.instructions, constraints: proposal.constraints }}
       prefill={{ name: proposal.name, description: proposal.description, templateId: proposal.templateId, missionType: proposal.missionType }}
       onSubmit={async (fields) => {
+        if (proposal.technicalRecipe) {
+          // A Mission type produced through an MCP: the production server validates the Technical Recipe before anything is created.
+          const result = await createFromProposal({
+            instanceId, proposalRunId: generation.runId as Id<"runs">, templateId: fields.templateId, missionType: fields.missionType, name: fields.name,
+            description: fields.description, technicalRecipe: proposal.technicalRecipe, instructions: fields.instructions, constraints: fields.constraints,
+          });
+          if (!result.ok) throw new Error(`The production server did not accept this recipe, nothing was saved: ${result.message}`);
+          return;
+        }
         await create({ instanceId, ...fields, proposalRunId: generation.runId as Id<"runs"> });
       }}
     />

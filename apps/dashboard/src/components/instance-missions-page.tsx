@@ -8,6 +8,7 @@ import { AutoPublishToggle, supportsAutoPublish } from "./auto-publish-toggle";
 import { COLUMNS, columnForMission, MissionKanbanBoard } from "./mission-kanban-board";
 import { MissionPayloadEditor } from "./mission-payload-editor";
 import { RecipeField, useRecipeChoice } from "./production-recipe-select";
+import { MissionBriefField } from "./mission-brief-field";
 import { PublishChannelPicker } from "./publish-channel-picker";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import {
@@ -72,6 +73,7 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
   const [payloadText, setPayloadText] = useState("");
   const [rawPayloadMode, setRawPayloadMode] = useState(false);
   const [autoPublish, setAutoPublish] = useState(false);
+  const [brief, setBrief] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
@@ -95,7 +97,7 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
   // Manifests load after the Agent list: re-seed once the declared types arrive.
   const declaredKey = declaredMissionTypes.map((t) => t.type).join("\u0000");
   const payloadFields = missionTypes.find((t) => t.type === type)?.fields;
-  // A creative Mission type requires a Production Recipe (ADR-091): the Default is preselected, there is no fallback to
+  // A creative Mission type requires a Production Recipe (ADR-091): nothing is preselected, there is no fallback to
   // another one and no empty choice.
   const isCreative = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.kind === "creative";
   const { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
@@ -205,7 +207,9 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
         ...(autoPublishAllowed && autoPublish ? { autoPublish: true } : {}),
         // The recipe is frozen on the Mission at its latest version (ADR-083).
         ...(chosenRecipeId ? { recipe: { recipeId: chosenRecipeId } } : {}),
+        ...(brief.trim() ? { brief: brief.trim() } : {}),
       });
+      setBrief("");
       setCreateOpen(false);
       setName("");
       setRecipeId("");
@@ -373,6 +377,8 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
             />
 
             {isCreative ? <RecipeField recipes={offeredRecipes} value={chosenRecipeId} onChange={setRecipeId} /> : null}
+
+            <MissionBriefField value={brief} onChange={setBrief} />
 
             {error ? (
               <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">

@@ -351,7 +351,7 @@ describe("InstanceMissionsContent — mission list", () => {
     // engage now declares a `fields` schema (issue #352: the variant is chosen
     // per Mission, not frozen on the Agent) — the payload editor renders the
     // generic select-driven form instead of a raw JSON textarea by default.
-    expect(document.querySelector("textarea")).toBeFalsy();
+    expect(document.querySelector("textarea:not([aria-label=\"Brief\"])")).toBeFalsy();
     const variantSelect = selects.find((select) =>
       Array.from(select.options).some((option) => option.value === "b"),
     );
@@ -417,7 +417,7 @@ describe("InstanceMissionsContent — mission list", () => {
       rawModeToggle.click();
     });
 
-    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
+    const textarea = document.querySelector("textarea:not([aria-label=\"Brief\"])") as HTMLTextAreaElement;
     expect(JSON.parse(textarea.value)).toEqual({ sessionDurationMs: 480000 });
     const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
@@ -550,7 +550,7 @@ describe("InstanceMissionsContent — mission list", () => {
       missionTypeSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
-    expect(document.querySelector("textarea")).toBeNull();
+    expect(document.querySelector("textarea:not([aria-label=\"Brief\"])")).toBeNull();
     const labels = Array.from(document.querySelectorAll("label")).map((l) => l.textContent);
     expect(labels.some((l) => l?.includes("Category"))).toBe(true);
     expect(labels.some((l) => l?.includes("Occasion"))).toBe(true);
@@ -594,10 +594,52 @@ describe("InstanceMissionsContent — mission list", () => {
     expect(document.body.textContent).toContain("category");
   });
 
+  describe("Mission Brief", () => {
+    async function renderForm(createMission = vi.fn()) {
+      useMutationMock.mockReturnValue(createMission);
+      useQueryMock.mockImplementation((key: string) => {
+        if (key === "missions.listActiveByInstance") return [];
+        if (key === "project_agents.listByInstance") return [
+          { templateId: "@opengroow/seo", status: "active", openclawAgentName: "seo" },
+        ];
+        return undefined;
+      });
+      await render([seoManifest]);
+      return createMission;
+    }
+    const briefField = () => document.querySelector('textarea[aria-label="Brief"]') as HTMLTextAreaElement | null;
+    const setText = (el: HTMLTextAreaElement, value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const submit = async () => {
+      const form = document.querySelector("form") as HTMLFormElement;
+      await act(async () => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+    };
+
+    it("offers an optional Brief text area limited to 4000 characters and sends it", async () => {
+      const createMission = await renderForm();
+      expect(briefField()).not.toBeNull();
+      expect(briefField()!.maxLength).toBe(4000);
+      await setText(briefField()!, "Focus on spring");
+      await submit();
+      expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ brief: "Focus on spring" }));
+    });
+
+    it("sends no brief when the field is left empty", async () => {
+      const createMission = await renderForm();
+      await submit();
+      expect(createMission).toHaveBeenCalledWith(expect.not.objectContaining({ brief: expect.anything() }));
+    });
+  });
+
   describe("Production Recipe picker (ADR-091)", () => {
     const RECIPES = [
-      { _id: "recipe-custom", name: "Calm reaction", description: "", latestVersion: 2, origin: "custom", isDefault: false },
-      { _id: "recipe-default", name: "Freeform", description: "", latestVersion: 1, origin: "bundled", isDefault: true },
+      { _id: "recipe-custom", name: "Calm reaction", description: "", latestVersion: 2, origin: "custom" },
+      { _id: "recipe-default", name: "Freeform", description: "", latestVersion: 1, origin: "bundled" },
     ];
     // create_letter_video is creative, create_marketing_video operational.
     const kinded = {
@@ -639,18 +681,10 @@ describe("InstanceMissionsContent — mission list", () => {
       });
     };
 
-    it("preselects the Default Recipe, has no empty choice and sends it explicitly", async () => {
+    it("preselects nothing, marks no Default, and refuses to submit until one is chosen", async () => {
       const createMission = await renderVideoForm(RECIPES);
-      expect(recipeSelect()?.value).toBe("recipe-default");
-      expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Calm reaction (v2)", "Freeform (Default) (v1)"]);
-      expect(document.body.textContent).not.toContain("No recipe");
-      await submit();
-      expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ recipe: { recipeId: "recipe-default" } }));
-    });
-
-    it("preselects nothing when no recipe is the Default, and refuses to submit until one is chosen", async () => {
-      const createMission = await renderVideoForm(RECIPES.map((r) => ({ ...r, isDefault: false })));
       expect(recipeSelect()?.value).toBe("");
+      expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Choose a recipe...", "Calm reaction (v2)", "Freeform (v1)"]);
       await submit();
       expect(createMission).not.toHaveBeenCalled();
       await setValue(recipeSelect()!, "recipe-custom");
@@ -665,13 +699,13 @@ describe("InstanceMissionsContent — mission list", () => {
       expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ recipe: { recipeId: "recipe-custom" } }));
     });
 
-    it("falls back to the Default when the Mission type changes and comes back", async () => {
+    it("falls back to no choice when the Mission type changes and comes back", async () => {
       await renderVideoForm(RECIPES);
       await setValue(recipeSelect()!, "recipe-custom");
       const first = typeSelect().value;
       await setValue(typeSelect(), "create_marketing_video");
       await setValue(typeSelect(), first);
-      expect(recipeSelect()!.value).toBe("recipe-default");
+      expect(recipeSelect()!.value).toBe("");
     });
 
     it("shows no recipe choice for an operational Mission type", async () => {

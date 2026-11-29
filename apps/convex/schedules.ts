@@ -12,9 +12,10 @@ import { frequencyV } from "./validators.js";
 import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { createManualMission, insertMissionAndDispatch } from "./missions.js";
+import { normalizeMissionBrief } from "./mission_brief.js";
 import { newRunBlock } from "./template_runnable.js";
 import { assertValidPublishAt } from "./publish_at.js";
-import { assertScheduleRunnable, defaultRecipeOf, resolveScheduleRecipe } from "./schedule_recipes.js";
+import { assertScheduleRunnable, bundledRecipeOf, resolveScheduleRecipe } from "./schedule_recipes.js";
 import { isCreativeMissionType } from "./mission_recipe.js";
 import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets.js";
 
@@ -27,10 +28,13 @@ export const create = mutation({
     frequency: frequencyV,
     timezone: v.string(),
     autoPublish: v.optional(v.boolean()),
-    // Required for a creative Mission type (ADR-091): the form preselects the Default Recipe.
+    // Required for a creative Mission type (ADR-091): the form preselects nothing.
     recipeId: v.optional(v.id("productionRecipes")),
+    // Optional Mission Brief copied to every Mission this Schedule creates.
+    brief: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const brief = normalizeMissionBrief(args.brief);
     assertValidPublishAt(args.payload);
     const ownerId = await ownerIdFor(ctx, args.instanceId);
     await assertKnownPublishTargets(ctx, args.instanceId, args.payload);
@@ -50,6 +54,7 @@ export const create = mutation({
       type: args.type,
       payload: args.payload,
       ...(recipeId ? { recipeId } : {}),
+      ...(brief !== undefined ? { brief } : {}),
       ...(args.autoPublish !== undefined ? { autoPublish: args.autoPublish } : {}),
       ...frequency,
       timezone: args.timezone,
@@ -72,7 +77,7 @@ export const createDefaults = internalMutation({
     instanceId: v.string(),
     templateId: v.string(),
     timezone: v.string(),
-    defaults: v.array(v.object({ type: v.string(), payload: v.any(), frequency: frequencyV })),
+    defaults: v.array(v.object({ type: v.string(), payload: v.any(), frequency: frequencyV, recipe: v.optional(v.string()) })),
   },
   handler: async (ctx, args) => {
     const { ownerId } = args;
@@ -81,25 +86,29 @@ export const createDefaults = internalMutation({
       .withIndex("by_instance_template", (q) => q.eq("instanceId", args.instanceId).eq("templateId", args.templateId))
       .collect();
     const now = Date.now();
-    // Resolve every recipe first: a creative Default Schedule records its Default Recipe explicitly. Agent activation
-    // provisions the Bundled Recipes just before calling this, and provisioning guarantees one (the package validator
-    // requires exactly one), so a missing one is an integrity problem (recipes not provisioned, Template outdated):
-    // fail with nothing created rather than skip it silently. The caller (Agent activation) records the error without
-    // failing the activation, and the next activation retries.
+    // Resolve every recipe first: a creative Default Schedule names its Bundled Recipe by id (ADR-092) and records it
+    // explicitly. Agent activation provisions the Bundled Recipes just before calling this, so a missing or unknown
+    // one is an integrity problem (recipes not provisioned, Template outdated): fail with nothing created rather
+    // than skip it silently. The caller (Agent activation) records the error without failing the activation, and
+    // the next activation retries.
     const pending: { entry: (typeof args.defaults)[number]; recipeId: Id<"productionRecipes"> | undefined }[] = [];
-    const missing: string[] = [];
+    const problems: string[] = [];
     for (const entry of args.defaults) {
       if (existing.some((schedule) => schedule.type === entry.type)) continue;
       if (!(await isCreativeMissionType(ctx, args.instanceId, args.templateId, entry.type))) {
         pending.push({ entry, recipeId: undefined });
         continue;
       }
-      const recipe = await defaultRecipeOf(ctx, args.instanceId, args.templateId, entry.type);
+      if (entry.recipe === undefined) {
+        problems.push(`the creative Mission type ${entry.type} names no recipe`);
+        continue;
+      }
+      const recipe = await bundledRecipeOf(ctx, args.instanceId, args.templateId, entry.type, entry.recipe);
       if (recipe) pending.push({ entry, recipeId: recipe._id });
-      else missing.push(entry.type);
+      else problems.push(`the recipe "${entry.recipe}" of ${entry.type} is not provisioned`);
     }
-    if (missing.length > 0) {
-      throw new Error(`Default Schedules of ${args.templateId} not created: no Default Recipe for the creative Mission type(s) ${missing.join(", ")}`);
+    if (problems.length > 0) {
+      throw new Error(`Default Schedules of ${args.templateId} not created: ${problems.join("; ")}`);
     }
     for (const { entry, recipeId } of pending) {
       const frequency = frequencyOf(entry.frequency);
@@ -200,6 +209,19 @@ export const updatePayload = mutation({
   },
 });
 
+// Replaces the Mission Brief of a Schedule (empty clears it). Only Missions created from now on get it.
+export const setBrief = mutation({
+  args: { scheduleId: v.id("schedules"), brief: v.string() },
+  handler: async (ctx, args) => {
+    const schedule = await ctx.db.get(args.scheduleId);
+    if (!schedule) throw new Error("Forbidden");
+    const ownerId = await ownerIdFor(ctx, schedule.instanceId);
+    if (schedule.ownerId !== ownerId) throw new Error("Forbidden");
+    const brief = normalizeMissionBrief(args.brief);
+    await ctx.db.patch(args.scheduleId, { brief, updatedAt: Date.now() });
+  },
+});
+
 // Toggles the `autoPublish` default of an existing Schedule. It only affects the
 // Missions created from now on (the tick copies it onto each new Mission); Missions
 // already spawned keep their own value. Allowed whatever the Schedule's status,
@@ -227,7 +249,13 @@ export const runNow = mutation({
     return await createManualMission(
       ctx,
       ownerId,
-      { instanceId: schedule.instanceId, templateId: schedule.templateId, type: schedule.type, payload: schedule.payload },
+      {
+        instanceId: schedule.instanceId,
+        templateId: schedule.templateId,
+        type: schedule.type,
+        payload: schedule.payload,
+        ...(schedule.brief !== undefined ? { brief: schedule.brief } : {}),
+      },
       schedule.recipeId ? { recipeId: schedule.recipeId } : undefined,
     );
   },
@@ -296,6 +324,7 @@ export const fireOccurrence = internalMutation({
       templateId: schedule.templateId,
       type: schedule.type,
       payload: schedule.payload,
+      ...(schedule.brief !== undefined ? { brief: schedule.brief } : {}),
       // The same validation as the Composer: a creative Mission type without a compatible recipe is refused.
       ...(schedule.recipeId ? { recipe: { recipeId: schedule.recipeId } } : {}),
       ...(schedule.autoPublish !== undefined ? { autoPublish: schedule.autoPublish } : {}),

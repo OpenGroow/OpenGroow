@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "@opengroow/visual-social",
   "name": "Visual social fixture",
   "description": "A carousel producer fixture.",

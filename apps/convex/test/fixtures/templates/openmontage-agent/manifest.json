@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "@opengroow/openmontage-agent",
   "name": "Reel producer fixture",
   "description": "A reel producer fixture.",

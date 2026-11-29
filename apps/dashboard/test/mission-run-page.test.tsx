@@ -80,6 +80,16 @@ describe("MissionRunShell", () => {
     expect(container.textContent).toContain("tab content");
   });
 
+  it("shows the Run's stored Production Manifest read-only on every Run tab", async () => {
+    const manifest = { schemaVersion: "2", recipe: { layout: "split" }, content: { title: "Example" } };
+    useQueryMock.mockImplementation((key: string) =>
+      key === "missions.get" ? { type: "create_letter_video" } : { templateId: "@example/video", missionId: "mission-1", production: { manifest, submitAttempts: 0 } },
+    );
+    await render();
+    const pre = container.querySelector('[data-testid="production-manifest"] pre');
+    expect(JSON.parse(pre!.textContent!)).toEqual(manifest);
+  });
+
   it("says so when the Run or the Mission does not exist", async () => {
     useQueryMock.mockReturnValue(null);
     await render();

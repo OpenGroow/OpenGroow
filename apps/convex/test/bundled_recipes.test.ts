@@ -69,14 +69,14 @@ async function recipes(owner: ReturnType<T["withIdentity"]>) {
 const byName = <R extends { name: string }>(list: R[], name: string) => list.find((r) => r.name === name)!;
 
 describe("provisioning", () => {
-  it.each(["local_folder", "hub", "git", "linked_folder"] as const)("a %s install adds the Bundled Recipes, the Default marked", async (origin) => {
+  it.each(["local_folder", "hub", "git", "linked_folder"] as const)("a %s install adds the Bundled Recipes", async (origin) => {
     const { t, owner } = await setup();
     await install(t, studio(), origin);
     const list = await recipes(owner);
-    expect(list.map((r) => [r.name, r.origin, r.isDefault, r.latestVersion, r.missionType])).toEqual(
+    expect(list.map((r) => [r.name, r.origin, r.latestVersion, r.missionType])).toEqual(
       expect.arrayContaining([
-        ["Freeform", "bundled", true, 1, "write_post"],
-        ["Punchy", "bundled", false, 1, "write_post"],
+        ["Freeform", "bundled", 1, "write_post"],
+        ["Punchy", "bundled", 1, "write_post"],
       ]),
     );
     expect(list).toHaveLength(2);
@@ -146,7 +146,7 @@ describe("provisioning", () => {
 });
 
 describe("a Bundled Recipe a new version no longer ships", () => {
-  it("becomes a Custom Recipe, not Default, keeping its identity and versions, and the update plan shows it", async () => {
+  it("becomes a Custom Recipe keeping its identity and versions, and the update plan shows it", async () => {
     const { t, owner } = await setup();
     await install(t, studio("1.0.0"));
     const punchy = byName(await recipes(owner), "Punchy");
@@ -163,8 +163,8 @@ describe("a Bundled Recipe a new version no longer ships", () => {
     await t.run((ctx) => applyStagedUpdate(ctx, PROJECT, TEMPLATE, "2.0.0"));
     const list = await recipes(owner);
     expect(list).toHaveLength(2);
-    expect(byName(list, "Punchy")).toMatchObject({ _id: punchy._id, origin: "custom", isDefault: false, latestVersion: 1 });
-    expect(byName(list, "Freeform")).toMatchObject({ origin: "bundled", isDefault: true });
+    expect(byName(list, "Punchy")).toMatchObject({ _id: punchy._id, origin: "custom", latestVersion: 1 });
+    expect(byName(list, "Freeform")).toMatchObject({ origin: "bundled" });
   });
 
   it("a Custom Recipe is never overwritten, and a returning Bundled Recipe is a new row", async () => {
@@ -207,8 +207,8 @@ describe("protection of a Bundled Recipe", () => {
     const punchy = byName(await recipes(owner), "Punchy");
     const { recipeId } = await owner.mutation(api.production_recipes.duplicate, { instanceId: PROJECT, recipeId: punchy._id });
     const copy = (await owner.query(api.production_recipes.get, { instanceId: PROJECT, recipeId }))!;
-    expect(copy).toMatchObject({ origin: "custom", isDefault: false, missionType: "write_post", templateId: TEMPLATE, name: "Punchy (copy)" });
-    expect(copy.latest).toMatchObject({ version: 1, prompt: "Open with the most surprising fact.", constraints: ["No more than 120 words", "No emoji"] });
+    expect(copy).toMatchObject({ origin: "custom", missionType: "write_post", templateId: TEMPLATE, name: "Punchy (copy)" });
+    expect(copy.latest).toMatchObject({ version: 1, instructions: "Open with the most surprising fact. Keep sentences under fifteen words and end with a question.", constraints: ["No more than 120 words", "No emoji"] });
 
     await owner.mutation(api.production_recipes.saveVersion, { instanceId: PROJECT, recipeId, instructions: "Changed.", constraints: [] });
     // The Template's update neither touches the copy nor is touched by it.

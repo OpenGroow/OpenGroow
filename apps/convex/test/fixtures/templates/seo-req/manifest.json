@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "seo-req",
   "name": "SEO Agent (required-input fixture)",
   "description": "Test fixture: an SEO-like template with one required action input.",

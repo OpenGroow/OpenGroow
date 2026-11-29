@@ -1,0 +1,209 @@
+/** @vitest-environment jsdom */
+
+import * as React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProductionRecipeContent } from "../src/components/production-recipe-page";
+
+globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The Recipe Editor of a production recipe (ADR-092, #238): Technical Recipe as JSON, Creative Instructions as text,
+// validation by the MCP shown as reported, the cached schema read-only when the MCP is down.
+
+const actions: Record<string, ReturnType<typeof vi.fn>> = {
+  "validation.save": vi.fn(),
+  "validation.revalidate": vi.fn(),
+  "validation.refresh": vi.fn(),
+};
+let recipe: unknown;
+let cached: unknown;
+let sources: unknown = [];
+
+vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
+vi.mock("convex/react", () => ({
+  usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
+  useQuery: (key: string) =>
+    key === "recipes.get" ? recipe : key === "recipes.listVersions" ? [(recipe as { latest: unknown }).latest] : key === "recipes.listTargets" ? [] : key === "validation.cached" ? cached : key === "recipes.bundledSources" ? sources : undefined,
+  useMutation: () => vi.fn(),
+  useAction: (key: string) => actions[key],
+  useConvex: () => ({ query: vi.fn() }),
+}));
+vi.mock("@convex/_generated/api", () => ({
+  api: {
+    production_recipes: {
+      saveVersion: "recipes.saveVersion", remove: "recipes.remove", deletionImpact: "recipes.deletionImpact", get: "recipes.get",
+      listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", listBundledTechnicalRecipes: "recipes.bundledSources", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
+    },
+    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate", refreshSchema: "validation.refresh" },
+    recipe_validation: { cachedSchema: "validation.cached" },
+    recipe_generation: { generateRecipe: "generation.start" },
+    recipe_generation_views: { listGenerations: "generation.list" },
+  },
+}));
+
+const GOOD = { scenes: [{ layout: "full" }] };
+const LATEST = {
+  version: 2,
+  technicalRecipe: GOOD,
+  instructions: "Be calm",
+  constraints: ["No dialogue"],
+  createdAt: Date.UTC(2026, 0, 2),
+  validation: { status: "accepted", schemaVersion: "1", validatedAt: 1 },
+  usable: true,
+};
+const RECIPE = { _id: "rec-1", templateId: "@example/video", missionType: "create_letter_video", name: "Reel", description: "d", origin: "custom", production: true, latest: LATEST };
+
+describe("Recipe Editor of a production recipe", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    for (const a of Object.values(actions)) a.mockReset();
+    actions["validation.refresh"]!.mockResolvedValue({ ok: true, schemaVersion: "1", schema: {}, fetchedAt: 1 });
+    recipe = RECIPE;
+    cached = { schemaVersion: "1", schema: { type: "object", required: ["scenes"] }, fetchedAt: 1 };
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  const press = async (label: string) => {
+    const button = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
+    expect(button, `button ${label}`).toBeDefined();
+    await act(async () => button!.click());
+  };
+  const fill = async (selector: string, value: string) => {
+    const field = document.body.querySelector(selector) as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const submit = async () => act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
+  const open = async () => {
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Edit");
+  };
+  const saveButton = () => Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Validate and save") as HTMLButtonElement;
+
+  it("shows the Technical Recipe and that the version is validated", async () => {
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.textContent).toContain("Validated (schema version 1)");
+    expect(container.textContent).toContain('"layout": "full"');
+  });
+
+  it("edits the Technical Recipe as JSON and saves through the validating action", async () => {
+    actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, schemaVersion: "1" });
+    await open();
+    expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe(JSON.stringify(GOOD, null, 2));
+    await fill("#recipe-technical", '{"scenes":[]}');
+    await fill("#recipe-instructions", "Be calmer");
+    await submit();
+    expect(actions["validation.save"]).toHaveBeenCalledWith({
+      instanceId: "p1", recipeId: "rec-1", technicalRecipe: { scenes: [] }, instructions: "Be calmer", constraints: ["No dialogue"],
+    });
+    expect(document.body.querySelector("form")).toBeNull();
+  });
+
+  it("shows the issues of a refusal as the MCP reported them and keeps the editor open", async () => {
+    actions["validation.save"]!.mockResolvedValue({
+      ok: false, kind: "rejected", message: "The recipe is not valid", issues: [{ path: "recipe.scenes", problem: "is required", expected: "array" }],
+    });
+    await open();
+    await submit();
+    const issues = document.body.querySelector('[aria-label="Issues"]')!;
+    expect(issues.textContent).toContain("recipe.scenes");
+    expect(issues.textContent).toContain("is required");
+    expect(issues.textContent).toContain("expected array");
+    expect(document.body.querySelector("form")).not.toBeNull();
+  });
+
+  it("refuses text that is not a JSON object without calling the server", async () => {
+    await open();
+    await fill("#recipe-technical", "{ not json");
+    await submit();
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain("not valid JSON");
+    await fill("#recipe-technical", "[1]");
+    await submit();
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain("JSON object");
+    expect(actions["validation.save"]).not.toHaveBeenCalled();
+  });
+
+  it("with the MCP unreachable shows the cached schema, read-only, and disables Save", async () => {
+    actions["validation.refresh"]!.mockResolvedValue({ ok: false, kind: "unavailable", message: "fetch failed" });
+    await open();
+    expect(document.body.textContent).toContain("cannot be reached");
+    expect(document.body.textContent).toContain("schema version 1");
+    expect(document.body.querySelector('[aria-label="Recipe Schema"]')!.textContent).toContain('"required"');
+    expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(saveButton().disabled).toBe(true);
+    expect(actions["validation.save"]).not.toHaveBeenCalled();
+  });
+
+  it("validates a version again from the page", async () => {
+    actions["validation.revalidate"]!.mockResolvedValue({ ok: true, version: 2, schemaVersion: "1" });
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Validate again");
+    expect(actions["validation.revalidate"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1", version: 2 });
+  });
+
+  it("says a version without an accepted record cannot be used, and shows a rejection's issues", async () => {
+    recipe = {
+      ...RECIPE,
+      latest: { ...LATEST, usable: false, validation: { status: "rejected", schemaVersion: "1", validatedAt: 1, issues: [{ path: "recipe.scenes", problem: "is required" }] } },
+    };
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.textContent).toContain("Refused by the production server");
+    expect(container.textContent).toContain("cannot be used");
+    expect(container.textContent).toContain("recipe.scenes");
+  });
+
+  it("offers to complete the technical part of a legacy recipe", async () => {
+    recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.textContent).toContain("Not validated yet");
+    await press("Complete the technical part");
+    expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
+  });
+
+  it("copies the Technical Recipe of a Bundled Recipe into the editor of a legacy recipe, then saves the edited copy", async () => {
+    recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
+    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: { scenes: [{ layout: "split" }] } }];
+    actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, schemaVersion: "1" });
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Complete the technical part");
+    expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
+    const select = document.body.querySelector("#recipe-bundled-source") as HTMLSelectElement;
+    expect(select.textContent).toContain("Bundled reel (v3)");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "b1");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await press("Copy its Technical Recipe");
+    expect(JSON.parse((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value)).toEqual({ scenes: [{ layout: "split" }] });
+    await fill("#recipe-technical", '{"scenes":[{"layout":"split","edited":true}]}');
+    await submit();
+    expect(actions["validation.save"]).toHaveBeenCalledWith(expect.objectContaining({ technicalRecipe: { scenes: [{ layout: "split", edited: true }] } }));
+    sources = [];
+  });
+
+  it("a recipe that already has a Technical Recipe offers no Bundled source", async () => {
+    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: {} }];
+    await open();
+    expect(document.body.querySelector("#recipe-bundled-source")).toBeNull();
+    sources = [];
+  });
+
+  it("a recipe without production keeps the plain editor", async () => {
+    recipe = { ...RECIPE, production: false, latest: { ...LATEST, technicalRecipe: undefined } };
+    await open();
+    expect(document.body.querySelector("#recipe-technical")).toBeNull();
+    expect(document.body.querySelector("#recipe-instructions")).not.toBeNull();
+  });
+});

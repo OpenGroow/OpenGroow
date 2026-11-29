@@ -46,7 +46,7 @@
 
 import { type Document, isAlias, isMap, isNode, isScalar, parse, parseDocument, visit } from "yaml";
 import { readBundledRecipes } from "./bundled-recipes";
-import { SUPPORTED_PROFILE_SCHEMA_VERSIONS } from "./schema-version";
+import { SUPPORTED_PROFILE_SCHEMA_VERSIONS, describeSupportedVersions } from "./schema-version";
 import { expandManifestSource, type ManifestSource } from "./expand-manifest-source";
 import { validateManifest } from "./index";
 import { collectTemplatePlugins } from "./template-plugins";
@@ -195,7 +195,7 @@ function readProfile(source: string | undefined, path: string = PROFILE_PATH): P
 }
 
 function checkSchemaVersion(version: unknown): string | undefined {
-  const accepted = `OpenGroow reads schemaVersion ${SUPPORTED_PROFILE_SCHEMA_VERSIONS.join(" and ")}`;
+  const accepted = `OpenGroow reads schemaVersion ${describeSupportedVersions()}`;
   if (version === undefined) return `${PROFILE_PATH}: "schemaVersion" is missing; ${accepted}`;
   if (typeof version !== "number" || !SUPPORTED_PROFILE_SCHEMA_VERSIONS.includes(version)) {
     return `${PROFILE_PATH}: unsupported schemaVersion ${JSON.stringify(version)}; ${accepted}`;
@@ -343,8 +343,8 @@ export function clawPackageToTemplate(files: ClawPackageFiles): ClawPackageResul
   if (!validation.ok) return fail(`${PROFILE_PATH}: ${validation.reason}`);
   const { manifest } = validation;
 
-  // Version 2 ships its Bundled Recipes in `recipes/`; the files are read here and never reach the workspace.
-  const recipes = schemaVersion === 1 ? undefined : readBundledRecipes(manifest.missionTypes ?? [], files);
+  // Version 2 and above ship their Bundled Recipes in `recipes/`; the files are read here and never reach the workspace.
+  const recipes = schemaVersion === 1 ? undefined : readBundledRecipes(manifest.missionTypes ?? [], files, schemaVersion);
   if (recipes && !recipes.ok) return fail(`${PROFILE_PATH}: ${recipes.reason}`);
 
   const agentsMd = files[AGENTS_PATH];

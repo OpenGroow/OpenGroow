@@ -1,0 +1,16 @@
+name: Story clip
+description: Three scenes that tell a short story.
+schemaVersion: "1"
+technicalRecipe:
+  scenes:
+    - layout: title-over-footage
+      durationSeconds: 5
+    - layout: split-screen
+      durationSeconds: 5
+    - layout: call-to-action
+      durationSeconds: 3
+  output:
+    width: 1080
+    height: 1920
+instructions: Tell one idea across the three scenes.
+constraints: []

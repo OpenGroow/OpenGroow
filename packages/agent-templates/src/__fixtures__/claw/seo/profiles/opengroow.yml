@@ -1,4 +1,4 @@
-schemaVersion: 2
+schemaVersion: 3
 category: marketing
 mcpServers:
   - name: article-mcp
@@ -27,7 +27,6 @@ missionTypes:
     recipes:
       - id: freeform
         path: recipes/create_article/freeform.yml
-        default: true
     agentsMd: create_article.md
     label: Create article
     payload: '{"keyword":""}'

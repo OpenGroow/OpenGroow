@@ -1,0 +1,33 @@
+schemaVersion: 3
+category: marketing
+mcpServers:
+  - name: video-mcp
+    transport: streamable-http
+    url: https://video.example.com/mcp
+missionTypes:
+  - type: make_clip
+    kind: creative
+    agentsMd: make_clip.md
+    label: Make a clip
+    payload: '{}'
+    production:
+      server: video-mcp
+      produceTool: produce_clip
+    recipes:
+      - id: quick
+        path: recipes/make_clip/quick.yml
+      - id: story
+        path: recipes/make_clip/story.yml
+  - type: write_post
+    kind: creative
+    agentsMd: write_post.md
+    label: Write a post
+    payload: '{"topic":""}'
+    recipes:
+      - id: freeform
+        path: recipes/write_post/freeform.yml
+  - type: moderate
+    kind: operational
+    agentsMd: moderate.md
+    label: Moderate comments
+    payload: '{}'

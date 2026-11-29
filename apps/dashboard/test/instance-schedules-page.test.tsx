@@ -187,7 +187,7 @@ describe("InstanceSchedulesContent", () => {
     // engage now declares a `fields` schema (issue #352: the variant is chosen
     // per Mission, not frozen on the Agent) — the payload editor renders the
     // generic select-driven form instead of a raw JSON textarea by default.
-    expect(document.querySelector("textarea")).toBeFalsy();
+    expect(document.querySelector("textarea:not([aria-label=\"Brief\"])")).toBeFalsy();
     const variantSelect = selects.find((select) =>
       Array.from(select.options).some((option) => option.value === "b"),
     );
@@ -259,6 +259,29 @@ describe("InstanceSchedulesContent", () => {
     );
   });
 
+  it("offers an optional Brief limited to 4000 characters and sends it with the Schedule", async () => {
+    const createSchedule = vi.fn();
+    useMutationMock.mockReturnValue(createSchedule);
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "schedules.listByInstance") return [];
+      if (key === "project_agents.listByInstance")
+        return [{ templateId: "@opengroow/seo", openclawAgentName: "seo", status: "active" }];
+      return undefined;
+    });
+    await render();
+    const field = document.querySelector('textarea[aria-label="Brief"]') as HTMLTextAreaElement;
+    expect(field.maxLength).toBe(4000);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, "Focus on spring");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = document.querySelector("form") as HTMLFormElement;
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(createSchedule).toHaveBeenCalledWith(expect.objectContaining({ brief: "Focus on spring" }));
+  });
+
   it("does not submit autoPublish when the toggle is left unchecked", async () => {
     const createSchedule = vi.fn();
     useMutationMock.mockReturnValue(createSchedule);
@@ -309,7 +332,7 @@ describe("InstanceSchedulesContent", () => {
       rawModeToggle.click();
     });
 
-    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
+    const textarea = document.querySelector("textarea:not([aria-label=\"Brief\"])") as HTMLTextAreaElement;
     expect(JSON.parse(textarea.value)).toEqual({ sessionDurationMs: 480000 });
     const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
@@ -507,8 +530,8 @@ describe("InstanceSchedulesContent", () => {
       missionTypes: manifest.missionTypes!.map((t) => ({ ...t, kind: "creative" as const })),
     });
     const RECIPES = [
-      { _id: "recipe-punchy", name: "Punchy", isDefault: false, origin: "bundled", latestVersion: 1 },
-      { _id: "recipe-freeform", name: "Freeform", isDefault: true, origin: "bundled", latestVersion: 1 },
+      { _id: "recipe-punchy", name: "Punchy", origin: "bundled", latestVersion: 1 },
+      { _id: "recipe-freeform", name: "Freeform", origin: "bundled", latestVersion: 1 },
     ];
     const serve = (schedules: unknown[], offered = RECIPES) =>
       useQueryMock.mockImplementation((key: string, args: unknown) => {
@@ -518,21 +541,6 @@ describe("InstanceSchedulesContent", () => {
         if (key === "production_recipes.listForMissionType") return args === "skip" ? undefined : offered;
         return undefined;
       });
-
-    it("preselects the Default Recipe, offers no empty choice, and creates the Schedule with it", async () => {
-      serve([]);
-      const createSchedule = vi.fn().mockResolvedValue({});
-      useMutationMock.mockImplementation((ref: string) => (ref === "schedules.create" ? createSchedule : vi.fn()));
-      await render([creative(seoManifest), socialEngagementManifest]);
-
-      const select = document.querySelector<HTMLSelectElement>('[data-testid="schedule-recipe"]')!;
-      expect(select.value).toBe("recipe-freeform");
-      expect(Array.from(select.options).map((o) => o.value)).toEqual(["recipe-punchy", "recipe-freeform"]);
-      await act(async () => {
-        document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      });
-      expect(createSchedule).toHaveBeenCalledWith(expect.objectContaining({ recipeId: "recipe-freeform" }));
-    });
 
     it("shows the recipe of a Schedule and runs it now without sending a recipe", async () => {
       serve([makeSchedule({ recipeId: "recipe-punchy" })]);
@@ -546,8 +554,8 @@ describe("InstanceSchedulesContent", () => {
       expect(runNow).toHaveBeenCalledWith({ scheduleId: "schedule-1" });
     });
 
-    it("preselects nothing when no recipe is the Default, and cannot be submitted until one is chosen", async () => {
-      serve([], RECIPES.map((r) => ({ ...r, isDefault: false })));
+    it("preselects nothing, cannot be submitted until one is chosen, then creates the Schedule with it", async () => {
+      serve([]);
       const createSchedule = vi.fn().mockResolvedValue({});
       useMutationMock.mockImplementation((ref: string) => (ref === "schedules.create" ? createSchedule : vi.fn()));
       await render([creative(seoManifest), socialEngagementManifest]);
@@ -560,6 +568,15 @@ describe("InstanceSchedulesContent", () => {
       });
       expect(createSchedule).not.toHaveBeenCalled();
       expect(document.body.textContent).toContain("needs a Production Recipe");
+      expect(Array.from(select.options).map((o) => o.value)).toEqual(["", "recipe-punchy", "recipe-freeform"]);
+      await act(async () => {
+        select.value = "recipe-freeform";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await act(async () => {
+        document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      expect(createSchedule).toHaveBeenCalledWith(expect.objectContaining({ recipeId: "recipe-freeform" }));
     });
 
     it("shows the pause reason, blocks Resume and Run now, and sets a recipe from the picker", async () => {

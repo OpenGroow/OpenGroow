@@ -46,7 +46,7 @@ A Mission is identified by humans through three elements, distinct from its tech
 
 ### Mission Brief
 
-What the user wants this particular Mission to produce: the specific intention of one production (the topic, the angle, the message). It is the *what* of one content, whereas the **Production Recipe** is the reusable *how*. The two stay separate: the Recipe's instructions are frozen in the Recipe Snapshot and rendered in their own `Production Recipe` section of `context.md`; the Brief comes from the Mission's inputs. A Planned Content carries its own brief. _Avoid_: using it as a synonym of **Mission Payload**.
+What the user wants this particular Mission to produce: the specific intention of one production (the topic, the angle, the message). It is the *what* of one content, whereas the **Production Recipe** is the reusable *how*. The two stay separate: the Recipe's Creative Instructions are frozen in the Recipe Snapshot and rendered in their own `Production Recipe` section of `context.md`; the Brief is a first-class optional text of the Mission and of the Schedule that creates it (ADR-092), rendered in its own `Mission Brief` section. A Planned Content carries its own brief. _Avoid_: using it as a synonym of **Mission Payload**.
 
 ### Mission Payload
 

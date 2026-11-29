@@ -37,6 +37,7 @@ export const loadDispatchInputs = internalQuery({
         templateId: mission.templateId,
         ...(mission.templateVersion !== undefined ? { templateVersion: mission.templateVersion } : {}),
         ...(mission.recipeSnapshot !== undefined ? { recipeSnapshot: mission.recipeSnapshot } : {}),
+        ...(mission.brief !== undefined ? { brief: mission.brief } : {}),
         type: mission.type,
         payload: mission.payload,
         ...(mission.lastResult !== undefined ? { lastResult: mission.lastResult } : {}),
@@ -73,6 +74,8 @@ export const loadDispatchInputs = internalQuery({
         ...(run.humanFeedback !== undefined ? { humanFeedback: run.humanFeedback } : {}),
       },
       workspaceKey: projectAgent.workspaceKey,
+      mcpServerKeys: projectAgent.mcpServerKeys,
+      ...(projectAgent.isolationError !== undefined ? { isolationError: projectAgent.isolationError } : {}),
       config: projectAgent.config ?? null,
     };
   },
@@ -224,6 +227,17 @@ export const loadReconcileState = internalQuery({
       finalReadResult,
       retryableFailureCount: mission?.retryableFailureCount ?? 0,
     };
+  },
+});
+
+/** What submitting a Production Run's manifest needs: the Recipe Snapshot of its Mission. */
+export const loadProductionInputs = internalQuery({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run) return null;
+    const mission = await getRunMission(ctx, run);
+    return { recipeSnapshot: mission?.recipeSnapshot ?? null };
   },
 });
 

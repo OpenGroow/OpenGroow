@@ -57,11 +57,11 @@ See ADR-051, ADR-082.
 
 ### Production Recipe
 
-A reusable creative method for producing content with one Mission type: a first-class, per-Project entity with a name and a description, written for **one Mission type of one installed Template** (the Template id plus the Mission type, so two Templates exposing a Mission type of the same name stay distinguishable). It depends on no **Creative Family** and keeps no reference to a Source: whatever inspired it (an idea, Sources, a family) only helped to write it. Several recipes can target the same Mission type; a recipe for another type is a separate recipe. Its content lives in its **Recipe Versions**. A recipe has no status: it is never archived, it is deleted for good, in one transaction, with its versions and its Planned Contents not produced yet (the proposals of the draft plan and the approved contents whose date has not passed), after a confirmation that gives their number. Those contents hold only the recipe id, no snapshot, so they could not be produced without it. Missions already created with it, running ones included, keep their Recipe Snapshot and run, retry and resume from it; their Publications stay attributed to it. Rejected and past contents stay as history, showing the recipe as deleted.
+A reusable method for producing content with one Mission type, equal to a **Technical Recipe** plus **Creative Instructions** (ADR-092): a first-class, per-Project entity with a name and a description, written for **one Mission type of one installed Template** (the Template id plus the Mission type, so two Templates exposing a Mission type of the same name stay distinguishable). It depends on no **Creative Family** and keeps no reference to a Source: whatever inspired it (an idea, Sources, a family) only helped to write it. Several recipes can target the same Mission type; a recipe for another type is a separate recipe. Its content lives in its **Recipe Versions**. The Technical Recipe is not an entity of its own: it is a part of a Recipe Version. A recipe has no status: it is never archived, it is deleted for good, in one transaction, with its versions and its Planned Contents not produced yet (the proposals of the draft plan and the approved contents whose date has not passed), after a confirmation that gives their number. Those contents hold only the recipe id, no snapshot, so they could not be produced without it. Missions already created with it, running ones included, keep their Recipe Snapshot and run, retry and resume from it; their Publications stay attributed to it. Rejected and past contents stay as history, showing the recipe as deleted.
 
 - **Validated on creation** against the installed manifest (the staged version counts): the Mission type exists and is **creative** (see **Recipe Compatibility**).
 - **Mandatory for a creative Mission**: a Mission of a creative Mission type is created with a recipe, never without one (ADR-091). A Mission of an operational Mission type has none.
-- **Never selected by the server**: the recipe is chosen explicitly at Mission creation. The interface may preselect the **Default Recipe** as a suggestion; the server never fills in a missing one.
+- **Never selected by the server or the interface**: the recipe is chosen explicitly at Mission creation. Nothing is preselected and nothing fills in a missing one.
 - **Bundled or Custom**: it is either provided by a Template (**Bundled Recipe**) or written by the user (**Custom Recipe**); both share the same data and versioning.
 - **Managed in one place**: creating, generating, reviewing, editing and deleting recipes all happen in the Project's Recipes workspace, never from a Creative Family.
 - **Always targeted**: a recipe has a **Recipe target**, required at creation and compatible with an installed Template; it is what decides Recipe Compatibility. It does not depend on an Agent instance: with no compatible Agent it stays, unusable.
@@ -77,13 +77,29 @@ The Template id and the Mission type a **Production Recipe** is written for: the
 A **Production Recipe** provided by an Agent Template for one of its creative Mission types, and provisioned into every Project that installs the Template. Its identity is the Project, the Template, the Mission type and the id the Template gives it, which stays stable across Template versions. It is usable as is, but read-only for the user: it cannot be edited, retargeted or deleted on its own. It is **duplicated** into a **Custom Recipe** to be changed. When a new Template version changes its content, it gets a new Recipe Version, only if the content changed; Missions already created keep their Recipe Snapshot.
 
 - **Provisioned, never created at Mission creation**: provisioning is idempotent and runs when the Template is installed or updated and when an Agent is activated. Creating a Mission only checks and never creates a recipe.
-- **Removed from a Template version**: it becomes a Custom Recipe, with its identity, versions, snapshots and references kept, and it is no longer the Default. The Template update shows it. A Custom Recipe is never overwritten by a Template: if a removed Bundled Recipe comes back in a later version, a new Bundled Recipe is provisioned beside the Custom one.
+- **Removed from a Template version**: it becomes a Custom Recipe, with its identity, versions, snapshots and references kept, and nothing else changes for it. The Template update shows it. A Custom Recipe is never overwritten by a Template: if a removed Bundled Recipe comes back in a later version, a new Bundled Recipe is provisioned beside the Custom one.
 - **Outlives its Agent**: it belongs to the Project, not to an Agent. Deleting an Agent deletes no recipe, Bundled or Custom; they keep their target and cannot be used to create a Mission until a compatible Agent exists again. Installing the Template again finds them (same identity) and provisioning reuses them, never duplicates them. It is deleted only with its Project, never on its own.
 - _Avoid_: "built-in" or "system" recipe, and saying a Custom Recipe "inherits" from a Bundled one: a duplicate keeps no link to its source.
 
-### Default Recipe
+### Technical Recipe
 
-The **Bundled Recipe** that a creative Mission type designates as the one the interface preselects, exactly one per creative Mission type. It is not another kind of recipe. Its instructions are neutral and tell the Agent to follow the **Mission Brief**, so a user can create **freeform** content without choosing or writing a recipe. It is never applied by the server on its own (see **Production Recipe**).
+The complete technical configuration of a production (scenes, layouts, components, styles, typography, dimensions, providers, and any permanent prompt), valid against the **Recipe Schema** the MCP exposes. It is **not an entity**: it has no table, no identity and no lifecycle. It is the `technicalRecipe` part of a **Recipe Version** and is copied into the **Recipe Snapshot**. The Production Agent cannot change it. _Avoid_: "technical configuration" or "recipe config" as a noun, and any table or id for it.
+
+### Creative Instructions
+
+The `instructions` and `constraints` of a **Recipe Version**: reusable guidance on how to write the **Production Content**, never validated. The part of a **Production Recipe** the Production Agent reads.
+
+### Production Content
+
+What the Production Agent writes for one Mission (hooks, texts, scripts, generated media prompts), valid against the **Content Schema**, which the MCP derives from the Technical Recipe. A permanent prompt is Technical Recipe; a generated one is Production Content.
+
+### Production Manifest
+
+What OpenGroow submits to the MCP: the **Technical Recipe** of the Recipe Snapshot, the **Production Content** and a `schemaVersion` (the MCP's wire keys are `recipe` and `content`). Assembled by code, never by an Agent, stored on the Run before it is submitted and kept readable. Always written in full: "manifest" alone is the Template manifest.
+
+### Recipe Schema and Content Schema
+
+Owned by the MCP, never copied into OpenGroow's rules. The **Recipe Schema** (`get_recipe_schema`) says what a Technical Recipe may hold; the **Content Schema** (`get_content_schema`) says what the Production Content must hold for one Technical Recipe. OpenGroow keeps a versioned cache of the Recipe Schema for reading, never for validating.
 
 ### Custom Recipe
 
@@ -91,7 +107,7 @@ A **Production Recipe** written by the user, generated from the Recipes workspac
 
 ### Recipe Compatibility
 
-A recipe is compatible with a Mission when it belongs to the Mission's Project, is written for the same Template and Mission type, and that Mission type is creative in the Template version the Mission is pinned to. The server checks it at Mission creation, for a Schedule, and for a Planned Content; the interface only offers compatible recipes. A recipe that stops being compatible (deleted, or its Mission type gone) pauses the Schedules that use it, with the reason "recipe unavailable", and is never replaced silently by the Default Recipe.
+A recipe is compatible with a Mission when it belongs to the Mission's Project, is written for the same Template and Mission type, and that Mission type is creative in the Template version the Mission is pinned to. The server checks it at Mission creation, for a Schedule, and for a Planned Content; the interface only offers compatible recipes. A recipe that stops being compatible (deleted, or its Mission type gone) pauses the Schedules that use it, with the reason "recipe unavailable", and is never replaced silently by another recipe.
 
 ### Recipe Generation
 
@@ -107,7 +123,7 @@ An on-demand action of the user, from the Recipes workspace: the Strategy Agent 
 
 ### Recipe Proposal
 
-What a Recipe Generation returns, stored on its Run and never in the catalogue: either `proposal` (a Production Recipe's creation fields: name, description, Template, Mission type, optional prompt, instructions, constraints; the ids of the Sources that inspired it; a short rationale) or `no_opportunity` (a reason; not an error). It carries no status of its own: "ready to review", "created" and "no opportunity" are read from the Run and from whether a recipe was created from it.
+What a Recipe Generation returns, stored on its Run and never in the catalogue: either `proposal` (a Production Recipe's creation fields: name, description, Template, Mission type, Technical Recipe, Creative Instructions, optionally the recipe it started from; the ids of the Sources that inspired it; a short rationale) or `no_opportunity` (a reason; not an error). It carries no status of its own: "ready to review", "created" and "no opportunity" are read from the Run and from whether a recipe was created from it.
 
 - **Validated by OpenGroow before it is shown**: schema, the target (the Mission type exists and declares the `production-recipe` provider, the same rule as creation), every cited Source among the pinned Sources. A technically invalid result is retried (3 tries, reasons fed back); a `no_opportunity` never is.
 - **Creates at most one Production Recipe**: saving it stamps the Run, so a second save of the same proposal is refused. The rationale stays on the Run and is shown read-only next to the form; neither it nor the Sources are copied to the recipe.
@@ -116,12 +132,12 @@ What a Recipe Generation returns, stored on its Run and never in the catalogue: 
 
 ### Recipe Version
 
-One immutable save of a **Production Recipe**: an optional verbatim `prompt`, free-form `instructions`, a list of `constraints` (guidance text, not validations). Editing a recipe appends the next version; a saved version is never modified.
+One immutable save of a **Production Recipe**: a **Technical Recipe** and **Creative Instructions** (free-form `instructions`, a list of `constraints`; versions written before ADR-092 may also hold a verbatim `prompt`). Editing a recipe appends the next version; a saved version is never modified, in any of its parts. Its validation by the MCP is a separate, append-only record, and a version is usable only when its latest record is accepted.
 
 
 ### Recipe Snapshot
 
-What a **Production Recipe** resolved to when a Mission was created with it: the recipe, its version, and the prompt, instructions and constraints. It is stored on the Mission, written once and never recomputed, so editing or deleting the recipe afterwards leaves the Mission unchanged. It is rendered as the `Production Recipe` section of `context.md` for every Run of the Mission (a retry or a revision gets the same text), stating that the Template's technical instructions and the Brand Core take precedence on conflict.
+What a **Production Recipe** resolved to when a Mission was created with it: the recipe, its version, and its Technical Recipe and Creative Instructions (a full copy, so it stays readable after the recipe is deleted). It is stored on the Mission, written once and never recomputed, so editing or deleting the recipe afterwards leaves the Mission unchanged. It is rendered as the `Production Recipe` section of `context.md` for every Run of the Mission (a retry or a revision gets the same text), rendering the Creative Instructions only and stating that the Template's technical instructions and the Brand Core take precedence on conflict; the Technical Recipe is never shown to the Agent.
 
 - **Checks at creation**, in order: the recipe belongs to the Project; it is written for the Mission's Template and Mission type; that Mission type is creative in the Template version the Mission is pinned to (see **Recipe Compatibility**).
 - **Always taken for a creative Mission**, and always rendered in `context.md`, whatever the manifest declares. A Mission created before ADR-091, or of an operational Mission type, may have no snapshot and an unchanged `context.md`.
