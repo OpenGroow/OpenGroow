@@ -5,6 +5,8 @@ import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Card } from "@/components/ui/card";
+import { StatusBadge } from "@/components/opengroow/status-badge";
 import { IssueList, type Issue } from "@/src/components/recipe-technical-editor";
 
 type RecipeId = Id<"productionRecipes">;
@@ -62,27 +64,27 @@ export function RecipeField(props: {
   if (recipes.length === 0) {
     return (
       <div className="grid gap-3">
-        <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+        <Card className="px-4 py-3 text-muted-foreground">
           This Mission type needs a Production Recipe and none is available. Update the Template or create a recipe first.
-        </p>
+        </Card>
         <UnavailableRecipes instanceId={props.instanceId} recipes={unavailable} />
       </div>
     );
   }
   return (
     <div className="grid gap-3">
-    <label className="grid gap-1.5">
-      <span className="text-sm font-semibold text-muted-foreground">Production Recipe</span>
-      <NativeSelect {...(testId ? { "data-testid": testId } : {})} value={value} onChange={(e) => onChange(e.target.value as RecipeId)}>
-        {value === "" ? (
-          <option value="" disabled>
-            Choose a recipe...
-          </option>
-        ) : null}
-        <RecipeOptions recipes={recipes} />
-      </NativeSelect>
-    </label>
-    <UnavailableRecipes instanceId={props.instanceId} recipes={unavailable} />
+      <label className="grid gap-1.5">
+        <span className="text-sm font-semibold text-muted-foreground">Production Recipe</span>
+        <NativeSelect {...(testId ? { "data-testid": testId } : {})} value={value} onChange={(e) => onChange(e.target.value as RecipeId)}>
+          {value === "" ? (
+            <option value="" disabled>
+              Choose a recipe...
+            </option>
+          ) : null}
+          <RecipeOptions recipes={recipes} />
+        </NativeSelect>
+      </label>
+      <UnavailableRecipes instanceId={props.instanceId} recipes={unavailable} />
     </div>
   );
 }
@@ -91,12 +93,12 @@ export function RecipeField(props: {
 function UnavailableRecipes({ instanceId, recipes }: { instanceId: string; recipes: readonly OfferedRecipe[] }) {
   if (recipes.length === 0) return null;
   return (
-    <ul data-testid="unavailable-recipes" aria-label="Recipes that cannot be chosen" className="m-0 grid list-none gap-2 p-0 text-sm text-muted-foreground">
+    <ul data-testid="unavailable-recipes" aria-label="Recipes that cannot be chosen" className="m-0 grid list-none gap-2 p-0 text-sm">
       {recipes.map((r) => (
         <li key={r._id} className="grid gap-1">
-          <span>
+          <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-foreground">{r.name}</span>
-            {r.available === false ? ": withdrawn from the catalogue of the production server" : ": not compatible with the production server"}
+            <StatusBadge tone="warning" label={r.available === false ? "Withdrawn from the catalogue of the production server" : "Not compatible with the production server"} />
           </span>
           {r.available === false ? null : <RecipeIssues instanceId={instanceId} recipeId={r._id} />}
         </li>

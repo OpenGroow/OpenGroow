@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import type { AgentTemplate } from "@opengroow/agent-templates";
@@ -70,7 +71,7 @@ export const target = internalQuery({
       instanceId: recipe.instanceId,
       templateId: recipe.templateId,
       missionType: recipe.missionType,
-      bundled: recipe.bundledId !== undefined || recipe.provided !== undefined,
+      readOnly: recipe.bundledId !== undefined || recipe.provided !== undefined,
       version: version ? { version: version.version, technicalRecipe: version.technicalRecipe } : null,
     };
   },
@@ -115,7 +116,7 @@ export const insertValidatedVersion = internalMutation({
   },
 });
 
-/** Appends a validation record for an existing version (revalidation, Bundled Recipes). Never inserts a Version. */
+/** Appends a validation record for an existing version (revalidation, Bundled and Provided Recipes). Never inserts a Version. */
 export const recordValidation = internalMutation({
   args: {
     recipeId: v.id("productionRecipes"),
@@ -132,29 +133,53 @@ export const recordValidation = internalMutation({
   },
 });
 
+/** Recipes handled per transaction when a changed Recipe Schema invalidates their validations. */
+const INVALIDATION_PAGE = 20;
+
 /**
  * The recipes of the Project, written for the production server whose Recipe Schema changed, lose their `accepted`
  * validation: a `stale` record is appended to each version that was accepted (never a patch of the version), which makes it
- * unusable and pauses its Schedules until it is validated again.
+ * unusable and pauses its Schedules until it is validated again. Bounded: one page of recipes per Mission type here, the
+ * rest by `invalidateRecipesPage` continuations. Idempotent: a version already stale (or rejected) gets no record.
  */
 async function invalidateForRevisionChange(ctx: MutationCtx, instanceId: string, templateId: string, server: string, schemaVersion: string) {
   const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
   if (!template) return;
   const missionTypes = (template.manifest.missionTypes ?? []).filter((type) => type.production?.server === server).map((type) => type.type);
   for (const missionType of missionTypes) {
-    const recipes = await ctx.db
-      .query("productionRecipes")
-      .withIndex("by_instance_target", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId).eq("missionType", missionType))
-      .collect();
-    for (const recipe of recipes) {
-      const versions = await ctx.db.query("productionRecipeVersions").withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id)).collect();
-      for (const { version } of versions) {
-        if ((await latestValidation(ctx, recipe._id, version))?.status !== "accepted") continue;
-        await appendRecord(ctx, recipe, { version, status: "stale", schemaVersion });
-      }
-    }
+    const args = { instanceId, templateId, missionType, schemaVersion };
+    const page = await invalidatePage(ctx, args, null);
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.recipe_validation.invalidateRecipesPage, { ...args, cursor: page.continueCursor });
   }
 }
+
+async function invalidatePage(
+  ctx: MutationCtx,
+  args: { instanceId: string; templateId: string; missionType: string; schemaVersion: string },
+  cursor: string | null,
+) {
+  const page = await ctx.db
+    .query("productionRecipes")
+    .withIndex("by_instance_target", (q) => q.eq("instanceId", args.instanceId).eq("templateId", args.templateId).eq("missionType", args.missionType))
+    .paginate({ numItems: INVALIDATION_PAGE, cursor });
+  for (const recipe of page.page) {
+    for await (const { version } of ctx.db.query("productionRecipeVersions").withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id))) {
+      if ((await latestValidation(ctx, recipe._id, version))?.status !== "accepted") continue;
+      await appendRecord(ctx, recipe, { version, status: "stale", schemaVersion: args.schemaVersion });
+    }
+  }
+  return { isDone: page.isDone, continueCursor: page.continueCursor };
+}
+
+/** The next page of `invalidateForRevisionChange`: scheduled by it while recipes remain. */
+export const invalidateRecipesPage = internalMutation({
+  args: { instanceId: v.string(), templateId: v.string(), missionType: v.string(), schemaVersion: v.string(), cursor: v.string() },
+  handler: async (ctx, { cursor, ...args }): Promise<null> => {
+    const page = await invalidatePage(ctx, args, cursor);
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.recipe_validation.invalidateRecipesPage, { ...args, cursor: page.continueCursor });
+    return null;
+  },
+});
 
 /** Stores the Recipe Schema last read from a production server: one row per (Project, Template, server). */
 export const cacheSchema = internalMutation({

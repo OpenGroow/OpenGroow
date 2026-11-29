@@ -221,7 +221,6 @@ export async function fetchExternalJobStatusFromEndpoint(opts: {
   }
 }
 
-
 const MCP_PUBLISH_RESOURCE_TIMEOUT_MS = 30_000;
 
 /**

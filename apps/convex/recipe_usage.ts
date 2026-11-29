@@ -2,6 +2,7 @@ import type { QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { linkedAdapters } from "./analytics_adapters.js";
 import { claimStatus, measurementClaims } from "./analytics_claims.js";
+import type { RecipeOrigin } from "./recipe_origin.js";
 import { availabilityOf, originOf } from "./production_recipes.js";
 import { publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
 
@@ -28,7 +29,7 @@ export type RecipeCatalog = {
     missionType: string;
     templateId: string;
     /** Bundled: shipped by its Template, read-only. Custom: written in the Project. */
-    origin: "bundled" | "custom" | "provided";
+    origin: RecipeOrigin;
     /** Always true here: a withdrawn Provided Recipe is omitted. */
     available: boolean;
     usage: Usage;

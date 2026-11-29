@@ -155,7 +155,7 @@ export const saveVersion = action({
     await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId, recipeId: args.recipeId });
     const target = await ctx.runQuery(internal.recipe_validation.target, { recipeId: args.recipeId });
     if (!target) throw new Error("Production Recipe not found");
-    if (target.bundled) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template. Duplicate it to get a Custom Recipe you can change");
+    if (target.readOnly) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template. Duplicate it to get a Custom Recipe you can change");
     // The Recipe Schema is read first: a changed revision invalidates the recipes written for the former one, and the
     // Version saved below is validated against the new one. A failure here changes nothing about the save.
     await refreshCache(ctx, target).catch(() => undefined);

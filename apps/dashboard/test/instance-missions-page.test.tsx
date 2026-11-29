@@ -705,9 +705,9 @@ describe("InstanceMissionsContent — mission list", () => {
       expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Choose a recipe...", "Freeform (v1)"]);
       const unavailable = document.querySelector('[data-testid="unavailable-recipes"]')!;
       expect(unavailable.textContent).toContain("Gone clip");
-      expect(unavailable.textContent).toContain("withdrawn");
+      expect(unavailable.textContent).toContain("Withdrawn");
       expect(unavailable.textContent).toContain("Broken clip");
-      expect(unavailable.textContent).toContain("not compatible");
+      expect(unavailable.textContent).toContain("Not compatible");
       expect(unavailable.textContent).toContain("duration");
       expect(unavailable.textContent).toContain("is too long");
     });
