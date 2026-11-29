@@ -242,3 +242,11 @@ The Replication Score's performance sub-score: a 0–1 measure of how well a Sou
 - _Avoid_: treating this as a creator-relative measure — comparing a post to its own creator's typical performance, rather than to the day's unrelated batch, is a known and deliberately deferred improvement (no per-creator history exists yet).
 
 See ADR-051.
+
+## Production Job (contract v2, ADR-093)
+
+OpenGroow follows a production with the MCP's **Job**: `get_job_status` (`pending`, `running`, `completed`, `failed`), then `get_video`, the only source of the video URL. `Run` never appears on an MCP; the Run id is the idempotency key of the first submission.
+
+A Job that ended `failed` is final. When its error is retryable (`external_api` or `database`, `isRetryable`), OpenGroow starts a new attempt under a new key (`<runId>:2`, `<runId>:3`), at most three Jobs per Run and after a bounded delay. Any other error fails the Run.
+
+A server answering with the former vocabulary (`runId`, no `get_job_status`, no `revision`, no resolved recipe) is refused with an explicit error. The Recipe Schema cache is keyed by `revision`: a changed revision marks the accepted versions of the server's recipes `stale`, and the recipe `validate_recipe` resolved (defaults applied) is the one stored. Runs created before contract v2 keep their stored results; an `awaiting_job` Run of a production Mission type is followed with v2 tools.
