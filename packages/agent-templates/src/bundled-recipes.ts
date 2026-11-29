@@ -33,7 +33,11 @@ function isSafeRecipePath(path: unknown): path is string {
 export function missionTypeContractProblem(
   missionTypes: readonly Record<string, unknown>[],
   schemaVersion: number,
+  recipeProvider?: unknown,
 ): string | undefined {
+  const providerProblem = recipeProviderProblem(missionTypes, schemaVersion, recipeProvider);
+  if (providerProblem) return providerProblem;
+  const provided = recipeProvider === true;
   for (const missionType of missionTypes) {
     const at = `missionTypes[${JSON.stringify(missionType.type)}]`;
     if (schemaVersion < 2) {
@@ -63,7 +67,9 @@ export function missionTypeContractProblem(
     }
     const productionProblem = productionDeclarationProblem(missionType.production, at);
     if (productionProblem) return productionProblem;
-    const problem = recipesProblem(recipes, at, schemaVersion);
+    // A Recipe Provider's production Mission type takes its recipes from the MCP (ADR-093): no Bundled Recipe needed.
+    const providedHere = provided && missionType.production !== undefined && recipes === undefined;
+    const problem = providedHere ? undefined : recipesProblem(recipes, at, schemaVersion);
     if (problem) return problem;
     const scheduleProblem = defaultScheduleRecipeProblem(missionType.defaultSchedule, recipes, at, schemaVersion);
     if (scheduleProblem) return scheduleProblem;
@@ -95,11 +101,44 @@ function productionDeclarationProblem(production: unknown, at: string): string |
   return undefined;
 }
 
+/** The only production Mission type of a Recipe Provider Template (ADR-093). */
+const PROVIDER_MISSION_TYPE = "produce_video";
+
+/**
+ * `recipeProvider: true` (ADR-093) says the server named by `production`
+ * exposes `list_recipes`. From schemaVersion 3 only; the Template then declares
+ * one production Mission type, `produce_video`, whose only input is the
+ * Mission Brief (no payload field).
+ */
+function recipeProviderProblem(
+  missionTypes: readonly Record<string, unknown>[],
+  schemaVersion: number,
+  recipeProvider: unknown,
+): string | undefined {
+  if (recipeProvider === undefined) return undefined;
+  if (recipeProvider !== true) return `recipeProvider must be true (omit it for a Template that is not a Recipe Provider)`;
+  if (schemaVersion < PRODUCTION_SCHEMA_VERSION) return `recipeProvider needs schemaVersion 3: set "schemaVersion: 3" in the profile`;
+  const produced = missionTypes.filter((missionType) => missionType.production !== undefined);
+  if (produced.length === 0) {
+    return `recipeProvider needs a creative Mission type that declares production ({ server, produceTool }): the server it names exposes list_recipes`;
+  }
+  if (produced.length > 1) {
+    return `recipeProvider allows one production Mission type (${JSON.stringify(PROVIDER_MISSION_TYPE)}), found ${produced.length}: ${produced.map((m) => JSON.stringify(m.type)).join(", ")}`;
+  }
+  const [only] = produced;
+  const at = `missionTypes[${JSON.stringify(only!.type)}]`;
+  if (only!.type !== PROVIDER_MISSION_TYPE) return `${at}: the production Mission type of a Recipe Provider Template is named ${JSON.stringify(PROVIDER_MISSION_TYPE)}`;
+  if (only!.fields !== undefined) {
+    return `${at}.fields is not accepted on a Recipe Provider Template: the Mission Brief is the only input, the recipe fixes the structure`;
+  }
+  return undefined;
+}
+
 function recipesProblem(recipes: unknown, at: string, schemaVersion: number): string | undefined {
   const versionThree = schemaVersion >= PRODUCTION_SCHEMA_VERSION;
   if (!Array.isArray(recipes) || recipes.length === 0) {
     return versionThree
-      ? `${at} is creative: declare recipes, a list of complete Bundled Recipes ({ id, path })`
+      ? `${at} is creative: declare recipes, a list of complete Bundled Recipes ({ id, path }), or declare recipeProvider: true on a Template whose production server lists its recipes`
       : `${at} is creative: declare recipes, a list of Bundled Recipes ({ id, path }) with exactly one \`default: true\``;
   }
   const seen = new Set<string>();
