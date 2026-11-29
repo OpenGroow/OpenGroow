@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
+import { buildRecipeSnapshot } from "../mission_recipe";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
 import { FAKE_MCP_URL, stubProductionMcp, type CatalogueEntry } from "./helpers/fake_production_mcp";
@@ -88,6 +89,19 @@ describe("provisioning Provided Recipes", () => {
     expect((await versions(t)).find((v) => v.recipeId === chat._id)).toMatchObject({ instructions: "", constraints: [] });
     expect(await records(t)).toEqual([expect.objectContaining({ status: "accepted" }), expect.objectContaining({ status: "accepted" })]);
     expect(fake.calls.find((c) => c.tool === "list_recipes")).toMatchObject({ authorization: "Bearer project-key" });
+  });
+
+  it("serves the description as context in the Recipe Snapshot when the catalogue gives no instructions", async () => {
+    const t = await setup();
+    stubProductionMcp({ catalogue: [entry("chat", { instructions: undefined }), entry("letter")] });
+    await sync(t);
+    const snapshotOf = (id: string) =>
+      t.run(async (ctx) => {
+        const recipe = (await ctx.db.query("productionRecipes").collect()).find((r) => r.provided?.id === id)!;
+        return buildRecipeSnapshot(ctx, { instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, pinnedVersion: undefined, recipe: { recipeId: recipe._id } });
+      });
+    expect(await snapshotOf("chat")).toMatchObject({ instructions: "About chat" });
+    expect(await snapshotOf("letter")).toMatchObject({ instructions: "Be calm." });
   });
 
   it("is idempotent: a second identical sync writes nothing", async () => {

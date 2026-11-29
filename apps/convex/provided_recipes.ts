@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel.js";
 import { internalMutation } from "./_generated/server.js";
 import { appendVersion, cleanContent, type RecipeContent } from "./production_recipes.js";
 import { latestVersion } from "./production_recipe_reads.js";
@@ -52,11 +53,13 @@ export const apply = internalMutation({
   handler: async (ctx, args): Promise<ProvidedResult> => {
     const result: ProvidedResult = { created: 0, versionsAdded: 0, withdrawn: 0, restored: 0, updated: 0, unchanged: 0 };
     const touched = new Set<string>();
-    const rows = await ctx.db
+    // Streamed, never collected: the recipes of one Mission type (all origins) can grow, and every Provided one is needed.
+    const provided = new Map<string, Doc<"productionRecipes">>();
+    for await (const row of ctx.db
       .query("productionRecipes")
-      .withIndex("by_instance_target", (q) => q.eq("instanceId", args.projectId).eq("templateId", args.templateId).eq("missionType", args.missionType))
-      .collect();
-    const provided = new Map(rows.filter((r) => r.provided?.server === args.server).map((r) => [r.provided!.id, r]));
+      .withIndex("by_instance_target", (q) => q.eq("instanceId", args.projectId).eq("templateId", args.templateId).eq("missionType", args.missionType))) {
+      if (row.provided?.server === args.server) provided.set(row.provided.id, row);
+    }
 
     const listed = new Set(args.recipes.map((entry) => entry.id));
     for (const [id, row] of provided) {
@@ -68,7 +71,7 @@ export const apply = internalMutation({
     }
 
     for (const entry of args.recipes) {
-      // The description serves as context when the catalogue gives no instructions: stored as given, not invented here.
+      // Stored as given (an absent `instructions` is ""): the description serves as context when a Recipe Snapshot is built.
       const content: RecipeContent = cleanContent({
         technicalRecipe: entry.technicalRecipe,
         schemaVersion: entry.schemaVersion,

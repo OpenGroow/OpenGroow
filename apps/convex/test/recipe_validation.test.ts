@@ -431,6 +431,30 @@ describe("the Recipe Schema cache", () => {
     expect([...latest.entries()].sort()).toEqual([[2, "stale"], [3, "stale"]]);
   });
 
+  it("invalidates every recipe of the Project on a changed revision, across continuation pages", async () => {
+    const { t, owner, recipeId } = await setup();
+    const fake = stubProductionMcp({ revision: "rev-a" });
+    await save(owner, recipeId);
+    const original = await t.run(async (ctx) => (await ctx.db.get(recipeId))!);
+    const extra = await t.run(async (ctx) => {
+      const ids = [];
+      for (let i = 0; i < 45; i++) {
+        const { _id, _creationTime, ...row } = original;
+        const id = await ctx.db.insert("productionRecipes", { ...row, name: `Extra ${i}` });
+        await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId: id, version: 1, instructions: "i", constraints: [], createdAt: 1 });
+        await ctx.db.insert("recipeVersionValidations", { instanceId: INSTANCE, recipeId: id, version: 1, status: "accepted", schemaVersion: "1", validatedAt: 1 });
+        ids.push(id);
+      }
+      return ids;
+    });
+    vi.useFakeTimers();
+    fake.options.revision = "rev-b";
+    await owner.action(api.recipe_validation_node.refreshSchema, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    for (const id of [recipeId, ...extra]) expect((await records(t, id)).at(-1)?.status).toBe("stale");
+    expect((await records(t, extra[0]!)).map((r) => r.status)).toEqual(["accepted", "stale"]);
+  });
+
   it("refuses a server whose Recipe Schema has no revision: it speaks the former contract", async () => {
     const { owner } = await setup();
     stubProductionMcp({ v1: true });

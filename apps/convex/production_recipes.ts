@@ -10,6 +10,7 @@ import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { latestValidation, productionOf } from "./recipe_validation_reads.js";
+import type { RecipeOrigin } from "./recipe_origin.js";
 
 // Production Recipes (issue #137, ADR-088): a first-class entity of the Project, independent of any Creative
 // Family. A recipe is an identity; each save appends an immutable Recipe Version. Every read and write resolves
@@ -117,8 +118,8 @@ function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
 }
 
 /** Where a recipe comes from. */
-export const originOf = (recipe: Doc<"productionRecipes">) => ({
-  origin: recipe.provided !== undefined ? ("provided" as const) : recipe.bundledId === undefined ? ("custom" as const) : ("bundled" as const),
+export const originOf = (recipe: Doc<"productionRecipes">): { origin: RecipeOrigin } => ({
+  origin: recipe.provided !== undefined ? "provided" : recipe.bundledId === undefined ? "custom" : "bundled",
 });
 
 /** Availability: a Provided Recipe is withdrawn when its catalogue no longer lists it (ADR-093). Independent of compatibility. */
@@ -382,11 +383,12 @@ export const get = query({
     if (!recipe) return null;
     const latest = await latestVersion(ctx, recipe._id);
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
+    const production = template ? productionOf(template.manifest, recipe.missionType) !== undefined : false;
     return {
       ...recipeView(recipe),
       // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
-      production: template ? productionOf(template.manifest, recipe.missionType) !== undefined : false,
-      selectable: await selectableOf(ctx, recipe, latest, template ? productionOf(template.manifest, recipe.missionType) !== undefined : false),
+      production,
+      selectable: await selectableOf(ctx, recipe, latest, production),
       latest: latest ? await versionWithValidation(ctx, latest) : null,
     };
   },

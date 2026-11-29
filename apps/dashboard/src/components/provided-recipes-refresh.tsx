@@ -5,6 +5,7 @@ import { useAction } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/opengroow/status-badge";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { refreshSummary } from "@/src/lib/recipe-origin";
 
@@ -43,9 +44,9 @@ export function ProvidedRecipesRefresh({ instanceId, templateId, templateName }:
       </Button>
       <span className="text-sm text-muted-foreground">{`Recipes provided by ${templateName}`}</span>
       {result ? (
-        <p data-testid="refresh-result" role={result.tone === "failed" ? "alert" : "status"} className={result.tone === "failed" ? "m-0 text-sm text-destructive" : "m-0 text-sm text-muted-foreground"}>
-          {result.text}
-        </p>
+        <div data-testid="refresh-result" role={result.tone === "failed" ? "alert" : "status"}>
+          <StatusBadge tone={result.tone === "failed" ? "error" : "info"} label={result.text} />
+        </div>
       ) : null}
     </div>
   );

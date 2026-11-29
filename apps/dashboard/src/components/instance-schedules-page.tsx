@@ -1,6 +1,5 @@
 "use client";
 
-import { pausedReasonLabel } from "@/src/lib/recipe-origin";
 import { use, useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -17,6 +16,7 @@ import {
   supportsAutoPublish,
 } from "./auto-publish-toggle";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
+import { pausedReasonLabel } from "@/src/lib/recipe-origin";
 import { OUTDATED_SCHEDULE_LABEL, OUTDATED_TEMPLATE_REASON, isTemplateOutdated } from "@/src/components/outdated-template-notice";
 import {
   missionTypesForManifest,

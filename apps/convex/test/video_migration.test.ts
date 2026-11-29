@@ -126,6 +126,24 @@ describe("video migration", () => {
     expect(await get(ids.schedules.generic)).toMatchObject({ status: "active", recipeId: ids.genericFreeform });
   });
 
+  it("finishes a recipe with more rows than one transaction handles, reporting it once", async () => {
+    const { t, ids } = await seed();
+    await t.run(async (ctx) => {
+      for (let n = 2; n <= 250; n++) {
+        await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT, recipeId: ids.freeform, version: n, instructions: "i", constraints: [], createdAt: 1 });
+        await ctx.db.insert("recipeVersionValidations", { instanceId: PROJECT, recipeId: ids.freeform, version: n, status: "accepted", schemaVersion: "1", validatedAt: 1 });
+      }
+    });
+    const report = await run(t, false);
+    expect(report.recipesDeleted.filter((r) => r.recipeId === ids.freeform)).toHaveLength(1);
+    expect(await exists(t, ids.freeform)).toBe(false);
+    const left = await t.run(async (ctx) => ({
+      versions: (await ctx.db.query("productionRecipeVersions").collect()).filter((v) => v.recipeId === ids.freeform).length,
+      validations: (await ctx.db.query("recipeVersionValidations").collect()).filter((v) => v.recipeId === ids.freeform).length,
+    }));
+    expect(left).toEqual({ versions: 0, validations: 0 });
+  });
+
   it("changes nothing the second time", async () => {
     const { t } = await seed();
     await run(t, false);
