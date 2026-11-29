@@ -28,7 +28,7 @@ export type RecipeCatalog = {
     missionType: string;
     templateId: string;
     /** Bundled: shipped by its Template, read-only. Custom: written in the Project. */
-    origin: "bundled" | "custom";
+    origin: "bundled" | "custom" | "provided";
     usage: Usage;
     /** Absent (unknown) when the Missions read was incomplete and none was seen. */
     neverUsedEver?: boolean;

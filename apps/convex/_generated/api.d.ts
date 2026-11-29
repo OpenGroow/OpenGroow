@@ -127,6 +127,8 @@ import type * as production_manifest_reads from "../production_manifest_reads.js
 import type * as production_recipe_reads from "../production_recipe_reads.js";
 import type * as production_recipe_rules from "../production_recipe_rules.js";
 import type * as production_recipes from "../production_recipes.js";
+import type * as provided_recipes from "../provided_recipes.js";
+import type * as provided_recipes_node from "../provided_recipes_node.js";
 import type * as production_trace from "../production_trace.js";
 import type * as project_agents from "../project_agents.js";
 import type * as project_agents_activation_helpers from "../project_agents/activation_helpers.js";
@@ -358,6 +360,8 @@ declare const fullApi: ApiFromModules<{
   production_recipe_reads: typeof production_recipe_reads;
   production_recipe_rules: typeof production_recipe_rules;
   production_recipes: typeof production_recipes;
+  provided_recipes: typeof provided_recipes;
+  provided_recipes_node: typeof provided_recipes_node;
   production_trace: typeof production_trace;
   project_agents: typeof project_agents;
   "project_agents/activation_helpers": typeof project_agents_activation_helpers;
