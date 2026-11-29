@@ -81,6 +81,14 @@ A **Production Recipe** provided by an Agent Template for one of its creative Mi
 - **Outlives its Agent**: it belongs to the Project, not to an Agent. Deleting an Agent deletes no recipe, Bundled or Custom; they keep their target and cannot be used to create a Mission until a compatible Agent exists again. Installing the Template again finds them (same identity) and provisioning reuses them, never duplicates them. It is deleted only with its Project, never on its own.
 - _Avoid_: "built-in" or "system" recipe, and saying a Custom Recipe "inherits" from a Bundled one: a duplicate keeps no link to its source.
 
+### Recipe Provider
+
+A Template that declares `recipeProvider: true` (ADR-093): the MCP server named by its `production` exposes `list_recipes`, so it owns a catalogue of recipes. It is the alternative to shipping **Bundled Recipes**: a Template needs at least one of the two. It declares a single production Mission type, `produce_video`, with no payload field (the Mission Brief is the only input). OpenGroow reads the catalogue from Convex only; neither the credential nor the call reaches the Agent. _Avoid_: saying the Agent or the Template "provides" the recipes: the server does.
+
+### Provided Recipe
+
+A **Production Recipe** whose technical part comes from the catalogue of a **Recipe Provider**'s MCP, as opposed to a **Bundled Recipe** that the Template ships as files. Read-only for the user like a Bundled Recipe, and duplicated into a **Custom Recipe** to be changed. Provisioning it (reading the catalogue, validating each entry) is specified in ADR-093; this term covers the declaration only.
+
 ### Technical Recipe
 
 The complete technical configuration of a production (scenes, layouts, components, styles, typography, dimensions, providers, and any permanent prompt), valid against the **Recipe Schema** the MCP exposes. It is **not an entity**: it has no table, no identity and no lifecycle. It is the `technicalRecipe` part of a **Recipe Version** and is copied into the **Recipe Snapshot**. The Production Agent cannot change it. _Avoid_: "technical configuration" or "recipe config" as a noun, and any table or id for it.

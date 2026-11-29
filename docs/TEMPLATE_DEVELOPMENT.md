@@ -222,6 +222,35 @@ constraints:
 
 Installing the Template provisions each recipe with its Technical Recipe in Version 1 (a later change of the file adds exactly one Version; a Version is never patched). A Mission created with it stores a full copy of the Technical Recipe and its `schemaVersion` in its Recipe Snapshot, next to the Creative Instructions. Fixture: `packages/agent-templates/src/__fixtures__/claw/production`.
 
+#### Declaring a Recipe Provider: `recipeProvider` (ADR-093)
+
+A Template whose production MCP owns its catalogue of recipes declares `recipeProvider: true` at the top of the profile, on `schemaVersion: 3`:
+
+```yaml
+schemaVersion: 3
+recipeProvider: true
+mcpServers:
+  - name: video-mcp
+    transport: streamable-http
+    url: https://video.example.com/mcp
+missionTypes:
+  - type: produce_video
+    kind: creative
+    label: Create Video
+    production:
+      server: video-mcp
+      produceTool: produce_video
+```
+
+It says that the server named by `production` exposes `list_recipes`; OpenGroow reads that catalogue and provisions each entry as a **Provided Recipe**. Rules, checked by `validateManifest` and by `groowhub validate`:
+
+- A Template needs **at least one Bundled Recipe or `recipeProvider: true`**. A creative Mission type that is not the production one still declares its Bundled Recipes.
+- `recipeProvider` must be `true` (omit it otherwise) and is **refused below `schemaVersion: 3`**.
+- It needs a production Mission type: a Recipe Provider Template declares **one** Mission type with `production`, named `produce_video` (label "Create Video"), with **no payload field** (`fields`): the recipe fixes the structure and the Mission Brief is the only input.
+- The server named by `production` keeps the Convex-only isolation (see below): its credential and its calls, `list_recipes` included, never reach the Agent.
+
+A deployment that predates this key refuses the version at install and update (an unknown manifest key), and keeps the current one. Publish the `groowhub-cli` release that knows `recipeProvider` before any hub Template uses it.
+
 #### Isolation of the production server (ADR-092)
 
 A server named by `production` is not in the Agent's runtime: it is left out of `mcp.servers` in `openclaw.json` and carries no `Authorization` header, so the Agent can neither call it nor read its credential. On a Template update and on Project reconciliation every active Agent is resynchronised: a recorded key for a production server is removed with `runtime.mcp.servers.remove` (the whole entry goes, header included). The runtime's servers are one list for the Project: a key another active Agent still records stays. The Agent's recorded `mcpServerKeys` change only once the removal is confirmed. A production Run is refused (`isolation_pending`) while the Agent still records the server; when a removal fails the Agent keeps it, the Agent's page shows the error, and the next reconciliation retries. The credential then exists only in the Agent's configuration in Convex.

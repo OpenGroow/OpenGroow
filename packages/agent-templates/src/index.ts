@@ -514,6 +514,9 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
   }
 
   const missionTypes = m.missionTypes;
+  if (missionTypes === undefined && m.recipeProvider !== undefined) {
+    return { ok: false, reason: "recipeProvider needs a production Mission type: declare missionTypes with a creative type that declares production" };
+  }
   if (missionTypes !== undefined) {
     if (!isValidMissionTypes(missionTypes)) {
       return { ok: false, reason: "one or more entries in 'missionTypes' have invalid shape — each must have type (non-empty string), label (non-empty string), payload (string), and agentsMd (safe relative .md path)" };
@@ -575,7 +578,7 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
         reason: "every entry in 'missionTypes' must declare a unique type",
       };
     }
-    const contractProblem = missionTypeContractProblem(validatedMissionTypes, schemaVersion);
+    const contractProblem = missionTypeContractProblem(validatedMissionTypes, schemaVersion, m.recipeProvider);
     if (contractProblem) return { ok: false, reason: contractProblem };
     const productionProblem = productionServerProblem({
       mcpServers: m.mcpServers as McpServerConfig[],
