@@ -121,9 +121,23 @@ export const originOf = (recipe: Doc<"productionRecipes">) => ({
   origin: recipe.provided !== undefined ? ("provided" as const) : recipe.bundledId === undefined ? ("custom" as const) : ("bundled" as const),
 });
 
+/** Availability: a Provided Recipe is withdrawn when its catalogue no longer lists it (ADR-093). Independent of compatibility. */
+export const availabilityOf = (recipe: Doc<"productionRecipes">) => ({
+  available: recipe.withdrawnAt === undefined,
+  ...(recipe.withdrawnAt === undefined ? {} : { withdrawnAt: recipe.withdrawnAt }),
+});
+
+/** Selectable = available and compatible: its latest version is accepted (a Mission type without a production server has no validation). */
+async function selectableOf(ctx: QueryCtx, recipe: Doc<"productionRecipes">, latest: Doc<"productionRecipeVersions"> | null, needsValidation: boolean) {
+  if (recipe.withdrawnAt !== undefined) return false;
+  if (!needsValidation) return true;
+  return latest !== null && (await latestValidation(ctx, recipe._id, latest.version))?.status === "accepted";
+}
+
 function recipeView(recipe: Doc<"productionRecipes">) {
   return {
     ...originOf(recipe),
+    ...availabilityOf(recipe),
     _id: recipe._id,
     createdAt: recipe._creationTime,
     templateId: recipe.templateId,
@@ -340,14 +354,21 @@ export const listForMissionType = query({
         q.eq("instanceId", args.instanceId).eq("templateId", args.templateId).eq("missionType", args.missionType),
       )
       .take(RECIPE_LIST_CAP);
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
+    const needsValidation = template ? productionOf(template.manifest, args.missionType) !== undefined : false;
     return await Promise.all(
-      recipes.map(async (recipe) => ({
-        ...originOf(recipe),
-        _id: recipe._id,
-        name: recipe.name,
-        description: recipe.description,
-        latestVersion: (await latestVersion(ctx, recipe._id))?.version ?? 0,
-      })),
+      recipes.map(async (recipe) => {
+        const latest = await latestVersion(ctx, recipe._id);
+        return {
+          ...originOf(recipe),
+          ...availabilityOf(recipe),
+          _id: recipe._id,
+          name: recipe.name,
+          description: recipe.description,
+          latestVersion: latest?.version ?? 0,
+          selectable: await selectableOf(ctx, recipe, latest, needsValidation),
+        };
+      }),
     );
   },
 });
@@ -365,6 +386,7 @@ export const get = query({
       ...recipeView(recipe),
       // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
       production: template ? productionOf(template.manifest, recipe.missionType) !== undefined : false,
+      selectable: await selectableOf(ctx, recipe, latest, template ? productionOf(template.manifest, recipe.missionType) !== undefined : false),
       latest: latest ? await versionWithValidation(ctx, latest) : null,
     };
   },

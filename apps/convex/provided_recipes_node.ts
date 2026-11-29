@@ -2,9 +2,10 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import { internalAction } from "./_generated/server.js";
+import { action, internalAction } from "./_generated/server.js";
 import { call, endpointFor, validate, type Issue } from "./recipe_validation_node.js";
-import { classifyMcpFailure } from "./mcp_errors.js";
+import { classifyMcpFailure, type McpFailureClass } from "./mcp_errors.js";
+import type { ProvidedResult } from "./provided_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 
 // Provisioning of Provided Recipes (ADR-093, #254): the action half. It reads `list_recipes` of the Template's
@@ -39,7 +40,10 @@ function readCatalogue(answer: unknown): { schemaVersion: string; recipes: Entry
   return { schemaVersion: answer.schemaVersion, recipes };
 }
 
-export type SyncOutcome = { ok: true; created: number; versionsAdded: number } | { ok: false; message: string };
+/** Why a synchronisation changed nothing: the class of the MCP failure, or the Convex-side reason. */
+export type SyncErrorClass = McpFailureClass | "unreadable" | "not_provider";
+
+export type SyncOutcome = ({ ok: true } & ProvidedResult) | { ok: false; message: string; errorClass: SyncErrorClass };
 
 /**
  * Synchronises the Provided Recipes of a Project's Template with the catalogue of its production MCP. Idempotent. A
@@ -50,7 +54,7 @@ export const sync = internalAction({
   handler: async (ctx, args): Promise<SyncOutcome> => {
     const template = await getTemplateRegistry(ctx).resolve(args.projectId, args.templateId);
     const missionType = template?.manifest.missionTypes?.find((t) => t.production)?.type;
-    if (!template || template.manifest.recipeProvider !== true || !missionType) return { ok: false, message: "This Template is not a Recipe Provider" };
+    if (!template || template.manifest.recipeProvider !== true || !missionType) return { ok: false, message: "This Template is not a Recipe Provider", errorClass: "not_provider" };
     try {
       const endpoint = await endpointFor(ctx, { instanceId: args.projectId, templateId: args.templateId, missionType });
       let answer: unknown;
@@ -58,10 +62,11 @@ export const sync = internalAction({
         answer = await call(endpoint, "list_recipes", {});
       } catch (err) {
         const message = err instanceof Error ? err.message : "Unknown error";
-        return { ok: false, message: classifyMcpFailure(err) === "transient" ? `The catalogue is temporarily unavailable: ${message}` : message };
+        const errorClass = classifyMcpFailure(err);
+        return { ok: false, message: errorClass === "transient" ? `The catalogue is temporarily unavailable: ${message}` : message, errorClass };
       }
       const catalogue = readCatalogue(answer);
-      if (!catalogue) return { ok: false, message: "The production server gave a catalogue that cannot be read" };
+      if (!catalogue) return { ok: false, message: "The production server gave a catalogue that cannot be read", errorClass: "unreadable" };
 
       const recipes = [];
       for (const entry of catalogue.recipes) {
@@ -72,7 +77,8 @@ export const sync = internalAction({
           // The type is not allowed by the Project configuration (or the recipe is refused): available, but incompatible.
           recipes.push({ ...entry, schemaVersion: catalogue.schemaVersion, verdict: { status: "rejected" as const, issues: verdict.issues as Issue[] } });
         } else {
-          return { ok: false, message: verdict.message };
+          const errorClass: SyncErrorClass = verdict.kind === "unavailable" ? "transient" : verdict.kind === "stale" ? "schema_version_mismatch" : "other";
+          return { ok: false, message: verdict.message, errorClass };
         }
       }
       const applied = await ctx.runMutation(internal.provided_recipes.apply, {
@@ -80,7 +86,25 @@ export const sync = internalAction({
       });
       return { ok: true, ...applied };
     } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : "Unknown error" };
+      return { ok: false, message: err instanceof Error ? err.message : "Unknown error", errorClass: "other" };
     }
+  },
+});
+
+/** What the dashboard's Refresh shows: counts of recipes on success; on failure the reason and the class of the MCP error. */
+export type RefreshResult =
+  | ({ ok: true } & ProvidedResult)
+  | { ok: false; failed: true; reason: string; errorClass: SyncErrorClass };
+
+/**
+ * Refresh (ADR-093): the owner asks for the provisioning of one Agent (Project + Template) now. The same synchronisation as
+ * install, update, activation and backfill, so a failed or partial answer changes nothing. Owner-only.
+ */
+export const refresh = action({
+  args: { instanceId: v.string(), templateId: v.string() },
+  handler: async (ctx, args): Promise<RefreshResult> => {
+    await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId });
+    const outcome: SyncOutcome = await ctx.runAction(internal.provided_recipes_node.sync, { projectId: args.instanceId, templateId: args.templateId });
+    return outcome.ok ? outcome : { ok: false, failed: true, reason: outcome.message, errorClass: outcome.errorClass };
   },
 });

@@ -87,7 +87,7 @@ A Template that declares `recipeProvider: true` (ADR-093): the MCP server named 
 
 ### Provided Recipe
 
-A **Production Recipe** whose technical part comes from the catalogue of a **Recipe Provider**'s MCP, as opposed to a **Bundled Recipe** that the Template ships as files. Read-only for the user like a Bundled Recipe, and duplicated into a **Custom Recipe** to be changed. Provisioning it (reading the catalogue, validating each entry) is specified in ADR-093; this term covers the declaration only.
+A **Production Recipe** whose technical part comes from the catalogue of a **Recipe Provider**'s MCP, as opposed to a **Bundled Recipe** that the Template ships as files. Read-only for the user like a Bundled Recipe, and duplicated into a **Custom Recipe** to be changed. Provisioning it (reading the catalogue, validating each entry) is specified in ADR-093. It is **withdrawn** (`withdrawnAt`) only after a complete, successful `list_recipes` that lacks its id; a failed or partial answer withdraws nothing. A withdrawn recipe keeps its identity, origin and Versions, is labelled, is not selectable (selectable = available and compatible, two independent states), can still be duplicated, and is never turned Custom. Its Schedules are paused with the reason `recipe_withdrawn` (the recipe is kept, never replaced) and are resumed by hand, also after the id returns. The Strategy Internal MCP omits withdrawn recipes. The owner can **Refresh** an Agent's recipes on demand.
 
 ### Technical Recipe
 
