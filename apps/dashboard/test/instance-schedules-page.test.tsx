@@ -579,6 +579,13 @@ describe("InstanceSchedulesContent", () => {
       expect(createSchedule).toHaveBeenCalledWith(expect.objectContaining({ recipeId: "recipe-freeform" }));
     });
 
+    it("labels a Schedule paused because its Provided Recipe was withdrawn", async () => {
+      serve([makeSchedule({ status: "paused", pausedReason: "recipe_withdrawn" })]);
+      await render([creative(seoManifest), socialEngagementManifest]);
+      expect(document.body.textContent).toContain("Paused: recipe withdrawn from the catalogue");
+      expect(document.body.textContent).not.toContain("recipe_withdrawn");
+    });
+
     it("shows the pause reason, blocks Resume and Run now, and sets a recipe from the picker", async () => {
       serve([makeSchedule({ status: "paused", pausedReason: "recipe unavailable" })]);
       const setRecipe = vi.fn().mockResolvedValue(null);
