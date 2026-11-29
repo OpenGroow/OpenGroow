@@ -837,6 +837,12 @@ export default defineSchema({
     // Bundled Recipe's identity is (Project, Template, Mission type, bundledId); both fields are cleared when a new
     // Template version no longer ships it, which turns it into a Custom Recipe.
     bundledId: v.optional(v.string()),
+    // Provided Recipe (ADR-093): where the recipe comes from, the production server of the Template and the id the
+    // catalogue (`list_recipes`) gives it. Its identity is (Project, Template, Mission type, server, id). Absent on a
+    // Bundled or Custom Recipe. `withdrawnAt` is set when a complete catalogue no longer lists it (written by the
+    // withdrawal, not by the provisioning of this field's first issue).
+    provided: v.optional(v.object({ server: v.string(), id: v.string() })),
+    withdrawnAt: v.optional(v.number()),
     // Transitional (ADR-092): there is no Default Recipe any more. Nothing reads or writes this; it leaves the schema
     // (narrowing) once `dropRecipeDefaultFlag` has run everywhere.
     isDefault: v.optional(v.boolean()),

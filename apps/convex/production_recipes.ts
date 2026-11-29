@@ -103,6 +103,9 @@ export async function appendVersion(ctx: MutationCtx, recipe: Doc<"productionRec
 
 /** Why a Bundled Recipe cannot be changed in place, or null for a Custom Recipe (ADR-091). */
 function bundledRefusal(recipe: Doc<"productionRecipes">, action: string): string | null {
+  if (recipe.provided !== undefined) {
+    return `A Provided Recipe cannot be ${action}: it comes from the production server's catalogue. Duplicate it to get a Custom Recipe you can change`;
+  }
   return recipe.bundledId === undefined
     ? null
     : `A Bundled Recipe cannot be ${action}: it comes from its Template. Duplicate it to get a Custom Recipe you can change`;
@@ -115,7 +118,7 @@ function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
 
 /** Where a recipe comes from. */
 export const originOf = (recipe: Doc<"productionRecipes">) => ({
-  origin: recipe.bundledId === undefined ? ("custom" as const) : ("bundled" as const),
+  origin: recipe.provided !== undefined ? ("provided" as const) : recipe.bundledId === undefined ? ("custom" as const) : ("bundled" as const),
 });
 
 function recipeView(recipe: Doc<"productionRecipes">) {

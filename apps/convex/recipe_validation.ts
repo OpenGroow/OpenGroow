@@ -16,7 +16,7 @@ import { latestValidation, productionOf, type ValidationStatus } from "./recipe_
 // and hand the outcome to the mutations below.
 
 /** Appends a validation record. A record that is not `accepted` pauses the Schedules using the recipe. */
-async function appendRecord(
+export async function appendRecord(
   ctx: MutationCtx,
   recipe: Doc<"productionRecipes">,
   record: { version: number; status: ValidationStatus; schemaVersion: string; issues?: unknown[] | undefined },
@@ -70,7 +70,7 @@ export const target = internalQuery({
       instanceId: recipe.instanceId,
       templateId: recipe.templateId,
       missionType: recipe.missionType,
-      bundled: recipe.bundledId !== undefined,
+      bundled: recipe.bundledId !== undefined || recipe.provided !== undefined,
       version: version ? { version: version.version, technicalRecipe: version.technicalRecipe } : null,
     };
   },

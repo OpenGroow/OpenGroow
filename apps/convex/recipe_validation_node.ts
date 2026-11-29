@@ -33,7 +33,7 @@ export type ValidationOutcome =
 
 type Failure = Exclude<ValidationOutcome, { ok: true }>;
 
-async function endpointFor(ctx: ActionCtx, target: { instanceId: string; templateId: string; missionType: string }) {
+export async function endpointFor(ctx: ActionCtx, target: { instanceId: string; templateId: string; missionType: string }) {
   const template = await getTemplateRegistry(ctx).resolve(target.instanceId, target.templateId);
   const production = template ? productionOf(template.manifest, target.missionType) : undefined;
   if (!template || !production) {
@@ -43,7 +43,7 @@ async function endpointFor(ctx: ActionCtx, target: { instanceId: string; templat
   return { server: production.server, ...resolveTemplateMcpEndpoint(template, production.server, apiKey) };
 }
 
-async function call(endpoint: { mcpUrl: string; headers: Record<string, string> }, tool: string, args: Record<string, unknown>) {
+export async function call(endpoint: { mcpUrl: string; headers: Record<string, string> }, tool: string, args: Record<string, unknown>) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), MCP_TIMEOUT_MS);
   try {
@@ -98,7 +98,7 @@ export const warmProjectSchemas = internalAction({
  * recipe (every default of the schema applied): that one is what is stored, so a later change of a default never alters
  * a Version (contract v2). A server that returns no resolved recipe speaks the former contract and is refused.
  */
-async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: Record<string, unknown>): Promise<{ schemaVersion: string; recipe: Record<string, unknown> } | Failure> {
+export async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: Record<string, unknown>): Promise<{ schemaVersion: string; recipe: Record<string, unknown> } | Failure> {
   let answer: unknown;
   try {
     answer = await call(endpoint, "validate_recipe", { recipe: technicalRecipe });
