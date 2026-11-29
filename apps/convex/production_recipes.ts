@@ -269,7 +269,7 @@ const idArgs = { instanceId: v.string(), recipeId: v.id("productionRecipes") };
  * date has not passed. They hold only the recipe id, no Recipe Snapshot (the snapshot is taken when a Mission is
  * created), so they go with the recipe. A rejected content, or one dated in the past, stays as history.
  */
-async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
+export async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
   const [proposed, approved] = await Promise.all([
     ctx.db.query("plannedContents").withIndex("by_recipe_status_plannedAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
     ctx.db
