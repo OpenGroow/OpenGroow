@@ -39,6 +39,10 @@ C1, C2, C3 and C6 run in parallel once C0 is accepted (C1 and C3 can start befor
 
 `video-mcp/docs/reference-cases/reference-case-letter-video` is the permanent reference case of the Generic Video MCP. Its missing capabilities (speech, captions, audio engine, audio-driven durations, graphic primitives, Content constraints) are the roadmap items R1 to R6 of video-mcp; none blocks C0 to C10. The former product-specific Template (the private hub, `packages/video-demo`) is retired by C9, see `groowhub/docs/prd/video-and-demo-templates.md`.
 
+## Capability parity gate
+
+Interfaces break, creative capabilities do not. `demo-video-mcp/docs/prd/capability-transfer.md` lists every capability deleted from demo-video-mcp with where it lives in video-mcp and its ticket. It does not block C3, C4 or C5 development; it blocks their **deployment** in C10: the legacy marketing Mission is retired only when each required row is delivered or an accepted gap is recorded.
+
 ## Cross-repository acceptance
 
 - A script alone can produce a `chat-mock` and a `letter-capture` Video on demo-video-mcp.
@@ -50,4 +54,4 @@ C1, C2, C3 and C6 run in parallel once C0 is accepted (C1 and C3 can start befor
 
 ## Deployment order (C10)
 
-Per ADR-091's rollout: contract (C0) → servers (C2, C4, C5, C7; demo needs the drain-and-migrate procedure of its PRD) → OpenGroow reader and `groowhub-cli` release (C6, C8) → CLI pin → Template versions (C9) → enforcement. No server is deployed while OpenGroow still calls it with v1 names.
+The deployment of demo-video-mcp (C3, C4, C5) additionally waits for the capability parity gate. Per ADR-091's rollout: contract (C0) → servers (C2, C4, C5, C7; demo needs the drain-and-migrate procedure of its PRD) → OpenGroow reader and `groowhub-cli` release (C6, C8) → CLI pin → Template versions (C9) → enforcement. No server is deployed while OpenGroow still calls it with v1 names.

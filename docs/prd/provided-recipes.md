@@ -8,7 +8,7 @@ Drive any production MCP through one contract, and let a Template draw part of i
 
 ## C6 — Contract v2 client and Template contract v3 (no Provider yet)
 
-- The production client uses v2 names: `jobId`, `get_job_status`, `get_video` for `videoUrl`; statuses limited to the four values; no `runSuccessStatus`; the Run id is the idempotency key. The error classifier maps the classes of the contract, with configuration errors (terminal) separate from transient ones.
+- The production client uses v2 names: `jobId`, `get_job_status`, `get_video` for `videoUrl`; statuses limited to the four values; no `runSuccessStatus`; the Run id is the idempotency key. The error classifier maps the classes of the contract, with configuration errors (terminal) separate from transient ones. A transient error at submission is retried with the same key; a Job that ended `failed` is final, and a new attempt uses a new key (contract, idempotency rule 5). An automatic new attempt after a failed Job is made only for a retryable error and is bounded in number and in delay; a terminal error never triggers one.
 - Schema cache keyed by `revision`; the stored recipe is the resolved one returned by `validate_recipe`.
 - `review.path` is no longer read for production Templates (the `get_video` result gives the URL). Existing Runs, Missions and Publications keep their stored URLs and Snapshots untouched.
 - Template contract: `production: { server, produceTool }`, `recipeProvider: true` (optional), Convex-only isolation applied to the production server, the rule "at least one Bundled Recipe or `recipeProvider: true`". The closed key sets (`manifest-keys.ts`) change with the reader, the `groowhub-cli` release and the `schemaVersion` 3 bump in one step.
