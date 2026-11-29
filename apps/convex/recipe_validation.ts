@@ -134,7 +134,7 @@ export const recordValidation = internalMutation({
 
 /**
  * The recipes of the Project, written for the production server whose Recipe Schema changed, lose their `accepted`
- * validation: a `stale` record is appended to the latest version of each (never a patch of the version), which makes it
+ * validation: a `stale` record is appended to each version that was accepted (never a patch of the version), which makes it
  * unusable and pauses its Schedules until it is validated again.
  */
 async function invalidateForRevisionChange(ctx: MutationCtx, instanceId: string, templateId: string, server: string, schemaVersion: string) {
@@ -147,13 +147,11 @@ async function invalidateForRevisionChange(ctx: MutationCtx, instanceId: string,
       .withIndex("by_instance_target", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId).eq("missionType", missionType))
       .collect();
     for (const recipe of recipes) {
-      const latest = await ctx.db
-        .query("productionRecipeVersions")
-        .withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id))
-        .order("desc")
-        .first();
-      if (!latest || (await latestValidation(ctx, recipe._id, latest.version))?.status !== "accepted") continue;
-      await appendRecord(ctx, recipe, { version: latest.version, status: "stale", schemaVersion });
+      const versions = await ctx.db.query("productionRecipeVersions").withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id)).collect();
+      for (const { version } of versions) {
+        if ((await latestValidation(ctx, recipe._id, version))?.status !== "accepted") continue;
+        await appendRecord(ctx, recipe, { version, status: "stale", schemaVersion });
+      }
     }
   }
 }

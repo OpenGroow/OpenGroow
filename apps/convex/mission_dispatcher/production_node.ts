@@ -1,14 +1,14 @@
 "use node";
 
 import { callMcpTool } from "../mcp_node.js";
-import { McpToolError } from "../mcp_errors.js";
+import { McpToolError, v1ContractMessage } from "../mcp_errors.js";
 import type { ProductionManifest } from "./production.js";
 
 // MCP calls of the Production Manifest pipeline (ADR-092). Always from a Convex action, never from a mutation.
 
 const MCP_PRODUCTION_TIMEOUT_MS = 30_000;
 
-type Endpoint = { mcpUrl: string; headers: Record<string, string> };
+export type Endpoint = { mcpUrl: string; headers: Record<string, string> };
 
 async function callProductionTool(endpoint: Endpoint, tool: string, args: Record<string, unknown>): Promise<unknown> {
   const controller = new AbortController();
@@ -30,7 +30,7 @@ export async function fetchContentSchema(endpoint: Endpoint, recipe: Record<stri
 /** Raised when a production server answers with the v1 vocabulary (`runId`, `get_run_status`): never driven (contract v2). */
 export class ProductionContractV1Error extends Error {
   constructor(detail: string) {
-    super(`The production server speaks the former contract (v1): ${detail}. Only contract v2 is supported (jobId, get_job_status, get_video): update the server`);
+    super(v1ContractMessage(detail));
     this.name = "ProductionContractV1Error";
   }
 }
@@ -60,6 +60,9 @@ export async function submitProductionManifest(
   }
   return answer.jobId;
 }
+
+/** The answer of `get_video`: `videoUrl` is the only one OpenGroow needs; the rest is passed to the Publishable merge. */
+export type ProductionVideo = Record<string, unknown> & { videoUrl: string };
 
 export const JOB_STATUSES = ["pending", "running", "completed", "failed"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -102,10 +105,10 @@ export async function fetchJobStatus(endpoint: Endpoint, jobId: string): Promise
 }
 
 /** `get_video`: the only source of `videoUrl`. */
-export async function fetchVideo(endpoint: Endpoint, jobId: string): Promise<Record<string, unknown> & { videoUrl: string }> {
+export async function fetchVideo(endpoint: Endpoint, jobId: string): Promise<ProductionVideo> {
   const answer = (await callProductionTool(endpoint, "get_video", { jobId })) as Record<string, unknown> | undefined;
   if (typeof answer?.videoUrl !== "string" || answer.videoUrl === "") {
     throw new Error("get_video answered without a videoUrl");
   }
-  return answer as Record<string, unknown> & { videoUrl: string };
+  return answer as ProductionVideo;
 }

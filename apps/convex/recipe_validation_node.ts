@@ -6,9 +6,9 @@ import { internal } from "./_generated/api.js";
 import type { Id } from "./_generated/dataModel.js";
 import { callMcpTool } from "./mcp_node.js";
 import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
-import { McpToolError, classifyMcpFailure } from "./mcp_errors.js";
+import { McpToolError, classifyMcpFailure, v1ContractMessage } from "./mcp_errors.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { loadProjectAgentApiKey } from "./mission_dispatcher/external_job_poll_node.js";
+import { loadProjectAgentApiKey } from "./mission_dispatcher/awaiting_job.js";
 import { productionOf } from "./recipe_validation_reads.js";
 import { technicalRecipeV } from "./schema.js";
 
@@ -17,9 +17,6 @@ import { technicalRecipeV } from "./schema.js";
 // goes to the mutations of recipe_validation.ts. OpenGroow never judges a recipe itself.
 
 const MCP_TIMEOUT_MS = 20_000;
-
-const V1_SERVER_MESSAGE = (detail: string) =>
-  `The production server speaks the former contract (v1): ${detail}. Only contract v2 is supported: update the server`;
 
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
@@ -113,7 +110,7 @@ async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: R
     return { ok: false, kind: "error", message: "The production server gave an answer that cannot be read" };
   }
   if (typeof body.recipe !== "object" || body.recipe === null || Array.isArray(body.recipe)) {
-    return { ok: false, kind: "error", message: V1_SERVER_MESSAGE("validate_recipe answered without the resolved recipe") };
+    return { ok: false, kind: "error", message: v1ContractMessage("validate_recipe answered without the resolved recipe") };
   }
   // The Recipe Schema version is an opaque string: kept and copied verbatim, never parsed.
   return { schemaVersion: body.schemaVersion, recipe: body.recipe as Record<string, unknown> };
@@ -134,7 +131,7 @@ async function refreshCache(ctx: ActionCtx, target: { instanceId: string; templa
   }
   // The cache is keyed by `revision` (contract v2); a server without one speaks the former contract.
   if (typeof body.revision !== "string" || body.revision === "") {
-    return { ok: false as const, kind: "error" as const, message: V1_SERVER_MESSAGE("get_recipe_schema answered without a revision") };
+    return { ok: false as const, kind: "error" as const, message: v1ContractMessage("get_recipe_schema answered without a revision") };
   }
   const fetchedAt: number = await ctx.runMutation(internal.recipe_validation.cacheSchema, {
     instanceId: target.instanceId, templateId: target.templateId, server: endpoint.server, schemaVersion: body.schemaVersion, revision: body.revision, schema: body.schema,

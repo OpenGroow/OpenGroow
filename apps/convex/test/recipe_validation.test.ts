@@ -419,6 +419,18 @@ describe("the Recipe Schema cache", () => {
     expect((await records(t, recipeId)).map((r) => r.status)).toEqual(["accepted", "stale", "accepted"]);
   });
 
+  it("marks every accepted version stale on a changed revision, not only the latest", async () => {
+    const { t, owner, recipeId } = await setup();
+    const fake = stubProductionMcp({ revision: "rev-a" });
+    await save(owner, recipeId);
+    await save(owner, recipeId, { scenes: [{ layout: "split" }] });
+    fake.options.revision = "rev-b";
+    await owner.action(api.recipe_validation_node.refreshSchema, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE });
+    const latest = new Map<number, string>();
+    for (const r of await records(t, recipeId)) latest.set(r.version, r.status);
+    expect([...latest.entries()].sort()).toEqual([[2, "stale"], [3, "stale"]]);
+  });
+
   it("refuses a server whose Recipe Schema has no revision: it speaks the former contract", async () => {
     const { owner } = await setup();
     stubProductionMcp({ v1: true });

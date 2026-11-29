@@ -615,6 +615,18 @@ describe("production Job, contract v2", () => {
     expect((await runOf(t, runId)).status).toBe("completed");
   });
 
+  it("starts one new Job when two ticks meet the same failed Job at once", async () => {
+    const { t, mcp, runId } = await awaitingJob({ get_job_status: [transientJobFailure, transientJobFailure, transientJobFailure] });
+    await poll(t);
+    await releaseRetryWindow(t, runId);
+    await Promise.all([poll(t), poll(t)]);
+    // The server is idempotent per key: both submissions carry the same key and so name the same Job.
+    expect(new Set(mcp.called("produce_clip").map((c) => c.args.idempotencyKey))).toEqual(new Set([runId, `${runId}:2`]));
+    const run = await runOf(t, runId);
+    expect(run.mcpJob?.jobId).toBe("job-2");
+    expect(run.production?.jobAttempts).toBe(2);
+  });
+
   it("stops after a bounded number of attempts", async () => {
     // Each poll before a new attempt reads the failure again, so every Job answers twice.
     const failing3: Reply[] = [0, 0, 1, 1, 2, 2, 3, 3].map((i) => ({ answer: { ...(transientJobFailure as { answer: Json }).answer, jobId: `job-${i + 1}` } }));

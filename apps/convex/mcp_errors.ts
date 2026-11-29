@@ -66,3 +66,8 @@ export function classifyMcpFailure(err: unknown): McpFailureClass {
   }
   return isNetworkFailure(err) ? "transient" : "other";
 }
+
+/** The explicit refusal of a server that answers with the v1 vocabulary (`runId`, `get_run_status`, no `revision`...). */
+export function v1ContractMessage(detail: string): string {
+  return `The production server speaks the former contract (v1): ${detail}. Only contract v2 is supported (jobId, get_job_status, get_video, revision, resolved recipes): update the server`;
+}

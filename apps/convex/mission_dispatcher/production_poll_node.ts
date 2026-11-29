@@ -5,8 +5,10 @@ import { internal } from "../_generated/api.js";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
 import { classifyMcpFailure, McpToolError } from "../mcp_errors.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
-import { loadProjectAgentApiKey, type AwaitingJobRun } from "./external_job_poll_node.js";
-import { fetchJobStatus, fetchVideo, ProductionContractV1Error, submitProductionManifest, type JobError } from "./production_node.js";
+import { loadProjectAgentApiKey, type JobRun } from "./awaiting_job.js";
+import { publishDeclarationFor } from "@opengroow/agent-templates";
+import { mergePublishResource } from "./publish_resource.js";
+import { fetchJobStatus, fetchVideo, type Endpoint, type ProductionVideo, ProductionContractV1Error, submitProductionManifest, type JobError } from "./production_node.js";
 import type { PollDecision } from "./external_job_polling.js";
 import type { ProductionManifest } from "./production.js";
 
@@ -48,8 +50,37 @@ function isRetryableJobError(error: JobError | undefined): boolean {
   return error.errorCategory === "external_api" || error.errorCategory === "database";
 }
 
-/** What one poll made of the Job: a decision to apply, or the video of a completed Job to attach to the result. */
-export type ProductionPoll = PollDecision | { type: "completed"; video: Record<string, unknown> & { videoUrl: string } };
+/**
+ * The result of a completed Production Job: the video `get_video` returned is the only source of `videoUrl`. The Run is
+ * reviewed from its `publishable` when the Mission type declares `publish` (the media merged from the same answer, no
+ * second call); otherwise the video travels as the Artifact's display metadata.
+ */
+export function completeProduction(template: AgentTemplate, run: JobRun, video: ProductionVideo): PollDecision {
+  const { mcpJob } = run;
+  const base = {
+    status: "needs_human_review" as const,
+    summary: mcpJob.summary,
+    reviewQuestions: mcpJob.reviewQuestions,
+  };
+  const artifact = {
+    kind: "video" as const,
+    external: { service: mcpJob.serverName, id: mcpJob.jobId },
+    metadata: { videoUrl: video.videoUrl },
+  };
+  const declaration = publishDeclarationFor(template.manifest, run.missionType);
+  const resource = declaration?.resource;
+  if (!declaration || !resource) return { type: "markCompleted", result: { ...base, artifact } };
+  const merged = mergePublishResource({
+    missionType: run.missionType,
+    declaration: { ...declaration, resource },
+    draft: mcpJob.publishableDraft,
+    toolOutput: video,
+  });
+  if (!merged.ok) {
+    return { type: "markFailed", code: "external_job_poll_failed", message: `The Publishable could not be built from the video of the Job: ${merged.message}` };
+  }
+  return { type: "markCompleted", result: { ...base, artifact: { ...artifact, publishable: merged.publishable } } };
+}
 
 /**
  * One poll of a Production Run's Job. Returns the decision `pollExternalJobRun` applies. The video is fetched by
@@ -57,11 +88,11 @@ export type ProductionPoll = PollDecision | { type: "completed"; video: Record<s
  */
 export async function pollProductionJob(
   ctx: ActionCtx,
-  run: AwaitingJobRun & { mcpJob: NonNullable<AwaitingJobRun["mcpJob"]> },
+  run: JobRun,
   template: AgentTemplate,
   production: MissionTypeProduction,
   opts: { timedOut: boolean; maxMs: number },
-): Promise<ProductionPoll> {
+): Promise<PollDecision> {
   const timeout: PollDecision = { type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` };
   const { jobId } = run.mcpJob;
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
@@ -85,7 +116,7 @@ export async function pollProductionJob(
 
   try {
     const video = await fetchVideo(endpoint, jobId);
-    return { type: "completed", video };
+    return completeProduction(template, run, video);
   } catch (err) {
     // `video_not_ready`: the Job is completed but the file is not retrievable yet. Transient: the next tick asks again.
     const code = err instanceof McpToolError ? err.envelope?.errorCode : undefined;
@@ -97,8 +128,8 @@ export async function pollProductionJob(
 /** A Job that ended `failed` is final. A retryable error starts a new attempt under a new key, within the bounds. */
 async function decideFailedJob(
   ctx: ActionCtx,
-  run: AwaitingJobRun & { mcpJob: NonNullable<AwaitingJobRun["mcpJob"]> },
-  endpoint: { mcpUrl: string; headers: Record<string, string> },
+  run: JobRun,
+  endpoint: Endpoint,
   production: MissionTypeProduction,
   error: JobError | undefined,
   timedOut: boolean,

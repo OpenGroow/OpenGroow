@@ -21,6 +21,7 @@ import { validateTerminalRunResult } from "./blocker_codes.js";
 import { parentMissionId, type RunParent } from "../run_parent.js";
 import { mergePublishResource, publishResourceCall } from "./publish_resource.js";
 import { productionDeclarationFor } from "./production.js";
+import { loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
 import { pollProductionJob } from "./production_poll_node.js";
 import type { PollDecision } from "./external_job_polling.js";
 
@@ -116,19 +117,6 @@ function resolveExternalJobContract(
     );
   }
   return { template, contract };
-}
-
-export async function loadProjectAgentApiKey(
-  ctx: ActionCtx,
-  instanceId: string,
-  templateId: string,
-): Promise<string | undefined> {
-  const projectAgent = await ctx.runQuery(
-    internal.project_agents.getByInstanceAndTemplate,
-    { instanceId, templateId },
-  );
-  const apiKey = projectAgent?.config?.apiKey;
-  return typeof apiKey === "string" && apiKey.length > 0 ? apiKey : undefined;
 }
 
 /**
@@ -233,36 +221,6 @@ export async function fetchExternalJobStatusFromEndpoint(opts: {
   }
 }
 
-export type AwaitingJobRun = {
-  _id: Id<"runs">;
-  parent: RunParent;
-  instanceId: string;
-  templateId: string;
-  missionType: string;
-  dispatchedAt?: number;
-  missionPayload: unknown;
-  // The Template version the parent Mission is pinned to (#651); absent on
-  // Missions created before pinning (built-in Template) and on Job Runs.
-  templateVersion?: string;
-  // How many times this Mission has already been resumed after a retryable
-  // External Job failure (`onFail: "resume_mission"`); feeds
-  // decideExternalJobPoll's MAX_RETRYABLE_JOB_FAILURES cap.
-  retryableFailureCount: number;
-  mcpJob?: {
-    serverName: string;
-    jobId: string;
-    summary: string;
-    reviewQuestions: string[];
-    // Optional to accommodate legacy Runs written before this field existed
-    // (pre-#243); see the same note on `schema.ts`'s `runs.mcpJob.jobType`.
-    jobType?: string;
-    missionType?: string;
-    // SourceJob execution only (issue #533): the Source this job enriches.
-    sourceRef?: string;
-    // Text part of the Publishable the Agent wrote (`publish.resource`).
-    publishableDraft?: unknown;
-  };
-};
 
 const MCP_PUBLISH_RESOURCE_TIMEOUT_MS = 30_000;
 
@@ -330,38 +288,6 @@ async function attachPublishResource(
     type: "markCompleted",
     result: { ...result, artifact: { ...result.artifact, publishable: merged.publishable } },
   } as PollDecision;
-}
-
-/**
- * The result of a completed Production Job: the video `get_video` returned is the only source of `videoUrl`. The Run is
- * reviewed from its `publishable` when the Mission type declares `publish` (the media merged from the same answer, no
- * second call); otherwise the video travels as the Artifact's display metadata.
- */
-function completeProduction(template: AgentTemplate, run: AwaitingJobRun, video: Record<string, unknown> & { videoUrl: string }): PollDecision {
-  const mcpJob = run.mcpJob!;
-  const base = {
-    status: "needs_human_review" as const,
-    summary: mcpJob.summary,
-    reviewQuestions: mcpJob.reviewQuestions,
-  };
-  const artifact = {
-    kind: "video" as const,
-    external: { service: mcpJob.serverName, id: mcpJob.jobId },
-    metadata: { videoUrl: video.videoUrl },
-  };
-  const declaration = publishDeclarationFor(template.manifest, run.missionType);
-  const resource = declaration?.resource;
-  if (!declaration || !resource) return { type: "markCompleted", result: { ...base, artifact } };
-  const merged = mergePublishResource({
-    missionType: run.missionType,
-    declaration: { ...declaration, resource },
-    draft: mcpJob.publishableDraft,
-    toolOutput: video,
-  });
-  if (!merged.ok) {
-    return { type: "markFailed", code: "external_job_poll_failed", message: `The Publishable could not be built from the video of the Job: ${merged.message}` };
-  }
-  return { type: "markCompleted", result: { ...base, artifact: { ...artifact, publishable: merged.publishable } } };
 }
 
 /**
@@ -483,12 +409,7 @@ export async function pollExternalJobRun(
   // polling contract and `review.path` are the former pipeline's and are not read.
   const production = productionDeclarationFor(resolvedTemplate?.manifest, run.missionType);
   if (resolvedTemplate && production) {
-    const polled = await pollProductionJob(ctx, { ...run, mcpJob: run.mcpJob }, resolvedTemplate, production, opts);
-    if (polled.type !== "completed") {
-      await applyDecision(polled);
-      return;
-    }
-    await applyDecision(completeProduction(resolvedTemplate, run, polled.video));
+    await applyDecision(await pollProductionJob(ctx, { ...run, mcpJob: run.mcpJob }, resolvedTemplate, production, opts));
     return;
   }
 
