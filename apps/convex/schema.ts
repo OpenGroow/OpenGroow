@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
-import { MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE } from "./schedule_reasons.js";
+import { MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
   jobOutcomeV,
@@ -743,9 +743,10 @@ export default defineSchema({
     // The Production Recipe a creative Schedule produces with (ADR-091). Absent for an operational Mission type, and
     // while the recipe is unavailable (see `pausedReason`).
     recipeId: v.optional(v.id("productionRecipes")),
-    // Why the Schedule was paused by the system: its recipe was deleted or stopped being compatible. Blocks resuming
-    // until a compatible recipe is set; it is cleared by that change, which never resumes the Schedule.
-    pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(MIGRATED_TO_GENERIC_VIDEO))),
+    // Why the Schedule was paused by the system: its recipe was deleted or stopped being compatible (blocks resuming
+    // until a compatible recipe is set; cleared by that change, which never resumes the Schedule), its Provided Recipe
+    // was withdrawn (the recipe stays; resumed by hand once it is selectable again), or the video migration retired it.
+    pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(RECIPE_WITHDRAWN), v.literal(MIGRATED_TO_GENERIC_VIDEO))),
     // Default `autoPublish` propagated to every Mission this Schedule creates
     // (issue #330, PRD #326). Same capability restriction as a manually
     // created Mission — see `templateSupportsAutoPublish` in
@@ -840,7 +841,7 @@ export default defineSchema({
     // Provided Recipe (ADR-093): where the recipe comes from, the production server of the Template and the id the
     // catalogue (`list_recipes`) gives it. Its identity is (Project, Template, Mission type, server, id). Absent on a
     // Bundled or Custom Recipe. `withdrawnAt` is set when a complete catalogue no longer lists it (written by the
-    // withdrawal, not by the provisioning of this field's first issue).
+    // provisioning, only after a complete, successful catalogue).
     provided: v.optional(v.object({ server: v.string(), id: v.string() })),
     withdrawnAt: v.optional(v.number()),
     // Transitional (ADR-092): there is no Default Recipe any more. Nothing reads or writes this; it leaves the schema

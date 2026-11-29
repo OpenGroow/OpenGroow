@@ -42,6 +42,9 @@ export async function assertRecipeCompatible(
 ): Promise<Doc<"productionRecipes">> {
   const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
   if (!recipe) throw new Error("Production Recipe not found");
+  if (recipe.withdrawnAt !== undefined) {
+    throw new Error("This Production Recipe was withdrawn: its production server no longer provides it. Pick another recipe, or duplicate it to get a Custom Recipe");
+  }
   if (recipe.templateId !== args.templateId || recipe.missionType !== args.type) {
     throw new Error(`This Production Recipe is not written for Mission type "${args.type}" of ${args.templateId}`);
   }
