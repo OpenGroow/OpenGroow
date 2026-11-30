@@ -111,6 +111,27 @@ describe("run", () => {
     });
   });
 
+  describe("Schema Overrides (ADR-094, #272)", () => {
+    const overrides = () => {
+      const dir = join(mkdtempSync(join(tmpdir(), "validator-")), "template");
+      cpSync(join(__dirname, "../../agent-templates/src/__fixtures__/claw/generic-overrides"), dir, { recursive: true });
+      return dir;
+    };
+
+    it("accepts the package with overrides", () => {
+      expect(runCli(["validate", "template", overrides()])).toMatchObject({ code: 0, err: [], out: ["OK @example/image-generator-overrides@1.0.0"] });
+    });
+
+    it("refuses an override file that is not a JSON Schema, naming the Mission type and the file", () => {
+      const dir = overrides();
+      writeFileSync(join(dir, "schemas/generate_image.input.json"), '{ "type": "banana" }');
+      const { code, err } = runCli(["validate", "template", dir]);
+      expect(code).toBe(1);
+      expect(err.join("\n")).toContain('missionTypes["generate_image"].production.schemaOverrides.input');
+      expect(err.join("\n")).toContain("schemas/generate_image.input.json");
+    });
+  });
+
   it("accepts an empty-but-valid index", () => {
     const dir = mkdtempSync(join(tmpdir(), "validator-"));
     writeFileSync(join(dir, "index.json"), JSON.stringify({ schemaVersion: 1, packages: [] }));

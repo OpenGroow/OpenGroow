@@ -8,6 +8,7 @@
  */
 
 import { jsonPointerProblem } from "./json-pointer";
+import { schemaOverridesDeclarationProblem } from "./schema-overrides";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -34,11 +35,14 @@ export function productionDeclarationProblem(production: unknown, at: string, sc
     if (typeof value !== "string" || value.trim().length === 0) return `${where}.${key} is required (a non-empty string)`;
   }
   if (schemaVersion < GENERIC_PRODUCTION_SCHEMA_VERSION) {
-    return production.artifactOutputs === undefined
-      ? undefined
-      : `${where}.artifactOutputs needs schemaVersion ${GENERIC_PRODUCTION_SCHEMA_VERSION}: set "schemaVersion: ${GENERIC_PRODUCTION_SCHEMA_VERSION}" in the profile`;
+    for (const key of ["artifactOutputs", "schemaOverrides"]) {
+      if (production[key] !== undefined) {
+        return `${where}.${key} needs schemaVersion ${GENERIC_PRODUCTION_SCHEMA_VERSION}: set "schemaVersion: ${GENERIC_PRODUCTION_SCHEMA_VERSION}" in the profile`;
+      }
+    }
+    return undefined;
   }
-  return artifactOutputsProblem(production.artifactOutputs, where);
+  return schemaOverridesDeclarationProblem(production.schemaOverrides, where) ?? artifactOutputsProblem(production.artifactOutputs, where);
 }
 
 function artifactOutputsProblem(outputs: unknown, where: string): string | undefined {

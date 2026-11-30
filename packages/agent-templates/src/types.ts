@@ -412,6 +412,11 @@ export type MissionTypeProduction = {
    * Exactly one entry for now, with no name. Absent under version 3.
    */
   artifactOutputs?: ArtifactOutputDeclaration[];
+  /**
+   * Version 4 (#272): JSON Schema files of the package that replace the tool's native
+   * input and/or output schema (no merge). Each is optional and independent.
+   */
+  schemaOverrides?: { input?: string; output?: string };
 };
 
 /** One Artifact Output: a JSON Pointer into the tool result and the kind of Production Artifact found there. */

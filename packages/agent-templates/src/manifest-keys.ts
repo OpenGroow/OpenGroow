@@ -76,7 +76,7 @@ const MISSION_TYPE = keySetOf<MissionType>({
   type: true, kind: true, recipes: true, production: true, label: true, description: true, payload: true, agentsMd: true, fields: true, sessionDurationMs: true,
   review: true, blockers: true, contextProviders: true, publish: true, analytics: true, defaultSchedule: true,
 });
-const PRODUCTION = keySetOf<MissionTypeProduction>({ server: true, produceTool: true, artifactOutputs: true });
+const PRODUCTION = keySetOf<MissionTypeProduction>({ server: true, produceTool: true, artifactOutputs: true, schemaOverrides: true });
 const PAYLOAD_FIELD = keySetOf<MissionPayloadField>({
   key: true, label: true, required: true, type: true, options: true, min: true, max: true,
 });
