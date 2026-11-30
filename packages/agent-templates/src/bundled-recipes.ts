@@ -7,6 +7,7 @@
  * - `readBundledRecipes` reads the declared files out of the package.
  */
 import { parseDocument } from "yaml";
+import { productionDeclarationProblem, productionVersionProblem } from "./production-contract";
 import type { BundledRecipe } from "./types";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -80,19 +81,6 @@ function defaultScheduleRecipeProblem(schedule: unknown, recipes: unknown, at: s
     return schemaVersion >= PRODUCTION_SCHEMA_VERSION ? `${where} is required: a creative Mission type's default Schedule names one of its recipes (${ids.join(", ")})` : undefined;
   }
   return ids.includes(schedule.recipe as string) ? undefined : `${where} ${JSON.stringify(schedule.recipe)} is not a recipe of this Mission type (declared: ${ids.join(", ")})`;
-}
-
-const productionVersionProblem = (at: string) => `${at}.production needs schemaVersion 3: set "schemaVersion: 3" in the profile`;
-
-function productionDeclarationProblem(production: unknown, at: string): string | undefined {
-  if (production === undefined) return undefined;
-  const where = `${at}.production`;
-  if (!isRecord(production)) return `${where} must be a mapping { server, produceTool }`;
-  for (const key of ["server", "produceTool"]) {
-    const value = production[key];
-    if (typeof value !== "string" || value.trim().length === 0) return `${where}.${key} is required (a non-empty string)`;
-  }
-  return undefined;
 }
 
 function recipesProblem(recipes: unknown, at: string, schemaVersion: number): string | undefined {

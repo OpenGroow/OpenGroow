@@ -1,12 +1,27 @@
 /**
- * The `production` rules that need the whole manifest (ADR-092): the declared
- * server exists, and a server named by `production` is Convex-only for the
- * whole Template. The per-Mission-type shape lives in `bundled-recipes.ts`.
+ * The single home of the `production` block validation (ADR-092), used by the
+ * Template reader, the package validation command and the hub CLI: the version
+ * gate, the per-Mission-type shape, and the rules that need the whole manifest
+ * (the declared server exists, and a server named by `production` is
+ * Convex-only for the whole Template).
  * Pure, so it runs in Convex and in the hub CI.
  */
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const productionVersionProblem = (at: string) => `${at}.production needs schemaVersion 3: set "schemaVersion: 3" in the profile`;
+
+export function productionDeclarationProblem(production: unknown, at: string): string | undefined {
+  if (production === undefined) return undefined;
+  const where = `${at}.production`;
+  if (!isRecord(production)) return `${where} must be a mapping { server, produceTool }`;
+  for (const key of ["server", "produceTool"]) {
+    const value = production[key];
+    if (typeof value !== "string" || value.trim().length === 0) return `${where}.${key} is required (a non-empty string)`;
+  }
+  return undefined;
+}
 
 /** The servers a Mission type's review contract calls: the content fetch and the action effects. */
 function reviewServers(review: unknown): string[] {
