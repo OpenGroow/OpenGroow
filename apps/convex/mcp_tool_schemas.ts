@@ -5,7 +5,7 @@ import type { DiscoveredTool } from "./mcp_schema_overrides.js";
 
 // The persistent cache of the tools a production server exposes (ADR-094, #273), separate from the version 3 Recipe
 // Schema cache. Two operations: `storeNativeTools` after a discovery, `readEffectiveToolSchema` for every reader. The
-// Schema Overrides (#274, `applyOverrides`) set the effective schema and its origin; the refresh (#275) will call the store again.
+// Schema Overrides (#274, `applyOverrides`) set the effective schema and its origin; the refresh (#275) calls the store again.
 
 export const nativeToolV = v.object({
   name: v.string(),

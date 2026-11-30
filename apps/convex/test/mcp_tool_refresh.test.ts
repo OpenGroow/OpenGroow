@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
+import { offerTemplateUpdate } from "../template_registry_store";
 import { readEffectiveToolSchema, readFingerprintHistory } from "../mcp_tool_schemas";
 import { insertInstance } from "./instance_fixture";
 import { stubToolsListMcp, type FakeTool } from "./helpers/fake_tools_list_mcp";
@@ -152,6 +153,24 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
       fake.options.tools = [{ name: "other_tool", inputSchema: { type: "object" } }];
       expect(await refreshOverrides(owner)).toMatchObject({ status: "error", code: "mcp_tool_missing" });
       expect(await stored(t)).toEqual(before);
+    });
+
+    it("fails and keeps the cache when the declared override files cannot be read, instead of wiping the overrides", async () => {
+      const { t, owner } = await setupOverrides();
+      const before = await stored(t);
+      await t.run(async (ctx) => {
+        for (const file of await ctx.db.query("templateFiles").collect()) if (file.path.startsWith("schemas/")) await ctx.db.delete(file._id);
+      });
+      expect(await refreshOverrides(owner)).toMatchObject({ status: "error", retryable: false });
+      expect(await stored(t)).toEqual(before);
+    });
+
+    it("is scheduled by a confirmed Template update (applyUpdate hook), best effort", async () => {
+      const { t, owner } = await setup();
+      await t.run((ctx) => offerTemplateUpdate(ctx, { projectId: PROJECT, files: shapeFiles(shape, { version: "2.0.0" }), origin: "git", gitOrigin: { ...GIT_ORIGIN, tag: "v2.0.0" } }));
+      await owner.mutation(api.project_templates.applyUpdate, { projectId: PROJECT, templateId: TEMPLATE, version: "2.0.0" });
+      const scheduled = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).map((job) => ({ name: job.name, args: job.args })));
+      expect(scheduled).toContainEqual({ name: "mcp_tool_refresh:refreshTemplateTools", args: [{ instanceId: PROJECT, templateId: TEMPLATE }] });
     });
 
     it("is what activation and update schedule: the internal refresh does the same as the manual one", async () => {

@@ -385,6 +385,9 @@ describe("activateProjectAgent", () => {
     expect(record?.openclawAgentName).toBe("opengroow--seo");
     expect(record?.mcpServerKeys).toEqual(SEO_MCP_KEYS);
     expect(waitForRuntimeEvent).toHaveBeenCalledTimes(7);
+    // Activation schedules the native tool schema refresh (ADR-094, #275), best effort.
+    const scheduled = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).map((job) => job.name));
+    expect(scheduled).toContain("mcp_tool_refresh:refreshTemplateTools");
   });
 
   it("activates an Agent whose Mission type declares publish while the Project has no Publisher (publishing is checked at publish time)", async () => {

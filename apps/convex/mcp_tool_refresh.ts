@@ -17,7 +17,13 @@ const target = { instanceId: v.string(), templateId: v.string() };
 
 /** Discovers the tools of the Agent's production servers again and records what changed. Never throws on a discovery failure. */
 export async function refreshAgentTools(ctx: ActionCtx, args: { instanceId: string; templateId: string }): Promise<RefreshOutcome> {
-  const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
+  let template;
+  try {
+    template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
+  } catch (error) {
+    // A damaged snapshot (for instance a missing Schema Override file): the cache stays as it is.
+    return { status: "error", code: "refresh_failed", retryable: false, message: error instanceof Error ? error.message : "Unknown error" };
+  }
   if (!template) return { status: "error", code: "refresh_failed", retryable: false, message: `Template not found: ${args.templateId}` };
   const snapshot = await ctx.runQuery(internal.project_templates.resolveSnapshot, { projectId: args.instanceId, templateId: args.templateId });
   const agent = await ctx.runQuery(internal.project_agents.getByInstanceAndTemplate, args);
