@@ -200,6 +200,8 @@ export const applyUpdate = mutation({
       instanceId: projectId,
       templateId,
     });
+    // The new version may expose other tools: the schema cache is read again (#275).
+    await ctx.scheduler.runAfter(0, internal.mcp_tool_refresh.refreshTemplateTools, { instanceId: projectId, templateId });
   },
 });
 

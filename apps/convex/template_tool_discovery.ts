@@ -48,6 +48,14 @@ function requiredToolsByServer(manifest: AgentManifest): Map<string, DeclaredToo
  */
 export async function discoverPackageTools(files: readonly PackageFile[]): Promise<DiscoveredServer[]> {
   const { manifest } = await validatePackage(files);
+  return await discoverManifestTools(manifest);
+}
+
+/**
+ * The same for an installed Template's manifest (activation, update and manual refresh, #275). `apiKey`, when the Agent
+ * has one, is sent as a Bearer token for this call only; it is never stored.
+ */
+export async function discoverManifestTools(manifest: AgentManifest, apiKey?: string): Promise<DiscoveredServer[]> {
   const required = requiredToolsByServer(manifest);
   if (required.size === 0) return [];
   // Before any call: on a hosted deployment a package may not point the backend at a private address.
@@ -58,7 +66,7 @@ export async function discoverPackageTools(files: readonly PackageFile[]): Promi
     const server = manifest.mcpServers.find((candidate) => candidate.name === serverName)!;
     let tools: NativeTool[];
     try {
-      tools = await listMcpTools(resolveMcpActivationUrl(server), server.headers ?? {});
+      tools = await listMcpTools(resolveMcpActivationUrl(server), { ...(server.headers ?? {}), ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) });
     } catch (error) {
       if (!(error instanceof McpDiscoveryError)) throw error;
       throw fail({

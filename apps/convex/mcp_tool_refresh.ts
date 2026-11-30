@@ -1,0 +1,54 @@
+import { ConvexError, v } from "convex/values";
+import { action, internalAction, type ActionCtx } from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
+import { getTemplateRegistry } from "./template_registry.js";
+import { discoverManifestTools, type DiscoveryFailure } from "./template_tool_discovery.js";
+
+// Refreshing the native tool schema cache of an Agent (ADR-094, #275). Discovery runs again on activation, on a Template
+// update and on demand. Scope: one Agent (instance + Template), the unit that owns the Template, whose cache rows are
+// keyed that way and whose apiKey the server may need. These are actions: no mutation calls an MCP. A failed refresh
+// writes nothing, so the previous cache stays; an unchanged one writes nothing either (see `storeNativeTools`).
+
+export type RefreshOutcome =
+  | { status: "ok"; /** Tools written or dropped; empty when nothing changed. */ changed: string[] }
+  | { status: "error"; code: DiscoveryFailure["code"] | "refresh_failed"; retryable: boolean; message: string };
+
+const target = { instanceId: v.string(), templateId: v.string() };
+
+/** Discovers the tools of the Agent's production servers again and records what changed. Never throws on a discovery failure. */
+export async function refreshAgentTools(ctx: ActionCtx, args: { instanceId: string; templateId: string }): Promise<RefreshOutcome> {
+  const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
+  if (!template) return { status: "error", code: "refresh_failed", retryable: false, message: `Template not found: ${args.templateId}` };
+  const agent = await ctx.runQuery(internal.project_agents.getByInstanceAndTemplate, args);
+  const apiKey = typeof agent?.config?.apiKey === "string" && agent.config.apiKey !== "" ? agent.config.apiKey : undefined;
+  try {
+    const discovered = await discoverManifestTools(template.manifest, apiKey);
+    const changed = discovered.length === 0 ? [] : await ctx.runMutation(internal.mcp_tool_schemas.recordDiscovery, { ...args, discovered });
+    return { status: "ok", changed };
+  } catch (error) {
+    if (error instanceof ConvexError && typeof (error.data as DiscoveryFailure)?.code === "string") {
+      const { code, retryable, message } = error.data as DiscoveryFailure;
+      return { status: "error", code, retryable, message };
+    }
+    return { status: "error", code: "refresh_failed", retryable: false, message: error instanceof Error ? error.message : "Unknown error" };
+  }
+}
+
+/** For the activation and update hooks: the outcome is only logged, a stale cache must not fail an activation or an update. */
+export const refreshTemplateTools = internalAction({
+  args: target,
+  handler: async (ctx, args): Promise<RefreshOutcome> => {
+    const outcome = await refreshAgentTools(ctx, args);
+    if (outcome.status === "error") console.warn(`Tool schema refresh failed for ${args.templateId}: ${outcome.message}`);
+    return outcome;
+  },
+});
+
+/** The manual refresh, per Agent: the owner of the Project asks for it, and the dashboard shows the outcome. */
+export const refreshProductionTools = action({
+  args: target,
+  handler: async (ctx, args): Promise<RefreshOutcome> => {
+    await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId });
+    return await refreshAgentTools(ctx, args);
+  },
+});

@@ -900,6 +900,17 @@ export default defineSchema({
   })
     .index("by_tool", ["instanceId", "templateId", "server", "tool"])
     .index("by_server", ["instanceId", "templateId", "server"]),
+  // One row each time the effective fingerprint of a cached tool changes, first discovery included (#275): the new
+  // fingerprint beside the one it replaced, so a later step can tell which contract a Recipe or a production saw.
+  mcpToolSchemaHistory: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    tool: v.string(),
+    fingerprint: v.string(),
+    previousFingerprint: v.optional(v.string()),
+    recordedAt: v.number(),
+  }).index("by_tool", ["instanceId", "templateId", "server", "tool"]),
   // Sources (issue #529, ADR-051): the generic, append-only successor of
   // Observations, ingested by Convex from a SourceJob Run's result file.
   // `label` and `family` are copied from the Template's declaration, never
