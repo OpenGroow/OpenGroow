@@ -68,8 +68,9 @@ export function completeProduction(template: AgentTemplate, run: JobRun, video: 
     metadata: { videoUrl: video.videoUrl },
   };
   const declaration = publishDeclarationFor(template.manifest, run.missionType);
-  const resource = declaration?.resource;
-  if (!declaration || !resource) return { type: "markCompleted", result: { ...base, artifact } };
+  if (!declaration) return { type: "markCompleted", result: { ...base, artifact } };
+  // A production Mission type has one media source, `get_video`, which the contract fixes: `publish.resource` is optional.
+  const resource = declaration.resource ?? { tool: "get_video" };
   const merged = mergePublishResource({
     missionType: run.missionType,
     declaration: { ...declaration, resource },
