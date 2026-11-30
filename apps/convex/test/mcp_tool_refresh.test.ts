@@ -69,6 +69,24 @@ const history = (t: Setup["t"], tool: string) => t.run((ctx) => readFingerprintH
 const rows = (t: Setup["t"]) => t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect()).map(({ _id, ...row }) => row));
 const refresh = (owner: Setup["owner"]) => owner.action(api.mcp_tool_refresh.refreshProductionTools, { instanceId: PROJECT, templateId: TEMPLATE });
 
+const OVERRIDES_TEMPLATE = "@example/image-generator-overrides";
+const NATIVE_OVERRIDDEN: FakeTool = { name: "generate_image", inputSchema: { type: "object", properties: { prompt: { type: "string" }, legacyFlag: { type: "boolean" } } }, outputSchema: { type: "object", properties: { imageUrl: { type: "string" } } } };
+
+async function setupOverrides() {
+  const fake = stubToolsListMcp({ tools: [NATIVE_OVERRIDDEN] });
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const now = new Date().toISOString();
+    await insertInstance(ctx, { jobId: "job-ro", status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: now, openclawId: PROJECT, updatedAt: now, userId: OWNER.subject });
+  });
+  const base = readClawPackageFixture("generic-overrides");
+  const files = withFile(base, RECIPE, base.find((f) => f.path === RECIPE)!.content.replace(/ {2}prompt:\n {4}\$generate: .*\n/, "  prompt: A premium product photograph.\n"));
+  await t.action(internal.template_install_local.addFromGit, { projectId: PROJECT, files, gitOrigin: GIT_ORIGIN });
+  return { t, fake, owner: t.withIdentity(OWNER) };
+}
+const refreshOverrides = (owner: Setup["owner"]) => owner.action(api.mcp_tool_refresh.refreshProductionTools, { instanceId: PROJECT, templateId: OVERRIDES_TEMPLATE });
+const stored = (t: Setup["t"]) => t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect())[0]!);
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -125,6 +143,27 @@ describe("manual refresh of the tool schema cache", () => {
     await refresh(owner);
     expect(fake.calls[0]!.headers.Authorization).toBe("Bearer agent-key-123");
     expect(JSON.stringify([await rows(t), await t.run((ctx) => ctx.db.query("mcpToolSchemaHistory").collect())])).not.toContain("agent-key-123");
+  });
+
+  it("keeps the override as the effective schema and records the new native schema beside it", async () => {
+    const { t, fake, owner } = await setupOverrides();
+    const before = await stored(t);
+    expect(before.inputOrigin).toBe("override");
+    fake.options.tools = [{ ...NATIVE_OVERRIDDEN, inputSchema: { type: "object", properties: { prompt: { type: "string" }, other: { type: "number" } } } }];
+    expect(await refreshOverrides(owner)).toEqual({ status: "ok", changed: ["generate_image"] });
+    const after = await stored(t);
+    expect(after.inputOrigin).toBe("override");
+    expect(after.effectiveInputSchemaJson).toBe(before.effectiveInputSchemaJson);
+    expect(after.nativeFingerprint).not.toBe(before.nativeFingerprint);
+    expect(after.fingerprint).toBe(before.fingerprint);
+  });
+
+  it("fails and keeps the previous cache when an override names a tool the server no longer lists", async () => {
+    const { t, fake, owner } = await setupOverrides();
+    const before = await stored(t);
+    fake.options.tools = [{ name: "other_tool", inputSchema: { type: "object" } }];
+    expect(await refreshOverrides(owner)).toMatchObject({ status: "error", code: "mcp_tool_missing" });
+    expect(await stored(t)).toEqual(before);
   });
 
   it("is what activation and update schedule: the internal refresh does the same as the manual one", async () => {
