@@ -1,0 +1,26 @@
+# Manifest-only Template for a standard third-party MCP (ADR-094, #276): it declares the server, the tools and the
+# Artifact Output path, and nothing in the MCP changes. The MCP answers used by the tests
+# (apps/convex/test/fixtures/mcp/public-shape) are reconstructed from the publicly documented shape, not recorded.
+schemaVersion: 4
+category: marketing
+mcpServers:
+  - name: media-mcp
+    transport: streamable-http
+    url: https://images.example.com/mcp
+missionTypes:
+  - type: generate_image
+    kind: creative
+    agentsMd: generate_image.md
+    label: Generate an image
+    payload: '{}'
+    production:
+      server: media-mcp
+      produceTool: generate_image
+      artifactOutputs:
+        - path: /structuredContent/imageUrl
+          kind: image
+    publish:
+      kind: image
+    recipes:
+      - id: product-photo
+        path: recipes/generate_image/product-photo.yml

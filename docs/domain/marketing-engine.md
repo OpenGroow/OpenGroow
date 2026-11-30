@@ -245,11 +245,11 @@ See ADR-051.
 
 ## Target model: generic MCP integration and composable Recipes (ADR-094)
 
-**Not implemented.** Everything above, including the Recipe Provider, Provided Recipes, the Recipe Schema and Content Schema and the Production Manifest as `recipe` + `content`, is the implemented model and stays supported until step 7 of `docs/prd/generic-mcp-integration.md`. This section records the target vocabulary so code and tickets use one language; the PRD is the reference.
+**Mostly not implemented.** Implemented by step 1 of the PRD: the **Effective Tool Schema** (discovery, cache, Schema Overrides, refresh) and the version 4 **Manifest declarations** (accepted and validated at install and by `groowhub validate template`, not yet executed). Everything else in this section is target. Everything above, including the Recipe Provider, Provided Recipes, the Recipe Schema and Content Schema and the Production Manifest as `recipe` + `content`, is the implemented model and stays supported until step 7 of `docs/prd/generic-mcp-integration.md`. This section records the target vocabulary so code and tickets use one language; the PRD is the reference.
 
-### Effective Tool Schema
+### Effective Tool Schema (implemented, step 1)
 
-The input schema OpenGroow works with for a production tool: the Template's **Schema Override** if it ships one (it replaces the native schema outright, no merge), else the `inputSchema` found by `tools/list`. Cached with a content fingerprint; a change of fingerprint triggers revalidation of the Recipes and of a production pinned to the former one. It replaces the MCP-owned Recipe Schema and Content Schema.
+The input schema OpenGroow works with for a production tool: the Template's **Schema Override** if it ships one (it replaces the native schema outright, no merge), else the `inputSchema` found by `tools/list`. Cached with a content fingerprint; a change of fingerprint triggers revalidation of the Recipes and of a production pinned to the former one. It replaces the MCP-owned Recipe Schema and Content Schema (target: until step 7 the version 3 pipeline still uses those). Implemented: both input and output schemas are cached per Agent, with their origin and fingerprint, and a fingerprint history; what still reads it (revalidation of Recipes, pinned productions) is target.
 
 ### Technical Recipe (target)
 

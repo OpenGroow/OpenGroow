@@ -1,0 +1,96 @@
+[
+  {
+    "tools": [
+      {
+        "name": "generate_image",
+        "title": "Generate image",
+        "description": "Generates one image from a text prompt and returns its URL.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "title": "generate_imageArguments",
+          "required": ["prompt"],
+          "properties": {
+            "prompt": { "type": "string", "title": "Prompt", "description": "What the image shows." },
+            "size": { "$ref": "#/$defs/ImageSize", "default": "square" },
+            "seed": { "anyOf": [{ "type": "integer" }, { "type": "null" }], "default": null, "title": "Seed" },
+            "style": { "$ref": "#/$defs/Style" }
+          },
+          "$defs": {
+            "ImageSize": { "type": "string", "enum": ["square", "portrait", "landscape"], "title": "ImageSize" },
+            "Style": {
+              "type": "object",
+              "title": "Style",
+              "properties": { "name": { "type": "string" }, "strength": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "additionalProperties": false
+            }
+          }
+        },
+        "outputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "title": "generate_imageOutput",
+          "required": ["imageUrl"],
+          "properties": {
+            "imageUrl": { "type": "string", "format": "uri" },
+            "size": { "$ref": "#/$defs/ImageSize" }
+          },
+          "$defs": { "ImageSize": { "type": "string", "enum": ["square", "portrait", "landscape"] } }
+        },
+        "annotations": { "readOnlyHint": false, "idempotentHint": false }
+      },
+      {
+        "name": "list_styles",
+        "description": "Lists the styles the server can apply.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      }
+    ],
+    "nextCursor": "eyJwYWdlIjoyfQ"
+  },
+  {
+    "tools": [
+      {
+        "name": "get_job_status",
+        "description": "Returns the status of a job.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["jobId"],
+          "properties": { "jobId": { "type": "string" } },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "enum": ["pending", "done", "failed"] },
+            "result": {
+              "oneOf": [
+                { "$ref": "#/definitions/Done" },
+                { "$ref": "#/definitions/Failed" }
+              ]
+            }
+          },
+          "definitions": {
+            "Done": { "type": "object", "properties": { "url": { "type": "string" } } },
+            "Failed": { "type": "object", "properties": { "reason": { "type": "string" } } }
+          },
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "name": "describe_image",
+        "description": "Describes the image at a URL.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["url"],
+          "properties": { "url": { "type": "string", "format": "uri" }, "detail": { "type": "string", "enum": ["low", "high"] } }
+        }
+      }
+    ]
+  }
+]
