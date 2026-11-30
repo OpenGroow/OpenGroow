@@ -2,7 +2,7 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import { action, internalAction } from "./_generated/server.js";
+import { internalAction } from "./_generated/server.js";
 import { call, endpointFor, validate, type Issue } from "./recipe_validation_node.js";
 import { classifyMcpFailure, McpToolError, type McpFailureClass } from "./mcp_errors.js";
 import type { ProvidedResult } from "./provided_recipes.js";
@@ -92,23 +92,5 @@ export const sync = internalAction({
     } catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : "Unknown error", errorClass: "other" };
     }
-  },
-});
-
-/** What the dashboard's Refresh shows: counts of recipes on success; on failure the reason and the class of the MCP error. */
-export type RefreshResult =
-  | ({ ok: true } & ProvidedResult)
-  | { ok: false; failed: true; reason: string; errorClass: SyncErrorClass };
-
-/**
- * Refresh (ADR-093): the owner asks for the provisioning of one Agent (Project + Template) now. The same synchronisation as
- * install, update, activation and backfill, so a failed or partial answer changes nothing. Owner-only.
- */
-export const refresh = action({
-  args: { instanceId: v.string(), templateId: v.string() },
-  handler: async (ctx, args): Promise<RefreshResult> => {
-    await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId });
-    const outcome: SyncOutcome = await ctx.runAction(internal.provided_recipes_node.sync, { projectId: args.instanceId, templateId: args.templateId });
-    return outcome.ok ? outcome : { ok: false, failed: true, reason: outcome.message, errorClass: outcome.errorClass };
   },
 });

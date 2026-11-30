@@ -19,17 +19,13 @@ Depends on: C0.
 ## C8 — Provided Recipes
 
 - Data: optional `provided: { server, id }` and `withdrawnAt` on `productionRecipes`; no new table. `sameContent` includes `technicalRecipe`. A Version is written only when the content changes.
-- Provisioning: an action reads `list_recipes` (no mutation calls an MCP), validates each recipe with `validate_recipe`, then a mutation applies: new recipes, new Versions, withdrawals. Triggers: install, update, activation, backfill, and a "Refresh" action. A failed, partial or unreadable answer changes nothing.
+- Provisioning: an action reads `list_recipes` (no mutation calls an MCP), validates each recipe with `validate_recipe`, then a mutation applies: new recipes, new Versions, withdrawals. Triggers: install, update, activation and backfill. A failed, partial or unreadable answer changes nothing.
 - Lifecycle: withdrawn only after a successful complete catalogue lacking the id; keeps identity, origin and Versions; labelled; not selectable; can be duplicated to Custom; its Schedules are paused with reason `recipe_withdrawn`, never switched automatically; a returning id restores availability (Schedules are resumed manually). Availability (`withdrawnAt`) and compatibility (validation record) stay separate; selectable = available and compatible.
 - Instructions optional; the description is rendered as context when absent.
 - The Strategy Internal MCP exposes origin and availability and omits withdrawn recipes; Bundled retire-to-Custom is unchanged.
-Acceptance: provisioning is idempotent; a second identical refresh writes nothing; a changed technical recipe writes one new Version and leaves old Snapshots intact; a catalogue error leaves every recipe as it was; an empty valid catalogue withdraws the previously provided recipes; a recipe of an unconfigured type is available but incompatible; Schedules of a withdrawn recipe are paused with the distinct reason.
+Acceptance: provisioning is idempotent; a second identical synchronisation writes nothing; a changed technical recipe writes one new Version and leaves old Snapshots intact; a catalogue error leaves every recipe as it was; an empty valid catalogue withdraws the previously provided recipes; a recipe of an unconfigured type is available but incompatible; Schedules of a withdrawn recipe are paused with the distinct reason.
 Depends on: C6, and C2 or C5 for a real catalogue (the fake until then).
 
 ## Documentation
 
 Update `GLOSSARY.md`/`docs/domain/marketing-engine.md` and `templates.md` (Recipe Provider, Provided Recipe, withdrawn), `TEMPLATE_DEVELOPMENT.md`, and mark §5 of `production-recipes-v2.md` as replaced by the shared contract.
-
-## Open point to settle during C6
-
-Whether the "Refresh" action is per Agent or per Project (default: per Agent, the unit that owns the Template and its recipes).

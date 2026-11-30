@@ -73,7 +73,6 @@ async function setup() {
 
 type T = Awaited<ReturnType<typeof setup>>;
 const sync = (t: T) => t.action(internal.provided_recipes_node.sync, { projectId: INSTANCE, templateId: TEMPLATE });
-const refresh = (t: T) => t.withIdentity(OWNER).action(api.provided_recipes_node.refresh, { instanceId: INSTANCE, templateId: TEMPLATE });
 const rows = (t: T) => t.run((ctx) => ctx.db.query("productionRecipes").collect());
 const byId = async (t: T, id: string) => (await rows(t)).find((r) => r.provided?.id === id)!;
 const schedule = (t: T, recipeId: Id<"productionRecipes">, extra: Record<string, unknown> = {}) =>
@@ -222,34 +221,26 @@ describe("Schedules of a withdrawn recipe", () => {
   });
 });
 
-describe("Refresh", () => {
+describe("Synchronisation", () => {
   it("reports what changed and what did not", async () => {
     const t = await setup();
     const fake = stubProductionMcp({ catalogue: [entry("letter"), entry("chat")] });
-    expect(await refresh(t)).toMatchObject({ ok: true, updated: 2, unchanged: 0, created: 2 });
-    expect(await refresh(t)).toMatchObject({ ok: true, updated: 0, unchanged: 2 });
+    expect(await sync(t)).toMatchObject({ ok: true, updated: 2, unchanged: 0, created: 2 });
+    expect(await sync(t)).toMatchObject({ ok: true, updated: 0, unchanged: 2 });
     fake.options.catalogue = [entry("chat", { technicalRecipe: { scenes: [{ layout: "x" }] } })];
-    expect(await refresh(t)).toMatchObject({ ok: true, updated: 2, unchanged: 0, withdrawn: 1, versionsAdded: 1 });
+    expect(await sync(t)).toMatchObject({ ok: true, updated: 2, unchanged: 0, withdrawn: 1, versionsAdded: 1 });
   });
 
   it("reports a failure with its reason and MCP error class, changing nothing", async () => {
     const t = await setup();
     const fake = stubProductionMcp({ catalogue: [entry("letter")] });
-    await refresh(t);
+    await sync(t);
     fake.options.catalogueError = "transient";
-    expect(await refresh(t)).toMatchObject({ ok: false, errorClass: "transient", reason: expect.stringContaining("temporarily") });
+    expect(await sync(t)).toMatchObject({ ok: false, errorClass: "transient", message: expect.stringContaining("temporarily") });
     fake.options.catalogueError = "invalid";
-    expect(await refresh(t)).toMatchObject({ ok: false, errorClass: "other" });
+    expect(await sync(t)).toMatchObject({ ok: false, errorClass: "other" });
     fake.options.catalogueError = "unreadable";
-    expect(await refresh(t)).toMatchObject({ ok: false, errorClass: "unreadable" });
+    expect(await sync(t)).toMatchObject({ ok: false, errorClass: "unreadable" });
     expect((await byId(t, "letter")).withdrawnAt).toBeUndefined();
-  });
-
-  it("is refused to a stranger and for a Template that is not a Recipe Provider", async () => {
-    const t = await setup();
-    stubProductionMcp({ catalogue: [] });
-    await expect(t.withIdentity({ ...OWNER, subject: "other", tokenIdentifier: "test|other" }).action(api.provided_recipes_node.refresh, { instanceId: INSTANCE, templateId: TEMPLATE })).rejects.toThrow();
-    await expect(t.action(api.provided_recipes_node.refresh, { instanceId: INSTANCE, templateId: TEMPLATE })).rejects.toThrow();
-    expect(await t.withIdentity(OWNER).action(api.provided_recipes_node.refresh, { instanceId: INSTANCE, templateId: "@example/none" })).toMatchObject({ ok: false, errorClass: "not_provider" });
   });
 });

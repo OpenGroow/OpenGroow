@@ -453,7 +453,7 @@ export const listTargets = query({
       .withIndex("by_project_staged", (q) => q.eq("projectId", args.instanceId).eq("staged", true))
       .take(100);
     const templateIds = [...new Set([...current, ...staged].map((row) => row.templateId))];
-    const targets: Array<{ templateId: string; templateName: string; missionType: string; label: string; recipeProvider?: true }> = [];
+    const targets: Array<{ templateId: string; templateName: string; missionType: string; label: string }> = [];
     for (const templateId of templateIds) {
       const offered = new Set<string>();
       // Newest version first: a Mission type is offered once, from the newest version that is creative.
@@ -461,7 +461,7 @@ export const listTargets = query({
         for (const type of template.manifest.missionTypes ?? []) {
           if (offered.has(type.type) || !isRecipeTarget(template.manifest, type.type)) continue;
           offered.add(type.type);
-          targets.push({ templateId, templateName: template.manifest.name, missionType: type.type, label: type.label, ...(template.manifest.recipeProvider === true ? { recipeProvider: true as const } : {}) });
+          targets.push({ templateId, templateName: template.manifest.name, missionType: type.type, label: type.label });
         }
       }
     }

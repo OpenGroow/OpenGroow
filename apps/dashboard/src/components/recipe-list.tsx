@@ -14,7 +14,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { recipeDeletionMessage, type RecipeTarget } from "@/src/lib/production-recipe-form";
 import { isReadOnlyRecipe, recipeOriginLabel, type RecipeOrigin } from "@/src/lib/recipe-origin";
-import { ProvidedRecipesRefresh } from "@/src/components/provided-recipes-refresh";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 
 // The Project's Production Recipes as a gallery, on the Recipes page (issue #143, ADR-088).
@@ -142,8 +141,6 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
   const targetOf = (recipe: RecipeRow) => targetByKey.get(typeKey(recipe));
   const postsOf = (recipe: RecipeRow): number | undefined => (summary === undefined ? undefined : (postsById.get(recipe._id) ?? 0));
   const types = [...new Map((recipes ?? []).map((recipe) => [typeKey(recipe), targetOf(recipe)?.label ?? recipe.missionType])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  // One Refresh per Template whose production server provides recipes in this Project.
-  const providers = [...new Map((targets ?? []).filter((t) => t.recipeProvider).map((t) => [t.templateId, { templateId: t.templateId, templateName: t.templateName }])).values()];
   const needle = search.trim().toLowerCase();
   const visible = (recipes ?? [])
     .filter((recipe) => (type === "all" || typeKey(recipe) === type) && (needle === "" || `${recipe.name} ${recipe.description}`.toLowerCase().includes(needle)))
@@ -194,9 +191,6 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
         </div>
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
-      {providers.map((p) => (
-        <ProvidedRecipesRefresh key={p.templateId} instanceId={instanceId} templateId={p.templateId} templateName={p.templateName} />
-      ))}
       {recipes === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : recipes.length === 0 ? (
