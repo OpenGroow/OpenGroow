@@ -92,6 +92,8 @@ import type * as local_folder_gate from "../local_folder_gate.js";
 import type * as mcp_activation_url from "../mcp_activation_url.js";
 import type * as mcp_endpoint from "../mcp_endpoint.js";
 import type * as mcp_node from "../mcp_node.js";
+import type * as mcp_tool_refresh from "../mcp_tool_refresh.js";
+import type * as mcp_tool_schemas from "../mcp_tool_schemas.js";
 import type * as mcp_url_override from "../mcp_url_override.js";
 import type * as migrations from "../migrations.js";
 import type * as mission_articles from "../mission_articles.js";
@@ -323,6 +325,8 @@ declare const fullApi: ApiFromModules<{
   mcp_activation_url: typeof mcp_activation_url;
   mcp_endpoint: typeof mcp_endpoint;
   mcp_node: typeof mcp_node;
+  mcp_tool_refresh: typeof mcp_tool_refresh;
+  mcp_tool_schemas: typeof mcp_tool_schemas;
   mcp_url_override: typeof mcp_url_override;
   migrations: typeof migrations;
   mission_articles: typeof mission_articles;

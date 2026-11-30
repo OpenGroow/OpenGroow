@@ -282,6 +282,15 @@ missionTypes:
 
 The snippet above is abbreviated (a real profile also declares `category`, `label`, `payload` and `publish`). Complete, valid packages (synchronous, asynchronous with composition inputs, and with Schema Overrides) are in `docs/prd/generic-mcp-integration.md`, Appendix A.
 
+#### Schema refresh and fingerprint history (#275)
+
+OpenGroow reads the tool schemas of a version 4 production server again, with `tools/list`, when the Agent is activated, when a Template update is applied, and on a manual refresh (action `mcp_tool_refresh.refreshProductionTools`). All three are actions: no mutation calls an MCP. Activation and update only log a failure; the manual refresh returns it.
+
+- **Scope of the manual refresh: one Agent** (a Project and a Template). The cache is keyed that way, the Agent owns the Template and its `apiKey`, and an update concerns one Template. The refresh sends the Agent's `apiKey` as a Bearer token for that call only; no credential is ever stored. A per-Project refresh is a loop over Agents and is not offered.
+- The effective schema is computed in one place, with the Schema Overrides of the installed package files applied (`applyOverrides`); the native schema and its fingerprint stay recorded beside it.
+- An unchanged schema writes nothing. A changed one replaces the cache row and adds a row to `mcpToolSchemaHistory` (the new fingerprint and the `previousFingerprint`; the first discovery adds one without a previous). `readFingerprintHistory` lists them oldest first.
+- A refresh that fails (server unreachable, malformed answer, a declared tool or an override target no longer listed) leaves the cache as it was and reports the error. A version 3 Template has nothing to refresh.
+
 ### Outdated versions
 
 A Template version stored under `schemaVersion: 1` or `2` is **outdated** (since version 3 a new Run starts from version 3 or above only). It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a package under version 1 or 2. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.

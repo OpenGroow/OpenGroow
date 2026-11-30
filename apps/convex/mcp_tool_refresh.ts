@@ -19,7 +19,7 @@ const target = { instanceId: v.string(), templateId: v.string() };
 export async function refreshAgentTools(ctx: ActionCtx, args: { instanceId: string; templateId: string }): Promise<RefreshOutcome> {
   const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
   if (!template) return { status: "error", code: "refresh_failed", retryable: false, message: `Template not found: ${args.templateId}` };
-  const snapshot = await ctx.runQuery(internal.project_templates.resolveSnapshot, args);
+  const snapshot = await ctx.runQuery(internal.project_templates.resolveSnapshot, { projectId: args.instanceId, templateId: args.templateId });
   const agent = await ctx.runQuery(internal.project_agents.getByInstanceAndTemplate, args);
   const apiKey = typeof agent?.config?.apiKey === "string" && agent.config.apiKey !== "" ? agent.config.apiKey : undefined;
   try {
