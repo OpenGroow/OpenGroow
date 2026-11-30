@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "required": ["structuredContent"],
+  "properties": {
+    "structuredContent": {
+      "type": "object",
+      "required": ["imageUrl"],
+      "properties": { "imageUrl": { "type": "string", "format": "uri" } }
+    }
+  }
+}

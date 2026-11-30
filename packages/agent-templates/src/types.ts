@@ -418,6 +418,11 @@ export type MissionTypeProduction = {
   async?: AsyncProductionDeclaration;
   /** Version 4: the native argument for which the MCP guarantees idempotence. */
   idempotency?: { argument: string };
+  /**
+   * Version 4 (#272): JSON Schema files of the package that replace the tool's native
+   * input and/or output schema (no merge). Each is optional and independent.
+   */
+  schemaOverrides?: { input?: string; output?: string };
   /** Version 4: an optional technical validation call before submission. */
   validateTool?: string;
 };

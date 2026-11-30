@@ -9,6 +9,7 @@
 
 import { jsonPointerProblem } from "./json-pointer";
 import { artifactInputsProblem, asyncProblem, idempotencyProblem, validateToolProblem } from "./production-composition";
+import { schemaOverridesDeclarationProblem } from "./schema-overrides";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -20,7 +21,7 @@ export const productionVersionProblem = (at: string) => `${at}.production needs 
 export const ARTIFACT_KINDS = ["image", "video", "audio", "article", "carousel"] as const;
 
 /** The `production` keys that need schemaVersion 4. */
-const V4_PRODUCTION_KEYS = ["artifactOutputs", "artifactInputs", "async", "idempotency", "validateTool"];
+const V4_PRODUCTION_KEYS = ["schemaOverrides", "artifactOutputs", "artifactInputs", "async", "idempotency", "validateTool"];
 
 const ARTIFACT_OUTPUT_KEYS = ["path", "kind"];
 
@@ -44,6 +45,7 @@ export function productionDeclarationProblem(production: unknown, at: string, sc
       : `${where}.${newer} needs schemaVersion ${GENERIC_PRODUCTION_SCHEMA_VERSION}: set "schemaVersion: ${GENERIC_PRODUCTION_SCHEMA_VERSION}" in the profile`;
   }
   return (
+    schemaOverridesDeclarationProblem(production.schemaOverrides, where) ??
     artifactOutputsProblem(production.artifactOutputs, where) ??
     artifactInputsProblem(production.artifactInputs, where, ARTIFACT_KINDS) ??
     asyncProblem(production.async, where) ??
