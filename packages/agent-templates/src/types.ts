@@ -407,6 +407,17 @@ export type MissionTypeProduction = {
   server: string;
   /** The tool that takes the Production Manifest and an idempotency key. */
   produceTool: string;
+  /**
+   * Version 4 (ADR-094): where the Production Artifact is read in the tool's result.
+   * Exactly one entry for now, with no name. Absent under version 3.
+   */
+  artifactOutputs?: ArtifactOutputDeclaration[];
+};
+
+/** One Artifact Output: a JSON Pointer into the tool result and the kind of Production Artifact found there. */
+export type ArtifactOutputDeclaration = {
+  path: string;
+  kind: "image" | "video" | "audio" | "article" | "carousel";
 };
 
 /**

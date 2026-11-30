@@ -90,6 +90,27 @@ describe("run", () => {
     });
   });
 
+  describe("version 4 Template (ADR-094)", () => {
+    const generic = () => {
+      const dir = join(mkdtempSync(join(tmpdir(), "validator-")), "template");
+      cpSync(join(__dirname, "../../agent-templates/src/__fixtures__/claw/generic-sync"), dir, { recursive: true });
+      return dir;
+    };
+
+    it("accepts the synchronous reference package", () => {
+      expect(runCli(["validate", "template", generic()])).toMatchObject({ code: 0, err: [], out: ["OK @example/image-generator@1.0.0"] });
+    });
+
+    it("refuses an Artifact Output with a name, naming the Mission type and the field", () => {
+      const dir = generic();
+      const file = join(dir, "profiles/opengroow.yml");
+      writeFileSync(file, readFileSync(file, "utf8").replace("          kind: image\n", "          kind: image\n          name: main\n"));
+      const { code, err } = runCli(["validate", "template", dir]);
+      expect(code).toBe(1);
+      expect(err.join("\n")).toContain('missionTypes["generate_image"].production.artifactOutputs[0]');
+    });
+  });
+
   it("accepts an empty-but-valid index", () => {
     const dir = mkdtempSync(join(tmpdir(), "validator-"));
     writeFileSync(join(dir, "index.json"), JSON.stringify({ schemaVersion: 1, packages: [] }));

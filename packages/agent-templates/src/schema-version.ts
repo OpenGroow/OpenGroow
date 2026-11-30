@@ -16,12 +16,19 @@ export const CURRENT_PROFILE_SCHEMA_VERSION = 3;
  * history of a stored version (Missions, Runs, Artifacts, Publications, Recipe
  * Snapshots) keeps resolving; it is outdated, not executable.
  */
-export const SUPPORTED_PROFILE_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3];
+export const SUPPORTED_PROFILE_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4];
 
 /** Reads "1 and 2" or "1, 2 and 3": the versions a message says OpenGroow reads. */
 export function describeSupportedVersions(versions: readonly number[] = SUPPORTED_PROFILE_SCHEMA_VERSIONS): string {
   return versions.length < 2 ? versions.join("") : `${versions.slice(0, -1).join(", ")} and ${versions[versions.length - 1]}`;
 }
+
+/**
+ * First profile schema version with the generic production block (ADR-094):
+ * Artifact Outputs, and a Recipe file with no `schemaVersion`. Version 3 stays
+ * the version this deployment writes and the only one the production pipeline runs.
+ */
+export const GENERIC_PRODUCTION_SCHEMA_VERSION = 4;
 
 /** The first profile schema version a new Run may start from. */
 export const MIN_RUNNABLE_PROFILE_SCHEMA_VERSION = 3;

@@ -173,8 +173,8 @@ describe("Template contract: stored versions", () => {
   });
 
   it("refuses a schemaVersion it does not know, as an older deployment refuses 3", () => {
-    const files = editProfile(studio(), (y) => y.replace("schemaVersion: 2", "schemaVersion: 4"));
-    expect(reasonOf(files)).toContain("unsupported schemaVersion 4");
-    expect(reasonOf(files)).toContain("1, 2 and 3");
+    const files = editProfile(studio(), (y) => y.replace("schemaVersion: 2", "schemaVersion: 5"));
+    expect(reasonOf(files)).toContain("unsupported schemaVersion 5");
+    expect(reasonOf(files)).toContain("1, 2, 3 and 4");
   });
 });

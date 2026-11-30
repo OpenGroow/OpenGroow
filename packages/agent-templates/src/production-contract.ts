@@ -7,18 +7,55 @@
  * Pure, so it runs in Convex and in the hub CI.
  */
 
+import { jsonPointerProblem } from "./json-pointer";
+import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export const productionVersionProblem = (at: string) => `${at}.production needs schemaVersion 3: set "schemaVersion: 3" in the profile`;
 
-export function productionDeclarationProblem(production: unknown, at: string): string | undefined {
+/** What an Artifact Output may be (ADR-094): the kinds of Production Artifact, a closed list. */
+export const ARTIFACT_KINDS = ["image", "video", "audio", "article", "carousel"] as const;
+
+const ARTIFACT_OUTPUT_KEYS = ["path", "kind"];
+
+/**
+ * Why the `production` block of a Mission type is malformed, or `undefined`.
+ * From schemaVersion 4 it also declares exactly one Artifact Output; before it,
+ * that key needs the newer version.
+ */
+export function productionDeclarationProblem(production: unknown, at: string, schemaVersion: number = 3): string | undefined {
   if (production === undefined) return undefined;
   const where = `${at}.production`;
   if (!isRecord(production)) return `${where} must be a mapping { server, produceTool }`;
   for (const key of ["server", "produceTool"]) {
     const value = production[key];
     if (typeof value !== "string" || value.trim().length === 0) return `${where}.${key} is required (a non-empty string)`;
+  }
+  if (schemaVersion < GENERIC_PRODUCTION_SCHEMA_VERSION) {
+    return production.artifactOutputs === undefined
+      ? undefined
+      : `${where}.artifactOutputs needs schemaVersion ${GENERIC_PRODUCTION_SCHEMA_VERSION}: set "schemaVersion: ${GENERIC_PRODUCTION_SCHEMA_VERSION}" in the profile`;
+  }
+  return artifactOutputsProblem(production.artifactOutputs, where);
+}
+
+function artifactOutputsProblem(outputs: unknown, where: string): string | undefined {
+  const field = `${where}.artifactOutputs`;
+  if (outputs === undefined) return `${field} is required from schemaVersion 4: declare exactly one Artifact Output ({ path, kind })`;
+  if (!Array.isArray(outputs)) return `${field} must be a list of exactly one Artifact Output ({ path, kind })`;
+  if (outputs.length !== 1) return `${field} must declare exactly one Artifact Output ({ path, kind }), found ${outputs.length}`;
+  const output: unknown = outputs[0];
+  const at = `${field}[0]`;
+  if (!isRecord(output)) return `${at} must be a mapping { path, kind }`;
+  if (output.name !== undefined) return `${at} has a "name": an Artifact Output has no name, a Mission type declares exactly one`;
+  const unknown = Object.keys(output).find((key) => !ARTIFACT_OUTPUT_KEYS.includes(key));
+  if (unknown !== undefined) return `${at} has an unknown key ${JSON.stringify(unknown)} — expected ${ARTIFACT_OUTPUT_KEYS.join(", ")}`;
+  const pathProblem = jsonPointerProblem(output.path, { wildcard: false });
+  if (pathProblem) return `${at}.path ${pathProblem}`;
+  if (typeof output.kind !== "string" || !(ARTIFACT_KINDS as readonly string[]).includes(output.kind)) {
+    return `${at}.kind ${JSON.stringify(output.kind)} is not valid: declare one of ${ARTIFACT_KINDS.join(", ")}`;
   }
   return undefined;
 }

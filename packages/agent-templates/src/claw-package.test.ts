@@ -170,7 +170,7 @@ describe("clawPackageToTemplate — schemaVersion", () => {
   });
 
   it("refuses a newer schema version, naming it and the accepted one", () => {
-    expectRefused(profile("", "schemaVersion: 4"), "schemaVersion", "4", "1, 2 and 3");
+    expectRefused(profile("", "schemaVersion: 5"), "schemaVersion", "4", "1, 2, 3 and 4");
   });
 
   it("refuses schema version 0, which never shipped", () => {

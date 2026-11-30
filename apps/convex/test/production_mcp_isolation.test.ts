@@ -286,6 +286,26 @@ describe("production server isolation (ADR-092)", () => {
     expect(runtime.commands.filter((command) => command.type === RUNTIME_OPENCLAW_EXEC)).toHaveLength(0);
   });
 
+  it("never starts a version 3 style production Run for a version 4 Mission type (ADR-094)", async () => {
+    const v4 = template(TEMPLATE, true);
+    v4.manifest.schemaVersion = 4;
+    v4.manifest.missionTypes![0]!.production = {
+      server: PRODUCTION_SERVER,
+      produceTool: "produce_clip",
+      artifactOutputs: [{ path: "/structuredContent/clipUrl", kind: "video" }],
+    };
+    setTemplateRegistryForTests(inMemoryRegistry([PROJECT], [v4]));
+    const t = await seed({ keys: [] });
+    const runId = await seedPendingProductionRun(t);
+
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    const run = await t.run((ctx) => ctx.db.get(runId));
+    expect(run?.status).toBe("failed");
+    expect(run?.errorMessage).toMatch(/^production_version_unsupported: .*create_clip.*schemaVersion 4/);
+    expect(runtime.commands.filter((command) => command.type === RUNTIME_OPENCLAW_EXEC)).toHaveLength(0);
+  });
+
   it("no longer refuses the production Run once the resynchronisation removed the server", async () => {
     await seedLegacyRuntime();
     const t = await seed();

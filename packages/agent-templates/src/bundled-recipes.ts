@@ -7,6 +7,7 @@
  * - `readBundledRecipes` reads the declared files out of the package.
  */
 import { parseDocument } from "yaml";
+import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
 import { productionDeclarationProblem, productionVersionProblem } from "./production-contract";
 import type { BundledRecipe } from "./types";
 
@@ -62,7 +63,7 @@ export function missionTypeContractProblem(
       }
       continue;
     }
-    const productionProblem = productionDeclarationProblem(missionType.production, at);
+    const productionProblem = productionDeclarationProblem(missionType.production, at, schemaVersion);
     if (productionProblem) return productionProblem;
     const problem = recipesProblem(recipes, at, schemaVersion);
     if (problem) return problem;
@@ -157,7 +158,14 @@ function readRecipeFile(
       }
     }
   }
-  if (versionThree && rules.production) {
+  if (rules.schemaVersion >= GENERIC_PRODUCTION_SCHEMA_VERSION && rules.production) {
+    if (!isRecord(technicalRecipe)) {
+      return fail(`${at}: ${path} is missing "technicalRecipe" (an object: the complete technical configuration, as the produce tool's input schema defines it)`);
+    }
+    if (recipeSchemaVersion !== undefined) {
+      return fail(`${at}: ${path} "schemaVersion" is not accepted from schemaVersion 4: the tool's own schema versions the Technical Recipe, remove it`);
+    }
+  } else if (versionThree && rules.production) {
     if (!isRecord(technicalRecipe)) {
       return fail(`${at}: ${path} is missing "technicalRecipe" (an object: the complete technical configuration, as the production Recipe Schema defines it)`);
     }
@@ -181,7 +189,8 @@ function readRecipeFile(
       name: data.name as string,
       description: data.description as string,
       ...(typeof data.prompt === "string" ? { prompt: data.prompt } : {}),
-      ...(isRecord(technicalRecipe) ? { technicalRecipe, schemaVersion: recipeSchemaVersion as string } : {}),
+      ...(isRecord(technicalRecipe) ? { technicalRecipe } : {}),
+      ...(typeof recipeSchemaVersion === "string" ? { schemaVersion: recipeSchemaVersion } : {}),
       instructions: data.instructions as string,
       constraints: constraints as string[],
     },

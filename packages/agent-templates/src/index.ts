@@ -41,6 +41,7 @@ export type {
   BundledRecipe,
   BundledRecipeDeclaration,
   MissionTypeProduction,
+  ArtifactOutputDeclaration,
   MissionTypeKind,
   ConfigCompletenessStatus,
   ExternalJobHandoff,
@@ -68,6 +69,7 @@ export type {
 } from "./types";
 export {
   CURRENT_PROFILE_SCHEMA_VERSION,
+  GENERIC_PRODUCTION_SCHEMA_VERSION,
   MIN_RUNNABLE_PROFILE_SCHEMA_VERSION,
   SUPPORTED_PROFILE_SCHEMA_VERSIONS,
   isTemplateVersionRunnable,
