@@ -877,6 +877,29 @@ export default defineSchema({
     schema: v.any(),
     fetchedAt: v.number(),
   }).index("by_target", ["instanceId", "templateId", "server"]),
+  // The tools a Template's production server exposes, read with the standard `tools/list` at install (ADR-094, #273).
+  // One row per (Project, Template, server, tool). Schemas are JSON strings (canonical, sorted keys): Convex refuses a
+  // stored field name starting with `$`, which `$ref` / `$defs` / `$schema` do. `native*` is what the server said;
+  // `effective*` is what OpenGroow validates against (the native one until a Schema Override replaces it, #274), with
+  // its origin. A fingerprint is the sha256 of the effective input and output. No credential or header is ever stored.
+  mcpToolSchemas: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    tool: v.string(),
+    description: v.optional(v.string()),
+    nativeInputSchemaJson: v.string(),
+    nativeOutputSchemaJson: v.optional(v.string()),
+    effectiveInputSchemaJson: v.string(),
+    effectiveOutputSchemaJson: v.optional(v.string()),
+    inputOrigin: v.union(v.literal("native"), v.literal("override")),
+    outputOrigin: v.optional(v.union(v.literal("native"), v.literal("override"))),
+    fingerprint: v.string(),
+    nativeFingerprint: v.string(),
+    fetchedAt: v.number(),
+  })
+    .index("by_tool", ["instanceId", "templateId", "server", "tool"])
+    .index("by_server", ["instanceId", "templateId", "server"]),
   // Sources (issue #529, ADR-051): the generic, append-only successor of
   // Observations, ingested by Convex from a SourceJob Run's result file.
   // `label` and `family` are copied from the Template's declaration, never
