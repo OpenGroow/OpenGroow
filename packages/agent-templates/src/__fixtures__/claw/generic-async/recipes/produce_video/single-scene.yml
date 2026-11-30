@@ -1,0 +1,18 @@
+name: Single scene
+description: One vertical scene with a generated headline.
+technicalRecipe:
+  canvas:
+    aspectRatio: "9:16"
+    fps: 30
+  scenes:
+    - duration: 8
+      layout:
+        type: single
+      elements:
+        - type: text
+          slot: main
+          text:
+            $generate: Write a short headline from the Mission Brief.
+instructions: Keep the tone warm and direct.
+constraints:
+  - Headline under 40 characters

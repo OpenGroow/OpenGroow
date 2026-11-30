@@ -1,0 +1,53 @@
+schemaVersion: 4
+category: marketing
+mcpServers:
+  - name: video-mcp
+    transport: streamable-http
+    url: https://video.example.com/mcp
+missionTypes:
+  - type: produce_video
+    kind: creative
+    agentsMd: produce_video.md
+    label: Produce a video
+    payload: '{}'
+    production:
+      server: video-mcp
+      produceTool: produce_video
+      idempotency:
+        argument: clientRequestId
+      async:
+        jobId: /structuredContent/jobId
+        poll:
+          tool: get_job_status
+          arguments:
+            jobId: "{jobId}"
+          status: /structuredContent/status
+          success: [completed]
+          failure: [failed]
+        result:
+          tool: get_video
+          arguments:
+            jobId: "{jobId}"
+      artifactInputs:
+        - path: /scenes/*/elements/*/source
+          when:
+            type: video
+          kind: video
+          valueTemplate:
+            type: existing
+            url: "{url}"
+        - path: /scenes/*/elements/*/source
+          when:
+            type: image
+          kind: image
+          valueTemplate:
+            type: existing
+            url: "{url}"
+      artifactOutputs:
+        - path: /structuredContent/videoUrl
+          kind: video
+    publish:
+      kind: video
+    recipes:
+      - id: single-scene
+        path: recipes/produce_video/single-scene.yml

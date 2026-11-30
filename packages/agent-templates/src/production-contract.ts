@@ -8,6 +8,8 @@
  */
 
 import { jsonPointerProblem } from "./json-pointer";
+import { artifactInputsProblem, asyncProblem, idempotencyProblem, validateToolProblem } from "./production-composition";
+import { schemaOverridesDeclarationProblem } from "./schema-overrides";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -17,6 +19,9 @@ export const productionVersionProblem = (at: string) => `${at}.production needs 
 
 /** What an Artifact Output may be (ADR-094): the kinds of Production Artifact, a closed list. */
 export const ARTIFACT_KINDS = ["image", "video", "audio", "article", "carousel"] as const;
+
+/** The `production` keys that need schemaVersion 4. */
+const V4_PRODUCTION_KEYS = ["schemaOverrides", "artifactOutputs", "artifactInputs", "async", "idempotency", "validateTool"];
 
 const ARTIFACT_OUTPUT_KEYS = ["path", "kind"];
 
@@ -34,11 +39,19 @@ export function productionDeclarationProblem(production: unknown, at: string, sc
     if (typeof value !== "string" || value.trim().length === 0) return `${where}.${key} is required (a non-empty string)`;
   }
   if (schemaVersion < GENERIC_PRODUCTION_SCHEMA_VERSION) {
-    return production.artifactOutputs === undefined
+    const newer = V4_PRODUCTION_KEYS.find((key) => production[key] !== undefined);
+    return newer === undefined
       ? undefined
-      : `${where}.artifactOutputs needs schemaVersion ${GENERIC_PRODUCTION_SCHEMA_VERSION}: set "schemaVersion: ${GENERIC_PRODUCTION_SCHEMA_VERSION}" in the profile`;
+      : `${where}.${newer} needs schemaVersion ${GENERIC_PRODUCTION_SCHEMA_VERSION}: set "schemaVersion: ${GENERIC_PRODUCTION_SCHEMA_VERSION}" in the profile`;
   }
-  return artifactOutputsProblem(production.artifactOutputs, where);
+  return (
+    schemaOverridesDeclarationProblem(production.schemaOverrides, where) ??
+    artifactOutputsProblem(production.artifactOutputs, where) ??
+    artifactInputsProblem(production.artifactInputs, where, ARTIFACT_KINDS) ??
+    asyncProblem(production.async, where) ??
+    idempotencyProblem(production.idempotency, where) ??
+    validateToolProblem(production.validateTool, where)
+  );
 }
 
 function artifactOutputsProblem(outputs: unknown, where: string): string | undefined {

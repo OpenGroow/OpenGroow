@@ -1,0 +1,26 @@
+schemaVersion: 4
+category: marketing
+mcpServers:
+  - name: image-mcp
+    transport: streamable-http
+    url: https://images.example.com/mcp
+missionTypes:
+  - type: generate_image
+    kind: creative
+    agentsMd: generate_image.md
+    label: Generate an image
+    payload: '{}'
+    production:
+      server: image-mcp
+      produceTool: generate_image
+      schemaOverrides:
+        input: schemas/generate_image.input.json
+        output: schemas/generate_image.output.json
+      artifactOutputs:
+        - path: /structuredContent/imageUrl
+          kind: image
+    publish:
+      kind: image
+    recipes:
+      - id: product-photo
+        path: recipes/generate_image/product-photo.yml

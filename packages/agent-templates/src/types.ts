@@ -412,6 +412,48 @@ export type MissionTypeProduction = {
    * Exactly one entry for now, with no name. Absent under version 3.
    */
   artifactOutputs?: ArtifactOutputDeclaration[];
+  /** Version 4: where a Production Artifact may be placed in the tool's arguments. */
+  artifactInputs?: ArtifactInputDeclaration[];
+  /** Version 4: the asynchronous lifecycle of a job-based tool. */
+  async?: AsyncProductionDeclaration;
+  /** Version 4: the native argument for which the MCP guarantees idempotence. */
+  idempotency?: { argument: string };
+  /**
+   * Version 4 (#272): JSON Schema files of the package that replace the tool's native
+   * input and/or output schema (no merge). Each is optional and independent.
+   */
+  schemaOverrides?: { input?: string; output?: string };
+  /** Version 4: an optional technical validation call before submission. */
+  validateTool?: string;
+};
+
+/**
+ * One Artifact Input (ADR-094). `path` is a JSON Pointer into the tool arguments where `*` means each element of an array.
+ * `when` is a conjunction of equalities of literal properties of the immediate parent object. `valueTemplate` is a JSON
+ * value whose strings may carry `{url}` and `{kind}`; absent, the URL itself is injected.
+ */
+export type ArtifactInputDeclaration = {
+  path: string;
+  kind: ArtifactOutputDeclaration["kind"];
+  when?: Record<string, string | number | boolean>;
+  valueTemplate?: unknown;
+};
+
+/** The asynchronous lifecycle (ADR-094). `{jobId}` is the only placeholder in polling and result arguments. */
+export type AsyncProductionDeclaration = {
+  /** JSON Pointer to the job id in the initial result. */
+  jobId: string;
+  poll: {
+    tool: string;
+    arguments: Record<string, unknown>;
+    /** JSON Pointer to the status in the polling response. */
+    status: string;
+    /** Strict JSON literals (strings or numbers). */
+    success: Array<string | number>;
+    failure: Array<string | number>;
+  };
+  /** A read tool whose response holds the Artifact Outputs; absent, they are read from the terminal polling response. */
+  result?: { tool: string; arguments: Record<string, unknown> };
 };
 
 /** One Artifact Output: a JSON Pointer into the tool result and the kind of Production Artifact found there. */
