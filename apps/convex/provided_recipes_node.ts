@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { action, internalAction } from "./_generated/server.js";
 import { call, endpointFor, validate, type Issue } from "./recipe_validation_node.js";
-import { classifyMcpFailure, type McpFailureClass } from "./mcp_errors.js";
+import { classifyMcpFailure, McpToolError, type McpFailureClass } from "./mcp_errors.js";
 import type { ProvidedResult } from "./provided_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 
@@ -41,7 +41,10 @@ function readCatalogue(answer: unknown): { schemaVersion: string; recipes: Entry
 }
 
 /** Why a synchronisation changed nothing: the class of the MCP failure, or the Convex-side reason. */
-export type SyncErrorClass = McpFailureClass | "unreadable" | "not_provider";
+export type SyncErrorClass = McpFailureClass | "unreadable" | "not_provider" | "key_rejected";
+
+/** The server refused the API key (HTTP 401 or 403). */
+export const isKeyRefusal = (err: unknown): boolean => err instanceof McpToolError && (err.status === 401 || err.status === 403);
 
 export type SyncOutcome = ({ ok: true } & ProvidedResult) | { ok: false; message: string; errorClass: SyncErrorClass };
 
@@ -61,6 +64,7 @@ export const sync = internalAction({
       try {
         answer = await call(endpoint, "list_recipes", {});
       } catch (err) {
+        if (isKeyRefusal(err)) return { ok: false, message: "The production server refused the API key of this Agent: check it in the Agent settings", errorClass: "key_rejected" };
         const message = err instanceof Error ? err.message : "Unknown error";
         const errorClass = classifyMcpFailure(err);
         return { ok: false, message: errorClass === "transient" ? `The catalogue is temporarily unavailable: ${message}` : message, errorClass };

@@ -143,10 +143,7 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
   const postsOf = (recipe: RecipeRow): number | undefined => (summary === undefined ? undefined : (postsById.get(recipe._id) ?? 0));
   const types = [...new Map((recipes ?? []).map((recipe) => [typeKey(recipe), targetOf(recipe)?.label ?? recipe.missionType])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   // One Refresh per Template whose production server provides recipes in this Project.
-  const providers = [...new Set((recipes ?? []).filter((r) => r.origin === "provided").map((r) => r.templateId))].map((templateId) => ({
-    templateId,
-    templateName: (targets ?? []).find((t) => t.templateId === templateId)?.templateName ?? templateId,
-  }));
+  const providers = [...new Map((targets ?? []).filter((t) => t.recipeProvider).map((t) => [t.templateId, { templateId: t.templateId, templateName: t.templateName }])).values()];
   const needle = search.trim().toLowerCase();
   const visible = (recipes ?? [])
     .filter((recipe) => (type === "all" || typeKey(recipe) === type) && (needle === "" || `${recipe.name} ${recipe.description}`.toLowerCase().includes(needle)))

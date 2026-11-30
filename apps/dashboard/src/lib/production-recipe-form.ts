@@ -32,7 +32,7 @@ export function contentFromDraft(draft: RecipeDraft): RecipeVersionContent {
 }
 
 /** A Mission type a recipe can be written for (`production_recipes.listTargets`). */
-export type RecipeTarget = { templateId: string; templateName: string; missionType: string; label: string };
+export type RecipeTarget = { templateId: string; templateName: string; missionType: string; label: string; recipeProvider?: true };
 
 /** The confirmation before deleting a recipe: what goes with it (its Planned Contents not produced yet) and what stays. */
 export function recipeDeletionMessage(plannedContents: number): string {

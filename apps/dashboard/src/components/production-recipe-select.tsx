@@ -15,8 +15,11 @@ type OfferedRecipe = { _id: RecipeId; name: string; latestVersion?: number; avai
 /** A recipe listed by the server but not selectable: withdrawn from its catalogue, or incompatible with the production server. */
 const isSelectable = (r: OfferedRecipe): boolean => r.selectable !== false;
 
-/** The `<option>`s of a recipe list: a version is shown when the list carries it. */
-export function RecipeOptions({ recipes }: { recipes: readonly OfferedRecipe[] }) {
+/**
+ * The `<option>`s of a recipe list: a version is shown when the list carries it. A function, not a component:
+ * NativeSelect reads its <option> children directly.
+ */
+export function recipeOptions(recipes: readonly OfferedRecipe[]) {
   return recipes.map((r) => (
     <option key={r._id} value={r._id}>
       {r.name}
@@ -81,7 +84,7 @@ export function RecipeField(props: {
               Choose a recipe...
             </option>
           ) : null}
-          <RecipeOptions recipes={recipes} />
+          {recipeOptions(recipes)}
         </NativeSelect>
       </label>
       <UnavailableRecipes instanceId={props.instanceId} recipes={unavailable} />
