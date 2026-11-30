@@ -24,6 +24,14 @@ const generic = (version = "1.0.0"): PackageFile[] => {
   return withFile(files, RECIPE, recipe.replace(/ {2}prompt:\n {4}\$generate: .*\n/, "  prompt: A premium product photograph.\n"));
 };
 
+// Same substitution for the A.2 package (#271): `$generate` storage is out of scope for step 1.
+const ASYNC_RECIPE = "recipes/produce_video/single-scene.yml";
+const composing = (): PackageFile[] => {
+  const files = readClawPackageFixture("generic-async");
+  const recipe = files.find((f) => f.path === ASYNC_RECIPE)!.content;
+  return withFile(files, ASYNC_RECIPE, recipe.replace(/ {10}text:\n {12}\$generate: .*\n/, "          text: A short headline.\n"));
+};
+
 const install = (t: ReturnType<typeof convexTest>, files: PackageFile[]) =>
   t.run((ctx) => installTemplatePackage(ctx, { projectId: PROJECT, files, origin: "hub" as never }));
 const resolve = (t: ReturnType<typeof convexTest>, version?: string) =>
@@ -49,5 +57,35 @@ describe("installing a version 4 package", () => {
     await expect(install(t, invalid)).rejects.toThrow(/missionTypes\["generate_image"\]\.production\.artifactOutputs\[0\]\.kind/);
     expect((await resolve(t))?.manifest.missionTypes?.[0]?.production?.artifactOutputs?.[0]?.kind).toBe("image");
     expect(await resolve(t, "2.0.0")).toBeFalsy();
+  });
+});
+
+describe("installing the asynchronous composing package (PRD A.2)", () => {
+  const resolveAsync = (t: ReturnType<typeof convexTest>) =>
+    t.run((ctx) => getTemplateRegistry(ctx).resolve(PROJECT, "@example/video-composer"));
+
+  it("installs it with its Artifact Inputs, async lifecycle and idempotency argument", async () => {
+    const t = convexTest(schema, modules);
+    await install(t, composing());
+    const production = (await resolveAsync(t))!.manifest.missionTypes?.[0]?.production;
+    expect(production?.artifactInputs).toHaveLength(2);
+    expect(production?.artifactInputs?.[1]).toMatchObject({ when: { type: "image" }, valueTemplate: { type: "existing", url: "{url}" } });
+    expect(production?.async?.poll).toMatchObject({ tool: "get_job_status", success: ["completed"], failure: ["failed"] });
+    expect(production?.idempotency).toEqual({ argument: "clientRequestId" });
+  });
+
+  it("refuses overlapping Artifact Inputs naming the Mission type and the field", async () => {
+    const t = convexTest(schema, modules);
+    const profile = composing().find((f) => f.path === "profiles/opengroow.yml")!.content;
+    const invalid = withFile(composing(), "profiles/opengroow.yml", profile.replace("type: image", "type: video"));
+    await expect(install(t, invalid)).rejects.toThrow(/missionTypes\["produce_video"\]\.production\.artifactInputs\[1\].*ambiguous/);
+    expect(await resolveAsync(t)).toBeFalsy();
+  });
+
+  it("refuses a placeholder other than {jobId} in polling arguments", async () => {
+    const t = convexTest(schema, modules);
+    const profile = composing().find((f) => f.path === "profiles/opengroow.yml")!.content;
+    const invalid = withFile(composing(), "profiles/opengroow.yml", profile.replace('jobId: "{jobId}"', 'jobId: "{id}"'));
+    await expect(install(t, invalid)).rejects.toThrow(/missionTypes\["produce_video"\]\.production\.async\.poll\.arguments/);
   });
 });

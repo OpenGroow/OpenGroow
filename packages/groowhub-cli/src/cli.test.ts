@@ -111,6 +111,27 @@ describe("run", () => {
     });
   });
 
+  describe("version 4 asynchronous composing Template (ADR-094)", () => {
+    const composing = () => {
+      const dir = join(mkdtempSync(join(tmpdir(), "validator-")), "template");
+      cpSync(join(__dirname, "../../agent-templates/src/__fixtures__/claw/generic-async"), dir, { recursive: true });
+      return dir;
+    };
+
+    it("accepts the A.2 reference package", () => {
+      expect(runCli(["validate", "template", composing()])).toMatchObject({ code: 0, err: [], out: ["OK @example/video-composer@1.0.0"] });
+    });
+
+    it("refuses overlapping Artifact Inputs, naming the Mission type and the field", () => {
+      const dir = composing();
+      const file = join(dir, "profiles/opengroow.yml");
+      writeFileSync(file, readFileSync(file, "utf8").replace("type: image", "type: video"));
+      const { code, err } = runCli(["validate", "template", dir]);
+      expect(code).toBe(1);
+      expect(err.join("\n")).toContain('missionTypes["produce_video"].production.artifactInputs[1]');
+    });
+  });
+
   it("accepts an empty-but-valid index", () => {
     const dir = mkdtempSync(join(tmpdir(), "validator-"));
     writeFileSync(join(dir, "index.json"), JSON.stringify({ schemaVersion: 1, packages: [] }));
