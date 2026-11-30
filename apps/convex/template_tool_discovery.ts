@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 import type { AgentManifest } from "@opengroow/agent-templates/types";
 import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
+import { applyOverrides, collectOverrides, type DiscoveredServerTools } from "./mcp_schema_overrides.js";
 import { listMcpTools, McpDiscoveryError, type NativeTool } from "./mcp_tools_list.js";
 import { assertMcpUrlsAllowed, validatePackage, type PackageFile } from "./template_registry_store.js";
 
@@ -46,7 +47,7 @@ function requiredToolsByServer(manifest: AgentManifest): Map<string, DeclaredToo
  * Lists the tools of every production server of a version 4 package. Refuses the install, naming the tool, when a
  * declared one is missing; throws a retryable error when a server cannot be reached. A version 3 package has nothing to discover.
  */
-export async function discoverPackageTools(files: readonly PackageFile[]): Promise<DiscoveredServer[]> {
+export async function discoverPackageTools(files: readonly PackageFile[]): Promise<DiscoveredServerTools[]> {
   const { manifest } = await validatePackage(files);
   const required = requiredToolsByServer(manifest);
   if (required.size === 0) return [];
@@ -78,5 +79,6 @@ export async function discoverPackageTools(files: readonly PackageFile[]): Promi
     }
     discovered.push({ server: serverName, tools });
   }
-  return discovered;
+  // The Template's Schema Overrides become the effective schemas; one naming a tool the server lacks refuses the install (#274).
+  return applyOverrides(discovered, collectOverrides(manifest, files));
 }

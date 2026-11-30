@@ -1,16 +1,19 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { canonicalJson, type NativeTool } from "./mcp_tools_list.js";
+import { canonicalJson } from "./mcp_tools_list.js";
+import type { DiscoveredTool } from "./mcp_schema_overrides.js";
 
 // The persistent cache of the tools a production server exposes (ADR-094, #273), separate from the version 3 Recipe
 // Schema cache. Two operations: `storeNativeTools` after a discovery, `readEffectiveToolSchema` for every reader. The
-// Schema Overrides (#274) will set the effective schema and its origin; the refresh (#275) will call the store again.
+// Schema Overrides (#274, `applyOverrides`) set the effective schema and its origin; the refresh (#275) will call the store again.
 
 export const nativeToolV = v.object({
   name: v.string(),
   description: v.optional(v.string()),
   inputSchemaJson: v.string(),
   outputSchemaJson: v.optional(v.string()),
+  // The Template's Schema Override for this tool (#274): each side replaces the native one in the effective schema.
+  override: v.optional(v.object({ inputSchemaJson: v.optional(v.string()), outputSchemaJson: v.optional(v.string()) })),
 });
 
 export const discoveredServerV = v.object({ server: v.string(), tools: v.array(nativeToolV) });
@@ -41,7 +44,7 @@ export async function schemaFingerprint(inputSchemaJson: string, outputSchemaJso
  * Records what a server just listed: every listed tool is written with its native schemas as the effective ones, and a
  * tool the server no longer lists is dropped.
  */
-export async function storeNativeTools(ctx: MutationCtx, target: ToolTarget, tools: readonly NativeTool[], fetchedAt = Date.now()): Promise<void> {
+export async function storeNativeTools(ctx: MutationCtx, target: ToolTarget, tools: readonly DiscoveredTool[], fetchedAt = Date.now()): Promise<void> {
   const existing = await ctx.db
     .query("mcpToolSchemas")
     .withIndex("by_server", (q) => q.eq("instanceId", target.instanceId).eq("templateId", target.templateId).eq("server", target.server))
@@ -49,19 +52,23 @@ export async function storeNativeTools(ctx: MutationCtx, target: ToolTarget, too
   const listed = new Set(tools.map((tool) => tool.name));
   for (const row of existing) if (!listed.has(row.tool)) await ctx.db.delete(row._id);
   for (const tool of tools) {
-    const fingerprint = await schemaFingerprint(tool.inputSchemaJson, tool.outputSchemaJson);
+    const nativeFingerprint = await schemaFingerprint(tool.inputSchemaJson, tool.outputSchemaJson);
+    // Replaced outright, never merged: an overridden side is the override, the other side stays native.
+    const effectiveInput = tool.override?.inputSchemaJson ?? tool.inputSchemaJson;
+    const effectiveOutput = tool.override?.outputSchemaJson ?? tool.outputSchemaJson;
+    const fingerprint = tool.override ? await schemaFingerprint(effectiveInput, effectiveOutput) : nativeFingerprint;
     const row = {
       ...target,
       tool: tool.name,
       description: tool.description,
       nativeInputSchemaJson: tool.inputSchemaJson,
       nativeOutputSchemaJson: tool.outputSchemaJson,
-      effectiveInputSchemaJson: tool.inputSchemaJson,
-      effectiveOutputSchemaJson: tool.outputSchemaJson,
-      inputOrigin: "native" as const,
-      outputOrigin: tool.outputSchemaJson === undefined ? undefined : ("native" as const),
+      effectiveInputSchemaJson: effectiveInput,
+      effectiveOutputSchemaJson: effectiveOutput,
+      inputOrigin: tool.override?.inputSchemaJson !== undefined ? ("override" as const) : ("native" as const),
+      outputOrigin: effectiveOutput === undefined ? undefined : tool.override?.outputSchemaJson !== undefined ? ("override" as const) : ("native" as const),
       fingerprint,
-      nativeFingerprint: fingerprint,
+      nativeFingerprint,
       fetchedAt,
     };
     const previous = existing.find((candidate) => candidate.tool === tool.name);
