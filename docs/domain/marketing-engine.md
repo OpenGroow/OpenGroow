@@ -242,3 +242,43 @@ The Replication Score's performance sub-score: a 0–1 measure of how well a Sou
 - _Avoid_: treating this as a creator-relative measure — comparing a post to its own creator's typical performance, rather than to the day's unrelated batch, is a known and deliberately deferred improvement (no per-creator history exists yet).
 
 See ADR-051.
+
+## Target model: generic MCP integration and composable Recipes (ADR-094)
+
+**Not implemented.** Everything above, including the Recipe Provider, Provided Recipes, the Recipe Schema and Content Schema and the Production Manifest as `recipe` + `content`, is the implemented model and stays supported until step 7 of `docs/prd/generic-mcp-integration.md`. This section records the target vocabulary so code and tickets use one language; the PRD is the reference.
+
+### Effective Tool Schema
+
+The input schema OpenGroow works with for a production tool: the Template's **Schema Override** if it ships one (it replaces the native schema outright, no merge), else the `inputSchema` found by `tools/list`. Cached with a content fingerprint; a change of fingerprint triggers revalidation of the Recipes and of a production pinned to the former one. It replaces the MCP-owned Recipe Schema and Content Schema.
+
+### Technical Recipe (target)
+
+A tree of parameters of one tool call. Each parameter is **Fixed** (sent unchanged), **Generated** (`$generate`, any JSON type, written by the Production Agent) or a **Recipe Reference** (`$recipeRef`, only where an Artifact Input is declared). Validated as `valid`, `deferred` (some constraints are checkable only once generated values and references are resolved) or `invalid`; a `deferred` Recipe is saveable and runnable.
+
+**Format.** No field marks a Recipe Version as version 4: a Version with a `technicalRecipe` and a `schemaVersion` is version 3, one with a `technicalRecipe` and no `schemaVersion` is version 4. The Effective Tool Schema fingerprint pins the contract a Version was validated against; it is not the format.
+
+### Production Content (target)
+
+The values the Production Agent generates for one Production Plan, one per `$generate`. The Agent never returns complete arguments nor markers.
+
+### Recipe Reference
+
+A declared dependency of a Recipe Version: `key` (unique in the Recipe), a pinned `recipeId` and `recipeVersion` and a creative `role` (a production yields a single Production Artifact, so a reference names no output). Each reference is one distinct production occurrence; the same Recipe can be referenced several times. One level only. A referenced Recipe is of the same Project but keeps its own Template and Mission type.
+
+### Production Plan
+
+The identity of one generation of a Mission: the generated values for all productions and the dependencies between them, written by the single planning phase of the Production Agent, immutable once validated. A Mission has N Plans and a current one; a technical resume reuses the Plan, an explicit regeneration creates a new one. Always written in full ("the Plan" alone could mean the Content Plan).
+
+### Production (Subjob)
+
+One operation run by the Production Engine, the root one or an intermediate one (**Subjob**). One record type identified by the Production Plan and a reference key (a reserved key for the root). Not a Run. Statuses: `pending`, `submitting`, `submitted`, `running`, `succeeded`, `failed`, `unknown`, `abandoned`. Its final arguments are its **Production Manifest** (one per production; a composed Mission has one Plan and several Manifests).
+
+### Production Artifact, Artifact Input, Artifact Output
+
+A **Production Artifact** is the technical result of a production (`kind`, a value in the media vocabulary of the existing Publishable: a URL, or for a carousel the ordered list of slide URLs, source production); a Mission type declares exactly one **Artifact Output**, the location where it is read in a tool result; an **Artifact Input** declares where one may be placed in tool arguments (it says a location *may* receive one, not that it must). The **Artifact** of the existing model stays the final business deliverable, which may simply point at the root's Production Artifact. _Avoid_: "Artifact" for an intermediate result.
+
+### Roles
+
+The Production Agent decides creatively and writes the Production Content; the Production Engine resolves, validates and assembles; orchestration handles dependencies, execution, parallelism, persistence and resume; the MCP executes autonomously. The Agent never orchestrates and has no access to production tools.
+
+See ADR-094.

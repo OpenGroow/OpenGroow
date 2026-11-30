@@ -1,6 +1,6 @@
 # ADR-092: A Production Recipe is a Technical Recipe plus Creative Instructions, and OpenGroow assembles the Production Manifest
 
-**Status:** Accepted, implemented (epic #221, rollout and clean-up #247; see `docs/ROLLOUT_PRODUCTION_RECIPES_V2.md`). Amended by ADR-093 (contract v2). Amends ADR-083 (the technical/creative split, the verbatim prompt), ADR-087 (what a Recipe Proposal carries) and ADR-091 (the Default Recipe; the Production Manifest and the structure of recipes leave its "out of scope" list).
+**Status:** Accepted, implemented (epic #221, rollout and clean-up #247; see `docs/ROLLOUT_PRODUCTION_RECIPES_V2.md`). Amended by ADR-093 (contract v2, superseded) and by ADR-094 (the fixed MCP contract is replaced by native tool discovery; OpenGroow validates the structural contract; the Technical Recipe becomes a tree of Fixed, Generated and Reference parameters; the Production Manifest becomes the final native arguments, one per production). The mechanisms below stay in force while a Template depends on them. Amends ADR-083 (the technical/creative split, the verbatim prompt), ADR-087 (what a Recipe Proposal carries) and ADR-091 (the Default Recipe; the Production Manifest and the structure of recipes leave its "out of scope" list).
 
 ## Context
 

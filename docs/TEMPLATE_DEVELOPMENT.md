@@ -228,6 +228,54 @@ A server named by `production` is not in the Agent's runtime: it is left out of 
 
 Manual check on a real gateway (not run by the test suite, which fakes the runtime on the real `openclaw.json` helpers): with an Agent whose Template declares `production`, (1) activate it from a build that predates the isolation, so `openclaw.json` holds the server with its header; (2) update the Template, or reconcile the Project, and read `mcp.servers` in the Instance's `openclaw.json`: the production server and the header must be gone; (3) with a session of that Agent that was already open before the removal, ask it to list its tools and note whether the production server's tools are still listed (a running session may keep them until it restarts or the gateway reloads its configuration; record the result and, if they persist, whether a gateway restart is needed); (4) start a production Mission and check that the Run starts and that the Agent cannot reach the server.
 
+### Version 4: native tool schemas and declarative production (ADR-094, target, not implemented yet)
+
+**Not yet accepted by the reader, `template:validate` or the `groowhub-cli`.** Everything in "Version 3" above is the implemented contract and stays valid. This section describes the target so Template authors and the implementation share one reference; the full contract is in `docs/prd/generic-mcp-integration.md`.
+
+- A version 4 Template integrates an **unmodified** MCP: OpenGroow reads the tool schemas with `tools/list`; the MCP exposes none of `get_recipe_schema`, `get_content_schema`, `validate_recipe` or `list_recipes`. There is no Recipe Provider, no `recipeProvider` key and no catalogue: recipes are Bundled (shipped in `recipes/`) or Custom.
+- Several Mission types of one Template may declare `production`. Besides `server` and `produceTool`: `schemaOverrides` (`input`, `output`: paths to JSON Schema files in the package, each replacing the native schema outright), `artifactOutputs`, `artifactInputs`, `async`, `idempotency.argument` and `validateTool`. Declare only what the MCP does not already say: a Mission type declares exactly one Artifact Output (`path`, `kind`; no name), an Artifact Input receives the URL as is, `valueTemplate` and `when` are optional. The `publish` declaration is unchanged and has no `artifact` key: the root production's single Artifact Output feeds the media of the Publishable in the existing vocabulary (a URL, the ordered `slideUrls` of a carousel, or an object with `variants`); `publish.resource` stays valid and unchanged but is not needed for a version 4 Mission type.
+- Paths are JSON Pointers; `*` ("each element of an array") is allowed on Artifact Inputs only. `when` is an equality on a property of the immediate parent object. `valueTemplate` accepts only `{url}` and `{kind}`; asynchronous arguments accept only `{jobId}`. No expressions, no code. Two Artifact Inputs may not match the same location.
+- `idempotency.argument` is a promise about the MCP, not a feature of OpenGroow: declare it only if the server really guarantees idempotence for that argument. It is reserved to the engine; a recipe cannot set it.
+- A Bundled Recipe file keeps `name`, `description`, `instructions` and `constraints` at its root and no `templateId` or `missionType` (the Mission type gives them). A version 4 recipe file carries **no** `schemaVersion`: that field marks a version 3 recipe (the MCP's Recipe Schema version), so its absence next to a `technicalRecipe` is what says "version 4"; a version 4 file that carries one is refused. Its `technicalRecipe` is the arguments tree of the produce tool. Each parameter is a fixed value, `{ $generate: "<instruction>" }` (any JSON type, a whole object or array included) or `{ $recipeRef: "<key>" }` (only at a declared Artifact Input, with a matching `recipeReferences` entry). The Agent never sees or sends the Technical Recipe.
+- **`agentsMd` of a Mission type that declares `production` is editorial guidance** (how to prepare a good prompt for this engine, constraints of its syntax). It must not describe how to call or orchestrate a tool: the Agent has no access to the production tools. OpenGroow also injects it into the context of a Mission that composes this Mission type's Recipe, so keep it self-contained. This is a convention, not validated.
+- Never put a credential in a package, a recipe or a schema override. Credentials stay in the integration's secure configuration.
+- Version 3 and 4 coexist only during the migration; the version 3 production contract is deleted when no active Template depends on it.
+
+```yaml
+schemaVersion: 4
+mcpServers:
+  - name: clip-engine
+    transport: streamable-http
+    url: https://clips.example.com/mcp
+missionTypes:
+  - type: render_clip
+    kind: creative
+    agentsMd: render_clip.md
+    production:
+      server: clip-engine
+      produceTool: render_clip
+      idempotency: { argument: clientRequestId }
+      async:
+        jobId: /structuredContent/jobId
+        poll:
+          tool: get_job_status
+          arguments: { id: "{jobId}" }
+          status: /structuredContent/state
+          success: [done]
+          failure: [failed]
+        result:
+          tool: get_clip
+          arguments: { id: "{jobId}" }
+      artifactOutputs:
+        - path: /structuredContent/clipUrl
+          kind: video
+    recipes:
+      - id: hook
+        path: recipes/render_clip/hook.yml
+```
+
+The snippet above is abbreviated (a real profile also declares `category`, `label`, `payload` and `publish`). Complete, valid packages (synchronous, asynchronous with composition inputs, and with Schema Overrides) are in `docs/prd/generic-mcp-integration.md`, Appendix A.
+
 ### Outdated versions
 
 A Template version stored under `schemaVersion: 1` or `2` is **outdated** (since version 3 a new Run starts from version 3 or above only). It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a package under version 1 or 2. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.

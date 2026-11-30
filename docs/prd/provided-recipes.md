@@ -1,5 +1,7 @@
 # PRD — OpenGroow: Template contract v3, contract v2 client, Provided Recipes
 
+**Status: Superseded by `docs/prd/generic-mcp-integration.md` (ADR-094).** Workstreams C6 and C8 (contract v2 client, Recipe Provider, Provided Recipes) are replaced by native tool discovery, Manifest v4 and independent Recipes. What remains valid is only what the new PRD reuses: Convex-only isolation of the production server, the retain-identity-and-history rule (applied now to the conversion of Provided Recipes into Custom Recipes) and the schema cache idea (now keyed by fingerprint). Kept for history; do not implement.
+
 Part of `docs/prd/production-recipes-v2-programme.md`. Workstreams **C6** and **C8**. Decision: ADR-093 (amends ADR-091, ADR-092). Builds on `docs/prd/production-recipes-v2.md`, whose §5 (MCP contract) is replaced by `mcp-compat-tests/docs/production-contract.md` v2. Principle: consistency over backward compatibility; historical data preserved.
 
 ## Goal
