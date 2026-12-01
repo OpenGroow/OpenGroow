@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
-import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp";
+import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp.helpers";
 import { buildRecipeGenerationRunFile } from "../recipe_generation_run_file";
 
 // Recipe Generation V2 (ADR-092, #244): a proposal carries a complete Technical Recipe, validated by the production MCP in

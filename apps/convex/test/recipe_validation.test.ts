@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
-import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp";
+import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp.helpers";
 
 // The Recipe Editor's save and the validation record (ADR-092, #238): the MCP validates, the Version and its accepted
 // record are inserted together, a validation is append-only and separate, and a version without an accepted record is

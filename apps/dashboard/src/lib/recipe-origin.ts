@@ -26,15 +26,3 @@ export function pausedReasonLabel(reason: PausedReason): string {
       return "moved to the Generic Video Agent";
   }
 }
-
-/** What one Refresh changed, in a sentence. */
-export function refreshSummary(r: { created: number; versionsAdded: number; withdrawn: number; restored: number; updated: number }): string {
-  const parts = [
-    r.created > 0 ? `${r.created} added` : null,
-    r.versionsAdded > 0 ? `${r.versionsAdded} new ${r.versionsAdded === 1 ? "version" : "versions"}` : null,
-    r.updated > 0 ? `${r.updated} updated` : null,
-    r.withdrawn > 0 ? `${r.withdrawn} withdrawn` : null,
-    r.restored > 0 ? `${r.restored} restored` : null,
-  ].filter((p) => p !== null);
-  return parts.length === 0 ? "Already up to date." : `Updated: ${parts.join(", ")}.`;
-}
