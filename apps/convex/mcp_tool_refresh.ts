@@ -1,8 +1,8 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { action, internalAction, type ActionCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { discoverManifestTools, type DiscoveryFailure } from "./template_tool_discovery.js";
+import { discoverServers, readyTools, toServerState, type DiscoveryFailure } from "./template_tool_discovery.js";
 
 // Refreshing the native tool schema cache of an Agent (ADR-094, #275). Discovery runs again on activation, on a Template
 // update and on demand. Scope: one Agent (instance + Template), the unit that owns the Template, whose cache rows are
@@ -11,7 +11,7 @@ import { discoverManifestTools, type DiscoveryFailure } from "./template_tool_di
 
 export type RefreshOutcome =
   | { status: "ok"; /** Tools written or dropped; empty when nothing changed. */ changed: string[] }
-  | { status: "error"; code: DiscoveryFailure["code"] | "refresh_failed"; retryable: boolean; message: string };
+  | { status: "error"; code: DiscoveryFailure["code"] | "credentials_required" | "credentials_rejected" | "refresh_failed"; retryable: boolean; message: string };
 
 const target = { instanceId: v.string(), templateId: v.string() };
 
@@ -29,14 +29,16 @@ export async function refreshAgentTools(ctx: ActionCtx, args: { instanceId: stri
   const agent = await ctx.runQuery(internal.project_agents.getByInstanceAndTemplate, args);
   const apiKey = typeof agent?.config?.apiKey === "string" && agent.config.apiKey !== "" ? agent.config.apiKey : undefined;
   try {
-    const discovered = await discoverManifestTools(template.manifest, snapshot?.files ?? [], apiKey);
-    const changed = discovered.length === 0 ? [] : await ctx.runMutation(internal.mcp_tool_schemas.recordDiscovery, { ...args, discovered });
+    const outcomes = await discoverServers(template.manifest, snapshot?.files ?? [], { apiKey });
+    // Every server asked gets its state; the tools of those that answered replace the cache, the others keep what they had.
+    const changed = outcomes.length === 0 ? [] : await ctx.runMutation(internal.mcp_tool_schemas.recordDiscovery, { ...args, discovered: readyTools(outcomes), states: outcomes.map(toServerState) });
+    const failed = outcomes.find((outcome) => outcome.state !== "ready");
+    if (failed) {
+      const code = failed.state === "credentials_required" || failed.state === "credentials_rejected" ? failed.state : failed.state === "tool_missing" ? "mcp_tool_missing" : "mcp_discovery_failed";
+      return { status: "error", code, retryable: failed.retryable ?? false, message: failed.message ?? "" };
+    }
     return { status: "ok", changed };
   } catch (error) {
-    if (error instanceof ConvexError && typeof (error.data as DiscoveryFailure)?.code === "string") {
-      const { code, retryable, message } = error.data as DiscoveryFailure;
-      return { status: "error", code, retryable, message };
-    }
     return { status: "error", code: "refresh_failed", retryable: false, message: error instanceof Error ? error.message : "Unknown error" };
   }
 }

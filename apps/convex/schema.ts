@@ -900,6 +900,30 @@ export default defineSchema({
   })
     .index("by_tool", ["instanceId", "templateId", "server", "tool"])
     .index("by_server", ["instanceId", "templateId", "server"]),
+  // Where the discovery of a production server stands, per Agent (instance + Template) and server (ADR-094, #268): why the
+  // cache above may hold nothing (credentials needed or refused, server down, bad answer, missing tool) and whether the
+  // production capability is usable (`ready` only). `declarationDigest` is the hash of what discovery depends on, so an
+  // unchanged declaration is not discovered again. Never holds a credential.
+  mcpDiscoveryStates: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    state: v.union(
+      v.literal("discovery_pending"),
+      v.literal("credentials_required"),
+      v.literal("credentials_rejected"),
+      v.literal("unreachable"),
+      v.literal("invalid_answer"),
+      v.literal("tool_missing"),
+      v.literal("ready"),
+    ),
+    message: v.optional(v.string()),
+    retryable: v.optional(v.boolean()),
+    // The last transient failure of a refresh that left a `ready` state (and its cache) as it was.
+    lastError: v.optional(v.string()),
+    declarationDigest: v.string(),
+    checkedAt: v.number(),
+  }).index("by_server", ["instanceId", "templateId", "server"]),
   // One row each time the effective fingerprint of a cached tool changes, first discovery included (#275): the new
   // fingerprint beside the one it replaced, so a later step can tell which contract a Recipe or a production saw.
   mcpToolSchemaHistory: defineTable({

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { canonicalJson } from "./mcp_tools_list.js";
 import type { DiscoveredTool } from "./mcp_schema_overrides.js";
+import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
 
 // The persistent cache of the tools a production server exposes (ADR-094, #273), separate from the version 3 Recipe
 // Schema cache. Two operations: `storeNativeTools` after a discovery, `readEffectiveToolSchema` for every reader. The
@@ -125,12 +126,13 @@ export const effectiveToolSchemaJson = internalQuery({
   },
 });
 
-/** Records a discovery outside of an install (activation, update, refresh: #275). Returns the tools it wrote or dropped. */
+/** Records a discovery outside of an install (activation, update, refresh: #275): the tools of the servers that answered, and the state of every server asked (#268). Returns the tools it wrote or dropped. */
 export const recordDiscovery = internalMutation({
-  args: { instanceId: v.string(), templateId: v.string(), discovered: v.array(discoveredServerV) },
-  handler: async (ctx, { instanceId, templateId, discovered }) => {
+  args: { instanceId: v.string(), templateId: v.string(), discovered: v.array(discoveredServerV), states: v.optional(v.array(serverStateV)) },
+  handler: async (ctx, { instanceId, templateId, discovered, states }) => {
     const changed: string[] = [];
     for (const { server, tools } of discovered) changed.push(...(await storeNativeTools(ctx, { instanceId, templateId, server }, tools)));
+    await writeServerStates(ctx, { instanceId, templateId }, states ?? []);
     return changed;
   },
 });

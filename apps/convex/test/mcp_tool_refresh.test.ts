@@ -17,6 +17,7 @@ const STRANGER = { name: "X", email: "x@e.com", tokenIdentifier: "test|x-refresh
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../template_install_local.ts": () => import("../template_install_local.js"),
+  "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
   "../project_agents_node.ts": () => import("../project_agents_node.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../project_templates.ts": () => import("../project_templates.js"),

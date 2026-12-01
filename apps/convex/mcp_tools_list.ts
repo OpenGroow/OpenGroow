@@ -9,9 +9,12 @@ export type NativeTool = {
   outputSchemaJson?: string;
 };
 
-/** Why a server could not be read. `retryable`: asking again later may succeed (unreachable, 5xx, timeout, 429). */
+/**
+ * Why a server could not be read. `retryable`: asking again later may succeed (unreachable, 5xx, timeout, 429).
+ * `authRequired`: the server answered 401/403, which only credentials can change (#268).
+ */
 export class McpDiscoveryError extends Error {
-  constructor(message: string, readonly retryable: boolean) {
+  constructor(message: string, readonly retryable: boolean, readonly authRequired = false) {
     super(message);
     this.name = "McpDiscoveryError";
   }
@@ -118,7 +121,7 @@ async function post(url: string, session: Session, method: string, params?: Reco
     clearTimeout(timeout);
   }
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403) throw new McpDiscoveryError(`the server refused the request (HTTP ${response.status})`, false);
+    if (response.status === 401 || response.status === 403) throw new McpDiscoveryError(`the server refused the request (HTTP ${response.status})`, false, true);
     if (response.status >= 500 || response.status === 408 || response.status === 429) {
       throw new McpDiscoveryError(`the server failed (HTTP ${response.status})`, true);
     }

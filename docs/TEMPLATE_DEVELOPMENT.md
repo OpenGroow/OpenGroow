@@ -291,6 +291,33 @@ OpenGroow reads the tool schemas of a version 4 production server again, with `t
 - An unchanged schema writes nothing. A changed one replaces the cache row and adds a row to `mcpToolSchemaHistory` (the new fingerprint and the `previousFingerprint`; the first discovery adds one without a previous). `readFingerprintHistory` lists them oldest first.
 - A refresh that fails (server unreachable, malformed answer, a declared tool or an override target no longer listed) leaves the cache as it was and reports the error. A version 3 Template has nothing to refresh.
 
+#### Discovery lifecycle and states (#268)
+
+An authenticated MCP often cannot be read before the user has given the Agent its `apiKey`. The Template therefore installs first, credentials follow, and discovery runs again authenticated. One policy serves every path (`addFromFolder`, `addFromGit`, `addFromHub`, `linkFromFolder`, the public `project_templates.install`, activation, update, manual refresh).
+
+| Step | What runs | Where |
+|---|---|---|
+| Install (folder, Git, hub, linked folder) | One attempt per production server, with the manifest headers (and the Agent's key if the Agent already exists). The result is stored with the Template, in the same mutation. | action, before the mutation |
+| `project_templates.install` (self-host folder) | A mutation cannot call an MCP: it records `discovery_pending` per production server and schedules `refreshTemplateTools`, the same discovery as activation. | mutation + scheduled action |
+| Agent creation and configuration | The `apiKey` is part of the Agent config (`activateAgent`); nothing is discovered yet. | |
+| Activation | Discovery again, authenticated with `Bearer <apiKey>` (scheduled, never blocks the activation). The key is sent for the call only and never stored. | `activateAgent` |
+| Update applied | Same scheduled refresh. | `applyUpdate` |
+| Manual refresh | Same, returns the outcome. | `refreshProductionTools` |
+
+States, per Agent (project + Template) and production server, table `mcpDiscoveryStates` (no credential, no schema in it):
+
+- `discovery_pending`: installed by `project_templates.install`, discovery scheduled.
+- `credentials_required`: the server answered 401/403 and the Agent has no key. The install **succeeds**, the cache is empty, and this state says why.
+- `credentials_rejected`: 401/403 with the Agent's key.
+- `unreachable`: network error, timeout, 5xx, 429 (retryable). `invalid_answer`: malformed `tools/list` (not retryable). `tool_missing`: a declared tool or an override target is not exposed.
+- `ready`: the tools are cached.
+
+Install refuses (nothing written, no half install) on `unreachable`, `invalid_answer` and `tool_missing`, as before; a retryable refusal says "retry later". An auth answer never refuses an install. At refresh, a failure keeps the previous cache; an `unreachable` answer leaves a `ready` server `ready` (it records `lastError`), the other failures move the state.
+
+The production capability is usable only when every production server is `ready`: `readProductionStatus` (and the public query `mcp_discovery_state.productionStatus`) answers `{ applicable, usable, servers }`; a version 3 Template is `applicable: false`. The dispatcher already refuses version 4 runs; later steps must check `usable`.
+
+A linked folder is saved again and again. Discovery runs only for a production server whose discovery-relevant declaration changed since a settled answer (`ready`, `credentials_required`, `credentials_rejected`): the digest covers the `mcpServers` entry (URL, transport, headers), the production blocks that use the server and the Schema Override files they name. An unchanged declaration makes no network call and a failing server never blocks saving it. The other install paths always discover (an install is deliberate). A key the Agent gained since a `credentials_required` answer makes that server worth asking again.
+
 ### Outdated versions
 
 A Template version stored under `schemaVersion: 1` or `2` is **outdated** (since version 3 a new Run starts from version 3 or above only). It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a package under version 1 or 2. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.
