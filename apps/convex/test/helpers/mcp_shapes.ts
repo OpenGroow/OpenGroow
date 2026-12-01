@@ -48,16 +48,12 @@ export const SHAPES: McpShape[] = [
 
 export const toolOf = (shape: McpShape, name: string): FakeTool => shape.tools.find((t) => t.name === name)!;
 
-// The fixture's recipe holds a `$generate` marker, which Convex cannot store (a later ticket of the programme).
-const RECIPE = "recipes/generate_image/product-photo.yml";
 const PROFILE = "profiles/opengroow.yml";
 const OVERRIDE_FILES = ["schemas/generate_image.input.json", "schemas/generate_image.output.json"];
 
-/** The shape's package as the install receives it: its own name and version, a storable recipe, optional Schema Overrides. */
+/** The shape's package as the install receives it: its own name and version, the unmodified recipe, optional Schema Overrides. */
 export function shapeFiles(shape: McpShape, options: { version?: string; withOverrides?: boolean; editProfile?: (yaml: string) => string } = {}): PackageFile[] {
   let files = withFile(readClawPackageFixture(shape.fixture), "package.json", JSON.stringify({ name: shape.templateId, version: options.version ?? "1.0.0", openclaw: { claw: "CLAW.md" } }));
-  const recipe = files.find((f) => f.path === RECIPE)!.content;
-  files = withFile(files, RECIPE, recipe.replace(/ {2}prompt:\n {4}\$generate: .*\n/, "  prompt: A premium product photograph.\n"));
   let profile = files.find((f) => f.path === PROFILE)!.content;
   if (options.withOverrides) {
     for (const path of OVERRIDE_FILES) files = withFile(files, path, readClawPackageFixture("generic-overrides").find((f) => f.path === path)!.content);

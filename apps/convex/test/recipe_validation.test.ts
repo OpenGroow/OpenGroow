@@ -6,6 +6,7 @@ import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
 import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp";
+import { toWireRecipe } from "../technical_recipe_codec";
 
 // The Recipe Editor's save and the validation record (ADR-092, #238): the MCP validates, the Version and its accepted
 // record are inserted together, a validation is append-only and separate, and a version without an accepted record is
@@ -86,6 +87,17 @@ describe("saving a Technical Recipe", () => {
     const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
     expect(stored).toMatchObject({ technicalRecipe: GOOD, instructions: "Write a calm hook.", constraints: ["No dialogue"] });
     expect(await records(t, recipeId)).toEqual([expect.objectContaining({ version: 2, status: "accepted", schemaVersion: "1" })]);
+  });
+
+  it("hands the production MCP the recipe as written, not its wire form, and stores the wire form", async () => {
+    const { t, owner, recipeId } = await setup();
+    const fake = stubProductionMcp({ schemaVersion: "1" });
+    const written = { prompt: { $generate: "Write a hook" }, scenes: [{ layout: "full" }] };
+    expect(await save(owner, recipeId, toWireRecipe(written))).toMatchObject({ ok: true, version: 2 });
+    expect(fake.calls.find((c) => c.tool === "validate_recipe")?.args).toEqual({ recipe: written });
+    const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
+    expect(JSON.stringify(stored.technicalRecipe)).not.toContain('"$generate"');
+    expect(stored.technicalRecipe).toEqual(toWireRecipe(written));
   });
 
   it("a rejection inserts nothing and shows the issues as reported", async () => {

@@ -179,6 +179,36 @@ describe("a server that wants a session", () => {
 });
 });
 
+// What the cache stores is the schema the server sent, whatever its keys: JSON Schema keywords, underscore keys, an empty
+// key, non-ASCII keys, a key that looks like our own escape. Read back it equals what was sent, and the fingerprint is
+// the sha256 of that exact (canonical) schema, computed here independently of the code under test.
+describe("the schema cache keeps arbitrary keys exactly", () => {
+  const EXOTIC = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://example.com/schemas/tool",
+    $comment: "kept",
+    $anchor: "root",
+    $vocabulary: { "https://example.com/vocab": true },
+    type: "object",
+    properties: { prompt: { type: "string" }, size: { $ref: "#/$defs/size" }, _internal: { type: "string" }, "": { type: "null" }, prénom: { type: "string" }, "~$ref": { type: "string" }, "%u0024": { type: "string" } },
+    $defs: { size: { enum: ["s", "m"] }, _private: { const: 1 } },
+  };
+  const sha256 = async (text: string) => `sha256:${Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toString("hex")}`;
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value) ? value.map(sorted) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)])) : value;
+
+  it("returns the exact input schema and fingerprints it from the exact schema", async () => {
+    const shape = SHAPES[0]!;
+    stubToolsListMcp({ tools: shape.tools.map((tool) => (tool.name === "generate_image" ? { ...tool, inputSchema: EXOTIC, outputSchema: undefined } : tool)) });
+    const t = await seed();
+    await addFromGit(t, shapeFiles(shape));
+    const json = await t.run(async (ctx) => JSON.stringify(await readEffectiveToolSchema(ctx, { instanceId: PROJECT, templateId: shape.templateId, server: shape.server, tool: "generate_image" })));
+    const read = JSON.parse(json) as NonNullable<Awaited<ReturnType<typeof readEffectiveToolSchema>>>;
+    expect(read.input).toEqual(EXOTIC);
+    expect(read.fingerprint).toBe(await sha256(JSON.stringify({ input: sorted(EXOTIC) })));
+  });
+});
+
 function readV3(): PackageFile[] {
   return withFile(readClawPackageFixture("production"), "package.json", JSON.stringify({ name: "@example/production", version: "1.0.0", openclaw: { claw: "CLAW.md" } }));
 }

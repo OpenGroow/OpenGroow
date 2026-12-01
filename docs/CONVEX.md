@@ -17,3 +17,11 @@ If a Convex-related module needs Node APIs such as `node:fs`, `node:path`, `node
 - make browser/client/dashboard code import only the shared or type-only subpath
 
 Do not expose Node-only imports from a package entrypoint that is also consumed by the dashboard or other bundled frontend code, otherwise the bundler may try to resolve those modules in the wrong runtime.
+
+## Field names Convex refuses
+
+Convex refuses a stored or transported field name that starts with `$` or `_` (and a record key that is empty or not printable ASCII). Two kinds of JSON hold such keys: a Technical Recipe (`$generate`, `$recipeRef`, ADR-094) and a JSON Schema (`$ref`, `$defs`, `$schema`, `$id`).
+
+- A JSON Schema read from an MCP or shipped as a Schema Override is stored as a **JSON string** (`mcpToolSchemas.*SchemaJson`, canonical, sorted keys) and parsed on read. It is never altered; its fingerprint is the sha256 of that canonical text.
+- A Technical Recipe is stored in its **wire form**: the same object with its keys escaped by `escapeKeys` (`@opengroow/agent-templates/key-codec`, reversible, the identity when no key needs it). Escape exactly once where a recipe enters Convex (`toWireRecipe`, `apps/convex/technical_recipe_codec.ts`); decode (`fromWireRecipe`) only where the recipe is handed to someone who reads inside it (the production MCP). Code in between treats it as opaque.
+- A test that reads such a value across `t.run` returns JSON text and parses it outside.

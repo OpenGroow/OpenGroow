@@ -9,6 +9,7 @@ import { isRecipeTarget } from "./production_recipe_rules.js";
 import { findSnapshot, toClawFiles } from "./template_registry_store.js";
 import { internal } from "./_generated/api.js";
 import { isVersionUsable, productionOf } from "./recipe_validation_reads.js";
+import { toWireRecipe } from "./technical_recipe_codec.js";
 
 // Provisioning of Bundled Recipes (ADR-091): the one idempotent function that makes a Project's recipes match what
 // its current Template version ships. Called by every install path, on applying a staged update, on Agent
@@ -61,7 +62,9 @@ export async function provisionBundledRecipes(
 
   for (const recipe of declared) {
     const key = `${recipe.missionType}::${recipe.id}`;
-    const content = cleanContent(recipe);
+    // The Technical Recipe is stored in its wire form (it may hold `$generate` markers); the latest stored version already is.
+    const clean = cleanContent(recipe);
+    const content = clean.technicalRecipe === undefined ? clean : { ...clean, technicalRecipe: toWireRecipe(clean.technicalRecipe) };
     const existing = bundled.get(key);
     bundled.delete(key);
     if (!existing) {

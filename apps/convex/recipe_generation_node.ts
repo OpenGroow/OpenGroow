@@ -5,6 +5,7 @@ import { action, internalAction } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { runResultV } from "./run_result.js";
 import { technicalRecipeV } from "./schema.js";
+import { fromWireRecipe } from "./technical_recipe_codec.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
 import { validateForTarget, type ValidationOutcome } from "./recipe_validation_node.js";
 
@@ -66,7 +67,7 @@ export const createFromProposal = action({
   },
   handler: async (ctx, args): Promise<ValidationOutcome & { recipeId?: string }> => {
     await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId });
-    const verdict = await validateForTarget(ctx, args, args.technicalRecipe);
+    const verdict = await validateForTarget(ctx, args, fromWireRecipe(args.technicalRecipe));
     if ("ok" in verdict) return verdict;
     const { proposalRunId, templateId, missionType, name, description, technicalRecipe, instructions, constraints, instanceId } = args;
     const created: { recipeId: string; version: number } = await ctx.runMutation(internal.recipe_validation.insertValidatedRecipe, {

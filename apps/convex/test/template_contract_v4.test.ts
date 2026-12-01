@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates";
+import { unescapeKeys } from "@opengroow/agent-templates/key-codec";
 import schema from "../schema";
 import { getTemplateRegistry } from "../template_registry";
 import { installTemplatePackage } from "../template_install";
@@ -16,27 +17,18 @@ import {
 const PROJECT = "openclaw-contract-v4";
 const modules = { "../_generated/api.ts": () => import("../_generated/api.js") };
 
-// The fixture's recipe holds a `$generate` marker: Convex refuses a stored field name starting with "$" (the storage of
-// markers is a later ticket of the programme, ADR-094), so the server test installs it with a fixed prompt instead.
-const RECIPE = "recipes/generate_image/product-photo.yml";
-const generic = (version = "1.0.0"): PackageFile[] => {
-  const files = withFile(readClawPackageFixture("generic-sync"), "package.json", JSON.stringify({ name: "@example/image-generator", version, openclaw: { claw: "CLAW.md" } }));
-  const recipe = files.find((f) => f.path === RECIPE)!.content;
-  return withFile(files, RECIPE, recipe.replace(/ {2}prompt:\n {4}\$generate: .*\n/, "  prompt: A premium product photograph.\n"));
-};
+const generic = (version = "1.0.0"): PackageFile[] =>
+  withFile(readClawPackageFixture("generic-sync"), "package.json", JSON.stringify({ name: "@example/image-generator", version, openclaw: { claw: "CLAW.md" } }));
 
-// Same substitution for the A.2 package (#271): `$generate` storage is out of scope for step 1.
-const ASYNC_RECIPE = "recipes/produce_video/single-scene.yml";
-const composing = (): PackageFile[] => {
-  const files = readClawPackageFixture("generic-async");
-  const recipe = files.find((f) => f.path === ASYNC_RECIPE)!.content;
-  return withFile(files, ASYNC_RECIPE, recipe.replace(/ {10}text:\n {12}\$generate: .*\n/, "          text: A short headline.\n"));
-};
+const composing = (): PackageFile[] => readClawPackageFixture("generic-async");
 
 const install = (t: ReturnType<typeof convexTest>, files: PackageFile[]) =>
   t.run((ctx) => installTemplatePackage(ctx, { projectId: PROJECT, files, origin: "hub" as never }));
-const resolve = (t: ReturnType<typeof convexTest>, version?: string, templateId = "@example/image-generator") =>
-  t.run((ctx) => getTemplateRegistry(ctx).resolve(PROJECT, templateId, version));
+// A value that crosses `t.run` cannot hold a `$generate` key, so the resolved Template comes back as JSON text.
+const resolve = async (t: ReturnType<typeof convexTest>, version?: string, templateId = "@example/image-generator") => {
+  const json = await t.run(async (ctx) => JSON.stringify((await getTemplateRegistry(ctx).resolve(PROJECT, templateId, version)) ?? null));
+  return JSON.parse(json) as Awaited<ReturnType<ReturnType<typeof getTemplateRegistry>["resolve"]>>;
+};
 
 describe("installing a version 4 package", () => {
   it("installs the A.1 package with its Artifact Output and a Technical Recipe without schemaVersion", async () => {
@@ -49,10 +41,19 @@ describe("installing a version 4 package", () => {
     expect(isTemplateVersionRunnable(template.manifest)).toBe(true);
   });
 
+  it("stores the Bundled Recipe with its $generate marker and reads back exactly what the package wrote", async () => {
+    const t = convexTest(schema, modules);
+    await install(t, generic());
+    const expected = (await resolve(t))!.recipes![0]!.technicalRecipe;
+    expect(expected).toMatchObject({ prompt: { $generate: expect.any(String) } });
+    const stored = await t.run(async (ctx) => (await ctx.db.query("productionRecipeVersions").collect()).map((row) => row.technicalRecipe));
+    expect(stored).toHaveLength(1);
+    expect(unescapeKeys(stored[0])).toEqual(expected);
+  });
+
   it("stores the Schema Override files with the installed version, readable by the server", async () => {
     const t = convexTest(schema, modules);
-    const files = readClawPackageFixture("generic-overrides").map((f) => (f.path === RECIPE ? { ...f, content: f.content.replace(/ {2}prompt:\n {4}\$generate: .*\n/, "  prompt: A premium product photograph.\n") } : f));
-    await install(t, files);
+    await install(t, readClawPackageFixture("generic-overrides"));
     const overrides = (await resolve(t, undefined, "@example/image-generator-overrides"))!.manifest.missionTypes?.[0]?.production?.schemaOverrides;
     expect(overrides).toEqual({ input: "schemas/generate_image.input.json", output: "schemas/generate_image.output.json" });
     const snapshot = await t.run((ctx) => findSnapshot(ctx, PROJECT, "@example/image-generator-overrides"));
@@ -82,8 +83,7 @@ describe("installing a version 4 package", () => {
 });
 
 describe("installing the asynchronous composing package (PRD A.2)", () => {
-  const resolveAsync = (t: ReturnType<typeof convexTest>) =>
-    t.run((ctx) => getTemplateRegistry(ctx).resolve(PROJECT, "@example/video-composer"));
+  const resolveAsync = (t: ReturnType<typeof convexTest>) => resolve(t, undefined, "@example/video-composer");
 
   it("installs it with its Artifact Inputs, async lifecycle and idempotency argument", async () => {
     const t = convexTest(schema, modules);

@@ -26,7 +26,8 @@
     "./folder-files": "./src/folder-files.ts",
     "./git-archive": "./src/git-archive.ts",
     "./pinned-source": "./src/pinned-source.ts",
-    "./schema-version": "./src/schema-version.ts"
+    "./schema-version": "./src/schema-version.ts",
+    "./key-codec": "./src/key-codec.ts"
   },
   "dependencies": {
     "@opengroow/publisher-sdk": "workspace:*",

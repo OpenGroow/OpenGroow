@@ -11,6 +11,7 @@ import { getTemplateRegistry } from "./template_registry.js";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/external_job_poll_node.js";
 import { productionOf } from "./recipe_validation_reads.js";
 import { technicalRecipeV } from "./schema.js";
+import { fromWireRecipe } from "./technical_recipe_codec.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
 // revalidation, the validation of Bundled Recipes, and the Recipe Schema cache. No mutation calls an MCP: the outcome
@@ -93,7 +94,7 @@ export const warmProjectSchemas = internalAction({
   },
 });
 
-/** Asks the MCP to validate a Technical Recipe. Returns the Recipe Schema version it validated against, or the failure. */
+/** Asks the MCP to validate a Technical Recipe, given as written (not in its wire form). Returns the Recipe Schema version it validated against, or the failure. */
 async function validate(endpoint: Parameters<typeof call>[0], technicalRecipe: Record<string, unknown>): Promise<{ schemaVersion: string } | Failure> {
   let answer: unknown;
   try {
@@ -146,7 +147,7 @@ export const saveVersion = action({
     if (!target) throw new Error("Production Recipe not found");
     if (target.bundled) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template. Duplicate it to get a Custom Recipe you can change");
     const endpoint = await endpointFor(ctx, target);
-    const verdict = await validate(endpoint, args.technicalRecipe);
+    const verdict = await validate(endpoint, fromWireRecipe(args.technicalRecipe));
     if ("ok" in verdict) return verdict;
     const version: number = await ctx.runMutation(internal.recipe_validation.insertValidatedVersion, {
       instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: args.technicalRecipe,
@@ -166,7 +167,7 @@ async function revalidateVersion(ctx: ActionCtx, recipeId: Id<"productionRecipes
     throw new Error("This version has no Technical Recipe: complete the technical part and save it as a new version");
   }
   const endpoint = await endpointFor(ctx, target);
-  const verdict = await validate(endpoint, target.version.technicalRecipe);
+  const verdict = await validate(endpoint, fromWireRecipe(target.version.technicalRecipe));
   const record = (status: "accepted" | "rejected" | "stale", schemaVersion: string, issues?: Issue[]) =>
     ctx.runMutation(internal.recipe_validation.recordValidation, { recipeId, version: target.version!.version, status, schemaVersion, ...(issues ? { issues } : {}) });
   if (!("ok" in verdict)) {
