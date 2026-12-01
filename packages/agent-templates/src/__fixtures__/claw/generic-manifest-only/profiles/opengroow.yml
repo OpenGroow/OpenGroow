@@ -1,6 +1,6 @@
 # Manifest-only Template for a standard third-party MCP (ADR-094, #276): it declares the server, the tools and the
-# Artifact Output path, and nothing in the MCP changes. The MCP answers used by the tests
-# (apps/convex/test/fixtures/mcp/public-shape) are reconstructed from the publicly documented shape, not recorded.
+# Artifact Output path, and nothing in the MCP changes. It is the scaffold the Convex tests install over every MCP
+# recording (apps/convex/test/fixtures/mcp/recordings), renaming its tool to the recording's own.
 schemaVersion: 4
 category: marketing
 mcpServers:

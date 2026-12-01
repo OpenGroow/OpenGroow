@@ -1,0 +1,67 @@
+[
+  {
+    "tools": [
+      {
+        "name": "render_poster",
+        "description": "Renders a poster from a discriminated request.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "definitions": {
+            "Size": { "type": "string", "enum": ["a4", "a3"] },
+            "Point": { "type": "array", "items": [{ "type": "number" }, { "type": "number" }], "additionalItems": false },
+            "Layer": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "object", "properties": { "name": { "type": "string" }, "at": { "$ref": "#/definitions/Point" } }, "required": ["name"] }
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "const": "photo" },
+                "size": { "$ref": "#/definitions/Size" },
+                "layers": { "type": "array", "items": { "$ref": "#/definitions/Layer" } }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "const": "text" },
+                "body": { "type": "string", "pattern": "^[a-z]+\\-[0-9]+$" },
+                "color": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+              },
+              "required": ["kind", "body"],
+              "dependencies": { "color": ["body"] }
+            }
+          ]
+        },
+        "outputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "definitions": { "Failure": { "type": "object", "properties": { "isError": { "const": true }, "message": { "type": "string" } }, "required": ["isError", "message"] } },
+          "oneOf": [
+            { "type": "object", "properties": { "posterUrl": { "type": "string", "format": "uri" } }, "required": ["posterUrl"] },
+            { "$ref": "#/definitions/Failure" }
+          ]
+        },
+        "annotations": { "readOnlyHint": false }
+      }
+    ],
+    "nextCursor": "page-2"
+  },
+  {
+    "tools": [
+      {
+        "name": "list_sizes",
+        "description": "Lists the sizes the server can render.",
+        "inputSchema": { "$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "properties": {}, "additionalProperties": false },
+        "annotations": { "readOnlyHint": true }
+      }
+    ]
+  }
+]

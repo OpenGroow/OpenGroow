@@ -3,16 +3,18 @@ import { convexTest } from "convex-test";
 import { internal } from "../_generated/api";
 import schema from "../schema";
 import { getTemplateRegistry } from "../template_registry";
-import { readEffectiveToolSchema } from "../mcp_tool_schemas";
+import { readEffectiveToolSchema, schemaFingerprint } from "../mcp_tool_schemas";
+import { canonicalJson } from "../mcp_tools_list";
 import { insertInstance } from "./instance_fixture";
 import { FAKE_TOOLS_URL, stubToolsListMcp } from "./helpers/fake_tools_list_mcp";
-import { SHAPES, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes";
+import { SHAPES, changeProduceTool, pageCount, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes";
 import { readClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
 // Native tool discovery at install (ADR-094, #273): installing a version 4 Template calls `tools/list` on its production
 // server from Convex, caches the native schemas with a fingerprint and an origin, and refuses an install the server
 // cannot honour. The seam is the install action against a fake MCP that answers only `tools/list`, run over every MCP
-// shape of helpers/mcp_shapes.ts (our synthetic fake and the one reconstructed from a public MCP shape).
+// shape of helpers/mcp_shapes.ts: each recording of fixtures/mcp/recordings (replayed with its own cursors) and each
+// synthetic shape (reconstructed, NOT a recording).
 const PROJECT = "openclaw-discovery";
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -22,6 +24,31 @@ const modules = {
   "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
   "../recipe_validation.ts": () => import("../recipe_validation.js"),
 };
+const DRAFT_07 = "http://json-schema.org/draft-07/schema#";
+const DRAFT_2020 = "https://json-schema.org/draft/2020-12/schema";
+const omit = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
+/** The same content with the keys of every object (at any depth) in the opposite order. */
+function reverseKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(reverseKeys);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).reverse().map(([k, v]) => [k, reverseKeys(v)]));
+  return value;
+}
+/** The same schema with one leaf of its deepest branch changed (a string gets a suffix, a number is incremented, a boolean flipped). */
+function deepChange(value: unknown): unknown {
+  let deepest: { path: Array<string | number>; depth: number } = { path: [], depth: -1 };
+  const walk = (node: unknown, path: Array<string | number>) => {
+    if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) walk(v, [...path, Array.isArray(node) ? Number(k) : k]);
+    else if (path.length > deepest.depth) deepest = { path, depth: path.length };
+  };
+  walk(value, []);
+  const copy = structuredClone(value) as Record<string | number, unknown>;
+  let parent: Record<string | number, unknown> = copy;
+  for (const key of deepest.path.slice(0, -1)) parent = parent[key] as Record<string | number, unknown>;
+  const last = deepest.path[deepest.path.length - 1]!;
+  const leaf = parent[last];
+  parent[last] = typeof leaf === "string" ? `${leaf}-changed` : typeof leaf === "number" ? leaf + 1 : typeof leaf === "boolean" ? !leaf : "changed";
+  return copy;
+}
 const GIT_ORIGIN = { repository: "https://github.com/example/image-generator", tag: "v1.0.0", archiveDigest: `sha256:${"a".repeat(64)}` };
 
 async function seed() {
@@ -41,8 +68,8 @@ afterEach(() => {
 describe.each(SHAPES)("native tool discovery at install: $label", (shape: McpShape) => {
   const TEMPLATE = shape.templateId;
   const SERVER = shape.server;
-  const GENERATE = toolOf(shape, "generate_image");
-  const LIST_STYLES = toolOf(shape, "list_styles");
+  const GENERATE = toolOf(shape, shape.produceTool);
+  const OTHER = toolOf(shape, shape.otherTool);
   const generic = (version = "1.0.0", editProfile?: (profile: string) => string) => shapeFiles(shape, { version, editProfile });
   // A stored or returned value cannot hold a `$ref` key, so the read crosses `t.run` as JSON text.
   const effective = async (t: Awaited<ReturnType<typeof seed>>, tool: string) => {
@@ -52,41 +79,51 @@ describe.each(SHAPES)("native tool discovery at install: $label", (shape: McpSha
   const installed = (t: Awaited<ReturnType<typeof seed>>) => t.run((ctx) => getTemplateRegistry(ctx).resolve(PROJECT, TEMPLATE));
 
   it("stores the native schemas of a server that answers only tools/list, with a fingerprint and the native origin", async () => {
-    const fake = stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    const fake = stubToolsListMcp(serveShape(shape));
     const t = await seed();
     await addFromGit(t, generic());
 
-    // One `tools/list` call per page, nothing else.
-    const pages = Math.ceil(shape.tools.length / (shape.pageSize ?? shape.tools.length));
-    expect(fake.calls.map((c) => c.method)).toEqual(Array(pages).fill("tools/list"));
-    const produce = (await effective(t, "generate_image"))!;
+    // One `tools/list` call per page, nothing else, each with the cursor the previous page returned.
+    expect(fake.calls.map((c) => c.method)).toEqual(Array(pageCount(shape)).fill("tools/list"));
+    expect(fake.calls.map((c) => c.params?.cursor)).toEqual([undefined, ...(shape.pages ?? []).map((p) => p.nextCursor).filter(Boolean)].slice(0, pageCount(shape)));
+    const produce = (await effective(t, shape.produceTool))!;
     expect(produce.input).toEqual(GENERATE.inputSchema);
     expect(produce.output).toEqual(GENERATE.outputSchema);
     expect(produce.inputOrigin).toBe("native");
     expect(produce.outputOrigin).toBe("native");
     expect(produce.fingerprint).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(produce.description).toBe(GENERATE.description);
-    // A tool without an output schema is handled.
-    const styles = (await effective(t, "list_styles"))!;
-    expect(styles.output).toBeUndefined();
-    expect(styles.outputOrigin).toBeUndefined();
     expect(await effective(t, "unknown_tool")).toBeNull();
   });
 
+  it("caches every tool of the server exactly as it answered it, in the dialect it answered it", async () => {
+    stubToolsListMcp(serveShape(shape));
+    const t = await seed();
+    await addFromGit(t, generic());
+    for (const tool of shape.tools) {
+      const cached = (await effective(t, tool.name))!;
+      expect(cached.input).toEqual(tool.inputSchema);
+      expect(cached.output).toEqual(tool.outputSchema);
+      expect(cached.description).toBe(tool.description);
+      expect(cached.outputOrigin).toBe(tool.outputSchema === undefined ? undefined : "native");
+      expect(cached.fingerprint).toBe(await schemaFingerprint(JSON.stringify(tool.inputSchema), tool.outputSchema === undefined ? undefined : JSON.stringify(tool.outputSchema)));
+    }
+  });
+
   it("reads every page of a paginated tools/list", async () => {
-    stubToolsListMcp({ tools: [LIST_STYLES, GENERATE], pageSize: 1 });
+    stubToolsListMcp({ tools: [OTHER, GENERATE], pageSize: 1 });
     // (one tool per page, in the opposite order)
     const t = await seed();
     await addFromGit(t, generic());
-    expect(await effective(t, "generate_image")).not.toBeNull();
+    expect(await effective(t, shape.produceTool)).not.toBeNull();
   });
 
   it("refuses the install naming the declared tool the server does not expose", async () => {
-    stubToolsListMcp({ tools: [LIST_STYLES] });
+    stubToolsListMcp({ tools: [OTHER] });
     const t = await seed();
-    await expect(addFromGit(t, generic())).rejects.toThrow(/generate_image/);
+    await expect(addFromGit(t, generic())).rejects.toThrow(new RegExp(shape.produceTool));
     expect(await installed(t)).toBeFalsy();
-    expect(await effective(t, "list_styles")).toBeNull();
+    expect(await effective(t, shape.otherTool)).toBeNull();
   });
 
   it.each([
@@ -109,20 +146,48 @@ describe.each(SHAPES)("native tool discovery at install: $label", (shape: McpSha
     expect(await installed(t)).toBeFalsy();
   });
 
-  it("gives the same fingerprint to the same schema content, whatever the key order", async () => {
-    stubToolsListMcp({ tools: [GENERATE] });
+  it("gives the same fingerprint to the same schema content, whatever the key order at any depth", async () => {
+    stubToolsListMcp(serveShape(shape));
     const t = await seed();
     await addFromGit(t, generic());
-    const first = (await effective(t, "generate_image"))!.fingerprint;
+    const first = (await effective(t, shape.produceTool))!.fingerprint;
 
-    const reordered = { ...GENERATE, inputSchema: Object.fromEntries(Object.entries(GENERATE.inputSchema as object).reverse()) };
-    stubToolsListMcp({ tools: [reordered] });
+    stubToolsListMcp(changeProduceTool(shape, { inputSchema: reverseKeys(GENERATE.inputSchema), outputSchema: reverseKeys(GENERATE.outputSchema) }));
     await addFromGit(t, generic("1.0.1"));
-    expect((await effective(t, "generate_image"))!.fingerprint).toBe(first);
+    expect((await effective(t, shape.produceTool))!.fingerprint).toBe(first);
+    // The same content is stored as the same canonical text, whatever the order it came in.
+    const stored = await t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect()).find((r) => r.tool === shape.produceTool)!);
+    expect(stored.nativeInputSchemaJson).toBe(canonicalJson(GENERATE.inputSchema));
+    expect(stored.nativeOutputSchemaJson).toBe(canonicalJson(GENERATE.outputSchema));
+  });
 
-    stubToolsListMcp({ tools: [{ ...GENERATE, outputSchema: { type: "object" } }] });
-    await addFromGit(t, generic("1.0.2"));
-    expect((await effective(t, "generate_image"))!.fingerprint).not.toBe(first);
+  it("gives another fingerprint to any change of content, the $schema dialect included", async () => {
+    const fingerprintAfter = async (change: Parameters<typeof changeProduceTool>[1], version: string) => {
+      stubToolsListMcp(changeProduceTool(shape, change));
+      await addFromGit(t, generic(version));
+      return (await effective(t, shape.produceTool))!.fingerprint;
+    };
+    stubToolsListMcp(serveShape(shape));
+    const t = await seed();
+    await addFromGit(t, generic());
+    const first = (await effective(t, shape.produceTool))!.fingerprint;
+
+    const input = GENERATE.inputSchema as Record<string, unknown>;
+    const output = GENERATE.outputSchema as Record<string, unknown>;
+    const variants = [
+      { outputSchema: { ...output, description: "changed" } },
+      { inputSchema: { ...input, description: "changed" } },
+      { inputSchema: { ...input, $schema: input.$schema === DRAFT_07 ? DRAFT_2020 : DRAFT_07 } },
+      { outputSchema: { ...output, $schema: output.$schema === DRAFT_07 ? DRAFT_2020 : DRAFT_07 } },
+      { inputSchema: { ...omit(input, "$schema") } },
+      { inputSchema: deepChange(input) },
+    ];
+    const seen = new Set([first]);
+    for (const [index, variant] of variants.entries()) {
+      const fingerprint = await fingerprintAfter(variant, `2.0.${index}`);
+      expect(seen.has(fingerprint), `variant ${index} must change the fingerprint`).toBe(false);
+      seen.add(fingerprint);
+    }
   });
 
   it("sends the declared headers to the server but never stores them", async () => {
@@ -174,7 +239,7 @@ describe("a server that wants a session", () => {
     await addFromGit(t, generic());
     expect(seen.map((c) => c.method)).toEqual(["tools/list", "initialize", "notifications/initialized", "tools/list"]);
     expect(seen[3]!.session).toBe("session-1");
-    expect(await effective(t, "generate_image")).not.toBeNull();
+    expect(await effective(t, shape.produceTool)).not.toBeNull();
   });
 });
 });

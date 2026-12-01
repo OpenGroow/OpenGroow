@@ -585,7 +585,7 @@ Recorded against the PRD text; the implementation follows the right-hand side.
 - **Multi-key `when`**: the PRD speaks of one equality; the implementation accepts several keys as a conjunction (all must match).
 - **Overlap rule**: two Artifact Inputs are accepted together only if their `when` constrain one same property to different literals; `when` on different properties, or an input without `when`, is ambiguous and refused.
 - **`poll.arguments` is required** for `async` (the PRD examples differ on the argument name, `jobId` versus `id`; any object holding only the `{jobId}` placeholder is accepted).
-- **Fixtures are not recordings**: the third-party MCP answers used by the tests are reconstructed from a publicly documented shape (no live server was reachable). A maintainer should replace `apps/convex/test/fixtures/mcp/public-shape/tools-list.json` with a real, anonymised recording; the "real recording" criterion of #276 is only partly met until then.
+- **Recordings and synthetic shapes**: `apps/convex/test/fixtures/mcp/recordings/` holds real, anonymised `tools/list` answers (one JSON file each, run through every discovery, cache, override and refresh test; see its README). `apps/convex/test/fixtures/mcp/synthetic/` holds reconstructed shapes, which are NOT recordings and do not count as one. The "real recording" criterion of #276 is met only by the files of `recordings/`: a standard third-party MCP recording is still to be added.
 
 ## Appendix A — Reference examples
 

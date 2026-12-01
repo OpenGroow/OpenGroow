@@ -164,7 +164,7 @@ describe("Template contract v4: the simple synchronous package", () => {
 
 describe("Template contract v4: a manifest-only package for a standard third-party MCP (#276)", () => {
   it("validates with the Template manifest alone: server, tool and Artifact Output, no file for the MCP", () => {
-    const files = readClawPackageFixture("generic-public-shape");
+    const files = readClawPackageFixture("generic-manifest-only");
     expect(validatePackage(files)).toEqual({ ok: true, id: "@example/media-generator", version: "1.0.0" });
     const result = clawPackageToTemplate(asRecord(files));
     if (!result.ok) throw new Error(result.reason);
