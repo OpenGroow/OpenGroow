@@ -11,7 +11,7 @@ import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
 import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import { getTemplateRegistry, runTemplateVersion } from "../template_registry.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
-import { loadProjectAgentApiKey } from "./external_job_poll_node.js";
+import { loadProjectAgentApiKey } from "./awaiting_job.js";
 import {
   MAX_PRODUCTION_SUBMIT_ATTEMPTS,
   assembleProductionManifest,

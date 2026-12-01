@@ -68,9 +68,9 @@ export const createFromProposal = action({
     await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId });
     const verdict = await validateForTarget(ctx, args, args.technicalRecipe);
     if ("ok" in verdict) return verdict;
-    const { proposalRunId, templateId, missionType, name, description, technicalRecipe, instructions, constraints, instanceId } = args;
+    const { proposalRunId, templateId, missionType, name, description, instructions, constraints, instanceId } = args;
     const created: { recipeId: string; version: number } = await ctx.runMutation(internal.recipe_validation.insertValidatedRecipe, {
-      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe, instructions, constraints, schemaVersion: verdict.schemaVersion,
+      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe: verdict.recipe, instructions, constraints, schemaVersion: verdict.schemaVersion,
     });
     return { ok: true, version: created.version, schemaVersion: verdict.schemaVersion, recipeId: created.recipeId };
   },

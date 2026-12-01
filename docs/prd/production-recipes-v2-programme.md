@@ -37,7 +37,7 @@ C1, C2, C3 and C6 run in parallel once C0 is accepted (C1 and C3 can start befor
 
 ## Reference case and roadmap
 
-`video-mcp/docs/reference-cases/reference-case-letter-video` is the permanent reference case of the Generic Video MCP. Its missing capabilities (speech, captions, audio engine, audio-driven durations, graphic primitives, Content constraints) are the roadmap items R1 to R6 of video-mcp; none blocks C0 to C10. The former product-specific Template (the private hub, `packages/video-demo`) is retired by C9, see `groowhub/docs/prd/video-and-demo-templates.md`.
+`video-mcp/docs/reference-cases/reference-case-letter-video` is the permanent reference case of the Video MCP. Its missing capabilities (speech, captions, audio engine, audio-driven durations, graphic primitives, Content constraints) are the roadmap items R1 to R6 of video-mcp; none blocks C0 to C10. The former product-specific Template (the private hub, `packages/video-demo`) is retired by C9, see `groowhub/docs/prd/video-and-demo-templates.md`.
 
 ## Capability parity gate
 
@@ -46,7 +46,7 @@ Interfaces break, creative capabilities do not. `demo-video-mcp/docs/prd/capabil
 ## Cross-repository acceptance
 
 - A script alone can produce a `chat-mock` and a `letter-capture` Video on demo-video-mcp.
-- A Generic Video Agent produces a Video from a Brief with a Bundled or Custom recipe through video-mcp.
+- A Video Agent produces a Video from a Brief with a Bundled or Custom recipe through video-mcp.
 - A Project whose video-mcp catalogue contains a recipe combining a generated clip and a delegated demo sees it provisioned as a Provided Recipe, validates it and produces it.
 - Withdrawing a recipe from a catalogue keeps its identity, pauses its Schedules and never turns it into Custom.
 - The shared suite is green on the fake and on both real servers.

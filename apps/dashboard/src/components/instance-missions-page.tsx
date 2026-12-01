@@ -100,7 +100,7 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
   // A creative Mission type requires a Production Recipe (ADR-091): nothing is preselected, there is no fallback to
   // another one and no empty choice.
   const isCreative = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.kind === "creative";
-  const { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
+  const { offeredRecipes, unavailableRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
     instanceId,
     templateId: effectiveTemplateId,
     type: type.trim(),
@@ -376,7 +376,7 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
               onRawModeChange={setRawPayloadMode}
             />
 
-            {isCreative ? <RecipeField recipes={offeredRecipes} value={chosenRecipeId} onChange={setRecipeId} /> : null}
+            {isCreative ? <RecipeField instanceId={instanceId} recipes={offeredRecipes} unavailable={unavailableRecipes} value={chosenRecipeId} onChange={setRecipeId} /> : null}
 
             <MissionBriefField value={brief} onChange={setBrief} />
 

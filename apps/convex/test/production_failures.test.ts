@@ -70,7 +70,7 @@ const studio = fixtureTemplate(TEMPLATE, {
     make_clip: {
       produce_clip: {
         server: "studio",
-        mcpTool: "get_run_status",
+        mcpTool: "get_job_status",
         statusField: "status",
         terminalStates: { completed: ["completed"], failed: ["failed"] },
         resultStatus: "needs_human_review",
@@ -83,7 +83,7 @@ const studio = fixtureTemplate(TEMPLATE, {
 });
 
 /** An error envelope of the MCP error contract v1, answered the way a tool answers an `isError` call. */
-type Reply = { envelope: Json } | { http: number } | { text: string };
+type Reply = { envelope: Json } | { http: number } | { text: string } | { answer: Json };
 const failing = (errorCategory: string, errorCode: string, extra: Json = {}): Reply => ({
   envelope: { isError: true, errorCategory, errorCode, message: errorCode, ...extra },
 });
@@ -118,8 +118,8 @@ function fakeProductionMcp(script: Record<string, Reply[]> = {}) {
         if (!keys.has(key)) keys.set(key, `job-${keys.size + 1}`);
         return ok({ jobId: keys.get(key) });
       }
-      case "get_run_status":
-        return ok({ status: "completed" });
+      case "get_job_status":
+        return ok({ jobId: args.jobId, status: "completed" });
       case "get_video":
         return ok(MEDIA);
       default:
@@ -134,6 +134,7 @@ function fakeProductionMcp(script: Record<string, Reply[]> = {}) {
       calls.push({ tool: params.name, args: params.arguments });
       const reply = script[params.name]?.shift();
       if (reply === undefined) return json(200, { result: normal(params.name, params.arguments) });
+      if ("answer" in reply) return json(200, { result: ok(reply.answer) });
       if ("http" in reply) return json(reply.http, {});
       if ("text" in reply) return json(200, { result: { isError: true, content: [{ type: "text", text: reply.text }] } });
       return json(200, { result: { isError: true, content: [{ type: "text", text: JSON.stringify(reply.envelope) }] } });
@@ -274,7 +275,7 @@ describe("production failures by class", () => {
     ["a recipe the MCP refuses", failing("validation", "recipe_invalid"), "recipe_invalid"],
     ["a schema version mismatch", failing("conflict", "schema_version_mismatch", { details: { schemaVersion: "2" } }), "schema_version_mismatch"],
     ["an answer that cannot be read", { text: "<html>gateway</html>" } as Reply, "production_failed"],
-    ["an idempotency conflict", failing("conflict", "idempotency_conflict"), "production_failed"],
+    ["an idempotency conflict", failing("conflict", "idempotency_conflict"), "idempotency_conflict"],
   ])("fails the Run for %s, never starting the Agent again", async (_name, reply, code) => {
     const { t, mcp, runId } = await dispatched({ validate_manifest: [reply] });
     await agentWrites(t, runId, GOOD);
@@ -513,3 +514,140 @@ describe("production failures by class", () => {
     expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: SCHEMA_VERSION })]);
   });
 });
+
+describe("production Job, contract v2", () => {
+  useTemplateRegistry([PROJECT], [studio]);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const transientJobFailure: Reply = {
+    answer: {
+      jobId: "job-1",
+      status: "failed",
+      error: { errorCode: "provider_unavailable", errorCategory: "external_api", isRetryable: true, retry: { afterSeconds: 0 } },
+    },
+  };
+  const poll = async (t: T) => await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
+  async function awaitingJob(script: Record<string, Reply[]>) {
+    const t = convexTest(schema, modules);
+    const seeded = await seedPendingRun(t, "make_clip");
+    const mcp = fakeProductionMcp(script);
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    await agentWrites(t, seeded.runId, GOOD);
+    expect((await runOf(t, seeded.runId)).status).toBe("awaiting_job");
+    return { t, mcp, ...seeded };
+  }
+  const releaseRetryWindow = (t: T, runId: Id<"runs">) =>
+    t.run(async (ctx) => {
+      const run = (await ctx.db.get(runId))!;
+      await ctx.db.patch(runId, { production: { ...run.production!, retryNotBefore: Date.now() - 1 } });
+    });
+
+  it("follows the Job with get_job_status, then takes the video from get_video, never from the former tools", async () => {
+    const { t, mcp, runId } = await awaitingJob({});
+    await poll(t);
+    expect(mcp.called("get_job_status").map((c) => c.args)).toEqual([{ jobId: "job-1" }]);
+    expect(mcp.called("get_video").map((c) => c.args)).toEqual([{ jobId: "job-1" }]);
+    expect(mcp.called("get_run_status")).toEqual([]);
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("completed");
+    const artifact = run.result && "artifact" in run.result ? run.result.artifact : undefined;
+    expect(artifact?.publishable).toMatchObject({ videoUrl: MEDIA.videoUrl });
+  });
+
+  it("waits while the Job is pending or running, and while the video is not ready", async () => {
+    const { t, mcp, runId } = await awaitingJob({
+      get_job_status: [{ answer: { jobId: "job-1", status: "pending" } }, { answer: { jobId: "job-1", status: "running" } }],
+      get_video: [failing("not_found", "video_not_ready")],
+    });
+    await poll(t);
+    await poll(t);
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+    expect(mcp.called("get_video")).toEqual([]);
+    await poll(t);
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+    expect(mcp.called("get_video")).toHaveLength(1);
+    await poll(t);
+    expect((await runOf(t, runId)).status).toBe("completed");
+  });
+
+  it("refuses a server that answers the submission with the v1 vocabulary", async () => {
+    const t = convexTest(schema, modules);
+    const { runId } = await seedPendingRun(t, "make_clip");
+    fakeProductionMcp({ produce_clip: [{ answer: { runId: "run-1", deduplicated: false } }] });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    await agentWrites(t, runId, GOOD);
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("former contract (v1)");
+  });
+
+  it("refuses a server that does not expose get_job_status", async () => {
+    const { t, runId } = await awaitingJob({});
+    vi.unstubAllGlobals();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, status: 200, statusText: "OK", headers: { get: () => "application/json" }, json: async () => ({ error: { message: "Unknown tool: get_job_status" } }) })),
+    );
+    await poll(t);
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("former contract (v1)");
+  });
+
+  it("starts a new attempt under a new key when a Job ended failed with a retryable error, once the delay has passed", async () => {
+    // A failed Job stays failed: the Run reads it again after the delay, then follows the new Job.
+    const { t, mcp, runId } = await awaitingJob({ get_job_status: [transientJobFailure, transientJobFailure] });
+    await poll(t);
+    // The failure is final for job-1; the new attempt waits for its delay and consumes nothing yet.
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+    expect(mcp.called("produce_clip")).toHaveLength(1);
+
+    await releaseRetryWindow(t, runId);
+    await poll(t);
+    expect(mcp.called("produce_clip").map((c) => c.args.idempotencyKey)).toEqual([runId, `${runId}:2`]);
+    expect((await runOf(t, runId)).mcpJob?.jobId).toBe("job-2");
+    expect((await runOf(t, runId)).production?.jobAttempts).toBe(2);
+
+    await poll(t);
+    expect(mcp.called("get_job_status").at(-1)?.args).toEqual({ jobId: "job-2" });
+    expect((await runOf(t, runId)).status).toBe("completed");
+  });
+
+  it("starts one new Job when two ticks meet the same failed Job at once", async () => {
+    const { t, mcp, runId } = await awaitingJob({ get_job_status: [transientJobFailure, transientJobFailure, transientJobFailure] });
+    await poll(t);
+    await releaseRetryWindow(t, runId);
+    await Promise.all([poll(t), poll(t)]);
+    // The server is idempotent per key: both submissions carry the same key and so name the same Job.
+    expect(new Set(mcp.called("produce_clip").map((c) => c.args.idempotencyKey))).toEqual(new Set([runId, `${runId}:2`]));
+    const run = await runOf(t, runId);
+    expect(run.mcpJob?.jobId).toBe("job-2");
+    expect(run.production?.jobAttempts).toBe(2);
+  });
+
+  it("stops after a bounded number of attempts", async () => {
+    // Each poll before a new attempt reads the failure again, so every Job answers twice.
+    const failing3: Reply[] = [0, 0, 1, 1, 2, 2, 3, 3].map((i) => ({ answer: { ...(transientJobFailure as { answer: Json }).answer, jobId: `job-${i + 1}` } }));
+    const { t, mcp, runId } = await awaitingJob({ get_job_status: failing3 });
+    for (let i = 0; i < 6; i++) {
+      await poll(t);
+      if ((await runOf(t, runId)).status === "awaiting_job") await releaseRetryWindow(t, runId);
+    }
+    expect(mcp.called("produce_clip")).toHaveLength(3);
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(run.errorMessage).toContain("provider_unavailable");
+  });
+
+  it("never starts a new attempt for an error the server does not mark retryable", async () => {
+    const { t, mcp, runId } = await awaitingJob({
+      get_job_status: [{ answer: { jobId: "job-1", status: "failed", error: { errorCode: "recipe_invalid", errorCategory: "validation", isRetryable: false } } }],
+    });
+    await poll(t);
+    expect((await runOf(t, runId)).status).toBe("failed");
+    expect(mcp.called("produce_clip")).toHaveLength(1);
+  });
+});
+

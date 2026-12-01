@@ -3,6 +3,7 @@ import type { QueryCtx } from "./_generated/server.js";
 import { boundedLimit } from "./planning_reads.js";
 import { MAX_GENERATION_SOURCES, isReadableSource, runningGenerationRun } from "./recipe_generation_shared.js";
 import { latestVersion } from "./production_recipe_reads.js";
+import { availabilityOf, originOf } from "./production_recipes.js";
 import { productionOf } from "./recipe_validation_reads.js";
 import { getTemplateRegistry } from "./template_registry.js";
 
@@ -113,6 +114,8 @@ export async function getProductionRecipe(ctx: QueryCtx, scope: Scope, args: Rec
     description: recipe.description,
     templateId: recipe.templateId,
     missionType: recipe.missionType,
+    ...originOf(recipe),
+    ...availabilityOf(recipe),
     latestVersion: version ? { version: version.version, prompt: version.prompt, technicalRecipe: version.technicalRecipe, instructions: version.instructions, constraints: version.constraints, createdAt: version.createdAt } : null,
   };
 }

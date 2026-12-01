@@ -36,6 +36,7 @@ export type McpFailureClass =
   | "recipe_invalid"
   | "content_invalid"
   | "schema_version_mismatch"
+  | "idempotency_conflict"
   | "transient"
   | "other";
 
@@ -57,10 +58,16 @@ export function classifyMcpFailure(err: unknown): McpFailureClass {
     if (env.errorCategory === "conflict" && env.errorCode === "schema_version_mismatch") {
       return "schema_version_mismatch";
     }
+    if (env.errorCategory === "conflict" && env.errorCode === "idempotency_conflict") return "idempotency_conflict";
     if ((env.errorCategory === "external_api" || env.errorCategory === "database") && env.isRetryable === true) {
       return "transient";
     }
     return "other";
   }
   return isNetworkFailure(err) ? "transient" : "other";
+}
+
+/** The explicit refusal of a server that answers with the v1 vocabulary (`runId`, `get_run_status`, no `revision`...). */
+export function v1ContractMessage(detail: string): string {
+  return `The production server speaks the former contract (v1): ${detail}. Only contract v2 is supported (jobId, get_job_status, get_video, revision, resolved recipes): update the server`;
 }

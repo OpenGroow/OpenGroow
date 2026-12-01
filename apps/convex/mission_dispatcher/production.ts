@@ -137,6 +137,12 @@ export function decideProductionFailure(
         code: "schema_version_mismatch",
         message: `The recipe was written for another version of the production service's schema: ${reason}. Update the recipe, then retry.`,
       };
+    case "idempotency_conflict":
+      return {
+        type: "fail",
+        code: "idempotency_conflict",
+        message: `The production service already holds a different manifest under this Run's key: ${reason}. Retry the Mission to start a new Run.`,
+      };
     default:
       return { type: "fail", code: "production_failed", message: `The production failed: ${reason}` };
   }
