@@ -1,3 +1,4 @@
+import { technicalRecipeText } from "./technical_recipe.js";
 import type { Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 
@@ -29,7 +30,7 @@ export async function traceProduction(ctx: Pick<QueryCtx, "db">, publicationId: 
           recipeId: snapshot.recipeId,
           recipeName: snapshot.recipeName,
           version: snapshot.version,
-          technicalRecipe: snapshot.technicalRecipe ?? null,
+          technicalRecipe: snapshot.technicalRecipe === undefined ? null : technicalRecipeText(snapshot.technicalRecipe),
           schemaVersion: snapshot.schemaVersion ?? null,
           versionFound: version !== null,
         }

@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { runResultV } from "./run_result.js";
-import { technicalRecipeV } from "./schema.js";
+import { technicalRecipeTextV } from "./schema.js";
 import { parseTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
 import { validateForTarget, type ValidationOutcome } from "./recipe_validation_node.js";
@@ -61,7 +61,7 @@ export const createFromProposal = action({
     missionType: v.string(),
     name: v.string(),
     description: v.string(),
-    technicalRecipe: technicalRecipeV,
+    technicalRecipe: technicalRecipeTextV,
     instructions: v.string(),
     constraints: v.array(v.string()),
   },

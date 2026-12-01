@@ -269,7 +269,12 @@ const runSharedFields = {
  * A Technical Recipe (ADR-092, ADR-094): the production MCP's own JSON object, stored as JSON text (canonical, see
  * technical_recipe.ts) because its fixed values are native tool arguments whose keys (`_meta`, `$ref`) Convex may refuse.
  */
-export const technicalRecipeV = v.string();
+// Compatibility: text (current) or object (legacy rows written before 2026-12, and deployments that already hold them).
+// Every read goes through parseTechnicalRecipe; every new write stores the canonical text. No bulk migration.
+export const technicalRecipeV = v.union(v.string(), v.record(v.string(), v.any()));
+
+/** A Technical Recipe as a function argument or a new write: always the text. Only stored rows may still hold the legacy object. */
+export const technicalRecipeTextV = v.string();
 
 /** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
 export const validationIssuesV = v.optional(v.array(v.any()));

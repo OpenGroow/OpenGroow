@@ -8,7 +8,7 @@ import { ownedRecipe } from "./production_recipe_reads.js";
 import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } from "./production_recipes.js";
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { technicalRecipeV, validationIssuesV } from "./schema.js";
+import { technicalRecipeTextV, validationIssuesV } from "./schema.js";
 import { latestValidation, productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
 
 // Validation of Recipe Versions by the production MCP (ADR-092, #238). The record is append-only and separate from
@@ -92,7 +92,7 @@ export const insertValidatedVersion = internalMutation({
   args: {
     instanceId: v.string(),
     recipeId: v.id("productionRecipes"),
-    technicalRecipe: technicalRecipeV,
+    technicalRecipe: technicalRecipeTextV,
     schemaVersion: v.string(),
     instructions: v.string(),
     constraints: v.array(v.string()),
@@ -268,7 +268,7 @@ export const insertValidatedRecipe = internalMutation({
     missionType: v.string(),
     name: v.string(),
     description: v.string(),
-    technicalRecipe: technicalRecipeV,
+    technicalRecipe: technicalRecipeTextV,
     schemaVersion: v.string(),
     instructions: v.string(),
     constraints: v.array(v.string()),

@@ -12,7 +12,7 @@ import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import { getTemplateRegistry, runTemplateVersion } from "../template_registry.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 import { loadProjectAgentApiKey } from "./awaiting_job.js";
-import { parseTechnicalRecipe } from "../technical_recipe.js";
+import { parseTechnicalRecipe, type StoredTechnicalRecipe } from "../technical_recipe.js";
 import {
   MAX_PRODUCTION_SUBMIT_ATTEMPTS,
   assembleProductionManifest,
@@ -29,8 +29,8 @@ type Snapshot = {
   recipeId?: Id<"productionRecipes">;
   version?: number;
   schemaVersion?: string;
-  /** JSON text: see technical_recipe.ts. */
-  technicalRecipe?: string;
+  /** JSON text (current) or the legacy object: see technical_recipe.ts. */
+  technicalRecipe?: StoredTechnicalRecipe;
 };
 
 const SCHEMA_VERSION_MISSING =

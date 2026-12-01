@@ -47,7 +47,7 @@ describe("installing a version 4 package", () => {
     const stored = await t.run(async (ctx) => (await ctx.db.query("productionRecipeVersions").collect()).map((row) => row.technicalRecipe));
     expect(stored).toHaveLength(1);
     expect(typeof stored[0]).toBe("string");
-    expect(JSON.parse(stored[0]!)).toEqual(expected);
+    expect(JSON.parse(stored[0] as string)).toEqual(expected);
   });
 
   it("stores the Schema Override files with the installed version, readable by the server", async () => {

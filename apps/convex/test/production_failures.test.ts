@@ -144,7 +144,13 @@ function fakeProductionMcp(script: Record<string, Reply[]> = {}) {
   return { calls, called: (tool: string) => calls.filter((c) => c.tool === tool) };
 }
 
-async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
+/** A Technical Recipe as rows written before the text form hold it: an object (never a `$`/`_` key, Convex refused them). */
+const LEGACY_RECIPE = {
+  canvas: { width: 1080, height: 1920 },
+  scenes: [{ elements: [{ type: "delegated", source: { provider: "example", recipe: { id: "article-1", preset: "calm" }, type: "delegated" } }] }],
+};
+
+async function seedPendingRun(t: T, missionType: "make_clip" | "write_note", legacy = false) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     await ctx.db.insert("projectAgents", {
@@ -176,7 +182,7 @@ async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
         recipeId,
         recipeName: "Quick clip",
         version: 1,
-        ...(missionType === "make_clip" ? { technicalRecipe: serializeTechnicalRecipe(TECHNICAL_RECIPE), schemaVersion: SCHEMA_VERSION } : {}),
+        ...(missionType === "make_clip" ? { technicalRecipe: legacy ? LEGACY_RECIPE : serializeTechnicalRecipe(TECHNICAL_RECIPE), schemaVersion: SCHEMA_VERSION } : {}),
         instructions: "Write short punchy lines.",
         constraints: ["Under 40 characters"],
       },
@@ -287,6 +293,18 @@ describe("production failures by class", () => {
     expect(mcp.called("produce_clip")).toEqual([]);
     expect(await execCount(t)).toBe(1);
     expect(await runCount(t)).toBe(1);
+  });
+
+  it("reads a Recipe Snapshot written before the text form (an object) and assembles its manifest from it", async () => {
+    const t = convexTest(schema, modules);
+    const { runId } = await seedPendingRun(t, "make_clip", true);
+    const mcp = fakeProductionMcp();
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    await agentWrites(t, runId, GOOD);
+
+    expect(mcp.called("get_content_schema")[0].args.recipe).toEqual(LEGACY_RECIPE);
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+    expect(mcp.called("validate_manifest")[0].args.manifest).toMatchObject({ recipe: LEGACY_RECIPE });
   });
 
   it("submits the same stored manifest again after a transient failure, without running the Agent", async () => {

@@ -1,4 +1,4 @@
-import { serializeTechnicalRecipe } from "../technical_recipe";
+import { parseTechnicalRecipe, serializeTechnicalRecipe } from "../technical_recipe";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -183,7 +183,7 @@ describe("the Recipe Snapshot of a Mission", () => {
     const next = await createClip(owner, quick._id);
     const second = (await t.run((ctx) => ctx.db.get(next.missionId)))?.recipeSnapshot;
     expect(second).toMatchObject({ version: 2 });
-    expect(JSON.parse(second!.technicalRecipe!)).toMatchObject({ scenes: [{ durationSeconds: 12 }] });
+    expect(parseTechnicalRecipe(second!.technicalRecipe!)).toMatchObject({ scenes: [{ durationSeconds: 12 }] });
   });
 
   it("copies nothing technical for a Mission type without production", async () => {

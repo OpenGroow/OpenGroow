@@ -1,6 +1,6 @@
 "use client";
 
-import { prettyTechnicalRecipe } from "@/src/lib/technical-recipe-text";
+import { prettyTechnicalRecipe, type TechnicalRecipeValue } from "@/src/lib/technical-recipe-text";
 import { use, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,7 +28,7 @@ type Version = RecipeVersionContent & {
   version: number;
   createdAt: number;
   /** ADR-092: the complete technical configuration, absent on a version written before. */
-  technicalRecipe?: string;
+  technicalRecipe?: TechnicalRecipeValue;
   /** The latest validation record of the production server, null when it has none. */
   validation?: Validation | null;
   usable?: boolean;

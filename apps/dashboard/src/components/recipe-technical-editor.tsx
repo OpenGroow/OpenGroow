@@ -1,6 +1,6 @@
 "use client";
 
-import { prettyTechnicalRecipe } from "@/src/lib/technical-recipe-text";
+import { prettyTechnicalRecipe, type TechnicalRecipeValue } from "@/src/lib/technical-recipe-text";
 import * as React from "react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -20,7 +20,7 @@ import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
 /** `technicalRecipe` is the stored JSON text. */
-export type EditableVersion = { technicalRecipe?: string; instructions: string; constraints: string[] };
+export type EditableVersion = { technicalRecipe?: TechnicalRecipeValue; instructions: string; constraints: string[] };
 
 type Connection = "checking" | "online" | "offline";
 
@@ -65,7 +65,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
   // A recipe written before the Technical Recipe existed copies a Bundled Recipe's, to edit it here (#245).
   const legacy = initial !== undefined && initial.technicalRecipe === undefined;
   const sources = useQuery(api.production_recipes.listBundledTechnicalRecipes, open && legacy ? { instanceId, recipeId: recipeId as Id<"productionRecipes"> } : "skip") as
-    | { recipeId: string; name: string; version: number; technicalRecipe: string }[]
+    | { recipeId: string; name: string; version: number; technicalRecipe: TechnicalRecipeValue }[]
     | undefined;
   const [source, setSource] = React.useState("");
   const [technical, setTechnical] = React.useState("");

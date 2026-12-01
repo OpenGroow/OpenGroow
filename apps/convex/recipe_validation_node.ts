@@ -10,7 +10,7 @@ import { McpToolError, classifyMcpFailure, v1ContractMessage } from "./mcp_error
 import { getTemplateRegistry } from "./template_registry.js";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/awaiting_job.js";
 import { productionOf } from "./recipe_validation_reads.js";
-import { technicalRecipeV } from "./schema.js";
+import { technicalRecipeTextV } from "./schema.js";
 import { parseTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
@@ -148,7 +148,7 @@ export const saveVersion = action({
   args: {
     instanceId: v.string(),
     recipeId: v.id("productionRecipes"),
-    technicalRecipe: technicalRecipeV,
+    technicalRecipe: technicalRecipeTextV,
     instructions: v.string(),
     constraints: v.array(v.string()),
   },
