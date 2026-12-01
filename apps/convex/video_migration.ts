@@ -6,7 +6,7 @@ import { syncJobsWithAgentStatus } from "./jobs.js";
 import { pendingPlannedContents } from "./production_recipes.js";
 import { MIGRATED_TO_GENERIC_VIDEO } from "./schedule_reasons.js";
 
-// Migration to the Generic Video Agent (ADR-093, issue #257), run once per deployment:
+// Migration to the Video Agent (ADR-093, issue #257), run once per deployment:
 //   npx convex run video_migration:run '{"formerTemplateIds":["<id>", ...], "dryRun":true}'
 // then again with "dryRun":false. The former video Template ids are an argument, never a guess: the hub Templates are
 // external. Selection is by origin (a Bundled Recipe of id `freeform`) and Template, never by name; a Custom Recipe,

@@ -23,6 +23,6 @@ export function pausedReasonLabel(reason: PausedReason): string {
     case RECIPE_UNAVAILABLE:
       return "recipe unavailable";
     case MIGRATED_TO_GENERIC_VIDEO:
-      return "moved to the Generic Video Agent";
+      return "moved to the Video Agent";
   }
 }

@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 
-// Migration to the Generic Video Agent (ADR-093): the Freeform Bundled Recipes of the former video Templates are
+// Migration to the Video Agent (ADR-093): the Freeform Bundled Recipes of the former video Templates are
 // deleted, their Agents deactivated and their Schedules paused with a reason. Custom recipes and history stay.
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -104,7 +104,7 @@ describe("video migration", () => {
     expect(mission?.recipeSnapshot).toEqual({ recipeId: ids.freeform, recipeName: "Freeform", version: 1, instructions: "i", constraints: [] });
   });
 
-  it("deactivates the former Agents and leaves the Generic Video Agent", async () => {
+  it("deactivates the former Agents and leaves the Video Agent", async () => {
     const { t, ids } = await seed();
     await run(t, false);
     const status = (id: Id<"projectAgents">) => t.run(async (ctx) => (await ctx.db.get(id))?.status);
@@ -118,11 +118,11 @@ describe("video migration", () => {
     await run(t, false);
     const get = (id: Id<"schedules">) => t.run((ctx) => ctx.db.get(id));
     const onFreeform = await get(ids.schedules.onFreeform);
-    expect(onFreeform).toMatchObject({ status: "paused", pausedReason: "migrated to the Generic Video Agent" });
+    expect(onFreeform).toMatchObject({ status: "paused", pausedReason: "migrated to the Video Agent" });
     expect(onFreeform?.recipeId).toBeUndefined();
     const onCustom = await get(ids.schedules.onCustom);
-    expect(onCustom).toMatchObject({ status: "paused", pausedReason: "migrated to the Generic Video Agent", recipeId: ids.custom });
-    expect(await get(ids.schedules.ownerPaused)).toMatchObject({ pausedReason: "migrated to the Generic Video Agent", recipeId: ids.bundled });
+    expect(onCustom).toMatchObject({ status: "paused", pausedReason: "migrated to the Video Agent", recipeId: ids.custom });
+    expect(await get(ids.schedules.ownerPaused)).toMatchObject({ pausedReason: "migrated to the Video Agent", recipeId: ids.bundled });
     expect(await get(ids.schedules.generic)).toMatchObject({ status: "active", recipeId: ids.genericFreeform });
   });
 
