@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { jsonSchemaProblem } from "../../../packages/agent-templates/src/json-schema-structure";
-import { RECORDINGS, SHAPES, SYNTHETIC } from "./helpers/mcp_shapes";
-import { stubToolsListMcp } from "./helpers/fake_tools_list_mcp";
+import { RECORDINGS, SHAPES, SYNTHETIC } from "./helpers/mcp_shapes.helpers";
+import { stubToolsListMcp } from "./helpers/fake_tools_list_mcp.helpers";
 
 // Guards on the MCP fixture directory (ADR-094, #276): what counts as a recording, that none holds an identifier, and that
 // every recorded and synthetic schema is a valid schema in its own dialect.

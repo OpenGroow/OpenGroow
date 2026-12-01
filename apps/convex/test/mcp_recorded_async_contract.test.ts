@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { productionDeclarationProblem } from "../../../packages/agent-templates/src/production-contract";
-import { RECORDINGS, toolOf } from "./helpers/mcp_shapes";
+import { RECORDINGS, toolOf } from "./helpers/mcp_shapes.helpers";
 
 // The asynchronous production lifecycle (PRD 7.2) declared against the REAL tool names and schemas of a recorded native
 // video MCP (fixtures/mcp/recordings/native-video.json, a contract 2.0.0 answer). The declaration below is data written

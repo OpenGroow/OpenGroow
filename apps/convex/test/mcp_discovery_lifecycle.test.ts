@@ -4,8 +4,8 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import { getTemplateRegistry } from "../template_registry";
 import { insertInstance } from "./instance_fixture";
-import { stubToolsListMcp } from "./helpers/fake_tools_list_mcp";
-import { SHAPES, serveShape, shapeFiles } from "./helpers/mcp_shapes";
+import { stubToolsListMcp } from "./helpers/fake_tools_list_mcp.helpers";
+import { SHAPES, serveShape, shapeFiles } from "./helpers/mcp_shapes.helpers";
 import type { PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
 // Discovery lifecycle of an authenticated MCP (ADR-094, #268): a Template installs before its credentials exist, the

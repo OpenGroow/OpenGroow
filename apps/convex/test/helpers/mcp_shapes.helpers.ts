@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readClawPackageFixture, withFile, type PackageFile } from "../../../../packages/agent-templates/src/__fixtures__/claw-package";
-import type { FakeTool, RecordedPage } from "./fake_tools_list_mcp";
+import type { FakeTool, RecordedPage } from "./fake_tools_list_mcp.helpers";
 
 // The shapes of MCP server the discovery, cache, override and refresh tests run over (ADR-094, #276). A shape is data:
 // the pages a server answers to `tools/list` and the manifest-only Template package that declares it. The tests have no

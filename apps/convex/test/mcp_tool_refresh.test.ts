@@ -5,8 +5,8 @@ import schema from "../schema";
 import { offerTemplateUpdate } from "../template_registry_store";
 import { readEffectiveToolSchema, readFingerprintHistory } from "../mcp_tool_schemas";
 import { insertInstance } from "./instance_fixture";
-import { stubToolsListMcp, type FakeTool, type FakeToolsMcp } from "./helpers/fake_tools_list_mcp";
-import { SHAPES, changeProduceTool, pageCount, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes";
+import { stubToolsListMcp, type FakeTool, type FakeToolsMcp } from "./helpers/fake_tools_list_mcp.helpers";
+import { SHAPES, changeProduceTool, pageCount, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes.helpers";
 
 // Schema refresh (ADR-094, #275): discovery runs again after the install, per Agent (instance + Template), and the cache
 // keeps the fingerprint history. The seam is the public refresh action and the cache readers, against a fake MCP.
