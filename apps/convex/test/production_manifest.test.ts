@@ -70,7 +70,7 @@ const studio = fixtureTemplate(TEMPLATE, {
     make_clip: {
       produce_clip: {
         server: "studio",
-        mcpTool: "get_run_status",
+        mcpTool: "get_job_status",
         statusField: "status",
         terminalStates: { completed: ["completed"], failed: ["failed"] },
         resultStatus: "needs_human_review",
@@ -122,8 +122,8 @@ function fakeProductionMcp(opts: { onProduce?: () => Promise<void>; dropAnswerOn
         keys.set(key, { jobId, manifest });
         return ok({ jobId, deduplicated: false });
       }
-      case "get_run_status":
-        return ok({ status: "completed" });
+      case "get_job_status":
+        return ok({ jobId: args.jobId, status: "completed" });
       case "get_video":
         return ok(MEDIA);
       default:
@@ -304,7 +304,9 @@ describe("production through the Production Manifest", () => {
 
     // Polling and the publishable media fetch are the existing ones.
     await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
-    expect(mcp.called("get_run_status").map((c) => c.args)).toEqual([{ runId: "job-1" }]);
+    expect(mcp.called("get_job_status").map((c) => c.args)).toEqual([{ jobId: "job-1" }]);
+    expect(mcp.called("get_video").map((c) => c.args)).toEqual([{ jobId: "job-1" }]);
+    expect(mcp.called("get_run_status")).toEqual([]);
     await t.run(async (ctx) => {
       const run = (await ctx.db.get(runId))!;
       expect(run.status).toBe("completed");

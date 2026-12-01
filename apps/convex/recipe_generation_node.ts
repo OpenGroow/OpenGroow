@@ -5,7 +5,7 @@ import { action, internalAction } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { runResultV } from "./run_result.js";
 import { technicalRecipeV } from "./schema.js";
-import { canonicalTechnicalRecipe, parseTechnicalRecipe } from "./technical_recipe.js";
+import { parseTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
 import { validateForTarget, type ValidationOutcome } from "./recipe_validation_node.js";
 
@@ -70,9 +70,8 @@ export const createFromProposal = action({
     const verdict = await validateForTarget(ctx, args, parseTechnicalRecipe(args.technicalRecipe));
     if ("ok" in verdict) return verdict;
     const { proposalRunId, templateId, missionType, name, description, instructions, constraints, instanceId } = args;
-    const technicalRecipe = canonicalTechnicalRecipe(args.technicalRecipe);
     const created: { recipeId: string; version: number } = await ctx.runMutation(internal.recipe_validation.insertValidatedRecipe, {
-      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe, instructions, constraints, schemaVersion: verdict.schemaVersion,
+      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe: serializeTechnicalRecipe(verdict.recipe), instructions, constraints, schemaVersion: verdict.schemaVersion,
     });
     return { ok: true, version: created.version, schemaVersion: verdict.schemaVersion, recipeId: created.recipeId };
   },

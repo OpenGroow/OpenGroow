@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { Play } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { RecipeOptions } from "./production-recipe-select";
+import { recipeOptions } from "./production-recipe-select";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
@@ -31,7 +31,7 @@ export function ScheduleRecipePicker({ instanceId, schedule }: { instanceId: str
         <option value="" disabled>
           Select...
         </option>
-        <RecipeOptions recipes={offered ?? []} />
+        {recipeOptions((offered ?? []).filter((r) => r.selectable !== false))}
       </NativeSelect>
       {error ? <span role="alert" className="text-destructive">{error}</span> : null}
     </label>

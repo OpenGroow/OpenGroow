@@ -13,7 +13,7 @@ Every creative Mission references a compatible Production Recipe, enforced by th
 ## 3. Constraints
 
 - Reuse the existing recipe tables, versions and Recipe Snapshot. No new table.
-- No change to the internal structure of recipes, no Fixed/Guided/Automatic, no Production Skills, Compiler, Production Manifest redesign, generic video MCP, Recipe Testing, marketplace, Mission Fields refactor, or Planned Content → Mission.
+- No change to the internal structure of recipes, no Fixed/Guided/Automatic, no Production Skills, Compiler, Production Manifest redesign, Video MCP, Recipe Testing, marketplace, Mission Fields refactor, or Planned Content → Mission.
 - The Template migration is minimal but functional: classification, `recipes/` folder, one Default per creative type, `agentsMd` reading the recipe. No MCP or composition refactor.
 
 ## 4. Template contract (`OpenGroow` reader and `groowhub`)
@@ -23,7 +23,7 @@ Every creative Mission references a compatible Production Recipe, enforced by th
 - `recipes` is declared by creative Mission types only. They declare `recipes: [{ id, path, default? }]`: files in `recipes/` at the package root (not copied to the Agent workspace), exactly one default. A recipe file holds `name`, `description`, optional `prompt`, `instructions`, `constraints`.
 - The validator (`groowhub-cli`) checks the kind, the files, the unique ids and the single default.
 - Classification: `create_reel` (both), `create_article`, `create_carousel`, `create_single`, `create_letter_video`, `create_marketing_video`, `create_chat_mock_video` are creative; `engage`, `internal_linking` are operational. Source and Strategy declare only Job types and need nothing.
-- Every creative type ships exactly one Bundled Recipe: a neutral `freeform` Default. No specialised Bundled Recipe is shipped in this step: the current video Template is to be replaced by a generic Video Agent, so a library built on its architecture would be wasted. Mission types, fields, payloads and MCP capabilities are kept as they are.
+- Every creative type ships exactly one Bundled Recipe: a neutral `freeform` Default. No specialised Bundled Recipe is shipped in this step: the current video Template is to be replaced by a Video Agent, so a library built on its architecture would be wasted. Mission types, fields, payloads and MCP capabilities are kept as they are.
 - Each creative `agentsMd` gains a short common instruction: read the `Production Recipe` section, then the Mission Brief. Nothing else is moved.
 
 ## 5. Data

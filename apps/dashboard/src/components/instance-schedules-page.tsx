@@ -16,6 +16,7 @@ import {
   supportsAutoPublish,
 } from "./auto-publish-toggle";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
+import { pausedReasonLabel } from "@/src/lib/recipe-origin";
 import { OUTDATED_SCHEDULE_LABEL, OUTDATED_TEMPLATE_REASON, isTemplateOutdated } from "@/src/components/outdated-template-notice";
 import {
   missionTypesForManifest,
@@ -179,7 +180,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
   // A creative Mission type needs a recipe (ADR-091): nothing is preselected, there is no fallback to another one.
   const isCreative = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.kind === "creative";
   const [createOpen, setCreateOpen] = useState(false);
-  const { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
+  const { offeredRecipes, unavailableRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
     instanceId,
     templateId: effectiveTemplateId,
     type: type.trim(),
@@ -421,7 +422,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
             </label>
 
             {isCreative ? (
-              <RecipeField recipes={offeredRecipes} value={chosenRecipeId} onChange={setRecipeId} testId="schedule-recipe" />
+              <RecipeField instanceId={instanceId} recipes={offeredRecipes} unavailable={unavailableRecipes} value={chosenRecipeId} onChange={setRecipeId} testId="schedule-recipe" />
             ) : null}
 
             <MissionBriefField value={brief} onChange={setBrief} />
@@ -696,7 +697,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
                                 ) : null}
                                 {schedule.pausedReason ? (
                                   <>
-                                    <StatusBadge tone="warning" label={`Paused: ${schedule.pausedReason}`} />
+                                    <StatusBadge tone="warning" label={`Paused: ${pausedReasonLabel(schedule.pausedReason)}`} />
                                     <ScheduleRecipePicker instanceId={instanceId} schedule={schedule} />
                                   </>
                                 ) : null}

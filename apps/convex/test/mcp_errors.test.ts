@@ -88,7 +88,7 @@ describe("classifyMcpFailure", () => {
     ["retryable database", { errorCategory: "database", isRetryable: true }, "transient"],
     ["non retryable external api", { errorCategory: "external_api", isRetryable: false }, "other"],
     ["generic validation", { errorCategory: "validation", errorCode: "invalid_arguments" }, "other"],
-    ["idempotency conflict", { errorCategory: "conflict", errorCode: "idempotency_conflict" }, "other"],
+    ["idempotency conflict", { errorCategory: "conflict", errorCode: "idempotency_conflict" }, "idempotency_conflict"],
     ["not found", { errorCategory: "not_found" }, "other"],
     ["not configured", { errorCategory: "not_configured" }, "other"],
     ["failed", { errorCategory: "failed" }, "other"],

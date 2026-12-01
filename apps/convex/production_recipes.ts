@@ -10,6 +10,7 @@ import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { latestValidation, productionOf } from "./recipe_validation_reads.js";
+import type { RecipeOrigin } from "./recipe_origin.js";
 
 // Production Recipes (issue #137, ADR-088): a first-class entity of the Project, independent of any Creative
 // Family. A recipe is an identity; each save appends an immutable Recipe Version. Every read and write resolves
@@ -104,6 +105,9 @@ export async function appendVersion(ctx: MutationCtx, recipe: Doc<"productionRec
 
 /** Why a Bundled Recipe cannot be changed in place, or null for a Custom Recipe (ADR-091). */
 function bundledRefusal(recipe: Doc<"productionRecipes">, action: string): string | null {
+  if (recipe.provided !== undefined) {
+    return `A Provided Recipe cannot be ${action}: it comes from the production server's catalogue. Duplicate it to get a Custom Recipe you can change`;
+  }
   return recipe.bundledId === undefined
     ? null
     : `A Bundled Recipe cannot be ${action}: it comes from its Template. Duplicate it to get a Custom Recipe you can change`;
@@ -115,13 +119,27 @@ function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
 }
 
 /** Where a recipe comes from. */
-export const originOf = (recipe: Doc<"productionRecipes">) => ({
-  origin: recipe.bundledId === undefined ? ("custom" as const) : ("bundled" as const),
+export const originOf = (recipe: Doc<"productionRecipes">): { origin: RecipeOrigin } => ({
+  origin: recipe.provided !== undefined ? "provided" : recipe.bundledId === undefined ? "custom" : "bundled",
 });
+
+/** Availability: a Provided Recipe is withdrawn when its catalogue no longer lists it (ADR-093). Independent of compatibility. */
+export const availabilityOf = (recipe: Doc<"productionRecipes">) => ({
+  available: recipe.withdrawnAt === undefined,
+  ...(recipe.withdrawnAt === undefined ? {} : { withdrawnAt: recipe.withdrawnAt }),
+});
+
+/** Selectable = available and compatible: its latest version is accepted (a Mission type without a production server has no validation). */
+async function selectableOf(ctx: QueryCtx, recipe: Doc<"productionRecipes">, latest: Doc<"productionRecipeVersions"> | null, needsValidation: boolean) {
+  if (recipe.withdrawnAt !== undefined) return false;
+  if (!needsValidation) return true;
+  return latest !== null && (await latestValidation(ctx, recipe._id, latest.version))?.status === "accepted";
+}
 
 function recipeView(recipe: Doc<"productionRecipes">) {
   return {
     ...originOf(recipe),
+    ...availabilityOf(recipe),
     _id: recipe._id,
     createdAt: recipe._creationTime,
     templateId: recipe.templateId,
@@ -267,7 +285,7 @@ const idArgs = { instanceId: v.string(), recipeId: v.id("productionRecipes") };
  * date has not passed. They hold only the recipe id, no Recipe Snapshot (the snapshot is taken when a Mission is
  * created), so they go with the recipe. A rejected content, or one dated in the past, stays as history.
  */
-async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
+export async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
   const [proposed, approved] = await Promise.all([
     ctx.db.query("plannedContents").withIndex("by_recipe_status_plannedAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
     ctx.db
@@ -338,14 +356,21 @@ export const listForMissionType = query({
         q.eq("instanceId", args.instanceId).eq("templateId", args.templateId).eq("missionType", args.missionType),
       )
       .take(RECIPE_LIST_CAP);
+    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
+    const needsValidation = template ? productionOf(template.manifest, args.missionType) !== undefined : false;
     return await Promise.all(
-      recipes.map(async (recipe) => ({
-        ...originOf(recipe),
-        _id: recipe._id,
-        name: recipe.name,
-        description: recipe.description,
-        latestVersion: (await latestVersion(ctx, recipe._id))?.version ?? 0,
-      })),
+      recipes.map(async (recipe) => {
+        const latest = await latestVersion(ctx, recipe._id);
+        return {
+          ...originOf(recipe),
+          ...availabilityOf(recipe),
+          _id: recipe._id,
+          name: recipe.name,
+          description: recipe.description,
+          latestVersion: latest?.version ?? 0,
+          selectable: await selectableOf(ctx, recipe, latest, needsValidation),
+        };
+      }),
     );
   },
 });
@@ -359,10 +384,12 @@ export const get = query({
     if (!recipe) return null;
     const latest = await latestVersion(ctx, recipe._id);
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
+    const production = template ? productionOf(template.manifest, recipe.missionType) !== undefined : false;
     return {
       ...recipeView(recipe),
       // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
-      production: template ? productionOf(template.manifest, recipe.missionType) !== undefined : false,
+      production,
+      selectable: await selectableOf(ctx, recipe, latest, production),
       latest: latest ? await versionWithValidation(ctx, latest) : null,
     };
   },

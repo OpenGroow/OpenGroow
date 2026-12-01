@@ -48,6 +48,7 @@ vi.mock("@convex/_generated/api", () => ({
     },
     production_recipes: {
       listForMissionType: "production_recipes.listForMissionType",
+      get: "production_recipes.get",
     },
   },
 }));
@@ -647,6 +648,7 @@ describe("InstanceMissionsContent — mission list", () => {
       missionTypes: videoManifest.missionTypes?.map((t) => ({ ...t, kind: t.type === "create_letter_video" ? "creative" : "operational" })),
     } as typeof videoManifest;
 
+    let recipeDetail: unknown;
     async function renderVideoForm(recipes: unknown) {
       const createMission = vi.fn();
       useMutationMock.mockReturnValue(createMission);
@@ -656,6 +658,7 @@ describe("InstanceMissionsContent — mission list", () => {
           { templateId: "@opengroow/video-demo", status: "active", openclawAgentName: "video-demo" },
         ];
         if (key === "production_recipes.listForMissionType") return recipes;
+        if (key === "production_recipes.get") return recipeDetail;
         return undefined;
       });
       await render([seoManifest, kinded]);
@@ -690,6 +693,30 @@ describe("InstanceMissionsContent — mission list", () => {
       await setValue(recipeSelect()!, "recipe-custom");
       await submit();
       expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ recipe: { recipeId: "recipe-custom" } }));
+    });
+
+    it("lists only selectable recipes, says why the others cannot be chosen and shows the MCP issues", async () => {
+      recipeDetail = { latest: { validation: { status: "rejected", issues: [{ path: "duration", problem: "is too long", expected: "at most 10" }] } } };
+      await renderVideoForm([
+        { _id: "recipe-default", name: "Freeform", description: "", latestVersion: 1, origin: "bundled", available: true, selectable: true },
+        { _id: "recipe-old", name: "Gone clip", description: "", latestVersion: 1, origin: "provided", available: false, withdrawnAt: 3, selectable: false },
+        { _id: "recipe-bad", name: "Broken clip", description: "", latestVersion: 1, origin: "provided", available: true, selectable: false },
+      ]);
+      expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Choose a recipe...", "Freeform (v1)"]);
+      const unavailable = document.querySelector('[data-testid="unavailable-recipes"]')!;
+      expect(unavailable.textContent).toContain("Gone clip");
+      expect(unavailable.textContent).toContain("Withdrawn");
+      expect(unavailable.textContent).toContain("Broken clip");
+      expect(unavailable.textContent).toContain("Not compatible");
+      expect(unavailable.textContent).toContain("duration");
+      expect(unavailable.textContent).toContain("is too long");
+    });
+
+    it("explains that none can be chosen when every recipe is unselectable", async () => {
+      recipeDetail = undefined;
+      await renderVideoForm([{ _id: "recipe-old", name: "Gone clip", description: "", latestVersion: 1, origin: "provided", available: false, selectable: false }]);
+      expect(document.body.textContent).toContain("none is available");
+      expect(document.querySelector('[data-testid="unavailable-recipes"]')!.textContent).toContain("Gone clip");
     });
 
     it("sends another recipe when the user picks it", async () => {

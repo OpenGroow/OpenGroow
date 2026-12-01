@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
-import { RECIPE_UNAVAILABLE } from "./schedule_reasons.js";
+import { MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
   jobOutcomeV,
@@ -153,6 +153,10 @@ const runSharedFields = {
       manifest: v.any(),
       submitAttempts: v.number(),
       submitClaimedAt: v.optional(v.number()),
+      // Contract v2: how many Jobs were started for this Run (the first included), and when a failed Job's new attempt
+      // may be submitted. Each attempt uses its own idempotency key (`<runId>`, then `<runId>:2`, ...).
+      jobAttempts: v.optional(v.number()),
+      retryNotBefore: v.optional(v.number()),
     }),
   ),
   // Transient failures met at dispatch before the Agent ran (ADR-092): the budget of the Content Schema call.
@@ -739,9 +743,10 @@ export default defineSchema({
     // The Production Recipe a creative Schedule produces with (ADR-091). Absent for an operational Mission type, and
     // while the recipe is unavailable (see `pausedReason`).
     recipeId: v.optional(v.id("productionRecipes")),
-    // Why the Schedule was paused by the system: its recipe was deleted or stopped being compatible. Blocks resuming
-    // until a compatible recipe is set; it is cleared by that change, which never resumes the Schedule.
-    pausedReason: v.optional(v.literal(RECIPE_UNAVAILABLE)),
+    // Why the Schedule was paused by the system: its recipe was deleted or stopped being compatible (blocks resuming
+    // until a compatible recipe is set; cleared by that change, which never resumes the Schedule), its Provided Recipe
+    // was withdrawn (the recipe stays; resumed by hand once it is selectable again), or the video migration retired it.
+    pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(RECIPE_WITHDRAWN), v.literal(MIGRATED_TO_GENERIC_VIDEO))),
     // Default `autoPublish` propagated to every Mission this Schedule creates
     // (issue #330, PRD #326). Same capability restriction as a manually
     // created Mission — see `templateSupportsAutoPublish` in
@@ -833,6 +838,12 @@ export default defineSchema({
     // Bundled Recipe's identity is (Project, Template, Mission type, bundledId); both fields are cleared when a new
     // Template version no longer ships it, which turns it into a Custom Recipe.
     bundledId: v.optional(v.string()),
+    // Provided Recipe (ADR-093): where the recipe comes from, the production server of the Template and the id the
+    // catalogue (`list_recipes`) gives it. Its identity is (Project, Template, Mission type, server, id). Absent on a
+    // Bundled or Custom Recipe. `withdrawnAt` is set when a complete catalogue no longer lists it (written by the
+    // provisioning, only after a complete, successful catalogue).
+    provided: v.optional(v.object({ server: v.string(), id: v.string() })),
+    withdrawnAt: v.optional(v.number()),
     // Transitional (ADR-092): there is no Default Recipe any more. Nothing reads or writes this; it leaves the schema
     // (narrowing) once `dropRecipeDefaultFlag` has run everywhere.
     isDefault: v.optional(v.boolean()),
@@ -874,6 +885,8 @@ export default defineSchema({
     templateId: v.string(),
     server: v.string(),
     schemaVersion: v.string(),
+    // The server's hash of the schema as it composes it for the Project (contract v2): the cache is keyed by it.
+    revision: v.optional(v.string()),
     schema: v.any(),
     fetchedAt: v.number(),
   }).index("by_target", ["instanceId", "templateId", "server"]),

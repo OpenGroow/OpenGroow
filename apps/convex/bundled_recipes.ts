@@ -21,7 +21,17 @@ export type ProvisionResult = { created: number; versionsAdded: number; becameCu
 const sameRecipe = (a: string | undefined, b: string | undefined) =>
   a === undefined || b === undefined ? a === b : canonicalTechnicalRecipe(a) === canonicalTechnicalRecipe(b);
 
-const sameContent = (a: RecipeContent, b: RecipeContent) =>
+/** Structural equality of two JSON values, key order aside: a Technical Recipe is compared as a value. */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => key in b && sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
+
+export const sameContent = (a: RecipeContent, b: RecipeContent) =>
   (a.prompt ?? "") === (b.prompt ?? "") &&
   sameRecipe(a.technicalRecipe, b.technicalRecipe) &&
   a.schemaVersion === b.schemaVersion &&
@@ -91,6 +101,11 @@ export async function provisionBundledRecipes(
     result.becameCustom += 1;
   }
   await settleSchedules(ctx, args.projectId, args.templateId, args.template.manifest);
+  // A Recipe Provider (ADR-093): its catalogue is read by an action, which a mutation cannot call: schedule it. The
+  // sync is idempotent and changes nothing on a failure, so install, update, activation and backfill all end here.
+  if (args.template.manifest.recipeProvider === true) {
+    await ctx.scheduler.runAfter(0, internal.provided_recipes_node.sync, { projectId: args.projectId, templateId: args.templateId });
+  }
   return result;
 }
 

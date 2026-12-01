@@ -220,6 +220,42 @@ export const storeProductionManifest = internalMutation({
   },
 });
 
+/** A failed Job is final (contract v2): when its error is retryable, a new attempt may be submitted from `retryNotBefore`. */
+export const scheduleProductionJobRetry = internalMutation({
+  args: { runId: v.id("runs"), jobId: v.string(), retryNotBefore: v.number() },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run?.production || run.status !== "awaiting_job" || run.mcpJob?.jobId !== args.jobId) return null;
+    if (run.production.retryNotBefore !== undefined) return run.production.retryNotBefore;
+    await ctx.db.patch(args.runId, { production: { ...run.production, retryNotBefore: args.retryNotBefore }, updatedAt: Date.now() });
+    return args.retryNotBefore;
+  },
+});
+
+/** What the polling of a Production Run needs: the stored manifest and where the attempts stand. */
+export const productionJobState = internalQuery({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const production = (await ctx.db.get(args.runId))?.production;
+    if (!production) return null;
+    return { manifest: production.manifest, jobAttempts: production.jobAttempts ?? 1, retryNotBefore: production.retryNotBefore };
+  },
+});
+
+/** The new attempt was accepted under a new key: the Run now follows the new Job. */
+export const replaceProductionJob = internalMutation({
+  args: { runId: v.id("runs"), previousJobId: v.string(), jobId: v.string(), attempt: v.number() },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run?.production || !run.mcpJob || run.status !== "awaiting_job" || run.mcpJob.jobId !== args.previousJobId) return;
+    await ctx.db.patch(args.runId, {
+      mcpJob: { ...run.mcpJob, jobId: args.jobId },
+      production: { ...run.production, jobAttempts: args.attempt, retryNotBefore: undefined },
+      updatedAt: Date.now(),
+    });
+  },
+});
+
 /** How long a submitter holds a Run's submission before another tick may take it over (a crashed one never releases). */
 export const PRODUCTION_SUBMIT_LEASE_MS = 120_000;
 

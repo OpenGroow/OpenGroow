@@ -18,6 +18,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "recipes.setTarget": vi.fn(),
   "recipes.duplicate": vi.fn(),
 };
+const actions: Record<string, ReturnType<typeof vi.fn>> = {};
 const convexQuery = vi.fn();
 let targets: unknown;
 let recipes: unknown;
@@ -30,7 +31,7 @@ vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
   useQuery: (key: string) => (key === "recipes.list" ? recipes : key === "recipes.get" ? recipe : key === "recipes.listVersions" ? versions : key === "recipes.listTargets" ? targets : key === "analytics.summary" ? summary : undefined),
   useMutation: (key: string) => mutations[key],
-  useAction: () => vi.fn(),
+  useAction: (key: string) => actions[key] ?? vi.fn(),
   useConvex: () => ({ query: convexQuery }),
 }));
 vi.mock("@convex/_generated/api", () => ({
@@ -308,6 +309,50 @@ describe("Production Recipes UI", () => {
     expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Edit", "Delete"]));
     expect(container.querySelector('select[data-slot="native-select"]')).not.toBeNull();
     expect(container.textContent).toContain("Custom");
+  });
+
+  describe("Provided Recipes (ADR-093)", () => {
+    const PROVIDED = (over: Record<string, unknown> = {}) => REC({ _id: "rec-p", name: "Catalogue clip", origin: "provided", available: true, ...over });
+    const card = (name: string) => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li')).find((li) => li.querySelector("a")?.textContent === name)!;
+
+    it("labels the origin of each recipe: Bundled, Custom or Provided by the production server", async () => {
+      recipes = [PROVIDED(), REC({ _id: "rec-b", name: "Shipped", origin: "bundled" }), REC({ _id: "rec-c", name: "Mine", origin: "custom" })];
+      await act(async () => root.render(<RecipesContent instanceId="p1" />));
+      expect(card("Catalogue clip").textContent).toContain("Provided");
+      expect(card("Catalogue clip").textContent).not.toContain("Withdrawn");
+      expect(card("Shipped").textContent).toContain("Bundled");
+      expect(card("Mine").textContent).toContain("Custom");
+    });
+
+    it("labels a withdrawn Provided Recipe", async () => {
+      recipes = [PROVIDED({ available: false, withdrawnAt: 5 }), PROVIDED({ _id: "rec-q", name: "Still listed" })];
+      await act(async () => root.render(<RecipesContent instanceId="p1" />));
+      expect(card("Catalogue clip").textContent).toContain("Withdrawn");
+      expect(card("Still listed").textContent).not.toContain("Withdrawn");
+    });
+
+    it("offers no Delete on a Provided Recipe card, but Duplicate", async () => {
+      recipes = [PROVIDED()];
+      await act(async () => root.render(<RecipesContent instanceId="p1" />));
+      const items = await openMenu("Catalogue clip");
+      expect(items).toContain("Duplicate");
+      expect(items).not.toContain("Delete");
+    });
+
+    it("shows a read-only Provided Recipe with Duplicate to Custom, and its withdrawn state", async () => {
+      mutations["recipes.duplicate"]!.mockResolvedValue({ recipeId: "rec-copy" });
+      recipe = { ...RECIPE, origin: "provided", available: false, withdrawnAt: 5, selectable: false };
+      await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+      const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
+      expect(buttons).toContain("Duplicate to Custom");
+      expect(buttons).not.toContain("Edit");
+      expect(buttons).not.toContain("Delete");
+      expect(container.querySelector('select[data-slot="native-select"]')).toBeNull();
+      expect(container.textContent).toContain("Provided");
+      expect(container.textContent).toContain("Withdrawn");
+      await press("Duplicate to Custom");
+      expect(mutations["recipes.duplicate"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1" });
+    });
   });
 
   it("browses the version history", async () => {

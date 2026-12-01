@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { RecipeOriginBadges } from "@/src/components/recipe-list";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
+import { isReadOnlyRecipe, type RecipeOrigin } from "@/src/lib/recipe-origin";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { recipeDeletionMessage, recipeTargetLabel, type RecipeTarget, type RecipeVersionContent } from "@/src/lib/production-recipe-form";
 
@@ -41,8 +42,9 @@ type RecipeDetail = {
   latest: Version | null;
   /** Its Mission type is produced through an MCP: a version needs an accepted validation to be usable. */
   production?: boolean;
-  /** Bundled recipes come from their Template and are read-only; absent means Custom. */
-  origin?: "bundled" | "custom";
+  /** Bundled and Provided recipes are read-only; absent means Custom. */
+  origin?: RecipeOrigin;
+  available?: boolean;
 };
 
 type Props = { params: Promise<{ projectId: string; recipeId: string }> };
@@ -86,7 +88,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
     : [...offered, { templateId: recipe.templateId, templateName: recipe.templateId, missionType: recipe.missionType, label: recipe.missionType }];
   const viewingOld = shown !== null && recipe.latest !== null && shown.version !== recipe.latest.version;
 
-  const bundled = recipe.origin === "bundled";
+  const bundled = isReadOnlyRecipe(recipe.origin);
 
   async function handleRevalidate(version: number) {
     setError(null);
@@ -143,7 +145,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
               <RecipeOriginBadges recipe={recipe} />
               <Button type="button" variant="outline" onClick={handleDuplicate}>
                 <Copy className="size-4" />
-                Duplicate
+                {recipe.origin === "provided" ? "Duplicate to Custom" : "Duplicate"}
               </Button>
               {recipe.latest && !bundled ? (
                 <Button type="button" variant="outline" onClick={() => setEditing(true)}>

@@ -20,6 +20,9 @@ import { errorMessage } from "./error_message.js";
 import { validateTerminalRunResult } from "./blocker_codes.js";
 import { parentMissionId, type RunParent } from "../run_parent.js";
 import { mergePublishResource, publishResourceCall } from "./publish_resource.js";
+import { productionDeclarationFor } from "./production.js";
+import { loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
+import { pollProductionJob } from "./production_poll_node.js";
 import type { PollDecision } from "./external_job_polling.js";
 
 const MCP_JOB_STATUS_TIMEOUT_MS = 30_000;
@@ -114,19 +117,6 @@ function resolveExternalJobContract(
     );
   }
   return { template, contract };
-}
-
-export async function loadProjectAgentApiKey(
-  ctx: ActionCtx,
-  instanceId: string,
-  templateId: string,
-): Promise<string | undefined> {
-  const projectAgent = await ctx.runQuery(
-    internal.project_agents.getByInstanceAndTemplate,
-    { instanceId, templateId },
-  );
-  const apiKey = projectAgent?.config?.apiKey;
-  return typeof apiKey === "string" && apiKey.length > 0 ? apiKey : undefined;
 }
 
 /**
@@ -230,37 +220,6 @@ export async function fetchExternalJobStatusFromEndpoint(opts: {
     clearTimeout(timeout);
   }
 }
-
-export type AwaitingJobRun = {
-  _id: Id<"runs">;
-  parent: RunParent;
-  instanceId: string;
-  templateId: string;
-  missionType: string;
-  dispatchedAt?: number;
-  missionPayload: unknown;
-  // The Template version the parent Mission is pinned to (#651); absent on
-  // Missions created before pinning (built-in Template) and on Job Runs.
-  templateVersion?: string;
-  // How many times this Mission has already been resumed after a retryable
-  // External Job failure (`onFail: "resume_mission"`); feeds
-  // decideExternalJobPoll's MAX_RETRYABLE_JOB_FAILURES cap.
-  retryableFailureCount: number;
-  mcpJob?: {
-    serverName: string;
-    jobId: string;
-    summary: string;
-    reviewQuestions: string[];
-    // Optional to accommodate legacy Runs written before this field existed
-    // (pre-#243); see the same note on `schema.ts`'s `runs.mcpJob.jobType`.
-    jobType?: string;
-    missionType?: string;
-    // SourceJob execution only (issue #533): the Source this job enriches.
-    sourceRef?: string;
-    // Text part of the Publishable the Agent wrote (`publish.resource`).
-    publishableDraft?: unknown;
-  };
-};
 
 const MCP_PUBLISH_RESOURCE_TIMEOUT_MS = 30_000;
 
@@ -444,6 +403,15 @@ export async function pollExternalJobRun(
   // stays outside the try: a failing read is not a misconfiguration, it
   // aborts this tick and the Run is polled again on the next one.
   const resolvedTemplate = await registry.resolve(run.instanceId, run.templateId, templateVersion);
+
+  // A Mission type with `production` follows its Job with contract v2 (get_job_status, then get_video): the declared
+  // polling contract and `review.path` are the former pipeline's and are not read.
+  const production = productionDeclarationFor(resolvedTemplate?.manifest, run.missionType);
+  if (resolvedTemplate && production) {
+    await applyDecision(await pollProductionJob(ctx, { ...run, mcpJob: run.mcpJob }, resolvedTemplate, production, opts));
+    return;
+  }
+
   let template: AgentTemplate;
   let contract: ExternalJobPollingContract;
   try {

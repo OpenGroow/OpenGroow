@@ -226,3 +226,84 @@ describe("Template contract v3: versions below 3", () => {
     expect(reasonOf(files)).toContain("1, 2, 3 and 4");
   });
 });
+
+describe("Template contract v3: recipeProvider (ADR-093)", () => {
+  const PROVIDER_PROFILE = `schemaVersion: 3
+category: marketing
+recipeProvider: true
+mcpServers:
+  - name: video-mcp
+    transport: streamable-http
+    url: https://video.example.com/mcp
+missionTypes:
+  - type: produce_video
+    kind: creative
+    agentsMd: make_clip.md
+    label: Create Video
+    payload: '{}'
+    production:
+      server: video-mcp
+      produceTool: produce_video
+`;
+  const provider = (profile = PROVIDER_PROFILE) => withFile(production(), PROFILE, profile);
+
+  it("accepts a version 3 Template with recipeProvider and no Bundled Recipe", () => {
+    const result = clawPackageToTemplate(asRecord(provider()));
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.template.manifest.recipeProvider).toBe(true);
+    expect(result.template.recipes).toBeUndefined();
+    expect(validatePackage(provider()).ok).toBe(true);
+  });
+
+  it("refuses recipeProvider below version 3", () => {
+    const reason = reasonOf(provider(PROVIDER_PROFILE.replace("schemaVersion: 3", "schemaVersion: 2")));
+    expect(reason).toContain("recipeProvider");
+    expect(reason).toContain("schemaVersion 3");
+  });
+
+  it("refuses a Template with neither a Bundled Recipe nor recipeProvider", () => {
+    const reason = reasonOf(provider(PROVIDER_PROFILE.replace("recipeProvider: true\n", "")));
+    expect(reason).toContain("recipes");
+    expect(reason).toContain("recipeProvider");
+  });
+
+  it.each(["false", '"yes"', "1"])("refuses recipeProvider: %s", (value) => {
+    expect(reasonOf(provider(PROVIDER_PROFILE.replace("recipeProvider: true", `recipeProvider: ${value}`)))).toContain("recipeProvider");
+  });
+
+  it("refuses recipeProvider without a production Mission type", () => {
+    const reason = reasonOf(provider(PROVIDER_PROFILE.replace(/    production:\n.*\n.*\n/, "")));
+    expect(reason).toContain("recipeProvider");
+    expect(reason).toContain("production");
+  });
+
+  it("refuses a Recipe Provider Template whose production Mission type is not produce_video", () => {
+    const reason = reasonOf(provider(PROVIDER_PROFILE.replace("type: produce_video", "type: make_clip")));
+    expect(reason).toContain("produce_video");
+  });
+
+  it("refuses a second production Mission type on a Recipe Provider Template", () => {
+    const second = PROVIDER_PROFILE.split("missionTypes:\n")[1]!.replace("produce_video\n    kind", "other\n    kind").replace("agentsMd: make_clip.md", "agentsMd: write_post.md");
+    const reason = reasonOf(provider(`${PROVIDER_PROFILE}${second.replace("type: produce_video", "type: other")}`));
+    expect(reason).toContain("one production Mission type");
+  });
+
+  it("refuses a payload field on the production Mission type of a Recipe Provider Template", () => {
+    const reason = reasonOf(provider(`${PROVIDER_PROFILE}    fields:\n      - key: topic\n        label: Topic\n        type: text\n`));
+    expect(reason).toContain("fields");
+  });
+
+  it("still requires Bundled Recipes on a creative Mission type that is not the production one", () => {
+    const other = `  - type: write_post
+    kind: creative
+    agentsMd: write_post.md
+    label: Write a post
+    payload: '{}'
+`;
+    expect(reasonOf(provider(`${PROVIDER_PROFILE}${other}`))).toContain("recipes");
+  });
+
+  it("keeps a Template at version 3 with one Bundled Recipe and no recipeProvider valid", () => {
+    expect(clawPackageToTemplate(asRecord(production())).ok).toBe(true);
+  });
+});

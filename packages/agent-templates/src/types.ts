@@ -754,6 +754,13 @@ export type AgentManifest = {
    */
   exclusiveResources?: Record<string, string[]>;
   /**
+   * Schema version 3 (ADR-093): the server named by the production Mission
+   * type's `production` exposes `list_recipes`, so OpenGroow provisions that
+   * catalogue as Provided Recipes. A Template needs at least one Bundled Recipe
+   * or this. Absent = not a Recipe Provider.
+   */
+  recipeProvider?: true;
+  /**
    * External Job polling contracts, keyed by Mission type and then by job
    * type (the MCP tool name the Agent called). Required for Templates where
    * the Agent hands off a long-running job (writes `status: "in_progress"`

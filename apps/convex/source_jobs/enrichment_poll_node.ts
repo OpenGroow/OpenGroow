@@ -2,11 +2,10 @@ import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
 import {
   fetchExternalJobStatusFromEndpoint,
-  loadProjectAgentApiKey,
   TransientExternalJobPollError,
-  type AwaitingJobRun,
   type ExternalJobPollResult,
 } from "../mission_dispatcher/external_job_poll_node.js";
+import { loadProjectAgentApiKey, type AwaitingJobRun } from "../mission_dispatcher/awaiting_job.js";
 import { decideSourceEnrichmentPoll } from "../mission_dispatcher/external_job_polling.js";
 import { declaredEnrichment } from "../source_enrichment.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
