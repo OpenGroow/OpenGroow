@@ -5,8 +5,8 @@ import schema from "../schema";
 import { offerTemplateUpdate } from "../template_registry_store";
 import { readEffectiveToolSchema, readFingerprintHistory } from "../mcp_tool_schemas";
 import { insertInstance } from "./instance_fixture";
-import { stubToolsListMcp, type FakeTool } from "./helpers/fake_tools_list_mcp";
-import { SHAPES, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes";
+import { stubToolsListMcp, type FakeTool, type FakeToolsMcp } from "./helpers/fake_tools_list_mcp";
+import { SHAPES, changeProduceTool, pageCount, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes";
 
 // Schema refresh (ADR-094, #275): discovery runs again after the install, per Agent (instance + Template), and the cache
 // keeps the fingerprint history. The seam is the public refresh action and the cache readers, against a fake MCP.
@@ -28,13 +28,16 @@ const modules = {
 const GIT_ORIGIN = { repository: "https://github.com/example/image-generator", tag: "v1.0.0", archiveDigest: `sha256:${"a".repeat(64)}` };
 
 describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
-  const GENERATE = toolOf(shape, "generate_image");
-  const LIST_STYLES = toolOf(shape, "list_styles");
+  const GENERATE = toolOf(shape, shape.produceTool);
+  const OTHER = toolOf(shape, shape.otherTool);
+  const PRODUCE = shape.produceTool;
+  // The server now answers these tools only, not the recording.
+  const serveOnly = (fake: FakeToolsMcp, tools: FakeTool[]) => Object.assign(fake.options, { pages: undefined, pageSize: undefined, tools });
   const TEMPLATE = shape.templateId;
   const SERVER = shape.server;
   const generic = () => shapeFiles(shape);
   async function setup() {
-    const fake = stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    const fake = stubToolsListMcp(serveShape(shape));
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
       const now = new Date().toISOString();
@@ -62,7 +65,7 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
 
 
   async function setupOverrides() {
-    const fake = stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    const fake = stubToolsListMcp(serveShape(shape));
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
       const now = new Date().toISOString();
@@ -73,7 +76,7 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
     return { t, fake, owner: t.withIdentity(OWNER) };
   }
   const refreshOverrides = (owner: Setup["owner"]) => owner.action(api.mcp_tool_refresh.refreshProductionTools, { instanceId: PROJECT, templateId: TEMPLATE });
-  const stored = (t: Setup["t"]) => t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect()).find((row) => row.tool === "generate_image")!);
+  const stored = (t: Setup["t"]) => t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect()).find((row) => row.tool === PRODUCE)!);
 
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -83,7 +86,7 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
     it("is scoped to one Agent: it asks that Agent's production server and refuses a user who does not own the Project", async () => {
       const { fake, owner, stranger } = await setup();
       expect(await refresh(owner)).toEqual({ status: "ok", changed: [] });
-      const pages = Math.ceil(shape.tools.length / (shape.pageSize ?? shape.tools.length));
+      const pages = pageCount(shape);
       expect(fake.calls.map((c) => c.method)).toEqual(Array(pages).fill("tools/list"));
       await expect(refresh(stranger)).rejects.toThrow();
       expect(fake.calls).toHaveLength(pages);
@@ -92,25 +95,25 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
     it("writes nothing when the schemas are unchanged", async () => {
       const { t, owner } = await setup();
       const before = await rows(t);
-      const historyBefore = await history(t, "generate_image");
+      const historyBefore = await history(t, PRODUCE);
       expect(await refresh(owner)).toEqual({ status: "ok", changed: [] });
       expect(await rows(t)).toEqual(before);
-      expect(await history(t, "generate_image")).toEqual(historyBefore);
+      expect(await history(t, PRODUCE)).toEqual(historyBefore);
     });
 
     it("records the new fingerprint beside the previous one when a schema changed, and leaves other tools alone", async () => {
       const { t, fake, owner } = await setup();
-      const first = (await effective(t, "generate_image"))!.fingerprint;
-      fake.options.tools = shape.tools.map((tool) => (tool === GENERATE ? { ...GENERATE, outputSchema: { type: "object", properties: { imageUrl: { type: "string" }, seed: { type: "number" } } } } : tool));
+      const first = (await effective(t, PRODUCE))!.fingerprint;
+      Object.assign(fake.options, changeProduceTool(shape, { outputSchema: { type: "object", properties: { imageUrl: { type: "string" }, seed: { type: "number" } } } }));
 
-      expect(await refresh(owner)).toEqual({ status: "ok", changed: ["generate_image"] });
-      const second = (await effective(t, "generate_image"))!.fingerprint;
+      expect(await refresh(owner)).toEqual({ status: "ok", changed: [PRODUCE] });
+      const second = (await effective(t, PRODUCE))!.fingerprint;
       expect(second).not.toBe(first);
-      expect(await history(t, "generate_image")).toEqual([
+      expect(await history(t, PRODUCE)).toEqual([
         expect.objectContaining({ fingerprint: first }),
         expect.objectContaining({ fingerprint: second, previousFingerprint: first }),
       ]);
-      expect(await history(t, "list_styles")).toHaveLength(1);
+      expect(await history(t, shape.otherTool)).toHaveLength(1);
     });
 
     it("keeps the cache and reports the error when the server cannot be read", async () => {
@@ -122,7 +125,7 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
       fake.options.garbage = true;
       expect(await refresh(owner)).toMatchObject({ status: "error", code: "mcp_discovery_failed", retryable: false });
       fake.options.garbage = false;
-      fake.options.tools = [LIST_STYLES];
+      serveOnly(fake, [OTHER]);
       expect(await refresh(owner)).toMatchObject({ status: "error", code: "mcp_tool_missing" });
       expect(await rows(t)).toEqual(before);
     });
@@ -138,8 +141,8 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
       const { t, fake, owner } = await setupOverrides();
       const before = await stored(t);
       expect(before.inputOrigin).toBe("override");
-      fake.options.tools = shape.tools.map((tool) => (tool === GENERATE ? { ...GENERATE, inputSchema: { type: "object", properties: { prompt: { type: "string" }, other: { type: "number" } } } } : tool));
-      expect(await refreshOverrides(owner)).toEqual({ status: "ok", changed: ["generate_image"] });
+      Object.assign(fake.options, changeProduceTool(shape, { inputSchema: { type: "object", properties: { prompt: { type: "string" }, other: { type: "number" } } } }));
+      expect(await refreshOverrides(owner)).toEqual({ status: "ok", changed: [PRODUCE] });
       const after = await stored(t);
       expect(after.inputOrigin).toBe("override");
       expect(after.effectiveInputSchemaJson).toBe(before.effectiveInputSchemaJson);
@@ -150,7 +153,7 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
     it("fails and keeps the previous cache when an override names a tool the server no longer lists", async () => {
       const { t, fake, owner } = await setupOverrides();
       const before = await stored(t);
-      fake.options.tools = [{ name: "other_tool", inputSchema: { type: "object" } }];
+      serveOnly(fake, [{ name: "other_tool", inputSchema: { type: "object" } }]);
       expect(await refreshOverrides(owner)).toMatchObject({ status: "error", code: "mcp_tool_missing" });
       expect(await stored(t)).toEqual(before);
     });
@@ -175,9 +178,9 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
 
     it("is what activation and update schedule: the internal refresh does the same as the manual one", async () => {
       const { t, fake } = await setup();
-      fake.options.tools = shape.tools.map((tool) => (tool === GENERATE ? { ...GENERATE, inputSchema: { type: "object", properties: { prompt: { type: "string" }, n: { type: "number" } } } } : tool));
-      expect(await t.action(internal.mcp_tool_refresh.refreshTemplateTools, { instanceId: PROJECT, templateId: TEMPLATE })).toEqual({ status: "ok", changed: ["generate_image"] });
-      expect(await history(t, "generate_image")).toHaveLength(2);
+      Object.assign(fake.options, changeProduceTool(shape, { inputSchema: { type: "object", properties: { prompt: { type: "string" }, n: { type: "number" } } } }));
+      expect(await t.action(internal.mcp_tool_refresh.refreshTemplateTools, { instanceId: PROJECT, templateId: TEMPLATE })).toEqual({ status: "ok", changed: [PRODUCE] });
+      expect(await history(t, PRODUCE)).toHaveLength(2);
     });
   });
 });

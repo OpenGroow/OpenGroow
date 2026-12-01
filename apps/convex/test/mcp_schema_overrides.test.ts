@@ -7,7 +7,7 @@ import { readEffectiveToolSchema, schemaFingerprint } from "../mcp_tool_schemas"
 import { applyOverrides } from "../mcp_schema_overrides";
 import { insertInstance } from "./instance_fixture";
 import { stubToolsListMcp } from "./helpers/fake_tools_list_mcp";
-import { SHAPES, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes";
+import { SHAPES, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes";
 import type { PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
 // Schema Overrides applied to the Effective Tool Schema at install (ADR-094, #274). The seam is the install action
@@ -36,29 +36,29 @@ async function seed() {
 type T = Awaited<ReturnType<typeof seed>>;
 const addFromGit = (t: T, files: PackageFile[]) => t.action(internal.template_install_local.addFromGit, { projectId: PROJECT, files, gitOrigin: GIT_ORIGIN });
 const effective = async (t: T, shape: McpShape) => {
-  const json = await t.run(async (ctx) => JSON.stringify(await readEffectiveToolSchema(ctx, { instanceId: PROJECT, templateId: shape.templateId, server: shape.server, tool: "generate_image" })));
+  const json = await t.run(async (ctx) => JSON.stringify(await readEffectiveToolSchema(ctx, { instanceId: PROJECT, templateId: shape.templateId, server: shape.server, tool: shape.produceTool })));
   return JSON.parse(json) as NonNullable<Awaited<ReturnType<typeof readEffectiveToolSchema>>>;
 };
-const row = (t: T) => t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect())[0]!);
+const row = (t: T, shape: McpShape) => t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect()).find((r) => r.tool === shape.produceTool)!);
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe.each(SHAPES)("Schema Overrides at install: $label", (shape: McpShape) => {
-  const GENERATE = toolOf(shape, "generate_image");
+  const GENERATE = toolOf(shape, shape.produceTool);
   const NATIVE_INPUT = GENERATE.inputSchema;
   const NATIVE_OUTPUT = GENERATE.outputSchema;
   const overrides = (edit?: (profile: string) => string) => shapeFiles(shape, { withOverrides: true, editProfile: edit });
 
   it("makes the override the Effective Tool Schema, keeps the native one and fingerprints the override", async () => {
-    stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    stubToolsListMcp(serveShape(shape));
     const t = await seed();
     const files = overrides();
     await addFromGit(t, files);
 
-    const input = fileContent(files, "schemas/generate_image.input.json");
-    const output = fileContent(files, "schemas/generate_image.output.json");
+    const input = fileContent(files, `schemas/${shape.produceTool}.input.json`);
+    const output = fileContent(files, `schemas/${shape.produceTool}.output.json`);
     const schema = await effective(t, shape);
     expect(schema.input).toEqual(input);
     expect(schema.output).toEqual(output);
@@ -66,7 +66,7 @@ describe.each(SHAPES)("Schema Overrides at install: $label", (shape: McpShape) =
     expect(schema.outputOrigin).toBe("override");
     expect(schema.fingerprint).toBe(await schemaFingerprint(JSON.stringify(input), JSON.stringify(output)));
 
-    const stored = await row(t);
+    const stored = await row(t, shape);
     expect(JSON.parse(stored.nativeInputSchemaJson)).toEqual(NATIVE_INPUT);
     expect(JSON.parse(stored.nativeOutputSchemaJson!)).toEqual(NATIVE_OUTPUT);
     expect(stored.nativeFingerprint).toBe(await schemaFingerprint(JSON.stringify(NATIVE_INPUT), JSON.stringify(NATIVE_OUTPUT)));
@@ -74,17 +74,17 @@ describe.each(SHAPES)("Schema Overrides at install: $label", (shape: McpShape) =
   });
 
   it("replaces outright: a native property absent from the override is absent from the effective schema", async () => {
-    stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    stubToolsListMcp(serveShape(shape));
     const t = await seed();
     await addFromGit(t, overrides());
     const schema = await effective(t, shape);
-    const overridden = Object.keys(fileContent(overrides(), "schemas/generate_image.input.json").properties);
+    const overridden = Object.keys(fileContent(overrides(), `schemas/${shape.produceTool}.input.json`).properties);
     expect(Object.keys((schema.input as { properties: object }).properties).sort()).toEqual([...overridden].sort());
     expect(schema.input).not.toEqual(NATIVE_INPUT);
   });
 
   it("replaces only the input when only the input is overridden", async () => {
-    stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    stubToolsListMcp(serveShape(shape));
     const t = await seed();
     await addFromGit(t, overrides((p) => p.replace(/\n {8}output: schemas\/generate_image.output.json/, "")));
     const schema = await effective(t, shape);
@@ -94,7 +94,7 @@ describe.each(SHAPES)("Schema Overrides at install: $label", (shape: McpShape) =
   });
 
   it("replaces only the output when only the output is overridden", async () => {
-    stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    stubToolsListMcp(serveShape(shape));
     const t = await seed();
     await addFromGit(t, overrides((p) => p.replace(/\n {8}input: schemas\/generate_image.input.json/, "")));
     const schema = await effective(t, shape);
@@ -104,13 +104,13 @@ describe.each(SHAPES)("Schema Overrides at install: $label", (shape: McpShape) =
   });
 
   it("keeps the native schema as the effective one without any override", async () => {
-    stubToolsListMcp({ tools: shape.tools, pageSize: shape.pageSize });
+    stubToolsListMcp(serveShape(shape));
     const t = await seed();
     await addFromGit(t, overrides((p) => p.replace(/ {6}schemaOverrides:\n {8}input: .*\n {8}output: .*\n/, "")));
     const schema = await effective(t, shape);
     expect(schema.input).toEqual(NATIVE_INPUT);
     expect(schema.inputOrigin).toBe("native");
-    expect(schema.fingerprint).toBe((await row(t)).nativeFingerprint);
+    expect(schema.fingerprint).toBe((await row(t, shape)).nativeFingerprint);
   });
 
   it("refuses the install naming the tool when the server does not expose the overridden tool", async () => {
@@ -118,7 +118,7 @@ describe.each(SHAPES)("Schema Overrides at install: $label", (shape: McpShape) =
     const t = await seed();
     const error = await addFromGit(t, overrides()).catch((e) => e);
     expect(error.data.code).toBe("mcp_tool_missing");
-    expect(error.data.message).toMatch(/generate_image/);
+    expect(error.data.message).toContain(shape.produceTool);
     expect(await t.run((ctx) => getTemplateRegistry(ctx).resolve(PROJECT, shape.templateId))).toBeFalsy();
   });
 });
