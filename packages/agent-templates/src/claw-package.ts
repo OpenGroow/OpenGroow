@@ -46,6 +46,7 @@
 
 import { type Document, isAlias, isMap, isNode, isScalar, parse, parseDocument, visit } from "yaml";
 import { readBundledRecipes } from "./bundled-recipes";
+import { schemaOverrideFilesProblem } from "./schema-overrides";
 import { SUPPORTED_PROFILE_SCHEMA_VERSIONS, describeSupportedVersions } from "./schema-version";
 import { expandManifestSource, type ManifestSource } from "./expand-manifest-source";
 import { validateManifest } from "./index";
@@ -346,6 +347,9 @@ export function clawPackageToTemplate(files: ClawPackageFiles): ClawPackageResul
   // Version 2 and above ship their Bundled Recipes in `recipes/`; the files are read here and never reach the workspace.
   const recipes = schemaVersion === 1 ? undefined : readBundledRecipes(manifest.missionTypes ?? [], files, schemaVersion);
   if (recipes && !recipes.ok) return fail(`${PROFILE_PATH}: ${recipes.reason}`);
+  // Schema Overrides (version 4) stay in the package: they are stored with the version, only checked here (#272).
+  const overrideProblem = schemaOverrideFilesProblem(manifest.missionTypes ?? [], files);
+  if (overrideProblem) return fail(`${PROFILE_PATH}: ${overrideProblem}`);
 
   const agentsMd = files[AGENTS_PATH];
   if (agentsMd === undefined) return fail(`${AGENTS_PATH} is missing`);

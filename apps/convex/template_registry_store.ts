@@ -179,7 +179,7 @@ export type InstallResult = { templateId: string; version: string; digest: strin
  * package declares, so none may target a private, loopback or reserved address.
  * A self-hosted deployment's operator owns the network and is not restricted.
  */
-function assertMcpUrlsAllowed(manifest: AgentManifest): void {
+export function assertMcpUrlsAllowed(manifest: AgentManifest): void {
   if (env.IS_SELF_HOST) return;
   for (const server of manifest.mcpServers) {
     const urls = { url: server.url, activationUrl: server.activationUrl, publicBaseUrl: server.publicBaseUrl };

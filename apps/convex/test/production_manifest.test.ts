@@ -11,6 +11,7 @@ import {
   buildRuntimeResultEventId,
 } from "@opengroow/protocol";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
+import { serializeTechnicalRecipe } from "../technical_recipe";
 
 // Production through the Production Manifest (ADR-092, #237), happy path: dispatch asks the MCP for the Content
 // Schema, the Agent writes the Production Content only, OpenGroow assembles the manifest from the Recipe Snapshot,
@@ -187,7 +188,7 @@ async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
         recipeId,
         recipeName: "Quick clip",
         version: 1,
-        ...(missionType === "make_clip" ? { technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION } : {}),
+        ...(missionType === "make_clip" ? { technicalRecipe: serializeTechnicalRecipe(TECHNICAL_RECIPE), schemaVersion: SCHEMA_VERSION } : {}),
         instructions: "Write short punchy lines.",
         constraints: ["Under 40 characters"],
       },

@@ -9,12 +9,17 @@ import { isRecipeTarget } from "./production_recipe_rules.js";
 import { findSnapshot, toClawFiles } from "./template_registry_store.js";
 import { internal } from "./_generated/api.js";
 import { isVersionUsable, productionOf } from "./recipe_validation_reads.js";
+import { canonicalTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
 
 // Provisioning of Bundled Recipes (ADR-091): the one idempotent function that makes a Project's recipes match what
 // its current Template version ships. Called by every install path, on applying a staged update, on Agent
 // activation and by the backfill. Creating a Mission never calls it.
 
 export type ProvisionResult = { created: number; versionsAdded: number; becameCustom: number };
+
+/** Two stored Technical Recipes are the same when their canonical serialised forms are: key order never matters. */
+const sameRecipe = (a: string | undefined, b: string | undefined) =>
+  a === undefined || b === undefined ? a === b : canonicalTechnicalRecipe(a) === canonicalTechnicalRecipe(b);
 
 /** Structural equality of two JSON values, key order aside: a Technical Recipe is compared as a value. */
 export function sameJson(a: unknown, b: unknown): boolean {
@@ -28,7 +33,7 @@ export function sameJson(a: unknown, b: unknown): boolean {
 
 export const sameContent = (a: RecipeContent, b: RecipeContent) =>
   (a.prompt ?? "") === (b.prompt ?? "") &&
-  sameJson(a.technicalRecipe, b.technicalRecipe) &&
+  sameRecipe(a.technicalRecipe, b.technicalRecipe) &&
   a.schemaVersion === b.schemaVersion &&
   a.instructions === b.instructions &&
   a.constraints.length === b.constraints.length &&
@@ -61,7 +66,9 @@ export async function provisionBundledRecipes(
 
   for (const recipe of declared) {
     const key = `${recipe.missionType}::${recipe.id}`;
-    const content = cleanContent(recipe);
+    // The Technical Recipe is stored as canonical JSON text; the Template package gives it as an object.
+    const { technicalRecipe, ...rest } = recipe;
+    const content = cleanContent({ ...rest, ...(technicalRecipe === undefined ? {} : { technicalRecipe: serializeTechnicalRecipe(technicalRecipe) }) });
     const existing = bundled.get(key);
     bundled.delete(key);
     if (!existing) {

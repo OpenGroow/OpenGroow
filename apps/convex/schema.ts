@@ -266,10 +266,10 @@ const runSharedFields = {
 };
 
 /**
- * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written. OpenGroow never reads
- * inside it, so only its being an object is a rule here.
+ * A Technical Recipe (ADR-092, ADR-094): the production MCP's own JSON object, stored as JSON text (canonical, see
+ * technical_recipe.ts) because its fixed values are native tool arguments whose keys (`_meta`, `$ref`) Convex may refuse.
  */
-export const technicalRecipeV = v.record(v.string(), v.any());
+export const technicalRecipeV = v.string();
 
 /** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
 export const validationIssuesV = v.optional(v.array(v.any()));
@@ -890,6 +890,64 @@ export default defineSchema({
     schema: v.any(),
     fetchedAt: v.number(),
   }).index("by_target", ["instanceId", "templateId", "server"]),
+  // The tools a Template's production server exposes, read with the standard `tools/list` at install (ADR-094, #273).
+  // One row per (Project, Template, server, tool). Schemas are JSON strings (canonical, sorted keys): Convex refuses a
+  // stored field name starting with `$`, which `$ref` / `$defs` / `$schema` do. `native*` is what the server said;
+  // `effective*` is what OpenGroow validates against (the native one until a Schema Override replaces it, #274), with
+  // its origin. A fingerprint is the sha256 of the effective input and output. No credential or header is ever stored.
+  mcpToolSchemas: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    tool: v.string(),
+    description: v.optional(v.string()),
+    nativeInputSchemaJson: v.string(),
+    nativeOutputSchemaJson: v.optional(v.string()),
+    effectiveInputSchemaJson: v.string(),
+    effectiveOutputSchemaJson: v.optional(v.string()),
+    inputOrigin: v.union(v.literal("native"), v.literal("override")),
+    outputOrigin: v.optional(v.union(v.literal("native"), v.literal("override"))),
+    fingerprint: v.string(),
+    nativeFingerprint: v.string(),
+    fetchedAt: v.number(),
+  })
+    .index("by_tool", ["instanceId", "templateId", "server", "tool"])
+    .index("by_server", ["instanceId", "templateId", "server"]),
+  // Where the discovery of a production server stands, per Agent (instance + Template) and server (ADR-094, #268): why the
+  // cache above may hold nothing (credentials needed or refused, server down, bad answer, missing tool) and whether the
+  // production capability is usable (`ready` only). `declarationDigest` is the hash of what discovery depends on, so an
+  // unchanged declaration is not discovered again. Never holds a credential.
+  mcpDiscoveryStates: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    state: v.union(
+      v.literal("discovery_pending"),
+      v.literal("credentials_required"),
+      v.literal("credentials_rejected"),
+      v.literal("unreachable"),
+      v.literal("invalid_answer"),
+      v.literal("tool_missing"),
+      v.literal("ready"),
+    ),
+    message: v.optional(v.string()),
+    retryable: v.optional(v.boolean()),
+    // The last transient failure of a refresh that left a `ready` state (and its cache) as it was.
+    lastError: v.optional(v.string()),
+    declarationDigest: v.string(),
+    checkedAt: v.number(),
+  }).index("by_server", ["instanceId", "templateId", "server"]),
+  // One row each time the effective fingerprint of a cached tool changes, first discovery included (#275): the new
+  // fingerprint beside the one it replaced, so a later step can tell which contract a Recipe or a production saw.
+  mcpToolSchemaHistory: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    server: v.string(),
+    tool: v.string(),
+    fingerprint: v.string(),
+    previousFingerprint: v.optional(v.string()),
+    recordedAt: v.number(),
+  }).index("by_tool", ["instanceId", "templateId", "server", "tool"]),
   // Sources (issue #529, ADR-051): the generic, append-only successor of
   // Observations, ingested by Convex from a SourceJob Run's result file.
   // `label` and `family` are copied from the Template's declaration, never

@@ -1,5 +1,7 @@
 # Programme — Production Recipes V2 across the five repositories
 
+**Status: partly superseded by `docs/prd/generic-mcp-integration.md` (ADR-094).** Superseded: the OpenGroow workstreams C6 and C8, the single fixed contract v2 (the principle "no alias" is replaced by a transitional coexistence), and the Provided Recipe acceptance lines. Still independent and relevant, to be re-planned against the new PRD, not discarded: C1 (scene duration from a reference Asset), C3 (deletion of marketing code in the demo MCP), the capability parity gate (it blocks deployment, whichever contract is used), and C9 (the Video and Demo Templates, reframed as `schemaVersion: 4` Templates). C0, C2, C4, C5 and C7 are contract work: their value is kept only for the part the new Manifest can declare (job lifecycle, idempotence, recipes as Bundled Recipes).
+
 Decisions: ADR-092, ADR-093 (OpenGroow), ADR-0018/0019 (demo-video-mcp), ADR-0004/0005/0006 (video-mcp). Contract: `mcp-compat-tests/docs/production-contract.md` (v2). Principles, applied to every workstream:
 
 - The consistency of the target architecture outranks backward compatibility: no alias, no field kept for former consumers. Historical data (Jobs, Runs, Missions, Publications, Recipe Snapshots, Recipe Versions) is preserved.

@@ -7,6 +7,9 @@ import type { ReconcileOutcome } from "./project_agents_node.js";
 import { gitOriginV } from "./validators.js";
 import { offerTemplateUpdate, packageFilesV, type InstallResult, type PackageFile } from "./template_registry_store.js";
 import { installTemplatePackage } from "./template_install.js";
+import { discoveredServerV, storeNativeTools } from "./mcp_tool_schemas.js";
+import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
+import { discoverPackageTools, type PackageDiscovery } from "./template_tool_discovery.js";
 
 /**
  * Installation of a Template package without a user identity (#652): the entry
@@ -24,18 +27,28 @@ async function installFrom(
   files: PackageFile[],
   origin: Doc<"installedTemplates">["origin"],
   gitOrigin?: GitOrigin,
+  discovery: Discovery = {},
 ): Promise<InstallResult> {
   const instance = await ctx.db
     .query("instances")
     .withIndex("by_openclaw_id", (q) => q.eq("openclawId", projectId))
     .first();
   if (!instance) throw new Error(`Project not found: ${projectId}`);
-  return await installTemplatePackage(ctx, { projectId, files, origin, gitOrigin });
+  const installed = await installTemplatePackage(ctx, { projectId, files, origin, gitOrigin });
+  // Same mutation as the install: the tools cache and the Template appear together or not at all (#273).
+  for (const { server, tools } of discovery.discovered ?? []) await storeNativeTools(ctx, { instanceId: projectId, templateId: installed.templateId, server }, tools);
+  await writeServerStates(ctx, { instanceId: projectId, templateId: installed.templateId }, discovery.states ?? []);
+  return installed;
 }
 
+/** What `discoverPackageTools` read from the production servers of a version 4 package, before the install mutation (ADR-094). */
+const discoveredV = v.optional(v.array(discoveredServerV));
+const statesV = v.optional(v.array(serverStateV));
+type Discovery = { discovered?: Infer<typeof discoveredServerV>[]; states?: Infer<typeof serverStateV>[] };
+
 export const install = internalMutation({
-  args: { projectId: v.string(), files: packageFilesV },
-  handler: async (ctx, { projectId, files }) => installFrom(ctx, projectId, files, "local_folder"),
+  args: { projectId: v.string(), files: packageFilesV, discovered: discoveredV, states: statesV },
+  handler: async (ctx, { projectId, files, discovered, states }) => installFrom(ctx, projectId, files, "local_folder", undefined, { discovered, states }),
 });
 
 /**
@@ -44,8 +57,8 @@ export const install = internalMutation({
  * before sending the files; the Git origin is recorded on the installed Template.
  */
 export const installGit = internalMutation({
-  args: { projectId: v.string(), files: packageFilesV, gitOrigin: gitOriginV },
-  handler: async (ctx, { projectId, files, gitOrigin }) => installFrom(ctx, projectId, files, "git", gitOrigin),
+  args: { projectId: v.string(), files: packageFilesV, gitOrigin: gitOriginV, discovered: discoveredV, states: statesV },
+  handler: async (ctx, { projectId, files, gitOrigin, discovered, states }) => installFrom(ctx, projectId, files, "git", gitOrigin, { discovered, states }),
 });
 
 /**
@@ -54,14 +67,14 @@ export const installGit = internalMutation({
  * by `project_templates_node.installHubTemplate`, which is the only caller.
  */
 export const installHub = internalMutation({
-  args: { projectId: v.string(), files: packageFilesV, gitOrigin: gitOriginV },
-  handler: async (ctx, { projectId, files, gitOrigin }) => installFrom(ctx, projectId, files, "hub", gitOrigin),
+  args: { projectId: v.string(), files: packageFilesV, gitOrigin: gitOriginV, discovered: discoveredV, states: statesV },
+  handler: async (ctx, { projectId, files, gitOrigin, discovered, states }) => installFrom(ctx, projectId, files, "hub", gitOrigin, { discovered, states }),
 });
 
 /** Link mode (#653): same install, but the snapshot of a version may be rewritten on each save. */
 export const link = internalMutation({
-  args: { projectId: v.string(), files: packageFilesV },
-  handler: async (ctx, { projectId, files }) => installFrom(ctx, projectId, files, "linked_folder"),
+  args: { projectId: v.string(), files: packageFilesV, discovered: discoveredV, states: statesV },
+  handler: async (ctx, { projectId, files, discovered, states }) => installFrom(ctx, projectId, files, "linked_folder", undefined, { discovered, states }),
 });
 
 type GitOrigin = Infer<typeof gitOriginV>;
@@ -75,9 +88,12 @@ type InstallAndReconcileResult = InstallResult & { reconciled: ReconcileOutcome[
 async function installAndReconcile(
   ctx: ActionCtx,
   projectId: string,
-  install: () => Promise<InstallResult>,
+  files: PackageFile[],
+  install: (discovery: PackageDiscovery) => Promise<InstallResult>,
+  options: { skipUnchanged?: boolean } = {},
 ): Promise<InstallAndReconcileResult> {
-  const installed = await install();
+  // No mutation can call an MCP: the tools of a version 4 package are read first, and a failure stops before any write.
+  const installed = await install(await discoverPackageTools(ctx, projectId, files, options));
   const reconciled = await ctx.runAction(internal.project_agents_node.reconcileInstanceAgents, {
     instanceId: projectId,
     templateId: installed.templateId,
@@ -89,20 +105,20 @@ export const addFromFolder = internalAction({
   args: { projectId: v.string(), files: packageFilesV },
   handler: (ctx, args): Promise<InstallAndReconcileResult> => {
     assertLocalFolderInstallAllowed();
-    return installAndReconcile(ctx, args.projectId, () => ctx.runMutation(internal.template_install_local.install, args));
+    return installAndReconcile(ctx, args.projectId, args.files, (discovery) => ctx.runMutation(internal.template_install_local.install, { ...args, ...discovery }));
   },
 });
 
 export const addFromGit = internalAction({
   args: { projectId: v.string(), files: packageFilesV, gitOrigin: gitOriginV },
   handler: (ctx, args): Promise<InstallAndReconcileResult> => 
-      installAndReconcile(ctx, args.projectId, () => ctx.runMutation(internal.template_install_local.installGit, args)),
+      installAndReconcile(ctx, args.projectId, args.files, (discovery) => ctx.runMutation(internal.template_install_local.installGit, { ...args, ...discovery })),
 });
 
 export const addFromHub = internalAction({
   args: { projectId: v.string(), files: packageFilesV, gitOrigin: gitOriginV },
   handler: (ctx, args): Promise<InstallAndReconcileResult> =>
-      installAndReconcile(ctx, args.projectId, () => ctx.runMutation(internal.template_install_local.installHub, args)),
+      installAndReconcile(ctx, args.projectId, args.files, (discovery) => ctx.runMutation(internal.template_install_local.installHub, { ...args, ...discovery })),
 });
 
 /**
@@ -114,7 +130,7 @@ export const linkFromFolder = internalAction({
   args: { projectId: v.string(), files: packageFilesV },
   handler: (ctx, args): Promise<InstallAndReconcileResult> => {
     assertLocalFolderInstallAllowed();
-    return installAndReconcile(ctx, args.projectId, () => ctx.runMutation(internal.template_install_local.link, args));
+    return installAndReconcile(ctx, args.projectId, args.files, (discovery) => ctx.runMutation(internal.template_install_local.link, { ...args, ...discovery }), { skipUnchanged: true });
   },
 });
 

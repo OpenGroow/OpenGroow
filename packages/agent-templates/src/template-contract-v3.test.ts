@@ -221,9 +221,9 @@ describe("Template contract v3: versions below 3", () => {
   });
 
   it("refuses a schemaVersion it does not know", () => {
-    const files = editProfile(production(), (y) => y.replace("schemaVersion: 3", "schemaVersion: 4"));
-    expect(reasonOf(files)).toContain("unsupported schemaVersion 4");
-    expect(reasonOf(files)).toContain("1, 2 and 3");
+    const files = editProfile(production(), (y) => y.replace("schemaVersion: 3", "schemaVersion: 5"));
+    expect(reasonOf(files)).toContain("unsupported schemaVersion 5");
+    expect(reasonOf(files)).toContain("1, 2, 3 and 4");
   });
 });
 

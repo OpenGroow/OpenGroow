@@ -259,6 +259,8 @@ async function activateAgent(
     if (activated.status === "active") {
       await provisionBundledRecipesOf(ctx, instanceId, templateId);
       await createDefaultSchedules(ctx, { ownerId: user.subject, instanceId, templateId, template, timezone: args.timezone });
+      // Native tool schemas of a version 4 Template, read again with the Agent's apiKey (#275). Never blocks the activation.
+      await ctx.scheduler.runAfter(0, internal.mcp_tool_refresh.refreshTemplateTools, { instanceId, templateId });
     }
     return activated;
   } catch (error) {

@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "required": ["prompt"],
+  "properties": {
+    "prompt": { "type": "string", "description": "What the image shows." },
+    "width": { "type": "integer", "minimum": 256, "maximum": 2048 },
+    "height": { "type": "integer", "minimum": 256, "maximum": 2048 },
+    "style": { "type": "string", "enum": ["realistic", "illustration"] }
+  },
+  "additionalProperties": false
+}

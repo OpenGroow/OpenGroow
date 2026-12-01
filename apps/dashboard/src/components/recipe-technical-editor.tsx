@@ -1,5 +1,6 @@
 "use client";
 
+import { prettyTechnicalRecipe } from "@/src/lib/technical-recipe-text";
 import * as React from "react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -18,7 +19,8 @@ import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
 
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
-export type EditableVersion = { technicalRecipe?: Record<string, unknown>; instructions: string; constraints: string[] };
+/** `technicalRecipe` is the stored JSON text. */
+export type EditableVersion = { technicalRecipe?: string; instructions: string; constraints: string[] };
 
 type Connection = "checking" | "online" | "offline";
 
@@ -63,7 +65,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
   // A recipe written before the Technical Recipe existed copies a Bundled Recipe's, to edit it here (#245).
   const legacy = initial !== undefined && initial.technicalRecipe === undefined;
   const sources = useQuery(api.production_recipes.listBundledTechnicalRecipes, open && legacy ? { instanceId, recipeId: recipeId as Id<"productionRecipes"> } : "skip") as
-    | { recipeId: string; name: string; version: number; technicalRecipe: Record<string, unknown> }[]
+    | { recipeId: string; name: string; version: number; technicalRecipe: string }[]
     | undefined;
   const [source, setSource] = React.useState("");
   const [technical, setTechnical] = React.useState("");
@@ -77,7 +79,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
   // Opening the editor refreshes the Recipe Schema; when the MCP cannot be reached the cache is shown and Save is off.
   React.useEffect(() => {
     if (!open) return;
-    setTechnical(JSON.stringify(initial?.technicalRecipe ?? {}, null, 2));
+    setTechnical(prettyTechnicalRecipe(initial?.technicalRecipe ?? "{}"));
     setInstructions(initial?.instructions ?? "");
     setConstraints((initial?.constraints ?? []).join("\n"));
     setMessage(null);
@@ -118,7 +120,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
       const result = await saveVersion({
         instanceId,
         recipeId: recipeId as Id<"productionRecipes">,
-        technicalRecipe: parsed as Record<string, unknown>,
+        technicalRecipe: JSON.stringify(parsed),
         instructions: instructions.trim(),
         constraints: lines(constraints),
       });
@@ -181,7 +183,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
                     disabled={source === "" || connection === "offline"}
                     onClick={() => {
                       const chosen = sources.find((s) => s.recipeId === source);
-                      if (chosen) setTechnical(JSON.stringify(chosen.technicalRecipe, null, 2));
+                      if (chosen) setTechnical(prettyTechnicalRecipe(chosen.technicalRecipe));
                     }}
                   >
                     Copy its Technical Recipe

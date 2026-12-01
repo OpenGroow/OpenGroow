@@ -257,6 +257,96 @@ A server named by `production` is not in the Agent's runtime: it is left out of 
 
 Manual check on a real gateway (not run by the test suite, which fakes the runtime on the real `openclaw.json` helpers): with an Agent whose Template declares `production`, (1) activate it from a build that predates the isolation, so `openclaw.json` holds the server with its header; (2) update the Template, or reconcile the Project, and read `mcp.servers` in the Instance's `openclaw.json`: the production server and the header must be gone; (3) with a session of that Agent that was already open before the removal, ask it to list its tools and note whether the production server's tools are still listed (a running session may keep them until it restarts or the gateway reloads its configuration; record the result and, if they persist, whether a gateway restart is needed); (4) start a production Mission and check that the Run starts and that the Agent cannot reach the server.
 
+### Version 4: native tool schemas and declarative production (ADR-094, step 1 implemented)
+
+**Implemented by step 1:** the reader, `template:validate` and the `groowhub-cli` accept `schemaVersion: 4`; the declarations below are validated at install; the server reads the native tool schemas with `tools/list` (install, activation, update, manual refresh), applies Schema Overrides and caches the **Effective Tool Schema** with a fingerprint history (see "Schema refresh and fingerprint history"). A version 4 Bundled Recipe is installed and stored as written (as JSON text, `docs/CONVEX.md`), `generate` / `recipeRef` markers included. **Still target (not implemented):** executing a version 4 production (a Mission type of a version 4 Template does not start a production Run yet), the *meaning* of the `generate` / `recipeRef` markers (and their guard-rails) and the Production Plan, `async` polling, Artifact Input composition, Recipe Editor and revalidation on a changed fingerprint, retiring version 3. Everything in "Version 3" above stays valid. A reference Template for a standard third-party MCP, with a Template manifest only, is the `generic-manifest-only` fixture of `packages/agent-templates`; the tests install it over every real, anonymised `tools/list` recording found in `apps/convex/test/fixtures/mcp/recordings` (adding a recording is adding one JSON file there, see its README), and over a clearly synthetic shape (`apps/convex/test/fixtures/mcp/synthetic`), which is not a recording. The full contract is in `docs/prd/generic-mcp-integration.md`.
+
+- A version 4 Template integrates an **unmodified** MCP: OpenGroow reads the tool schemas with `tools/list`; the MCP exposes none of `get_recipe_schema`, `get_content_schema`, `validate_recipe` or `list_recipes`. There is no Recipe Provider, no `recipeProvider` key and no catalogue: recipes are Bundled (shipped in `recipes/`) or Custom.
+- Several Mission types of one Template may declare `production`. Besides `server` and `produceTool`: `schemaOverrides` (`input`, `output`: paths to JSON Schema files in the package, each replacing the native schema outright), `artifactOutputs`, `artifactInputs`, `async`, `idempotency.argument` and `validateTool`. Declare only what the MCP does not already say: a Mission type declares exactly one Artifact Output (`path`, `kind`; no name), an Artifact Input receives the URL as is, `valueTemplate` and `when` are optional. The `publish` declaration is unchanged and has no `artifact` key: the root production's single Artifact Output feeds the media of the Publishable in the existing vocabulary (a URL, the ordered `slideUrls` of a carousel, or an object with `variants`); `publish.resource` stays valid and unchanged but is not needed for a version 4 Mission type.
+- Composition and lifecycle rules, checked at install and by `groowhub validate template` (the complete reference package is the `generic-async` fixture of `packages/agent-templates`):
+  - Paths are JSON Pointers. `*` ("each element of an array") is accepted in an Artifact Input `path` only; output, job id and status pointers never carry it.
+  - `when` is a mapping of property names to literals (string, number or boolean) on the immediate parent object of the pointed value. Several keys form a conjunction (all must match). No operator, list, object, null, index or filter.
+  - Two Artifact Inputs are ambiguous, and refused, when their paths can address the same location (same depth, each segment equal or `*`) and no element could be told apart: they are accepted only if their `when` conditions constrain one same property to different literals (`{ type: video }` and `{ type: image }`). An input without `when`, or `when` conditions on different properties (`{ type: video }` and `{ slot: main }`, or `{ type: video }` and `{ type: video, slot: main }`), can match one element and are ambiguous.
+  - `valueTemplate` is any JSON value; every string in it (nested objects and lists included) accepts only the placeholders `{url}` and `{kind}`. Polling and result `arguments` accept only `{jobId}`. No expression is accepted.
+  - `async` needs `jobId`, `poll.tool`, `poll.arguments`, `poll.status`, and non-empty `poll.success` and `poll.failure` lists of literals (strings or numbers, compared strictly, never both at once). `result` is optional.
+- Paths are JSON Pointers; `*` ("each element of an array") is allowed on Artifact Inputs only. `when` is an equality on a property of the immediate parent object. `valueTemplate` accepts only `{url}` and `{kind}`; asynchronous arguments accept only `{jobId}`. No expressions, no code. Two Artifact Inputs may not match the same location.
+- `idempotency.argument` is a promise about the MCP, not a feature of OpenGroow: declare it only if the server really guarantees idempotence for that argument. It is reserved to the engine; a recipe cannot set it.
+- A Bundled Recipe file keeps `name`, `description`, `instructions` and `constraints` at its root and no `templateId` or `missionType` (the Mission type gives them). A version 4 recipe file carries **no** `schemaVersion`: that field marks a version 3 recipe (the MCP's Recipe Schema version), so its absence next to a `technicalRecipe` is what says "version 4"; a version 4 file that carries one is refused. Its `technicalRecipe` is the arguments tree of the produce tool. Each parameter is a fixed value, `{ type: generate, prompt: "<instruction>" }` (any JSON type, a whole object or array included) or `{ type: recipeRef, ref: "<key>" }` (only at a declared Artifact Input; `ref` is a local key with a matching `recipeReferences` entry). A value is a marker if and only if its key set is exactly `{type, prompt}` with `type: generate`, or exactly `{type, ref}` with `type: recipeRef`; any other object (a native `{ type: video, slot, source }` for example) is a fixed value. The Agent never sees or sends the Technical Recipe.
+- **`agentsMd` of a Mission type that declares `production` is editorial guidance** (how to prepare a good prompt for this engine, constraints of its syntax). It must not describe how to call or orchestrate a tool: the Agent has no access to the production tools. OpenGroow also injects it into the context of a Mission that composes this Mission type's Recipe, so keep it self-contained. This is a convention, not validated.
+- Never put a credential in a package, a recipe or a schema override. Credentials stay in the integration's secure configuration.
+- Version 3 and 4 coexist only during the migration; the version 3 production contract is deleted when no active Template depends on it.
+
+```yaml
+schemaVersion: 4
+mcpServers:
+  - name: clip-engine
+    transport: streamable-http
+    url: https://clips.example.com/mcp
+missionTypes:
+  - type: render_clip
+    kind: creative
+    agentsMd: render_clip.md
+    production:
+      server: clip-engine
+      produceTool: render_clip
+      idempotency: { argument: clientRequestId }
+      async:
+        jobId: /structuredContent/jobId
+        poll:
+          tool: get_job_status
+          arguments: { id: "{jobId}" }
+          status: /structuredContent/state
+          success: [done]
+          failure: [failed]
+        result:
+          tool: get_clip
+          arguments: { id: "{jobId}" }
+      artifactOutputs:
+        - path: /structuredContent/clipUrl
+          kind: video
+    recipes:
+      - id: hook
+        path: recipes/render_clip/hook.yml
+```
+
+The snippet above is abbreviated (a real profile also declares `category`, `label`, `payload` and `publish`). Complete, valid packages (synchronous, asynchronous with composition inputs, and with Schema Overrides) are in `docs/prd/generic-mcp-integration.md`, Appendix A.
+
+#### Schema refresh and fingerprint history (#275)
+
+OpenGroow reads the tool schemas of a version 4 production server again, with `tools/list`, when the Agent is activated, when a Template update is applied, and on a manual refresh (action `mcp_tool_refresh.refreshProductionTools`). All three are actions: no mutation calls an MCP. Activation and update only log a failure; the manual refresh returns it.
+
+- **Scope of the manual refresh: one Agent** (a Project and a Template). The cache is keyed that way, the Agent owns the Template and its `apiKey`, and an update concerns one Template. The refresh sends the Agent's `apiKey` as a Bearer token for that call only; no credential is ever stored. A per-Project refresh is a loop over Agents and is not offered.
+- The effective schema is computed in one place, with the Schema Overrides of the installed package files applied (`applyOverrides`); the native schema and its fingerprint stay recorded beside it.
+- An unchanged schema writes nothing. A changed one replaces the cache row and adds a row to `mcpToolSchemaHistory` (the new fingerprint and the `previousFingerprint`; the first discovery adds one without a previous). `readFingerprintHistory` lists them oldest first.
+- A refresh that fails (server unreachable, malformed answer, a declared tool or an override target no longer listed) leaves the cache as it was and reports the error. A version 3 Template has nothing to refresh.
+
+#### Discovery lifecycle and states (#268)
+
+An authenticated MCP often cannot be read before the user has given the Agent its `apiKey`. The Template therefore installs first, credentials follow, and discovery runs again authenticated. One policy serves every path (`addFromFolder`, `addFromGit`, `addFromHub`, `linkFromFolder`, the public `project_templates.install`, activation, update, manual refresh).
+
+| Step | What runs | Where |
+|---|---|---|
+| Install (folder, Git, hub, linked folder) | One attempt per production server, with the manifest headers (and the Agent's key if the Agent already exists). The result is stored with the Template, in the same mutation. | action, before the mutation |
+| `project_templates.install` (self-host folder) | A mutation cannot call an MCP: it records `discovery_pending` per production server and schedules `refreshTemplateTools`, the same discovery as activation. | mutation + scheduled action |
+| Agent creation and configuration | The `apiKey` is part of the Agent config (`activateAgent`); nothing is discovered yet. | |
+| Activation | Discovery again, authenticated with `Bearer <apiKey>` (scheduled, never blocks the activation). The key is sent for the call only and never stored. | `activateAgent` |
+| Update applied | Same scheduled refresh. | `applyUpdate` |
+| Manual refresh | Same, returns the outcome. | `refreshProductionTools` |
+
+States, per Agent (project + Template) and production server, table `mcpDiscoveryStates` (no credential, no schema in it):
+
+- `discovery_pending`: installed by `project_templates.install`, discovery scheduled.
+- `credentials_required`: the server answered 401/403 and the Agent has no key. The install **succeeds**, the cache is empty, and this state says why.
+- `credentials_rejected`: 401/403 with the Agent's key.
+- `unreachable`: network error, timeout, 5xx, 429 (retryable). `invalid_answer`: malformed `tools/list` (not retryable). `tool_missing`: a declared tool or an override target is not exposed.
+- `ready`: the tools are cached.
+
+Install refuses (nothing written, no half install) on `unreachable`, `invalid_answer` and `tool_missing`, as before; a retryable refusal says "retry later". An auth answer never refuses an install. At refresh, a failure keeps the previous cache; an `unreachable` answer leaves a `ready` server `ready` (it records `lastError`), the other failures move the state.
+
+The production capability is usable only when every production server is `ready`: `readProductionStatus` (and the public query `mcp_discovery_state.productionStatus`) answers `{ applicable, usable, servers }`; a version 3 Template is `applicable: false`. The dispatcher already refuses version 4 runs; later steps must check `usable`.
+
+A linked folder is saved again and again. Discovery runs only for a production server whose discovery-relevant declaration changed since a settled answer (`ready`, `credentials_required`, `credentials_rejected`): the digest covers the `mcpServers` entry (URL, transport, headers), the production blocks that use the server and the Schema Override files they name. An unchanged declaration makes no network call and a failing server never blocks saving it. The other install paths always discover (an install is deliberate). A key the Agent gained since a `credentials_required` answer makes that server worth asking again.
+
 ### Outdated versions
 
 A Template version stored under `schemaVersion: 1` or `2` is **outdated** (since version 3 a new Run starts from version 3 or above only). It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a package under version 1 or 2. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.

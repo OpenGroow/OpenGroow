@@ -10,6 +10,7 @@ import { traceProduction } from "../production_trace";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
+import { serializeTechnicalRecipe } from "../technical_recipe";
 
 // Issue #243 (ADR-092): the Production Manifest is read, never written, from the Internal MCP; a Publication traces
 // back to what produced it; analytics and Strategic Memory do not move.
@@ -77,7 +78,7 @@ async function seed(): Promise<Fixture> {
     await ctx.db.insert("projectAgents", { instanceId: PROJECT, templateId: TEMPLATE, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
     const recipe = async (name: string) => {
       const id = await ctx.db.insert("productionRecipes", { instanceId: PROJECT, templateId: TEMPLATE, missionType: "make_video", name, description: "d" });
-      await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT, recipeId: id, version: 1, technicalRecipe: TECHNICAL, schemaVersion: "2", instructions: "i", constraints: [], createdAt: now });
+      await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT, recipeId: id, version: 1, technicalRecipe: serializeTechnicalRecipe(TECHNICAL), schemaVersion: "2", instructions: "i", constraints: [], createdAt: now });
       return id;
     };
     const recipeA = await recipe("Recipe A");
@@ -86,7 +87,7 @@ async function seed(): Promise<Fixture> {
       const at = now - o.ageDays * DAY;
       const missionId = await ctx.db.insert("missions", {
         ownerId: "owner", instanceId: PROJECT, templateId: TEMPLATE, type: "make_video", payload: {}, status: "approved", createdAt: at, updatedAt: at,
-        ...(o.recipe ? { recipeSnapshot: { recipeId: o.recipe, recipeName: o.recipe === recipeA ? "Recipe A" : "Recipe B", version: 1, technicalRecipe: TECHNICAL, schemaVersion: "2", instructions: "i", constraints: [] } } : {}),
+        ...(o.recipe ? { recipeSnapshot: { recipeId: o.recipe, recipeName: o.recipe === recipeA ? "Recipe A" : "Recipe B", version: 1, technicalRecipe: serializeTechnicalRecipe(TECHNICAL), schemaVersion: "2", instructions: "i", constraints: [] } } : {}),
       } as never);
       const runId = await ctx.db.insert("runs", {
         missionId, ownerId: "owner", instanceId: PROJECT, templateId: TEMPLATE, agentName: "a", sessionKey: `s-${o.ageDays}`, status: "completed", createdAt: at, updatedAt: at,
@@ -161,7 +162,7 @@ describe("traceability: Publication -> Run -> Mission -> Recipe Snapshot -> Reci
       runId: f.produced.runId,
       missionId: f.produced.missionId,
       manifest: MANIFEST,
-      recipe: { recipeId: f.recipeA, recipeName: "Recipe A", version: 1, technicalRecipe: TECHNICAL, versionFound: true },
+      recipe: { recipeId: f.recipeA, recipeName: "Recipe A", version: 1, technicalRecipe: serializeTechnicalRecipe(TECHNICAL), versionFound: true },
     });
   });
 
@@ -173,7 +174,7 @@ describe("traceability: Publication -> Run -> Mission -> Recipe Snapshot -> Reci
     });
     expect(await trace(f.produced.publicationId)).toMatchObject({
       manifest: MANIFEST,
-      recipe: { recipeId: f.recipeA, recipeName: "Recipe A", version: 1, technicalRecipe: TECHNICAL, versionFound: false },
+      recipe: { recipeId: f.recipeA, recipeName: "Recipe A", version: 1, technicalRecipe: serializeTechnicalRecipe(TECHNICAL), versionFound: false },
     });
   });
 

@@ -17,3 +17,11 @@ If a Convex-related module needs Node APIs such as `node:fs`, `node:path`, `node
 - make browser/client/dashboard code import only the shared or type-only subpath
 
 Do not expose Node-only imports from a package entrypoint that is also consumed by the dashboard or other bundled frontend code, otherwise the bundler may try to resolve those modules in the wrong runtime.
+
+## Field names Convex refuses
+
+Convex refuses a stored or transported field name that starts with `$` or `_` (and a record key that is empty or not printable ASCII). Two kinds of JSON hold such keys: a Technical Recipe (its fixed values are native tool arguments whose keys we do not control, such as `_meta` or `$ref`, ADR-094) and a JSON Schema (`$ref`, `$defs`, `$schema`, `$id`).
+
+- A JSON Schema read from an MCP or shipped as a Schema Override is stored as a **JSON string** (`mcpToolSchemas.*SchemaJson`, canonical, sorted keys) and parsed on read. It is never altered; its fingerprint is the sha256 of that canonical text.
+- A Technical Recipe is stored as **JSON text** too (`technicalRecipe` is a string, canonical, sorted keys), including in a function argument, a query result and a Recipe Snapshot. Serialise where it enters Convex (`serializeTechnicalRecipe`, `apps/convex/technical_recipe.ts`) and parse (`parseTechnicalRecipe`) only where it is read: the production MCP call, validation, the Dashboard editor. There is no key escaping: an object that holds such keys never crosses Convex as an object.
+- A test that reads such a value across `t.run` returns JSON text and parses it outside.

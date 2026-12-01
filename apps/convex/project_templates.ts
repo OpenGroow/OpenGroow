@@ -17,7 +17,9 @@ import {
   listCurrentSnapshots,
   listVersionUsage,
   packageFilesV,
+  validatePackage,
 } from "./template_registry_store.js";
+import { markDiscoveryPending } from "./mcp_discovery_state.js";
 
 /**
  * What the dashboard reads about a Project's Templates: manifests only (the
@@ -137,12 +139,19 @@ export const install = mutation({
       throw new Error("Project not found or not accessible");
     }
     const identity = await ctx.auth.getUserIdentity();
-    return await installTemplatePackage(ctx, {
+    const installed = await installTemplatePackage(ctx, {
       projectId,
       files,
       origin: "local_folder",
       installedBy: identity?.subject,
     });
+    // A mutation cannot call an MCP: a version 4 Template's production servers are recorded as pending and the shared
+    // discovery (the one activation and the manual refresh run) is scheduled to conclude them (#268).
+    const { manifest } = await validatePackage(files);
+    if (await markDiscoveryPending(ctx, { instanceId: projectId, templateId: installed.templateId }, manifest, files)) {
+      await ctx.scheduler.runAfter(0, internal.mcp_tool_refresh.refreshTemplateTools, { instanceId: projectId, templateId: installed.templateId });
+    }
+    return installed;
   },
 });
 
@@ -200,6 +209,8 @@ export const applyUpdate = mutation({
       instanceId: projectId,
       templateId,
     });
+    // The new version may expose other tools: the schema cache is read again (#275).
+    await ctx.scheduler.runAfter(0, internal.mcp_tool_refresh.refreshTemplateTools, { instanceId: projectId, templateId });
   },
 });
 

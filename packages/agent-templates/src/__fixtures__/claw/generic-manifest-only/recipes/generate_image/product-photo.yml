@@ -1,0 +1,12 @@
+name: Product photography
+description: A realistic vertical product photo.
+technicalRecipe:
+  width: 1080
+  height: 1920
+  style: realistic
+  prompt:
+    type: generate
+    prompt: Create a premium product photography prompt based on the Mission Brief.
+instructions: Maintain a premium brand aesthetic.
+constraints:
+  - One product per image

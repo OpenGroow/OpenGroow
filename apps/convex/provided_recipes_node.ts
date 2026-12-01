@@ -7,6 +7,7 @@ import { call, endpointFor, validate, type Issue } from "./recipe_validation_nod
 import { classifyMcpFailure, McpToolError, type McpFailureClass } from "./mcp_errors.js";
 import type { ProvidedResult } from "./provided_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
+import { serializeTechnicalRecipe } from "./technical_recipe.js";
 
 // Provisioning of Provided Recipes (ADR-093, #254): the action half. It reads `list_recipes` of the Template's
 // production server, validates every entry with `validate_recipe`, then hands the complete outcome to one mutation. Any
@@ -76,10 +77,10 @@ export const sync = internalAction({
       for (const entry of catalogue.recipes) {
         const verdict = await validate(endpoint, entry.technicalRecipe);
         if (!("ok" in verdict)) {
-          recipes.push({ ...entry, technicalRecipe: verdict.recipe, schemaVersion: verdict.schemaVersion, verdict: { status: "accepted" as const } });
+          recipes.push({ ...entry, technicalRecipe: serializeTechnicalRecipe(verdict.recipe), schemaVersion: verdict.schemaVersion, verdict: { status: "accepted" as const } });
         } else if (verdict.kind === "rejected") {
           // The type is not allowed by the Project configuration (or the recipe is refused): available, but incompatible.
-          recipes.push({ ...entry, schemaVersion: catalogue.schemaVersion, verdict: { status: "rejected" as const, issues: verdict.issues as Issue[] } });
+          recipes.push({ ...entry, technicalRecipe: serializeTechnicalRecipe(entry.technicalRecipe), schemaVersion: catalogue.schemaVersion, verdict: { status: "rejected" as const, issues: verdict.issues as Issue[] } });
         } else {
           const errorClass: SyncErrorClass = verdict.kind === "unavailable" ? "transient" : verdict.kind === "stale" ? "schema_version_mismatch" : "other";
           return { ok: false, message: verdict.message, errorClass };

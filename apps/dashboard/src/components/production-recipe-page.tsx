@@ -1,5 +1,6 @@
 "use client";
 
+import { prettyTechnicalRecipe } from "@/src/lib/technical-recipe-text";
 import { use, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +28,7 @@ type Version = RecipeVersionContent & {
   version: number;
   createdAt: number;
   /** ADR-092: the complete technical configuration, absent on a version written before. */
-  technicalRecipe?: Record<string, unknown>;
+  technicalRecipe?: string;
   /** The latest validation record of the production server, null when it has none. */
   validation?: Validation | null;
   usable?: boolean;
@@ -345,8 +346,8 @@ function VersionContent({ version }: { version: Version }) {
   return (
     <div className="grid gap-6">
       {version.technicalRecipe ? (
-        <ContentCard icon={Braces} title="Technical Recipe" copyText={JSON.stringify(version.technicalRecipe, null, 2)}>
-          <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-surface-raised p-3 text-xs">{JSON.stringify(version.technicalRecipe, null, 2)}</pre>
+        <ContentCard icon={Braces} title="Technical Recipe" copyText={prettyTechnicalRecipe(version.technicalRecipe)}>
+          <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-surface-raised p-3 text-xs">{prettyTechnicalRecipe(version.technicalRecipe)}</pre>
         </ContentCard>
       ) : null}
       {version.prompt ? (

@@ -11,6 +11,7 @@ import { getTemplateRegistry } from "./template_registry.js";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/awaiting_job.js";
 import { productionOf } from "./recipe_validation_reads.js";
 import { technicalRecipeV } from "./schema.js";
+import { parseTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
 // revalidation, the validation of Bundled Recipes, and the Recipe Schema cache. No mutation calls an MCP: the outcome
@@ -160,10 +161,10 @@ export const saveVersion = action({
     // Version saved below is validated against the new one. A failure here changes nothing about the save.
     await refreshCache(ctx, target).catch(() => undefined);
     const endpoint = await endpointFor(ctx, target);
-    const verdict = await validate(endpoint, args.technicalRecipe);
+    const verdict = await validate(endpoint, parseTechnicalRecipe(args.technicalRecipe));
     if ("ok" in verdict) return verdict;
     const version: number = await ctx.runMutation(internal.recipe_validation.insertValidatedVersion, {
-      instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: verdict.recipe,
+      instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: serializeTechnicalRecipe(verdict.recipe),
       schemaVersion: verdict.schemaVersion, instructions: args.instructions, constraints: args.constraints,
     });
     return { ok: true, version, schemaVersion: verdict.schemaVersion };
@@ -179,7 +180,7 @@ async function revalidateVersion(ctx: ActionCtx, recipeId: Id<"productionRecipes
   }
   await refreshCache(ctx, target).catch(() => undefined);
   const endpoint = await endpointFor(ctx, target);
-  const verdict = await validate(endpoint, target.version.technicalRecipe);
+  const verdict = await validate(endpoint, parseTechnicalRecipe(target.version.technicalRecipe));
   const record = (status: "accepted" | "rejected" | "stale", schemaVersion: string, issues?: Issue[]) =>
     ctx.runMutation(internal.recipe_validation.recordValidation, { recipeId, version: target.version!.version, status, schemaVersion, ...(issues ? { issues } : {}) });
   if (!("ok" in verdict)) {

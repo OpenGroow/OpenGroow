@@ -122,8 +122,8 @@ describe("stored versions", () => {
     const t = convexTest(schema, modules);
     await install(t, studio("1.0.0"), "local_folder");
     const profile = studio("2.0.0").find((f) => f.path === "profiles/opengroow.yml")!.content;
-    const future = withFile(studio("2.0.0"), "profiles/opengroow.yml", profile.replace("schemaVersion: 3", "schemaVersion: 4"));
-    await expect(install(t, future, "hub")).rejects.toThrow(/unsupported schemaVersion 4/);
+    const future = withFile(studio("2.0.0"), "profiles/opengroow.yml", profile.replace("schemaVersion: 3", "schemaVersion: 5"));
+    await expect(install(t, future, "hub")).rejects.toThrow(/unsupported schemaVersion 5/);
     const current = await resolve(t, "@acme/studio");
     expect(current?.recipes).toHaveLength(2);
     expect(await resolve(t, "@acme/studio", "2.0.0")).toBeFalsy();

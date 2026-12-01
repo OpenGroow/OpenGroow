@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { serializeTechnicalRecipe } from "../technical_recipe";
 import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
@@ -84,7 +85,7 @@ describe("provisioning Provided Recipes", () => {
     expect(letter).toMatchObject({ instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE, name: "Recipe letter", description: "About letter", provided: { server: "video-mcp", id: "letter" } });
     expect(letter.bundledId).toBeUndefined();
     const stored = (await versions(t)).filter((v) => v.recipeId === letter._id);
-    expect(stored).toEqual([expect.objectContaining({ version: 1, technicalRecipe: { fps: 30, scenes: [{ layout: "letter" }] }, instructions: "Be calm.", constraints: ["No dialogue"] })]);
+    expect(stored).toEqual([expect.objectContaining({ version: 1, technicalRecipe: serializeTechnicalRecipe({ fps: 30, scenes: [{ layout: "letter" }] }), instructions: "Be calm.", constraints: ["No dialogue"] })]);
     const chat = (await rows(t)).find((r) => r.provided?.id === "chat")!;
     expect((await versions(t)).find((v) => v.recipeId === chat._id)).toMatchObject({ instructions: "", constraints: [] });
     expect(await records(t)).toEqual([expect.objectContaining({ status: "accepted" }), expect.objectContaining({ status: "accepted" })]);
@@ -120,7 +121,7 @@ describe("provisioning Provided Recipes", () => {
     fake.options.catalogue = [entry("letter", { technicalRecipe: { scenes: [{ layout: "other" }] } })];
     expect(await sync(t)).toMatchObject({ ok: true, created: 0, versionsAdded: 1 });
     const stored = (await versions(t)).sort((a, b) => a.version - b.version);
-    expect(stored.map((v) => [v.version, v.technicalRecipe])).toEqual([[1, { scenes: [{ layout: "letter" }] }], [2, { scenes: [{ layout: "other" }] }]]);
+    expect(stored.map((v) => [v.version, v.technicalRecipe])).toEqual([[1, serializeTechnicalRecipe({ scenes: [{ layout: "letter" }] })], [2, serializeTechnicalRecipe({ scenes: [{ layout: "other" }] })]]);
     expect(await sync(t)).toMatchObject({ versionsAdded: 0 });
     expect(await versions(t)).toHaveLength(2);
   });

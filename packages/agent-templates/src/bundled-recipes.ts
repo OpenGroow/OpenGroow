@@ -7,6 +7,8 @@
  * - `readBundledRecipes` reads the declared files out of the package.
  */
 import { parseDocument } from "yaml";
+import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
+import { productionDeclarationProblem, productionVersionProblem } from "./production-contract";
 import type { BundledRecipe } from "./types";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -65,7 +67,7 @@ export function missionTypeContractProblem(
       }
       continue;
     }
-    const productionProblem = productionDeclarationProblem(missionType.production, at);
+    const productionProblem = productionDeclarationProblem(missionType.production, at, schemaVersion);
     if (productionProblem) return productionProblem;
     // A Recipe Provider's production Mission type takes its recipes from the MCP (ADR-093): no Bundled Recipe needed.
     const providedHere = provided && missionType.production !== undefined && recipes === undefined;
@@ -86,19 +88,6 @@ function defaultScheduleRecipeProblem(schedule: unknown, recipes: unknown, at: s
     return schemaVersion >= PRODUCTION_SCHEMA_VERSION ? `${where} is required: a creative Mission type's default Schedule names one of its recipes (${ids.join(", ")})` : undefined;
   }
   return ids.includes(schedule.recipe as string) ? undefined : `${where} ${JSON.stringify(schedule.recipe)} is not a recipe of this Mission type (declared: ${ids.join(", ")})`;
-}
-
-const productionVersionProblem = (at: string) => `${at}.production needs schemaVersion 3: set "schemaVersion: 3" in the profile`;
-
-function productionDeclarationProblem(production: unknown, at: string): string | undefined {
-  if (production === undefined) return undefined;
-  const where = `${at}.production`;
-  if (!isRecord(production)) return `${where} must be a mapping { server, produceTool }`;
-  for (const key of ["server", "produceTool"]) {
-    const value = production[key];
-    if (typeof value !== "string" || value.trim().length === 0) return `${where}.${key} is required (a non-empty string)`;
-  }
-  return undefined;
 }
 
 /** The only production Mission type of a Recipe Provider Template (ADR-093). */
@@ -208,7 +197,14 @@ function readRecipeFile(
       }
     }
   }
-  if (versionThree && rules.production) {
+  if (rules.schemaVersion >= GENERIC_PRODUCTION_SCHEMA_VERSION && rules.production) {
+    if (!isRecord(technicalRecipe)) {
+      return fail(`${at}: ${path} is missing "technicalRecipe" (an object: the complete technical configuration, as the produce tool's input schema defines it)`);
+    }
+    if (recipeSchemaVersion !== undefined) {
+      return fail(`${at}: ${path} "schemaVersion" is not accepted from schemaVersion 4: the tool's own schema versions the Technical Recipe, remove it`);
+    }
+  } else if (versionThree && rules.production) {
     if (!isRecord(technicalRecipe)) {
       return fail(`${at}: ${path} is missing "technicalRecipe" (an object: the complete technical configuration, as the production Recipe Schema defines it)`);
     }
@@ -232,7 +228,8 @@ function readRecipeFile(
       name: data.name as string,
       description: data.description as string,
       ...(typeof data.prompt === "string" ? { prompt: data.prompt } : {}),
-      ...(isRecord(technicalRecipe) ? { technicalRecipe, schemaVersion: recipeSchemaVersion as string } : {}),
+      ...(isRecord(technicalRecipe) ? { technicalRecipe } : {}),
+      ...(typeof recipeSchemaVersion === "string" ? { schemaVersion: recipeSchemaVersion } : {}),
       instructions: data.instructions as string,
       constraints: constraints as string[],
     },
