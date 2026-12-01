@@ -253,13 +253,13 @@ The input schema OpenGroow works with for a production tool: the Template's **Sc
 
 ### Technical Recipe (target)
 
-A tree of parameters of one tool call. Each parameter is **Fixed** (sent unchanged), **Generated** (`$generate`, any JSON type, written by the Production Agent) or a **Recipe Reference** (`$recipeRef`, only where an Artifact Input is declared). Validated as `valid`, `deferred` (some constraints are checkable only once generated values and references are resolved) or `invalid`; a `deferred` Recipe is saveable and runnable.
+A tree of parameters of one tool call. Each parameter is **Fixed** (sent unchanged), **Generated** (`{ type: generate, prompt }`, any JSON type, written by the Production Agent) or a **Recipe Reference** (`{ type: recipeRef, ref }`, `ref` a local key, only where an Artifact Input is declared). A value is a marker only if its key set is exactly `{type, prompt}` or `{type, ref}`; any other object is Fixed. Validated as `valid`, `deferred` (some constraints are checkable only once generated values and references are resolved) or `invalid`; a `deferred` Recipe is saveable and runnable.
 
 **Format.** No field marks a Recipe Version as version 4: a Version with a `technicalRecipe` and a `schemaVersion` is version 3, one with a `technicalRecipe` and no `schemaVersion` is version 4. The Effective Tool Schema fingerprint pins the contract a Version was validated against; it is not the format.
 
 ### Production Content (target)
 
-The values the Production Agent generates for one Production Plan, one per `$generate`. The Agent never returns complete arguments nor markers.
+The values the Production Agent generates for one Production Plan, one per `generate` marker. The Agent never returns complete arguments nor markers.
 
 ### Recipe Reference
 

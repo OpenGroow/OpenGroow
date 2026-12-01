@@ -5,7 +5,8 @@ technicalRecipe:
   height: 1920
   style: realistic
   prompt:
-    $generate: Create a premium product photography prompt based on the Mission Brief.
+    type: generate
+    prompt: Create a premium product photography prompt based on the Mission Brief.
 instructions: Maintain a premium brand aesthetic.
 constraints:
   - One product per image

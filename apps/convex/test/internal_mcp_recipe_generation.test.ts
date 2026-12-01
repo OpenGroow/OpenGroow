@@ -5,6 +5,7 @@ import schema from "../schema";
 import { generateAgentToken } from "../internal_mcp/agent_token";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
+import { serializeTechnicalRecipe } from "../technical_recipe";
 
 // ADR-087 (ticket #190): the Internal MCP's Creative Family tools, locked to the running Recipe Generation.
 
@@ -236,7 +237,7 @@ describe("get_recipe_schema and the Technical Recipe of get_production_recipe (A
     const { token } = await seed(PROJECT_A);
     const recipeId = await t.run(async (ctx) => {
       const id = await ctx.db.insert("productionRecipes", { instanceId: PROJECT_A, templateId: STRATEGIST, missionType: "make_video", name: "Reel", description: "" });
-      await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT_A, recipeId: id, version: 1, technicalRecipe: { scenes: [] }, instructions: "Be calm", constraints: [], createdAt: 1 });
+      await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT_A, recipeId: id, version: 1, technicalRecipe: serializeTechnicalRecipe({ scenes: [] }), instructions: "Be calm", constraints: [], createdAt: 1 });
       return id;
     });
     expect((await call(token, "get_production_recipe", { recipeId })).latestVersion).toMatchObject({ technicalRecipe: { scenes: [] }, instructions: "Be calm" });

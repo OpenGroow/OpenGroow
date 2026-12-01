@@ -11,6 +11,7 @@ import {
   buildRuntimeResultEventId,
 } from "@opengroow/protocol";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
+import { serializeTechnicalRecipe } from "../technical_recipe";
 
 // Failure handling by class of the Production Manifest pipeline (ADR-092, #241). Same setup as production_manifest.test.ts: dispatch asks the MCP for the Content
 // Schema, the Agent writes the Production Content only, OpenGroow assembles the manifest from the Recipe Snapshot,
@@ -174,7 +175,7 @@ async function seedPendingRun(t: T, missionType: "make_clip" | "write_note") {
         recipeId,
         recipeName: "Quick clip",
         version: 1,
-        ...(missionType === "make_clip" ? { technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION } : {}),
+        ...(missionType === "make_clip" ? { technicalRecipe: serializeTechnicalRecipe(TECHNICAL_RECIPE), schemaVersion: SCHEMA_VERSION } : {}),
         instructions: "Write short punchy lines.",
         constraints: ["Under 40 characters"],
       },
@@ -384,7 +385,7 @@ describe("production failures by class", () => {
       const snapshot = (await ctx.db.get(missionId))!.recipeSnapshot!;
       const recipeId = snapshot.recipeId!;
       await ctx.db.insert("productionRecipeVersions", {
-        instanceId: PROJECT, recipeId, version: 1, technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION, instructions: "i", constraints: [], createdAt: Date.now(),
+        instanceId: PROJECT, recipeId, version: 1, technicalRecipe: serializeTechnicalRecipe(TECHNICAL_RECIPE), schemaVersion: SCHEMA_VERSION, instructions: "i", constraints: [], createdAt: Date.now(),
       });
       const now = Date.now();
       const scheduleId = await ctx.db.insert("schedules", {
@@ -404,7 +405,7 @@ describe("production failures by class", () => {
     expect((await runOf(t, runId)).errorMessage).toContain("schema_version_mismatch");
     expect(await validations(t)).toEqual([expect.objectContaining({ recipeId, version: 1, status: "stale", schemaVersion: "2" })]);
     expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "paused", pausedReason: "recipe unavailable", recipeId });
-    expect(await t.run((ctx) => ctx.db.query("productionRecipeVersions").collect())).toEqual([expect.objectContaining({ technicalRecipe: TECHNICAL_RECIPE, schemaVersion: SCHEMA_VERSION })]);
+    expect(await t.run((ctx) => ctx.db.query("productionRecipeVersions").collect())).toEqual([expect.objectContaining({ technicalRecipe: serializeTechnicalRecipe(TECHNICAL_RECIPE), schemaVersion: SCHEMA_VERSION })]);
   });
 
   it("records the version as stale when the mismatch is met at dispatch, before the Agent runs", async () => {

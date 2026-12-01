@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates";
-import { unescapeKeys } from "@opengroow/agent-templates/key-codec";
 import schema from "../schema";
 import { getTemplateRegistry } from "../template_registry";
 import { installTemplatePackage } from "../template_install";
@@ -24,7 +23,6 @@ const composing = (): PackageFile[] => readClawPackageFixture("generic-async");
 
 const install = (t: ReturnType<typeof convexTest>, files: PackageFile[]) =>
   t.run((ctx) => installTemplatePackage(ctx, { projectId: PROJECT, files, origin: "hub" as never }));
-// A value that crosses `t.run` cannot hold a `$generate` key, so the resolved Template comes back as JSON text.
 const resolve = async (t: ReturnType<typeof convexTest>, version?: string, templateId = "@example/image-generator") => {
   const json = await t.run(async (ctx) => JSON.stringify((await getTemplateRegistry(ctx).resolve(PROJECT, templateId, version)) ?? null));
   return JSON.parse(json) as Awaited<ReturnType<ReturnType<typeof getTemplateRegistry>["resolve"]>>;
@@ -41,14 +39,15 @@ describe("installing a version 4 package", () => {
     expect(isTemplateVersionRunnable(template.manifest)).toBe(true);
   });
 
-  it("stores the Bundled Recipe with its $generate marker and reads back exactly what the package wrote", async () => {
+  it("stores the Bundled Recipe as JSON text, its generate marker included, and reads back exactly what the package wrote", async () => {
     const t = convexTest(schema, modules);
     await install(t, generic());
     const expected = (await resolve(t))!.recipes![0]!.technicalRecipe;
-    expect(expected).toMatchObject({ prompt: { $generate: expect.any(String) } });
+    expect(expected).toMatchObject({ prompt: { type: "generate", prompt: expect.any(String) } });
     const stored = await t.run(async (ctx) => (await ctx.db.query("productionRecipeVersions").collect()).map((row) => row.technicalRecipe));
     expect(stored).toHaveLength(1);
-    expect(unescapeKeys(stored[0])).toEqual(expected);
+    expect(typeof stored[0]).toBe("string");
+    expect(JSON.parse(stored[0]!)).toEqual(expected);
   });
 
   it("stores the Schema Override files with the installed version, readable by the server", async () => {

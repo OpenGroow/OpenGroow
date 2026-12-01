@@ -31,13 +31,14 @@ const contentArgs = {
  */
 export type RecipeContent = {
   prompt?: string;
-  technicalRecipe?: Record<string, unknown>;
+  /** JSON text (canonical): see technical_recipe.ts. */
+  technicalRecipe?: string;
   schemaVersion?: string;
   instructions: string;
   constraints: string[];
 };
 
-/** Trims the Creative Instructions and drops blank constraint lines. The Technical Recipe is kept as it is. */
+/** Trims the Creative Instructions and drops blank constraint lines. The Technical Recipe text is kept as it is. */
 export function cleanContent(args: RecipeContent): RecipeContent {
   const prompt = args.prompt?.trim();
   return {

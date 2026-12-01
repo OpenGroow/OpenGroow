@@ -12,6 +12,7 @@ import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import { getTemplateRegistry, runTemplateVersion } from "../template_registry.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 import { loadProjectAgentApiKey } from "./external_job_poll_node.js";
+import { parseTechnicalRecipe } from "../technical_recipe.js";
 import {
   MAX_PRODUCTION_SUBMIT_ATTEMPTS,
   assembleProductionManifest,
@@ -28,7 +29,8 @@ type Snapshot = {
   recipeId?: Id<"productionRecipes">;
   version?: number;
   schemaVersion?: string;
-  technicalRecipe?: Record<string, unknown>;
+  /** JSON text: see technical_recipe.ts. */
+  technicalRecipe?: string;
 };
 
 const SCHEMA_VERSION_MISSING =
@@ -65,7 +67,7 @@ export async function dispatchProductionContext(
   const apiKey = await loadProjectAgentApiKey(ctx, mission.instanceId, mission.templateId);
   const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
   try {
-    return { type: "ready", section: renderContentSchemaSection(await fetchContentSchema(endpoint, snapshot.technicalRecipe)) };
+    return { type: "ready", section: renderContentSchemaSection(await fetchContentSchema(endpoint, parseTechnicalRecipe(snapshot.technicalRecipe))) };
   } catch (err) {
     await recordStaleOnVersionMismatch(ctx, snapshot, err);
     const transient = classifyMcpFailure(err) === "transient";
@@ -118,7 +120,7 @@ export async function submitProduction(
 
   const manifest = await ctx.runMutation(internal.runs.storeProductionManifest, {
     runId,
-    manifest: assembleProductionManifest({ technicalRecipe: snapshot.technicalRecipe, schemaVersion }, decision.content),
+    manifest: assembleProductionManifest({ technicalRecipe: parseTechnicalRecipe(snapshot.technicalRecipe), schemaVersion }, decision.content),
   });
   // One submitter at a time: an overlapping tick leaves the submission to the holder of the lease.
   const claim = await ctx.runMutation(internal.runs.claimProductionSubmission, { runId });

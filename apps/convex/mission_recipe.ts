@@ -87,7 +87,7 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
     version: version.version,
     ...(version.prompt === undefined ? {} : { prompt: version.prompt }),
     // A full copy (ADR-092), so the snapshot still reads when the recipe is deleted and a later Version changes nothing.
-    ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: structuredClone(version.technicalRecipe) }),
+    ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: version.technicalRecipe }),
     ...(version.schemaVersion === undefined ? {} : { schemaVersion: version.schemaVersion }),
     instructions: version.instructions,
     constraints: version.constraints,

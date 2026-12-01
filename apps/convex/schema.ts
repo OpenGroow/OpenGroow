@@ -262,10 +262,10 @@ const runSharedFields = {
 };
 
 /**
- * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written. OpenGroow never reads
- * inside it, so only its being an object is a rule here.
+ * A Technical Recipe (ADR-092, ADR-094): the production MCP's own JSON object, stored as JSON text (canonical, see
+ * technical_recipe.ts) because its fixed values are native tool arguments whose keys (`_meta`, `$ref`) Convex may refuse.
  */
-export const technicalRecipeV = v.record(v.string(), v.any());
+export const technicalRecipeV = v.string();
 
 /** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
 export const validationIssuesV = v.optional(v.array(v.any()));

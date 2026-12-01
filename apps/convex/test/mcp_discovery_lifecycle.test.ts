@@ -51,7 +51,6 @@ const addAgent = (t: Setup["t"], apiKey: string) =>
 const status = (owner: Setup["owner"]) => owner.query(api.mcp_discovery_state.productionStatus, { instanceId: PROJECT, templateId: TEMPLATE });
 const refresh = (t: Setup["t"]) => t.action(internal.mcp_tool_refresh.refreshTemplateTools, { instanceId: PROJECT, templateId: TEMPLATE });
 const cacheRows = (t: Setup["t"]) => t.run((ctx) => ctx.db.query("mcpToolSchemas").collect());
-// The answer of a `t.run` crosses Convex's value check, which refuses the `$generate` key of the Bundled Recipes: only a boolean leaves.
 const isInstalled = (t: Setup["t"]) => t.run(async (ctx) => Boolean(await getTemplateRegistry(ctx).resolve(PROJECT, TEMPLATE)));
 
 const INSTALL_PATHS: Array<[string, (t: Setup["t"], f: PackageFile[]) => Promise<unknown>]> = [
