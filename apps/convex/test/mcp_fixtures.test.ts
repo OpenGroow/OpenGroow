@@ -20,7 +20,8 @@ describe("MCP fixtures", () => {
 
   describe.each(SHAPES)("$label", (shape) => {
     it("holds no URL but a JSON Schema dialect or example.com, and no email, UUID or key", () => {
-      const pages = JSON.stringify(shape.pages ?? shape.tools);
+      // The nil and max UUIDs are constants of a `format: uuid` pattern, not identifiers.
+      const pages = JSON.stringify(shape.pages ?? shape.tools).replaceAll("00000000-0000-0000-0000-000000000000", "").replaceAll("ffffffff-ffff-ffff-ffff-ffffffffffff", "");
       expect(urlsIn(shape.pages ?? shape.tools).filter((url) => !ALLOWED_URL.test(url))).toEqual([]);
       for (const pattern of FORBIDDEN) expect(pages).not.toMatch(pattern);
     });

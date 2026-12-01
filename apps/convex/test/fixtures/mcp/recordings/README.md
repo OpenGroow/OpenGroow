@@ -22,10 +22,20 @@ No real brand, domain, URL, project, account, key or id. Use `example.com`, `Exa
 
 ## Files
 
-- `native-video.json`: the `tools/list` answer (5 tools, one page) of a native video-production MCP: a discriminated
-  `oneOf` union as root `inputSchema`, JSON Schema 2020-12 (`$schema` on every schema), `outputSchema` success|error `oneOf`
-  unions, `annotations`. Recorded read-only from a local server through the MCP SDK client (`listTools`, following cursors;
-  the server answered a single page). Anonymisation: the answer was searched for domains, URLs (only the `json-schema.org`
-  dialect URI remains), identifiers, UUIDs, accounts and proper nouns; it held none (descriptions use only the product
-  vocabulary of the glossary, enum values are generic, colours and sound file names are placeholders), so the file is the
-  recorded structure unchanged, re-serialised with two-space indentation.
+- `native-video.json`: the `tools/list` answer (6 tools, one page) of a native video-production MCP, contract 2.0.0:
+  `list_providers`, `validate_video`, `produce_video`, `resume_job`, `get_job_status`, `get_video`. JSON Schema 2020-12
+  (`$schema` on every schema, `if`/`then`, `dependentRequired`, `propertyNames`, `exclusiveMinimum`, `const`), an `outputSchema`
+  success|error `oneOf` union on every tool, `annotations`. It replaces an earlier recording of a pre-2.0.0 server (5 tools),
+  now outdated. Source: the published reference answer of that contract version (the raw `result` of `tools/list`), copied as
+  data without any server run. Anonymisation: every string was listed and checked (domains, URLs, identifiers, accounts,
+  proper nouns). The only URL left is the `json-schema.org` dialect URI; the example values are generic (colours, ratios,
+  open fonts). One change: a mention of a third-party generation tool in the description of `validate_video` became
+  "the provider workflows". Structure, keywords and types are unchanged, the page being re-serialised with two-space
+  indentation. The UUID `pattern` of the job id holds the nil and max UUID constants, which are not identifiers
+  (`mcp_fixtures.test.ts` ignores them). `mcp_recorded_async_contract.test.ts` declares the async lifecycle against this
+  recording's real tools and checks every tool, argument and pointer in its real schemas.
+
+## Still missing
+
+- A recording of the demo video MCP: its local server was not reachable when this was recorded.
+- A recording of a third-party standard MCP (a server that ships with no OpenGroow-specific convention).
