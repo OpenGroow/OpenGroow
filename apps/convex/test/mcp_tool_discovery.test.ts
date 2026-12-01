@@ -7,13 +7,13 @@ import { readEffectiveToolSchema, schemaFingerprint } from "../mcp_tool_schemas"
 import { canonicalJson } from "../mcp_tools_list";
 import { insertInstance } from "./instance_fixture";
 import { FAKE_TOOLS_URL, stubToolsListMcp } from "./helpers/fake_tools_list_mcp.helpers";
-import { SHAPES, changeProduceTool, pageCount, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes.helpers.helpers";
+import { SHAPES, changeProduceTool, pageCount, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes.helpers";
 import { readClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
 // Native tool discovery at install (ADR-094, #273): installing a version 4 Template calls `tools/list` on its production
 // server from Convex, caches the native schemas with a fingerprint and an origin, and refuses an install the server
 // cannot honour. The seam is the install action against a fake MCP that answers only `tools/list`, run over every MCP
-// shape of helpers/mcp_shapes.helpers.helpers.ts: each recording of fixtures/mcp/recordings (replayed with its own cursors) and each
+// shape of helpers/mcp_shapes.helpers.ts: each recording of fixtures/mcp/recordings (replayed with its own cursors) and each
 // synthetic shape (reconstructed, NOT a recording).
 const PROJECT = "openclaw-discovery";
 const modules = {

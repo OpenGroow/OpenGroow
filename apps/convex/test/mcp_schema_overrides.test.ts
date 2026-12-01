@@ -7,11 +7,11 @@ import { readEffectiveToolSchema, schemaFingerprint } from "../mcp_tool_schemas"
 import { applyOverrides } from "../mcp_schema_overrides";
 import { insertInstance } from "./instance_fixture";
 import { stubToolsListMcp } from "./helpers/fake_tools_list_mcp.helpers";
-import { SHAPES, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes.helpers.helpers";
+import { SHAPES, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes.helpers";
 import type { PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
 // Schema Overrides applied to the Effective Tool Schema at install (ADR-094, #274). The seam is the install action
-// against a fake MCP that answers only `tools/list`, over every MCP shape of helpers/mcp_shapes.helpers.helpers.ts.
+// against a fake MCP that answers only `tools/list`, over every MCP shape of helpers/mcp_shapes.helpers.ts.
 const PROJECT = "openclaw-overrides";
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),

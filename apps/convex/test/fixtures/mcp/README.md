@@ -3,7 +3,7 @@
 - `recordings/`: **real** `tools/list` answers recorded from running MCP servers, then anonymised. Only these count as recordings.
 - `synthetic/`: shapes reconstructed by hand from the public MCP specification. They are **not recordings** and must never be described as one; they exist to cover schema shapes no recording holds yet (`$ref` / `$defs` / `definitions`, Draft-07, nullable `anyOf`, a tool without `outputSchema`, a cursor that is not a number).
 
-The Convex tests (`helpers/mcp_shapes.helpers.helpers.ts`) run the discovery, cache, Schema Override and refresh tests over **every** file of both directories. There is no per-MCP code path: a file is data.
+The Convex tests (`helpers/mcp_shapes.helpers.ts`) run the discovery, cache, Schema Override and refresh tests over **every** file of both directories. There is no per-MCP code path: a file is data.
 
 ## Status
 
