@@ -71,7 +71,17 @@ export const reconcileDecisionLogV = v.union(
   // Only the fact and where it goes: the Production Content is data, the Production Manifest lives on the Run (ADR-092).
   v.object({
     type: v.literal("submitProduction"),
-    production: v.object({ server: v.string(), produceTool: v.string() }),
+    // A version 4 declaration (ADR-094) carries more than the server and the tool; the log keeps it as it was decided.
+    production: v.object({
+      server: v.string(),
+      produceTool: v.string(),
+      artifactOutputs: v.optional(v.any()),
+      artifactInputs: v.optional(v.any()),
+      async: v.optional(v.any()),
+      idempotency: v.optional(v.any()),
+      schemaOverrides: v.optional(v.any()),
+      validateTool: v.optional(v.string()),
+    }),
   }),
   v.object({
     type: v.literal("markResumed"),

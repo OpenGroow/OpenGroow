@@ -1,0 +1,218 @@
+{
+  "label": "native-video (recorded tools/list, recorded answers)",
+  "server": "video-engine",
+  "templateId": "@example/native-video",
+  "toolsFrom": "recordings/native-video.json",
+  "production": {
+    "produceTool": "produce_video",
+    "validateTool": "validate_video",
+    "idempotency": {
+      "argument": "idempotencyKey"
+    },
+    "async": {
+      "jobId": "/structuredContent/jobId",
+      "poll": {
+        "tool": "get_job_status",
+        "arguments": {
+          "jobId": "{jobId}"
+        },
+        "status": "/structuredContent/status",
+        "success": [
+          "completed"
+        ],
+        "failure": [
+          "failed"
+        ]
+      },
+      "result": {
+        "tool": "get_video",
+        "arguments": {
+          "jobId": "{jobId}"
+        }
+      }
+    },
+    "artifactOutputs": [
+      {
+        "path": "/structuredContent/videoUrl",
+        "kind": "video"
+      }
+    ]
+  },
+  "recipe": {
+    "canvas": {
+      "aspectRatio": "9:16"
+    },
+    "scenes": [
+      {
+        "duration": 3,
+        "layout": {
+          "type": "single"
+        },
+        "elements": [
+          {
+            "type": "video",
+            "slot": "main",
+            "source": {
+              "type": "existing",
+              "url": "https://example.com/a.mp4"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "badRecipe": {
+    "canvas": {
+      "aspectRatio": "9:16"
+    },
+    "scenes": [
+      {
+        "duration": -1,
+        "layout": {
+          "type": "single"
+        },
+        "elements": [
+          {
+            "type": "video",
+            "slot": "main",
+            "source": {
+              "type": "existing",
+              "url": "https://example.com/a.mp4"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "produce": {
+      "jobId": "00000000-0000-4000-8000-000000000001",
+      "status": "pending",
+      "deduplicated": false
+    },
+    "validate": {
+      "valid": true,
+      "resolved": {
+        "canvas": {
+          "aspectRatio": "9:16",
+          "fps": 30,
+          "background": "#000000"
+        },
+        "scenes": [
+          {
+            "duration": 3,
+            "layout": {
+              "type": "single"
+            },
+            "elements": [
+              {
+                "type": "image",
+                "slot": "main",
+                "source": {
+                  "type": "existing",
+                  "url": "https://media.example.com/still.png"
+                },
+                "fit": "cover"
+              },
+              {
+                "type": "text",
+                "content": "Hello",
+                "position": "center",
+                "style": {
+                  "fontFamily": "DejaVu Sans",
+                  "fontSize": 64,
+                  "lineHeight": 1.2,
+                  "letterSpacing": 0,
+                  "align": "center",
+                  "color": "#FFFFFF"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "summary": {
+        "durationSeconds": {
+          "min": 3,
+          "max": 3
+        },
+        "mediaToFetch": 1,
+        "paidGenerations": 0
+      }
+    },
+    "validationRefusal": {
+      "isError": true,
+      "errorCategory": "validation",
+      "errorCode": "invalid_arguments",
+      "isRetryable": true,
+      "message": "Invalid arguments: /conversation/turns: Too small: expected array to have >=1 items",
+      "hint": "Fix every entry of `issues`.",
+      "retry": {
+        "when": "after_fix",
+        "sameArguments": false
+      },
+      "issues": [
+        {
+          "path": "/conversation/turns",
+          "problem": "Too small: expected array to have >=1 items"
+        }
+      ],
+      "relatedTools": [
+        "validate_video"
+      ]
+    },
+    "poll": {
+      "running": {
+        "jobId": "{jobId}",
+        "status": "running",
+        "nextPollAfterSeconds": 5
+      },
+      "completed": {
+        "jobId": "{jobId}",
+        "status": "completed",
+        "sources": [
+          {
+            "path": "/scenes/0/elements/0/source",
+            "kind": "existing",
+            "state": "staged"
+          }
+        ],
+        "stage": "delivery",
+        "nextPollAfterSeconds": 0
+      },
+      "failed": {
+        "jobId": "{jobId}",
+        "status": "failed",
+        "nextPollAfterSeconds": 0,
+        "failure": {
+          "hint": "Correct the Assets that could not be used, or replace their URLs and resume the Job.",
+          "issues": [
+            {
+              "code": "asset_unavailable",
+              "path": "/scenes/0/elements/0/source",
+              "message": "The HTTPS Asset URL must return a complete response."
+            }
+          ],
+          "details": {
+            "httpStatus": 403
+          },
+          "message": "The HTTPS Asset URL must return a complete response.",
+          "errorCode": "asset_unavailable",
+          "isRetryable": false,
+          "errorCategory": "validation"
+        }
+      }
+    },
+    "result": {
+      "jobId": "{jobId}",
+      "videoUrl": "https://video.example.com/runs/{jobId}/outputs/final.mp4",
+      "fps": 30,
+      "width": 1080,
+      "height": 1920,
+      "sizeBytes": 12211,
+      "frameCount": 90,
+      "videoCodec": "h264",
+      "durationSeconds": 3
+    }
+  }
+}

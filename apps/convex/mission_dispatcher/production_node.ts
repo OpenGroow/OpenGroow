@@ -1,6 +1,6 @@
 "use node";
 
-import { callMcpTool } from "../mcp_node.js";
+import { callMcpTool, callMcpToolDetailed, type McpToolResult } from "../mcp_node.js";
 import { McpToolError, v1ContractMessage } from "../mcp_errors.js";
 import type { ProductionManifest } from "./production.js";
 
@@ -15,6 +15,17 @@ async function callProductionTool(endpoint: Endpoint, tool: string, args: Record
   const timeout = setTimeout(() => controller.abort(), MCP_PRODUCTION_TIMEOUT_MS);
   try {
     return await callMcpTool(endpoint.mcpUrl, tool, args, { headers: endpoint.headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** A native tool call (ADR-094): the whole answer, `structuredContent` included, with the same timeout. */
+export async function callNativeProductionTool(endpoint: Endpoint, tool: string, args: Record<string, unknown>): Promise<McpToolResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), MCP_PRODUCTION_TIMEOUT_MS);
+  try {
+    return await callMcpToolDetailed(endpoint.mcpUrl, tool, args, { headers: endpoint.headers, signal: controller.signal });
   } finally {
     clearTimeout(timeout);
   }

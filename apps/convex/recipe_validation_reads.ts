@@ -1,4 +1,5 @@
 import type { AgentTemplate } from "@opengroow/agent-templates";
+import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 import type { Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 
@@ -11,6 +12,9 @@ export type ValidationStatus = "accepted" | "rejected" | "stale";
 export function productionOf(manifest: AgentTemplate["manifest"], missionType: string) {
   return manifest.missionTypes?.find((t) => t.type === missionType)?.production;
 }
+
+/** Whether the manifest declares its productions on the native MCP contract (ADR-094): validated locally, never by a proprietary tool. */
+export const isNativeProduction = (manifest: AgentTemplate["manifest"]) => profileSchemaVersionOf(manifest) >= GENERIC_PRODUCTION_SCHEMA_VERSION;
 
 /** The latest validation record of a version, or null when it has none. */
 export async function latestValidation(ctx: QueryCtx, recipeId: Id<"productionRecipes">, version: number) {

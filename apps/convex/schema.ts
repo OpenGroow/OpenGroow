@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
-import { MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
+import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
   jobOutcomeV,
@@ -157,6 +157,13 @@ const runSharedFields = {
       // may be submitted. Each attempt uses its own idempotency key (`<runId>`, then `<runId>:2`, ...).
       jobAttempts: v.optional(v.number()),
       retryNotBefore: v.optional(v.number()),
+      // Version 4 (ADR-094, #283): `manifest` holds the complete native arguments, the idempotency key included, exactly as
+      // sent. `idempotencyKey` is that key (absent when the Template declares no idempotency), `fingerprint` the Effective
+      // Tool Schema the arguments were validated against, and `sendingAt` when a submission without declared idempotency
+      // was sent: a later attempt that finds it ends the Run `submission_unknown` instead of sending again.
+      idempotencyKey: v.optional(v.string()),
+      fingerprint: v.optional(v.string()),
+      sendingAt: v.optional(v.number()),
     }),
   ),
   // Transient failures met at dispatch before the Agent ran (ADR-092): the budget of the Content Schema call.
@@ -460,6 +467,9 @@ export default defineSchema({
         // written for. Absent on a Mission made before it, and on a Mission type without `production`.
         technicalRecipe: v.optional(technicalRecipeV),
         schemaVersion: v.optional(v.string()),
+        // ADR-094 (#283): the fingerprint of the Effective Tool Schema the Recipe Version was validated against, pinned at
+        // Mission creation. The submission compares it with the current one (`contract_changed`). Absent under version 3.
+        fingerprint: v.optional(v.string()),
         instructions: v.string(),
         constraints: v.array(v.string()),
       }),
@@ -749,7 +759,7 @@ export default defineSchema({
     // Why the Schedule was paused by the system: its recipe was deleted or stopped being compatible (blocks resuming
     // until a compatible recipe is set; cleared by that change, which never resumes the Schedule), its Provided Recipe
     // was withdrawn (the recipe stays; resumed by hand once it is selectable again), or the video migration retired it.
-    pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(RECIPE_WITHDRAWN), v.literal(MIGRATED_TO_GENERIC_VIDEO))),
+    pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(RECIPE_WITHDRAWN), v.literal(MIGRATED_TO_GENERIC_VIDEO), v.literal(LEGACY_VIDEO_MIGRATION_REASON))),
     // Default `autoPublish` propagated to every Mission this Schedule creates
     // (issue #330, PRD #326). Same capability restriction as a manually
     // created Mission — see `templateSupportsAutoPublish` in
@@ -875,8 +885,11 @@ export default defineSchema({
     recipeId: v.id("productionRecipes"),
     version: v.number(),
     status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
-    // The Recipe Schema version the MCP validated against, as the MCP wrote it.
-    schemaVersion: v.string(),
+    // The Recipe Schema version the MCP validated against, as the MCP wrote it. Absent on a version 4 record.
+    schemaVersion: v.optional(v.string()),
+    // Version 4 (ADR-094, #282): the fingerprint of the Effective Tool Schema the Recipe was validated against, in place of
+    // schemaVersion. A discovery that changes it appends a `stale` record.
+    fingerprint: v.optional(v.string()),
     validatedAt: v.number(),
     // The MCP's issues as reported, on a rejection.
     issues: validationIssuesV,

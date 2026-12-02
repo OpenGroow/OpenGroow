@@ -19,6 +19,7 @@ import { parseRuntimeOpenClawExecCancelPayload } from "./runtime_commands_node_p
 import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
 import { publishThroughPublisher, recordAutoPublishFailure } from "./publisher_node.js";
 import { errorMessage } from "./mission_dispatcher_node.js";
+import { refreshProducedVideo as askForFreshVideo, type RefreshedVideo } from "./mission_dispatcher/native_refresh_node.js";
 import {
   buildMissionReviewProjection,
   type MissionReviewProjection,
@@ -26,6 +27,25 @@ import {
 
 const REVIEW_CONTENT_TIMEOUT_MS = 30_000;
 const WORKSPACE_REVIEW_TIMEOUT_MS = 30_000;
+
+/**
+ * A produced video whose signed URL expired or no longer loads (ADR-094, #285): asks the result tool the Template declares
+ * for a fresh URL, with the persisted job id. The production is not restarted; nothing is stored, Review shows the answer.
+ */
+export const refreshProducedVideo = action({
+  args: { missionId: v.id("missions") },
+  handler: async (ctx, args): Promise<RefreshedVideo> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Authentication required");
+    const mission = await ctx.runQuery(internal.missions.getByIdInternal, { missionId: args.missionId });
+    if (!mission) throw new Error("Mission not found");
+    if (mission.ownerId !== (identity.subject ?? identity.tokenIdentifier)) throw new Error("Forbidden");
+    const template = await resolveMissionTemplate(getTemplateRegistry(ctx), mission);
+    const run = mission.lastResultRunId ? await ctx.runQuery(internal.runs.getByIdInternal, { runId: mission.lastResultRunId }) : null;
+    if (!template) return { status: "unavailable", message: "This video link has expired and its Template is no longer available." };
+    return await askForFreshVideo(ctx, mission, run, template);
+  },
+});
 
 export const getReview = action({
   args: { missionId: v.id("missions") },

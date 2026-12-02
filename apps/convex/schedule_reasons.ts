@@ -11,3 +11,6 @@ export const RECIPE_UNAVAILABLE = "recipe unavailable" as const;
  * Video Agent retired. Never cleared by a recipe change: the owner creates a new Schedule on the new Agent.
  */
 export const MIGRATED_TO_GENERIC_VIDEO = "migrated to the Video Agent" as const;
+
+/** Stored by deployments that ran the migration before the Video Agent was renamed. */
+export const LEGACY_VIDEO_MIGRATION_REASON = "migrated to the Generic Video Agent" as const;

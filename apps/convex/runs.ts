@@ -291,7 +291,9 @@ export const recordProductionSubmitFailure = internalMutation({
     if (run.production.submitClaimedAt !== args.claimedAt) return null;
     const submitAttempts = run.production.submitAttempts + 1;
     await ctx.db.patch(args.runId, {
-      production: { ...run.production, submitAttempts, submitClaimedAt: undefined },
+      // A failure the submitter saw is settled by the caller (retry or fail): the "sending" mark of a version 4 production
+      // only serves to recognise a submitter that never saw its own outcome.
+      production: { ...run.production, submitAttempts, submitClaimedAt: undefined, sendingAt: undefined },
       updatedAt: Date.now(),
     });
     return submitAttempts;

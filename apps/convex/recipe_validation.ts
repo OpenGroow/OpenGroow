@@ -9,7 +9,7 @@ import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } 
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { technicalRecipeV, validationIssuesV } from "./schema.js";
-import { latestValidation, productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
+import { isNativeProduction, latestValidation, productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
 
 // Validation of Recipe Versions by the production MCP (ADR-092, #238). The record is append-only and separate from
 // the version, which is never patched. A version of a Mission type that declares `production` is usable when its
@@ -20,14 +20,15 @@ import { latestValidation, productionOf, type ValidationStatus } from "./recipe_
 export async function appendRecord(
   ctx: MutationCtx,
   recipe: Doc<"productionRecipes">,
-  record: { version: number; status: ValidationStatus; schemaVersion: string; issues?: unknown[] | undefined },
+  record: { version: number; status: ValidationStatus; schemaVersion?: string | undefined; fingerprint?: string | undefined; issues?: unknown[] | undefined },
 ) {
   await ctx.db.insert("recipeVersionValidations", {
     instanceId: recipe.instanceId,
     recipeId: recipe._id,
     version: record.version,
     status: record.status,
-    schemaVersion: record.schemaVersion,
+    ...(record.schemaVersion === undefined ? {} : { schemaVersion: record.schemaVersion }),
+    ...(record.fingerprint === undefined ? {} : { fingerprint: record.fingerprint }),
     validatedAt: Date.now(),
     ...(record.issues === undefined ? {} : { issues: record.issues }),
   });
@@ -93,7 +94,9 @@ export const insertValidatedVersion = internalMutation({
     instanceId: v.string(),
     recipeId: v.id("productionRecipes"),
     technicalRecipe: technicalRecipeV,
-    schemaVersion: v.string(),
+    // A version 3 Recipe carries the Recipe Schema version, a version 4 one the fingerprint of the Effective Tool Schema.
+    schemaVersion: v.optional(v.string()),
+    fingerprint: v.optional(v.string()),
     instructions: v.string(),
     constraints: v.array(v.string()),
   },
@@ -111,7 +114,7 @@ export const insertValidatedVersion = internalMutation({
         constraints: args.constraints,
       }),
     );
-    await appendRecord(ctx, recipe, { version, status: "accepted", schemaVersion: args.schemaVersion });
+    await appendRecord(ctx, recipe, { version, status: "accepted", schemaVersion: args.schemaVersion, fingerprint: args.fingerprint });
     return version;
   },
 });
@@ -122,7 +125,8 @@ export const recordValidation = internalMutation({
     recipeId: v.id("productionRecipes"),
     version: v.number(),
     status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
-    schemaVersion: v.string(),
+    schemaVersion: v.optional(v.string()),
+    fingerprint: v.optional(v.string()),
     issues: validationIssuesV,
   },
   handler: async (ctx, args) => {
@@ -155,7 +159,7 @@ async function invalidateForRevisionChange(ctx: MutationCtx, instanceId: string,
 
 async function invalidatePage(
   ctx: MutationCtx,
-  args: { instanceId: string; templateId: string; missionType: string; schemaVersion: string },
+  args: { instanceId: string; templateId: string; missionType: string; schemaVersion?: string | undefined; fingerprint?: string | undefined },
   cursor: string | null,
 ) {
   const page = await ctx.db
@@ -164,16 +168,38 @@ async function invalidatePage(
     .paginate({ numItems: INVALIDATION_PAGE, cursor });
   for (const recipe of page.page) {
     for await (const { version } of ctx.db.query("productionRecipeVersions").withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id))) {
-      if ((await latestValidation(ctx, recipe._id, version))?.status !== "accepted") continue;
-      await appendRecord(ctx, recipe, { version, status: "stale", schemaVersion: args.schemaVersion });
+      const latest = await latestValidation(ctx, recipe._id, version);
+      if (latest?.status !== "accepted") continue;
+      // A version 4 verdict that already holds the new fingerprint (an unchanged schema stored again) stays accepted.
+      if (args.fingerprint !== undefined && latest.fingerprint === args.fingerprint) continue;
+      await appendRecord(ctx, recipe, { version, status: "stale", schemaVersion: args.schemaVersion, fingerprint: args.fingerprint });
     }
   }
   return { isDone: page.isDone, continueCursor: page.continueCursor };
 }
 
+/**
+ * A discovery changed the Effective Tool Schema of a produce tool (version 4, ADR-094, #282): the Recipes written for the
+ * Mission types of that Template that produce through it lose their `accepted` verdict, exactly as for a changed Recipe
+ * Schema revision: a `stale` record carrying the new fingerprint, which makes the version unusable and pauses its
+ * Schedules until it is validated again. Idempotent. Nothing here calls an MCP.
+ */
+export async function invalidateForToolSchemaChange(ctx: MutationCtx, target: { instanceId: string; templateId: string; server: string; tool: string }, fingerprint: string) {
+  const template = await getTemplateRegistry(ctx).resolve(target.instanceId, target.templateId);
+  if (!template || !isNativeProduction(template.manifest)) return;
+  const missionTypes = (template.manifest.missionTypes ?? [])
+    .filter((type) => type.production?.server === target.server && type.production.produceTool === target.tool)
+    .map((type) => type.type);
+  for (const missionType of missionTypes) {
+    const args = { instanceId: target.instanceId, templateId: target.templateId, missionType, fingerprint };
+    const page = await invalidatePage(ctx, args, null);
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.recipe_validation.invalidateRecipesPage, { ...args, cursor: page.continueCursor });
+  }
+}
+
 /** The next page of `invalidateForRevisionChange`: scheduled by it while recipes remain. */
 export const invalidateRecipesPage = internalMutation({
-  args: { instanceId: v.string(), templateId: v.string(), missionType: v.string(), schemaVersion: v.string(), cursor: v.string() },
+  args: { instanceId: v.string(), templateId: v.string(), missionType: v.string(), schemaVersion: v.optional(v.string()), fingerprint: v.optional(v.string()), cursor: v.string() },
   handler: async (ctx, { cursor, ...args }): Promise<null> => {
     const page = await invalidatePage(ctx, args, cursor);
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.recipe_validation.invalidateRecipesPage, { ...args, cursor: page.continueCursor });
@@ -240,6 +266,8 @@ export async function projectProductionTargets(ctx: QueryCtx, instanceId: string
   const seen = new Set<string>();
   for (const agent of agents) {
     const template = await registry.resolve(instanceId, agent.templateId);
+    // A version 4 Template has no Recipe Schema to warm: its schemas are discovered (ADR-094) and no proprietary tool is called.
+    if (template && isNativeProduction(template.manifest)) continue;
     for (const type of template?.manifest.missionTypes ?? []) {
       if (!type.production) continue;
       const key = `${agent.templateId}\n${type.production.server}`;
@@ -269,7 +297,8 @@ export const insertValidatedRecipe = internalMutation({
     name: v.string(),
     description: v.string(),
     technicalRecipe: technicalRecipeV,
-    schemaVersion: v.string(),
+    schemaVersion: v.optional(v.string()),
+    fingerprint: v.optional(v.string()),
     instructions: v.string(),
     constraints: v.array(v.string()),
   },
@@ -293,7 +322,7 @@ export const insertValidatedRecipe = internalMutation({
         constraints: args.constraints,
       }),
     );
-    await appendRecord(ctx, recipe, { version, status: "accepted", schemaVersion: args.schemaVersion });
+    await appendRecord(ctx, recipe, { version, status: "accepted", schemaVersion: args.schemaVersion, fingerprint: args.fingerprint });
     await ctx.db.patch(proposalRun._id, { recipeId });
     return { recipeId, version };
   },

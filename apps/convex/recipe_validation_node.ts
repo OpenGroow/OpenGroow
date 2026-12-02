@@ -9,9 +9,12 @@ import { resolveTemplateMcpEndpoint } from "./mcp_endpoint.js";
 import { McpToolError, classifyMcpFailure, v1ContractMessage } from "./mcp_errors.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/awaiting_job.js";
-import { productionOf } from "./recipe_validation_reads.js";
+import { isNativeProduction, productionOf } from "./recipe_validation_reads.js";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
+import { markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
+import { checkRecipeAgainstSchema } from "./recipe_schema_check_node.js";
 import { technicalRecipeV } from "./schema.js";
+import { idempotencyPointer } from "./mission_dispatcher/native_production.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
 // revalidation, the validation of Bundled Recipes, and the Recipe Schema cache. No mutation calls an MCP: the outcome
@@ -22,9 +25,9 @@ const MCP_TIMEOUT_MS = 20_000;
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
 export type ValidationOutcome =
-  | { ok: true; version: number; schemaVersion: string }
-  /** The MCP refused the recipe: `issues` are its own. */
-  | { ok: false; kind: "rejected"; message: string; issues: Issue[] }
+  | { ok: true; version: number; schemaVersion?: string; fingerprint?: string }
+  /** The MCP refused the recipe: `issues` are its own. Version 4: the issues are Ajv's, `fingerprint` the schema they were checked against. */
+  | { ok: false; kind: "rejected"; message: string; issues: Issue[]; fingerprint?: string }
   /** The MCP no longer supports the schema version of the recipe. */
   | { ok: false; kind: "stale"; message: string; supportedSchemaVersion?: string }
   /** The MCP gave no answer: nothing was recorded. */
@@ -33,6 +36,69 @@ export type ValidationOutcome =
   | { ok: false; kind: "error"; message: string };
 
 type Failure = Exclude<ValidationOutcome, { ok: true }>;
+
+type Target = { instanceId: string; templateId: string; missionType: string };
+
+/**
+ * The `production` declaration of a Mission type on the native contract (ADR-094, #282), or null for a version 3 one. A
+ * version 4 Recipe is validated locally against the Effective Tool Schema: this is the fork, and nothing on that side calls an MCP.
+ */
+export async function nativeProductionOf(ctx: ActionCtx, target: Target) {
+  const template = await getTemplateRegistry(ctx).resolve(target.instanceId, target.templateId);
+  const production = template ? productionOf(template.manifest, target.missionType) : undefined;
+  return template && production && isNativeProduction(template.manifest) ? production : null;
+}
+
+type NativeProduction = NonNullable<Awaited<ReturnType<typeof nativeProductionOf>>>;
+
+
+/**
+ * Validates a Technical Recipe of a version 4 Mission type against the Effective Tool Schema of its produce tool, read from
+ * the discovery cache: Ajv in this Node action, no MCP call, no proprietary tool. The Recipe is never modified. Checks, in order:
+ * the Artifact Output kind (only `video` runs), the marker/literal ambiguity, then the fixed structure and the markers
+ * against the schema. The fingerprint of the schema is returned with the verdict (and with a refusal), to detect a later change.
+ */
+export async function validateNative(
+  ctx: ActionCtx,
+  target: Target,
+  production: NativeProduction,
+  technicalRecipe: Record<string, unknown>,
+): Promise<{ fingerprint: string } | Failure> {
+  const kind = production.artifactOutputs?.[0]?.kind;
+  if (kind !== "video") {
+    return {
+      ok: false,
+      kind: "rejected",
+      message: kind === undefined
+        ? `Mission type "${target.missionType}" declares no Artifact Output: it cannot be produced`
+        : `Mission type "${target.missionType}" produces an Artifact Output of kind "${kind}": only "video" can be produced for now, so no Recipe can be used for it`,
+      issues: [],
+    };
+  }
+  const json: string | null = await ctx.runQuery(internal.mcp_tool_schemas.effectiveToolSchemaJson, {
+    instanceId: target.instanceId, templateId: target.templateId, server: production.server, tool: production.produceTool,
+  });
+  if (json === null) {
+    return { ok: false, kind: "unavailable", message: `The schema of tool "${production.produceTool}" of server "${production.server}" has not been discovered yet: refresh the tools of this Agent, then validate again` };
+  }
+  const schema = JSON.parse(json) as { input: unknown; fingerprint: string };
+  const { fingerprint } = schema;
+  const ambiguity = markerLiteralAmbiguity(schema.input, technicalRecipe);
+  if (ambiguity) {
+    return { ok: false, kind: "rejected", message: ambiguity.message, issues: [{ path: ambiguity.pointer, problem: ambiguity.message }], fingerprint };
+  }
+  const argument = production.idempotency?.argument;
+  const check = checkRecipeAgainstSchema(schema.input, technicalRecipe, { injected: argument === undefined ? [] : [idempotencyPointer(argument)] });
+  if (check.ok) return { fingerprint };
+  if (check.kind === "error") return { ok: false, kind: "error", message: check.message };
+  return {
+    ok: false,
+    kind: "rejected",
+    message: `The Technical Recipe does not satisfy the schema of tool "${production.produceTool}": ${check.issues.map((issue) => `${issue.path} ${issue.problem}`).join("; ")}`,
+    issues: check.issues,
+    fingerprint,
+  };
+}
 
 export async function endpointFor(ctx: ActionCtx, target: { instanceId: string; templateId: string; missionType: string }) {
   const template = await getTemplateRegistry(ctx).resolve(target.instanceId, target.templateId);
@@ -75,7 +141,16 @@ function failureOf(err: unknown): Failure {
  * Validates a Technical Recipe against the production server of a Mission type (Recipe Generation, proposals). Returns the
  * Recipe Schema version it validated against, or the failure. Writes nothing.
  */
-export async function validateForTarget(ctx: ActionCtx, target: { instanceId: string; templateId: string; missionType: string }, technicalRecipe: Record<string, unknown>) {
+export async function validateForTarget(
+  ctx: ActionCtx,
+  target: Target,
+  technicalRecipe: Record<string, unknown>,
+): Promise<{ recipe: Record<string, unknown>; schemaVersion?: string; fingerprint?: string } | Failure> {
+  const native = await nativeProductionOf(ctx, target);
+  if (native) {
+    const verdict = await validateNative(ctx, target, native, technicalRecipe);
+    return "ok" in verdict ? verdict : { recipe: technicalRecipe, fingerprint: verdict.fingerprint };
+  }
   let endpoint;
   try {
     endpoint = await endpointFor(ctx, target);
@@ -160,6 +235,17 @@ export const saveVersion = action({
     const target = await ctx.runQuery(internal.recipe_validation.target, { recipeId: args.recipeId });
     if (!target) throw new Error("Production Recipe not found");
     if (target.readOnly) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template. Duplicate it to get a Custom Recipe you can change");
+    // Version 4: validated locally against the discovered Effective Tool Schema, stored as written (no default is applied).
+    const native = await nativeProductionOf(ctx, target);
+    if (native) {
+      const verdict = await validateNative(ctx, target, native, args.technicalRecipe);
+      if ("ok" in verdict) return verdict;
+      const version: number = await ctx.runMutation(internal.recipe_validation.insertValidatedVersion, {
+        instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: args.technicalRecipe,
+        fingerprint: verdict.fingerprint, instructions: args.instructions, constraints: args.constraints,
+      });
+      return { ok: true, version, fingerprint: verdict.fingerprint };
+    }
     // The Recipe Schema is read first: a changed revision invalidates the recipes written for the former one, and the
     // Version saved below is validated against the new one. A failure here changes nothing about the save.
     await refreshCache(ctx, target).catch(() => undefined);
@@ -180,6 +266,21 @@ async function revalidateVersion(ctx: ActionCtx, recipeId: Id<"productionRecipes
   if (!target?.version) throw new Error("Production Recipe version not found");
   if (!target.version.technicalRecipe) {
     throw new Error("This version has no Technical Recipe: complete the technical part and save it as a new version");
+  }
+  const native = await nativeProductionOf(ctx, target);
+  if (native) {
+    const verdict = await validateNative(ctx, target, native, target.version.technicalRecipe);
+    if (!("ok" in verdict)) {
+      await ctx.runMutation(internal.recipe_validation.recordValidation, { recipeId, version: target.version.version, status: "accepted", fingerprint: verdict.fingerprint });
+      return { ok: true, version: target.version.version, fingerprint: verdict.fingerprint };
+    }
+    // Unavailable (schema not discovered) and unreadable schemas record nothing: the version keeps its last verdict.
+    if (verdict.kind === "rejected") {
+      await ctx.runMutation(internal.recipe_validation.recordValidation, {
+        recipeId, version: target.version.version, status: "rejected", ...(verdict.fingerprint === undefined ? {} : { fingerprint: verdict.fingerprint }), issues: verdict.issues,
+      });
+    }
+    return verdict;
   }
   await refreshCache(ctx, target).catch(() => undefined);
   const endpoint = await endpointFor(ctx, target);
@@ -221,6 +322,8 @@ export const refreshSchema = action({
   args: { instanceId: v.string(), templateId: v.string(), missionType: v.string() },
   handler: async (ctx, args) => {
     await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId });
+    // A version 4 Template has no Recipe Schema to read: nothing proprietary is called (the tools are discovered at install and refresh).
+    if (await nativeProductionOf(ctx, args)) return { ok: false as const, kind: "error" as const, message: "This Mission type is produced through the native tools of its MCP server: there is no Recipe Schema to read" };
     return await refreshCache(ctx, args);
   },
 });
