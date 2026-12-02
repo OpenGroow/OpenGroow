@@ -117,9 +117,9 @@ import type * as mission_dispatcher_external_job_polling from "../mission_dispat
 import type * as mission_dispatcher_mission_context from "../mission_dispatcher/mission_context.js";
 import type * as mission_dispatcher_native_poll from "../mission_dispatcher/native_poll.js";
 import type * as mission_dispatcher_native_poll_node from "../mission_dispatcher/native_poll_node.js";
-import type * as mission_dispatcher_native_refresh_node from "../mission_dispatcher/native_refresh_node.js";
 import type * as mission_dispatcher_native_production from "../mission_dispatcher/native_production.js";
 import type * as mission_dispatcher_native_production_node from "../mission_dispatcher/native_production_node.js";
+import type * as mission_dispatcher_native_refresh_node from "../mission_dispatcher/native_refresh_node.js";
 import type * as mission_dispatcher_production from "../mission_dispatcher/production.js";
 import type * as mission_dispatcher_production_node from "../mission_dispatcher/production_node.js";
 import type * as mission_dispatcher_production_poll_node from "../mission_dispatcher/production_poll_node.js";
@@ -377,9 +377,9 @@ declare const fullApi: ApiFromModules<{
   "mission_dispatcher/mission_context": typeof mission_dispatcher_mission_context;
   "mission_dispatcher/native_poll": typeof mission_dispatcher_native_poll;
   "mission_dispatcher/native_poll_node": typeof mission_dispatcher_native_poll_node;
-  "mission_dispatcher/native_refresh_node": typeof mission_dispatcher_native_refresh_node;
   "mission_dispatcher/native_production": typeof mission_dispatcher_native_production;
   "mission_dispatcher/native_production_node": typeof mission_dispatcher_native_production_node;
+  "mission_dispatcher/native_refresh_node": typeof mission_dispatcher_native_refresh_node;
   "mission_dispatcher/production": typeof mission_dispatcher_production;
   "mission_dispatcher/production_node": typeof mission_dispatcher_production_node;
   "mission_dispatcher/production_poll_node": typeof mission_dispatcher_production_poll_node;
