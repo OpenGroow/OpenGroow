@@ -130,3 +130,19 @@ export function productionServerProblem(manifest: {
   }
   return undefined;
 }
+
+/**
+ * Why `publish.resource` is refused on a Mission type, or `undefined`: a
+ * version 4 Mission type that declares a `production` takes its media from the
+ * Artifact Output only, never from a second source (ADR-094). Version 3 and
+ * Mission types without `production` are unaffected.
+ */
+export function publishResourceOnProductionProblem(
+  missionType: { production?: unknown; publish?: unknown },
+  at: string,
+  schemaVersion: number,
+): string | undefined {
+  if (schemaVersion < 4 || missionType.production === undefined) return undefined;
+  if (!isRecord(missionType.publish) || missionType.publish.resource === undefined) return undefined;
+  return `${at}.publish.resource is not allowed on a version 4 Mission type with a production: its media comes from the production's Artifact Output only. Remove publish.resource (keep publish.kind)`;
+}

@@ -11,7 +11,7 @@ import { validateJobTypeDeclarations } from "./job-declarations";
 import { findUnknownManifestKey } from "./manifest-keys";
 import { exclusiveResourcesProblem } from "./exclusive-resources";
 import { missionTypeContractProblem } from "./bundled-recipes";
-import { productionServerProblem } from "./production-contract";
+import { productionServerProblem, publishResourceOnProductionProblem } from "./production-contract";
 import { SUPPORTED_PROFILE_SCHEMA_VERSIONS, describeSupportedVersions } from "./schema-version";
 import { validateRunContext } from "./run-context";
 
@@ -568,6 +568,8 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
       if (analyticsProblem) return { ok: false, reason: analyticsProblem };
       const analyticsWarning = analyticsDeclarationWarning(entry.analytics, `missionTypes[${JSON.stringify(entry.type)}]`);
       if (analyticsWarning) warnings.push(analyticsWarning);
+      const resourceProblem = publishResourceOnProductionProblem(entry, `missionTypes[${JSON.stringify(entry.type)}]`, schemaVersion);
+      if (resourceProblem) return { ok: false, reason: resourceProblem };
       const jobs = (m as { externalJobsByMissionType?: Record<string, unknown> }).externalJobsByMissionType;
       if ((entry.publish as { resource?: unknown } | undefined)?.resource !== undefined && !jobs?.[entry.type as string]) {
         return {
