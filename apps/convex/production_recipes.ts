@@ -2,7 +2,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import type { AgentTemplate } from "@opengroow/agent-templates";
+import { isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-templates";
+import { outdatedTemplateMessage } from "./template_runnable.js";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { isRecipeTarget, validateRecipeTarget } from "./production_recipe_rules.js";
@@ -33,7 +34,6 @@ const contentArgs = {
 export type RecipeContent = {
   prompt?: string;
   technicalRecipe?: Record<string, unknown>;
-  schemaVersion?: string;
   instructions: string;
   constraints: string[];
 };
@@ -44,7 +44,6 @@ export function cleanContent(args: RecipeContent): RecipeContent {
   return {
     ...(prompt ? { prompt } : {}),
     ...(args.technicalRecipe === undefined ? {} : { technicalRecipe: args.technicalRecipe }),
-    ...(args.schemaVersion === undefined ? {} : { schemaVersion: args.schemaVersion }),
     instructions: args.instructions.trim(),
     constraints: args.constraints.map((c) => c.trim()).filter((c) => c !== ""),
   };
@@ -78,8 +77,9 @@ async function installedVersions(ctx: QueryCtx, instanceId: string, templateId: 
 export async function requireValidTarget(ctx: QueryCtx, instanceId: string, templateId: string, missionType: string) {
   const versions = await installedVersions(ctx, instanceId, templateId);
   if (versions.length === 0) throw new Error(`Template "${templateId}" is not installed`);
-  // The newest version where the type is creative decides; none gives the current version's refusal.
-  const template = versions.find((t) => isRecipeTarget(t.manifest, missionType)) ?? versions[versions.length - 1]!;
+  const runnable = versions.filter((template) => isTemplateVersionRunnable(template.manifest));
+  if (runnable.length === 0) throw new Error(outdatedTemplateMessage(templateId));
+  const template = runnable.find((t) => isRecipeTarget(t.manifest, missionType)) ?? runnable[runnable.length - 1]!;
   validateRecipeTarget(template.manifest, missionType);
 }
 
@@ -104,9 +104,6 @@ export async function appendVersion(ctx: MutationCtx, recipe: Doc<"productionRec
 
 /** Why a Bundled Recipe cannot be changed in place, or null for a Custom Recipe (ADR-091). */
 function bundledRefusal(recipe: Doc<"productionRecipes">, action: string): string | null {
-  if (recipe.provided !== undefined) {
-    return `A Provided Recipe cannot be ${action}: it comes from the production server's catalogue. Duplicate it to get a Custom Recipe you can change`;
-  }
   return recipe.bundledId === undefined
     ? null
     : `A Bundled Recipe cannot be ${action}: it comes from its Template. Duplicate it to get a Custom Recipe you can change`;
@@ -119,18 +116,10 @@ function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
 
 /** Where a recipe comes from. */
 export const originOf = (recipe: Doc<"productionRecipes">): { origin: RecipeOrigin } => ({
-  origin: recipe.provided !== undefined ? "provided" : recipe.bundledId === undefined ? "custom" : "bundled",
+  origin: recipe.bundledId === undefined ? "custom" : "bundled",
 });
 
-/** Availability: a Provided Recipe is withdrawn when its catalogue no longer lists it (ADR-093). Independent of compatibility. */
-export const availabilityOf = (recipe: Doc<"productionRecipes">) => ({
-  available: recipe.withdrawnAt === undefined,
-  ...(recipe.withdrawnAt === undefined ? {} : { withdrawnAt: recipe.withdrawnAt }),
-});
-
-/** Selectable = available and compatible: its latest version is accepted (a Mission type without a production server has no validation). */
 async function selectableOf(ctx: QueryCtx, recipe: Doc<"productionRecipes">, latest: Doc<"productionRecipeVersions"> | null, needsValidation: boolean) {
-  if (recipe.withdrawnAt !== undefined) return false;
   if (!needsValidation) return true;
   return latest !== null && (await latestValidation(ctx, recipe._id, latest.version))?.status === "accepted";
 }
@@ -138,7 +127,6 @@ async function selectableOf(ctx: QueryCtx, recipe: Doc<"productionRecipes">, lat
 function recipeView(recipe: Doc<"productionRecipes">) {
   return {
     ...originOf(recipe),
-    ...availabilityOf(recipe),
     _id: recipe._id,
     createdAt: recipe._creationTime,
     templateId: recipe.templateId,
@@ -148,12 +136,12 @@ function recipeView(recipe: Doc<"productionRecipes">) {
   };
 }
 
-/** A version with its validation: the latest record of the MCP, and whether it makes the version usable. */
+/** A version with its validation: the latest validation record, and whether it makes the version usable. */
 async function versionWithValidation(ctx: QueryCtx, version: Doc<"productionRecipeVersions">) {
   const record = await latestValidation(ctx, version.recipeId, version.version);
   return {
     ...versionView(version),
-    validation: record ? { status: record.status, schemaVersion: record.schemaVersion, fingerprint: record.fingerprint, validatedAt: record.validatedAt, issues: record.issues } : null,
+    validation: record ? { status: record.status, fingerprint: record.fingerprint, validatedAt: record.validatedAt, issues: record.issues } : null,
     usable: record?.status === "accepted",
   };
 }
@@ -163,7 +151,6 @@ function versionView(version: Doc<"productionRecipeVersions">) {
     version: version.version,
     prompt: version.prompt,
     technicalRecipe: version.technicalRecipe,
-    schemaVersion: version.schemaVersion,
     instructions: version.instructions,
     constraints: version.constraints,
     createdAt: version.createdAt,
@@ -221,8 +208,9 @@ export const saveVersion = mutation({
     requireCustom(recipe, "edited");
     // A Mission type produced through the MCP saves through the Recipe Editor's action, which validates first.
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
+    if (template && !isTemplateVersionRunnable(template.manifest)) throw new Error(outdatedTemplateMessage(recipe.templateId));
     if (template && productionOf(template.manifest, recipe.missionType)) {
-      throw new Error("A recipe for a production Mission type is saved with its validation by the production server: use the Recipe Editor");
+      throw new Error("A recipe for a production Mission type is saved with local schema validation: use the Recipe Editor");
     }
     return await appendVersion(ctx, recipe, cleanContent(args));
   },
@@ -356,13 +344,13 @@ export const listForMissionType = query({
       )
       .take(RECIPE_LIST_CAP);
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
-    const needsValidation = template ? productionOf(template.manifest, args.missionType) !== undefined : false;
+    if (!template || !isTemplateVersionRunnable(template.manifest)) return [];
+    const needsValidation = productionOf(template.manifest, args.missionType) !== undefined;
     return await Promise.all(
       recipes.map(async (recipe) => {
         const latest = await latestVersion(ctx, recipe._id);
         return {
           ...originOf(recipe),
-          ...availabilityOf(recipe),
           _id: recipe._id,
           name: recipe.name,
           description: recipe.description,
@@ -388,7 +376,7 @@ export const get = query({
       ...recipeView(recipe),
       // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
       production,
-      selectable: await selectableOf(ctx, recipe, latest, production),
+      selectable: !!template && isTemplateVersionRunnable(template.manifest) && await selectableOf(ctx, recipe, latest, production),
       latest: latest ? await versionWithValidation(ctx, latest) : null,
     };
   },
@@ -458,6 +446,7 @@ export const listTargets = query({
       const offered = new Set<string>();
       // Newest version first: a Mission type is offered once, from the newest version that is creative.
       for (const template of await installedVersions(ctx, args.instanceId, templateId)) {
+        if (!isTemplateVersionRunnable(template.manifest)) continue;
         for (const type of template.manifest.missionTypes ?? []) {
           if (offered.has(type.type) || !isRecipeTarget(template.manifest, type.type)) continue;
           offered.add(type.type);

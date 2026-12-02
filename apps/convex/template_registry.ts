@@ -69,8 +69,12 @@ function withMcpUrlOverrides(registry: TemplateRegistry, reader: SnapshotReader)
 /** Rebuilds the Template from its stored package files (the adapter already accepted them at install). */
 function templateOf(snapshot: TemplateSnapshot): AgentTemplate {
   const converted = clawPackageToTemplate(toClawFiles(snapshot.files));
-  if (!converted.ok) throw new Error(`Installed Template is unreadable: ${converted.reason}`);
-  return converted.template;
+  if (converted.ok) return converted.template;
+  // Keep the installed manifest readable for historical Missions; execution checks reject retired production contracts.
+  if (snapshot.retiredManifest) {
+    return { manifest: snapshot.retiredManifest, agentsMd: snapshot.files.find((file) => file.path === "workspace/AGENTS.md")?.content ?? "" };
+  }
+  throw new Error(`Installed Template is unreadable: ${converted.reason}`);
 }
 
 /**

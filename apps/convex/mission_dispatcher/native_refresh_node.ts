@@ -6,7 +6,7 @@ import type { AgentTemplate } from "@opengroow/agent-templates";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 import { loadProjectAgentApiKey } from "./awaiting_job.js";
 import { callNativeProductionTool } from "./production_node.js";
-import { productionDeclarationFor } from "./production.js";
+import { productionDeclarationFor, productionVersionRefusal } from "./production.js";
 import { readArtifactOutput, readExpiresAt, substituteJobId } from "./native_poll.js";
 
 // A produced video stays viewable in Review after its signed URL expired (ADR-094, #285). Review asks the DECLARED result tool
@@ -19,14 +19,19 @@ const unavailable = (message: string): RefreshedVideo => ({ status: "unavailable
 
 export async function refreshProducedVideo(
   ctx: ActionCtx,
-  mission: Pick<Doc<"missions">, "type">,
+  mission: Pick<Doc<"missions">, "_id" | "type" | "instanceId" | "templateId">,
   run: Doc<"runs"> | null,
   template: AgentTemplate,
 ): Promise<RefreshedVideo> {
-  const job = run?.mcpJob;
+  const refusal = productionVersionRefusal(template.manifest);
+  if (refusal) return unavailable(refusal.message);
+  if (!run?.production?.fingerprint || run.missionId !== mission._id || run.instanceId !== mission.instanceId || run.templateId !== mission.templateId) {
+    return unavailable("This Mission has no matching native production from which to renew the video link.");
+  }
+  const job = run.mcpJob;
   const production = productionDeclarationFor(template.manifest, mission.type);
   const pointer = production?.artifactOutputs?.[0]?.path;
-  if (!run || !job || !production?.async || pointer === undefined) return unavailable("This video link has expired and cannot be renewed for this Mission.");
+  if (!job || !production?.async || pointer === undefined) return unavailable("This video link has expired and cannot be renewed for this Mission.");
   const declared = production.async.result;
   if (!declared) return unavailable("This video link has expired, and the production service declares no way to get a new one.");
   try {

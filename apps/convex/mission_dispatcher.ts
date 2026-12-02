@@ -119,6 +119,7 @@ export const listRunsToReconcile = internalQuery({
           dispatchCommandId: r.dispatchCommandId,
           resultReadCommandId: r.resultReadCommandId,
           mcpJob: r.mcpJob,
+          ...(r.production ? { productionFingerprint: r.production.fingerprint ?? null } : {}),
           missionType: mission?.type ?? r.mcpJob?.missionType ?? "",
           missionPayload: mission?.payload,
           templateVersion: mission?.templateVersion,

@@ -117,6 +117,6 @@ describe("Schema Overrides of a version 4 Template", () => {
 
   it("refuses overrides under schemaVersion 3", () => {
     const files = editProfile(fixture(), (y) => y.replace("schemaVersion: 4", "schemaVersion: 3").replace(/ {6}artifactOutputs:\n.*\n.*\n/, ""));
-    expect(refusals(files)).toContain("schemaOverrides needs schemaVersion 4");
+    expect(refusals(files)).toContain("production needs schemaVersion 4");
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates";
 import schema from "../schema";
@@ -28,6 +28,10 @@ const resolve = async (t: ReturnType<typeof convexTest>, version?: string, templ
   return JSON.parse(json) as Awaited<ReturnType<ReturnType<typeof getTemplateRegistry>["resolve"]>>;
 };
 
+// Read installed data before any asynchronous recipe validation runs.
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+
 describe("installing a version 4 package", () => {
   it("installs the A.1 package with its Artifact Output and a Technical Recipe without schemaVersion", async () => {
     const t = convexTest(schema, modules);
@@ -35,7 +39,7 @@ describe("installing a version 4 package", () => {
     const template = (await resolve(t))!;
     expect(template.manifest.missionTypes?.[0]?.production?.artifactOutputs).toEqual([{ path: "/structuredContent/imageUrl", kind: "image" }]);
     expect(template.recipes?.[0]?.technicalRecipe).toMatchObject({ width: 1080 });
-    expect(template.recipes?.[0]?.schemaVersion).toBeUndefined();
+    expect(template.recipes?.[0]).not.toHaveProperty("schemaVersion");
     expect(isTemplateVersionRunnable(template.manifest)).toBe(true);
   });
 

@@ -82,11 +82,11 @@ describe("run", () => {
       expect(code).toBe(0);
     });
 
-    it("still refuses an unknown tool", () => {
-      const dir = templateWithTools(["list_generation_sources", "get_nothing"]);
+    it.each(["get_nothing", "get_recipe_schema"])("refuses the unsupported tool %s", (tool) => {
+      const dir = templateWithTools(["list_generation_sources", tool]);
       const { code, err } = runCli(["validate", "template", dir]);
       expect(code).toBe(1);
-      expect(err.join("\n")).toMatch(/unknown tool "get_nothing"/);
+      expect(err.join("\n")).toContain(`unknown tool "${tool}"`);
     });
   });
 

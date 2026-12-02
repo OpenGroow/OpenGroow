@@ -82,8 +82,7 @@ export type ReconcileDecision =
   // never logged, only the job's `sourcePosition` is.
   | { type: "markAwaitingJob"; job: MissionRunJob; sources?: unknown[] }
   | { type: "markCompleted"; result: RunResult }
-  // A Production Run's Agent wrote its Production Content (ADR-092): OpenGroow assembles the Production Manifest,
-  // stores it on the Run and submits it. The content is data, never logged (only its arrival).
+  // The Agent supplied generated values. OpenGroow resolves and persists the native arguments before submission.
   | {
       type: "submitProduction";
       production: MissionTypeProduction;
@@ -284,7 +283,7 @@ export function decideReconciliation(
     blockerCodes?: readonly string[];
     /** The Mission type's `publish` declaration, when it has one (ADR-069). */
     publish?: { kind: string; require?: readonly string[]; targets?: readonly string[]; resource?: unknown };
-    /** The Mission type's `production` declaration (ADR-092): the Agent then writes content, not a job pointer. */
+    /** The Mission type's production declaration. The Agent supplies generated values for this tool. */
     production?: MissionTypeProduction;
     retryableFailureCount: number;
   },
@@ -475,8 +474,7 @@ export function decideReconciliation(
     };
   }
 
-  // A Production Run's success is the Production Content: OpenGroow submits it. Anything else (failed, blocked) is
-  // an ordinary RunResult.
+  // A successful production result supplies the values requested by the Technical Recipe.
   if (ctx.production !== undefined && (parsed as { status?: unknown } | null)?.status === "success") {
     const production = productionResultSchema.safeParse(parsed);
     if (!production.success) return decideInvalidOutput(formatRunResultIssues(production.error, parsed), ctx);

@@ -4,7 +4,7 @@ import type { Id } from "../_generated/dataModel.js";
 import type { RunParent } from "../run_parent.js";
 
 // What the polling of an `awaiting_job` Run shares between the declared External Job contract and the production
-// pipeline (contract v2): the Run's shape and the Project's key for the Template's MCP.
+// pipeline: the Run's shape and the Project's key for the Template's MCP.
 
 export type AwaitingJobRun = {
   _id: Id<"runs">;
@@ -14,6 +14,8 @@ export type AwaitingJobRun = {
   missionType: string;
   dispatchedAt?: number;
   missionPayload: unknown;
+  // Absent for an ordinary External Job, null for a job started by a retired production contract.
+  productionFingerprint?: string | null;
   // The Template version the parent Mission is pinned to (#651); absent on
   // Missions created before pinning (built-in Template) and on Job Runs.
   templateVersion?: string;

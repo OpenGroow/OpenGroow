@@ -1,8 +1,6 @@
 import type { QueryCtx } from "./_generated/server.js";
 
-// The Internal MCP's read of a Run's Production Manifest (ADR-092, ticket #243). Read-only; the Project comes
-// from the authenticated token, never from arguments. The manifest holds no credential: OpenGroow assembles it
-// from the Recipe Snapshot's Technical Recipe and the Production Content, and the MCP's own key never enters it.
+// Read the stored native tool arguments within the Project identified by the authenticated token.
 
 type Scope = { instanceId: string; templateId: string };
 

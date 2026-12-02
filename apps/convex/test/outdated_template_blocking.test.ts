@@ -258,7 +258,7 @@ describe("Jobs and Recipe Generation", () => {
 
   it("refuses a Recipe Generation on an outdated Strategy Agent and inserts no Run", async () => {
     const base = loadFixtureTemplate("strategy-capable");
-    const tools = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types", "get_recipe_schema"];
+    const tools = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
     const strategist = (schemaVersion: 1 | 2 | 3) => ({
       ...base,
       manifest: { ...base.manifest, schemaVersion, mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } }] },

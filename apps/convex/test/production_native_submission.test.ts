@@ -172,6 +172,50 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     return { t, mcp, ...seeded };
   }
 
+  function selectRetiredVersion() {
+    const legacy = templateFor(shape);
+    legacy.manifest.schemaVersion = 3;
+    restore();
+    restore = installTemplateRegistry([PROJECT], [legacy]);
+  }
+
+  it("refuses a stored version 3 production before dispatch", async () => {
+    const { t, mcp, runId } = await setup();
+    selectRetiredVersion();
+
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    expect(failure(await runOf(t, runId))).toEqual({ status: "failed", code: "production_version_unsupported" });
+    expect(await execCommands(t)).toHaveLength(0);
+    expect(mcp.calls).toEqual([]);
+  });
+
+  it("refuses a retired production when reconciling an already running Agent", async () => {
+    const { t, mcp, runId } = await setup();
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    selectRetiredVersion();
+
+    await agentWrites(t, runId, AGENT_RESULT);
+
+    expect(failure(await runOf(t, runId))).toEqual({ status: "failed", code: "production_version_unsupported" });
+    expect(mcp.calls).toEqual([]);
+  });
+
+  it("refuses an older Recipe Snapshot on a Mission that now resolves a native Template", async () => {
+    const { t, mcp, runId, missionId } = await setup();
+    await t.run(async (ctx) => {
+      const mission = (await ctx.db.get(missionId))!;
+      const { fingerprint: _fingerprint, ...olderSnapshot } = mission.recipeSnapshot!;
+      await ctx.db.patch(missionId, { recipeSnapshot: olderSnapshot });
+    });
+
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    expect(failure(await runOf(t, runId))).toEqual({ status: "failed", code: "production_version_unsupported" });
+    expect(await execCommands(t)).toHaveLength(0);
+    expect(mcp.calls).toEqual([]);
+  });
+
   it("reaches the awaiting-job state with the job id persisted, the exact arguments and the key stored before the call", async () => {
     const { t, mcp: calls, runId, missionId } = await setup();
     let storedWhenSubmitted: unknown;
@@ -247,6 +291,37 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
   });
 
   describe("idempotency", () => {
+    it("holds the lease through overlapping ticks and accepts the same submission after the lease expires", async () => {
+      const { t, mcp, runId } = await setup();
+      await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+      await t.mutation(internal.runs_native_production.storeNativeProduction, {
+        runId,
+        arguments: { ...shape.recipe, [shape.production.idempotency.argument]: runId },
+        idempotencyKey: runId,
+        fingerprint: await fingerprintOf(shape),
+      });
+      const claim = await t.mutation(internal.runs.claimProductionSubmission, { runId });
+      if (!claim.claimed) throw new Error("expected an initial lease");
+
+      await agentWrites(t, runId, AGENT_RESULT);
+      expect(mcp.calls).toEqual([]);
+      expect((await runOf(t, runId)).status).toBe("running");
+
+      const expiredAt = claim.claimedAt - 121_000;
+      await t.run(async (ctx) => {
+        const run = (await ctx.db.get(runId))!;
+        await ctx.db.patch(runId, { production: { ...run.production!, submitClaimedAt: expiredAt } });
+      });
+      // A late failure from the former holder cannot release the new owner's lease.
+      mcp.options.onProduce = async () => {
+        expect(await t.mutation(internal.runs.recordProductionSubmitFailure, { runId, claimedAt: expiredAt })).toBeNull();
+      };
+      await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+
+      expect(mcp.called(shape.production.produceTool)).toHaveLength(1);
+      expect((await runOf(t, runId)).status).toBe("awaiting_job");
+    });
+
     it("declared: a retry after a lost answer resends the same arguments and key, and a known job is never submitted again", async () => {
       const { t, mcp, runId } = await submitted({ mcp: { dropProduceAnswerOnce: true } });
       expect((await runOf(t, runId)).status).toBe("running");
@@ -281,6 +356,8 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
 
         const run = await runOf(t, runId);
         expect(failure(run)).toEqual({ status: "failed", code: "submission_unknown" });
+        // Recovery can still tell that a paid call went out, even if the failure handler stopped mid-flight.
+        expect(run.production?.sendingAt).toEqual(expect.any(Number));
         await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
         await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
         expect(mcp.called(shape.production.produceTool).map((call) => call.args)).toEqual([shape.recipe]);
@@ -295,7 +372,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
         });
         await agentWrites(t, runId, AGENT_RESULT);
 
-        expect(mcp.called(shape.production.produceTool)).toEqual([]);
+        expect(mcp.calls).toEqual([]);
         expect(failure(await runOf(t, runId))).toEqual({ status: "failed", code: "submission_unknown" });
       });
 

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { RecipeOriginBadges } from "@/src/components/recipe-list";
+import { RecipeOriginBadge } from "@/src/components/recipe-list";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
 import { isReadOnlyRecipe, type RecipeOrigin } from "@/src/lib/recipe-origin";
@@ -22,13 +22,13 @@ import { recipeDeletionMessage, recipeTargetLabel, type RecipeTarget, type Recip
 // One Production Recipe (issue #143, ADR-088): its content, version history, edit
 // (saves a new version), delete, and the Mission type it is written for.
 
-type Validation = { status: "accepted" | "rejected" | "stale"; schemaVersion?: string; fingerprint?: string; validatedAt: number; issues?: Issue[] };
+type Validation = { status: "accepted" | "rejected" | "stale"; fingerprint?: string; validatedAt: number; issues?: Issue[] };
 type Version = RecipeVersionContent & {
   version: number;
   createdAt: number;
-  /** ADR-092: the complete technical configuration, absent on a version written before. */
+  /** Native arguments of the production tool. */
   technicalRecipe?: Record<string, unknown>;
-  /** The latest validation record of the production server, null when it has none. */
+  /** The latest local validation, when available. */
   validation?: Validation | null;
   usable?: boolean;
 };
@@ -41,9 +41,8 @@ type RecipeDetail = {
   latest: Version | null;
   /** Its Mission type is produced through an MCP: a version needs an accepted validation to be usable. */
   production?: boolean;
-  /** Bundled and Provided recipes are read-only; absent means Custom. */
+  /** Bundled Recipes are read-only. */
   origin?: RecipeOrigin;
-  available?: boolean;
 };
 
 type Props = { params: Promise<{ projectId: string; recipeId: string }> };
@@ -95,7 +94,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
     setValidating(true);
     try {
       const result = await revalidate({ instanceId, recipeId: id, version });
-      if (!result.ok && result.kind === "unavailable") setValidationNote(`The production server cannot be reached: ${result.message}`);
+      if (!result.ok && result.kind === "unavailable") setValidationNote(result.message);
       else if (!result.ok && result.kind === "error") setError(result.message);
     } catch (e) {
       setError(extractConvexErrorMessage(e, "Could not validate the recipe."));
@@ -141,10 +140,10 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
           description={recipe.description}
           action={
             <div className="flex items-center gap-3">
-              <RecipeOriginBadges recipe={recipe} />
+              <RecipeOriginBadge recipe={recipe} />
               <Button type="button" variant="outline" onClick={handleDuplicate}>
                 <Copy className="size-4" />
-                {recipe.origin === "provided" ? "Duplicate to Custom" : "Duplicate"}
+                Duplicate
               </Button>
               {recipe.latest && !bundled ? (
                 <Button type="button" variant="outline" onClick={() => setEditing(true)}>
@@ -316,16 +315,15 @@ function FoldedText({ text }: { text: string }) {
   );
 }
 
-const VALIDATION_LABEL = { accepted: "Validated", rejected: "Refused by the production server", stale: "Stale: the schema version changed" } as const;
+const VALIDATION_LABEL = { accepted: "Validated", rejected: "Failed schema validation", stale: "Tool schema changed" } as const;
 
-/** Whether the production server accepted this version, and the issues it reported. A version that is not accepted is unusable. */
 function ValidationCard({ version, validating, note, onValidate }: { version: Version; validating: boolean; note: string | null; onValidate: () => void }) {
   const validation = version.validation ?? null;
   const hasTechnical = version.technicalRecipe !== undefined;
   return (
     <ContentCard icon={BadgeCheck} title="Validation">
       <p className="m-0 text-sm text-foreground">
-        {validation ? `${VALIDATION_LABEL[validation.status]} (${validation.schemaVersion !== undefined ? `schema version ${validation.schemaVersion}` : validation.fingerprint !== undefined ? `tool schema ${validation.fingerprint.slice(0, 15)}` : "native tool schema"})` : "Not validated yet"}
+        {validation ? `${VALIDATION_LABEL[validation.status]} (${validation.fingerprint !== undefined ? `tool schema ${validation.fingerprint.slice(0, 15)}` : "native tool schema"})` : "Not validated yet"}
         {validation?.status === "accepted" ? "" : ": this version cannot be used for a production Mission, Schedule or Planned Content."}
       </p>
       {validation?.issues ? <IssueList issues={validation.issues} /> : null}

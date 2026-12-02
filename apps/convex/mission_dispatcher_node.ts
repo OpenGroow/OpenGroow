@@ -1,7 +1,7 @@
 "use node";
 
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
-import { isNativeProduction } from "./recipe_validation_reads.js";
+import { productionVersionRefusal } from "./mission_dispatcher/production.js";
 import { renderPublishableSection } from "./publishable.js";
 import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md.js";
 import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
@@ -45,7 +45,7 @@ import {
   resolveMissionTypeProduction,
   resolveMissionTypePublish,
 } from "./mission_dispatcher/blocker_codes.js";
-import { dispatchProductionContext, submitProduction } from "./mission_dispatcher/production_run_node.js";
+import { dispatchProductionContext, submitProduction } from "./mission_dispatcher/native_production_node.js";
 import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command.js";
 import {
   pollExternalJobRun,
@@ -93,7 +93,7 @@ function buildOpenClawExecCommandText(args: {
  */
 function requiredMcpServers(template: AgentTemplate | null | undefined): string[] {
   if (!template) return [];
-  // A production server is not in the Agent's runtime (ADR-092): it cannot be probed from the Gateway.
+  // A production server is not in the Agent's runtime (ADR-094): it cannot be probed from the Gateway.
   const production = productionServerNames(template);
   return template.manifest.mcpServers.map((server) => server.name).filter((name) => !production.has(name));
 }
@@ -286,7 +286,7 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       });
       return;
     case "persistRecipeProposal":
-      // The proposal's Technical Recipe is validated by the production MCP here, in an action, never in a mutation.
+      // Validate the proposal's Technical Recipe against the effective tool schema in a Node action.
       // A key Convex cannot store would be refused by the transport of this very call: it is reported first, and the
       // recipe leaves the envelope (MVP limitation of the storage, ADR-094).
       const envelope = decision.envelope as Record<string, unknown> | undefined;
@@ -428,9 +428,14 @@ export const dispatchPendingRuns = internalAction({
         const runContext = template?.manifest.runContext;
 
         // A `production` Run never starts while the Agent still holds the
-        // production server in its runtime configuration (ADR-092): the Agent
+        // production server in its runtime configuration (ADR-094): the Agent
         // could call the MCP itself with the credential.
         const declaredProduction = template?.manifest.missionTypes?.find((mt) => mt.type === mission.type)?.production;
+        const versionRefusal = declaredProduction && template && productionVersionRefusal(template.manifest);
+        if (versionRefusal) {
+          await ctx.runMutation(internal.runs.markFailed, { runId: claimed.runId, ...versionRefusal });
+          continue;
+        }
         const productionServer = declaredProduction?.server;
         if (productionServer !== undefined && mcpServerKeys.includes(productionServer)) {
           await ctx.runMutation(internal.runs.markFailed, {
@@ -482,7 +487,7 @@ export const dispatchPendingRuns = internalAction({
         if (publishDeclaration) {
           contextMd += renderPublishableSection(publishDeclaration.kind, {
             require: publishDeclaration.require,
-            nativeProduction: !!declaredProduction && !!template && isNativeProduction(template.manifest),
+            nativeProduction: !!declaredProduction,
           });
         }
         if (runContext) {
@@ -556,13 +561,8 @@ export const dispatchPendingRuns = internalAction({
         const briefSection = renderMissionBriefSection(mission.brief);
         if (briefSection) contextMd += "\n" + briefSection;
 
-        // A Mission type with `production` (ADR-092): the MCP derives the Content Schema from the snapshot's
-        // Technical Recipe, and the Agent writes content against it. The Technical Recipe itself is never rendered.
-        const production = missionTypeManifest?.production;
-        if (production && template) {
-          const dispatch = await dispatchProductionContext(ctx, claimed.runId, mission, template, production);
-          // A transient failure left the Run pending: the tick stops, or the next claim would burn the budget at once.
-          if (dispatch.type === "retryLater") return;
+        if (declaredProduction) {
+          const dispatch = await dispatchProductionContext(ctx, claimed.runId, mission, declaredProduction);
           if (dispatch.type === "failed") continue;
           contextMd += "\n" + dispatch.section;
         }

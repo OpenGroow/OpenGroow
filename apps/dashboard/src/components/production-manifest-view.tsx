@@ -1,7 +1,7 @@
 import type { Doc } from "@convex/_generated/dataModel";
 
 /**
- * The Production Manifest OpenGroow assembled and stored on a Run (ADR-092), shown as stored and read-only:
+ * The production arguments OpenGroow stored on a Run (ADR-094), shown as stored and read-only:
  * a Publication can be traced to what was produced. Nothing for a Run that was not produced from a manifest.
  */
 export function ProductionManifestView({ production }: { production: Doc<"runs">["production"] }) {

@@ -12,16 +12,9 @@ import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
 
-// The Recipe Editor of a recipe whose Mission type is produced through an MCP (ADR-092, #238): the Technical Recipe as
-// JSON, the Creative Instructions as text. Saving asks the production server to validate; its issues are shown as it
-// reported them. No graphical editor, no form generated from the schema, no preview: OpenGroow stores, validates through
-// the MCP and submits.
-
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
 export type EditableVersion = { technicalRecipe?: Record<string, unknown>; instructions: string; constraints: string[] };
-
-type Connection = "checking" | "online" | "offline";
 
 type Props = {
   instanceId: string;
@@ -31,7 +24,7 @@ type Props = {
   initial: EditableVersion | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called with the new version number once the production server accepted the recipe. */
+  /** Called with the new version number after successful local schema validation. */
   onSaved: (version: number) => void;
 };
 
@@ -56,11 +49,7 @@ export function IssueList({ issues }: { issues: Issue[] }) {
 
 export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, missionType, initial, open, onOpenChange, onSaved }: Props) {
   const saveVersion = useAction(api.recipe_validation_node.saveVersion);
-  const refreshSchema = useAction(api.recipe_validation_node.refreshSchema);
-  const cached = useQuery(api.recipe_validation.cachedSchema, open ? { instanceId, templateId, missionType } : "skip") as
-    | { schemaVersion: string; schema: unknown; fetchedAt: number }
-    | null
-    | undefined;
+  const schema = useQuery(api.mcp_tool_schemas.effectiveInputSchema, open ? { instanceId, templateId, missionType } : "skip");
   // A recipe written before the Technical Recipe existed copies a Bundled Recipe's, to edit it here (#245).
   const legacy = initial !== undefined && initial.technicalRecipe === undefined;
   const sources = useQuery(api.production_recipes.listBundledTechnicalRecipes, open && legacy ? { instanceId, recipeId: recipeId as Id<"productionRecipes"> } : "skip") as
@@ -70,12 +59,10 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
   const [technical, setTechnical] = React.useState("");
   const [instructions, setInstructions] = React.useState("");
   const [constraints, setConstraints] = React.useState("");
-  const [connection, setConnection] = React.useState<Connection>("checking");
   const [submitting, setSubmitting] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
   const [issues, setIssues] = React.useState<Issue[]>([]);
 
-  // Opening the editor refreshes the Recipe Schema; when the MCP cannot be reached the cache is shown and Save is off.
   React.useEffect(() => {
     if (!open) return;
     setTechnical(JSON.stringify(initial?.technicalRecipe ?? {}, null, 2));
@@ -84,19 +71,11 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
     setMessage(null);
     setIssues([]);
     setSource("");
-    setConnection("checking");
-    let current = true;
-    refreshSchema({ instanceId, templateId, missionType })
-      .then((result) => current && setConnection(result.ok ? "online" : "offline"))
-      .catch(() => current && setConnection("offline"));
-    return () => {
-      current = false;
-    };
     // The editor reloads from the version only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const disabled = submitting || connection !== "online" || instructions.trim() === "";
+  const disabled = submitting || !schema || instructions.trim() === "";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -133,13 +112,8 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
         onSaved(result.version);
         onOpenChange(false);
       } else if (result.kind === "rejected") {
-        setMessage(`The production server refused the recipe: ${result.message}`);
+        setMessage(result.message);
         setIssues(result.issues);
-      } else if (result.kind === "stale") {
-        setMessage(`The production server no longer supports this schema version: ${result.message}`);
-      } else if (result.kind === "unavailable") {
-        setConnection("offline");
-        setMessage(`The production server cannot be reached, nothing was saved: ${result.message}`);
       } else {
         setMessage(result.message);
       }
@@ -156,14 +130,13 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
         <DialogHeader>
           <DialogTitle>Edit Production Recipe</DialogTitle>
           <DialogDescription>
-            The production server validates the Technical Recipe before a version is saved. Earlier versions are never changed.
+            Saving validates the Technical Recipe against the production tool’s input schema and creates a new version.
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" noValidate onSubmit={handleSubmit}>
-          {connection === "offline" ? (
+          {schema === null ? (
             <p role="status" className="m-0 rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm text-muted-foreground">
-              The production server cannot be reached. The last known Recipe Schema is shown for reading
-              {cached ? ` (schema version ${cached.schemaVersion})` : ""}; saving is disabled until it answers.
+              Refresh the Agent’s MCP tools to load the input schema before saving this Recipe.
             </p>
           ) : null}
           {legacy ? (
@@ -185,7 +158,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={source === "" || connection === "offline"}
+                    disabled={source === ""}
                     onClick={() => {
                       const chosen = sources.find((s) => s.recipeId === source);
                       if (chosen) setTechnical(JSON.stringify(chosen.technicalRecipe, null, 2));
@@ -201,19 +174,17 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
               )}
             </div>
           ) : null}
-          {connection === "offline" ? null : (
-            <RecipeAiModification
-              instanceId={instanceId}
-              recipeId={recipeId}
-              onApply={(proposal) => {
-                setTechnical(JSON.stringify(proposal.technicalRecipe ?? {}, null, 2));
-                setInstructions(proposal.instructions);
-                setConstraints(proposal.constraints.join("\n"));
-                setMessage(null);
-                setIssues([]);
-              }}
-            />
-          )}
+          <RecipeAiModification
+            instanceId={instanceId}
+            recipeId={recipeId}
+            onApply={(proposal) => {
+              setTechnical(JSON.stringify(proposal.technicalRecipe ?? {}, null, 2));
+              setInstructions(proposal.instructions);
+              setConstraints(proposal.constraints.join("\n"));
+              setMessage(null);
+              setIssues([]);
+            }}
+          />
           <div className="grid gap-2">
             <Label htmlFor="recipe-technical">Technical Recipe (JSON)</Label>
             <Textarea
@@ -222,24 +193,23 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
               value={technical}
               rows={14}
               spellCheck={false}
-              readOnly={connection === "offline"}
               onChange={(e) => setTechnical(e.target.value)}
             />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="recipe-instructions">Creative Instructions</Label>
-            <Textarea id="recipe-instructions" value={instructions} rows={5} readOnly={connection === "offline"} onChange={(e) => setInstructions(e.target.value)} />
+            <Textarea id="recipe-instructions" value={instructions} rows={5} onChange={(e) => setInstructions(e.target.value)} />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="recipe-constraints">Constraints</Label>
-            <Textarea id="recipe-constraints" value={constraints} rows={3} readOnly={connection === "offline"} onChange={(e) => setConstraints(e.target.value)} />
+            <Textarea id="recipe-constraints" value={constraints} rows={3} onChange={(e) => setConstraints(e.target.value)} />
             <p className="m-0 text-xs text-muted-foreground">One constraint per line.</p>
           </div>
-          {cached ? (
+          {schema ? (
             <details>
-              <summary className="cursor-pointer text-sm text-muted-foreground">{`Recipe Schema (version ${cached.schemaVersion})`}</summary>
-              <pre aria-label="Recipe Schema" className="m-0 mt-2 max-h-64 overflow-auto rounded-lg bg-surface-raised p-3 text-xs">
-                {JSON.stringify(cached.schema, null, 2)}
+              <summary className="cursor-pointer text-sm text-muted-foreground">{`Tool input schema (${schema.fingerprint.slice(0, 15)})`}</summary>
+              <pre aria-label="Tool input schema" className="m-0 mt-2 max-h-64 overflow-auto rounded-lg bg-surface-raised p-3 text-xs">
+                {JSON.stringify(JSON.parse(schema.schemaJson), null, 2)}
               </pre>
             </details>
           ) : null}

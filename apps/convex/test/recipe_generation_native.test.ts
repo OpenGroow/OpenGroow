@@ -5,11 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
-import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp.helpers";
 import { buildRecipeGenerationRunFile } from "../recipe_generation_run_file";
-
-// Recipe Generation V2 (ADR-092, #244): a proposal carries a complete Technical Recipe, validated by the production MCP in
-// the action that persists it, with the three-try loop; a change request proposes the next Version and never modifies one.
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -20,6 +16,7 @@ const modules = {
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
   "../recipe_generation_node.ts": () => import("../recipe_generation_node.js"),
   "../production_recipes.ts": () => import("../production_recipes.js"),
+  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../recipe_validation.ts": () => import("../recipe_validation.js"),
   "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
   "../schedules.ts": () => import("../schedules.js"),
@@ -37,15 +34,16 @@ const VIDEO = "@example/video";
 const TYPE = "create_letter_video";
 const OWNER = { name: "Owner", email: "o@example.com", tokenIdentifier: "test|owner-rg2", subject: "owner-rg2" };
 const SUCCESS = { status: "success" as const, summary: "Recipe Generation result received" };
-const TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types", "get_recipe_schema"];
+const TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
 const GOOD = { scenes: [{ layout: "full" }] };
 
 const templates = () => [
   fixtureTemplate(STRATEGIST, { mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools: TOOLS } }] } as never),
   fixtureTemplate(VIDEO, {
-    mcpServers: [{ name: "video-mcp", transport: "streamable-http", url: FAKE_MCP_URL }],
+    schemaVersion: 4,
+    mcpServers: [{ name: "video-mcp", transport: "streamable-http", url: "https://example.com/mcp" }],
     missionTypes: [
-      { type: TYPE, label: "Video", kind: "creative", fields: [], production: { server: "video-mcp", produceTool: "produce_video" } },
+      { type: TYPE, label: "Video", kind: "creative", fields: [], production: { server: "video-mcp", produceTool: "produce_video", artifactOutputs: [{ kind: "video", path: "/structuredContent/url" }] } },
       { type: "plain_post", label: "Post", kind: "creative", fields: [] },
     ],
   } as never),
@@ -68,6 +66,11 @@ beforeEach(async () => {
       instanceId: INSTANCE, templateId: VIDEO, status: "active", workspaceKey: "ws-video", openclawAgentName: "video",
       mcpServerKeys: [], config: { apiKey: "project-key" }, createdAt: ms, updatedAt: ms,
     });
+  });
+  await t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
+    instanceId: INSTANCE, templateId: VIDEO, discovered: [{ server: "video-mcp", tools: [{
+      name: "produce_video", inputSchemaJson: JSON.stringify({ type: "object", properties: { scenes: { type: "array" } }, required: ["scenes"] }),
+    }] }],
   });
   await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: STRATEGIST, status: "active", workspaceKey: "ws", openclawAgentName: "strategist" });
 });
@@ -94,22 +97,19 @@ const versionsOf = (recipeId: Id<"productionRecipes">) => t.run((ctx) => ctx.db.
 const recipes = () => t.run((ctx) => ctx.db.query("productionRecipes").collect());
 
 describe("a proposal with a Technical Recipe", () => {
-  it("is validated by the production MCP with the Project key, then stored for review and never saved automatically", async () => {
-    const fake = stubProductionMcp();
+  it("is validated against the discovered input schema, then stored for review and never saved automatically", async () => {
     const runId = await started();
     await persist(runId, proposal());
-    expect(fake.calls.filter((c) => c.tool === "validate_recipe")).toEqual([{ tool: "validate_recipe", args: { recipe: GOOD }, authorization: "Bearer project-key" }]);
     expect(await getRun(runId)).toMatchObject({ status: "completed", recipeProposal: { proposal: { technicalRecipe: GOOD, instructions: "Write a calm hook" } } });
     expect(await recipes()).toEqual([]);
   });
 
-  it("is retried with the MCP's reasons when refused, up to three tries, then ends with nothing stored", async () => {
-    stubProductionMcp();
+  it("is retried with validation issues when refused, up to three tries, then ends with nothing stored", async () => {
     const first = await started();
     await persist(first, proposal({ technicalRecipe: { layouts: [] } }));
-    expect(await getRun(first)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("recipe.scenes") });
+    expect(await getRun(first)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("scenes") });
     const second = (await runs()).find((r) => r._id !== first)!;
-    expect(second).toMatchObject({ status: "pending", recipeGeneration: { tryCount: 2, feedback: expect.stringContaining("recipe.scenes") } });
+    expect(second).toMatchObject({ status: "pending", recipeGeneration: { tryCount: 2, feedback: expect.stringContaining("scenes") } });
     await running(second._id);
     await persist(second._id, proposal({ technicalRecipe: {} }));
     const third = (await runs()).find((r) => r._id !== first && r._id !== second._id)!;
@@ -122,17 +122,14 @@ describe("a proposal with a Technical Recipe", () => {
   });
 
   it("is retried with the key problem as its reason when the Technical Recipe holds a key Convex cannot store, the MCP never called", async () => {
-    const fake = stubProductionMcp();
     const first = await started();
     const keyProblem = 'technicalRecipe /scenes/0/_x: key "_x" cannot be stored by Convex (MVP limitation: a key must not be empty, start with "$" or "_", or hold a character outside printable ASCII)';
     await t.action(internal.recipe_generation_node.persistProposal, { runId: first, result: SUCCESS, envelope: proposal({ technicalRecipe: undefined }), keyProblem });
-    expect(fake.calls.filter((c) => c.tool === "validate_recipe")).toHaveLength(0);
     expect(await getRun(first)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("cannot be stored by Convex") });
     expect((await runs()).find((r) => r._id !== first)).toMatchObject({ status: "pending", recipeGeneration: { tryCount: 2, feedback: expect.stringContaining('"_x"') } });
   });
 
   it("is accepted on a retry once the Technical Recipe is valid", async () => {
-    stubProductionMcp();
     const first = await started();
     await persist(first, proposal({ technicalRecipe: {} }));
     const second = (await runs()).find((r) => r._id !== first)!;
@@ -141,8 +138,11 @@ describe("a proposal with a Technical Recipe", () => {
     expect(await getRun(second._id)).toMatchObject({ status: "completed", recipeProposal: { proposal: { technicalRecipe: GOOD } } });
   });
 
-  it("ends the generation without a retry when the production server cannot be reached", async () => {
-    stubProductionMcp({ unreachable: true });
+  it("ends the generation without a retry when discovery holds no schema", async () => {
+    await t.run(async (ctx) => {
+      const schema = await ctx.db.query("mcpToolSchemas").first();
+      await ctx.db.delete(schema!._id);
+    });
     const runId = await started();
     await persist(runId, proposal());
     expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("validation_unavailable") });
@@ -150,44 +150,20 @@ describe("a proposal with a Technical Recipe", () => {
   });
 
   it("is refused without a Technical Recipe for a Mission type produced through an MCP", async () => {
-    const fake = stubProductionMcp();
     const runId = await started();
     await persist(runId, proposal({ technicalRecipe: undefined }));
-    expect(fake.calls).toEqual([]);
     expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("technicalRecipe: required") });
   });
 
   it("is refused for a Mission type with no production server", async () => {
-    const fake = stubProductionMcp();
     const runId = await started();
     await persist(runId, proposal({ missionType: "plain_post" }));
-    expect(fake.calls).toEqual([]);
     expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("takes no Technical Recipe") });
-  });
-});
-
-describe("the Recipe Schema tool", () => {
-  it("is among the tools a generation needs", async () => {
-    restore();
-    restore = installTemplateRegistry([INSTANCE], [
-      fixtureTemplate(STRATEGIST, { mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools: TOOLS.filter((x) => x !== "get_recipe_schema") } }] } as never),
-    ]);
-    await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "x" })).rejects.toThrow(/declares the tools/);
-  });
-
-  it("is served from the cache the generation warms from the production server", async () => {
-    const fake = stubProductionMcp();
-    await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "x" });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(fake.calls.map((c) => c.tool)).toContain("get_recipe_schema");
-    const cached = await t.run((ctx) => ctx.db.query("recipeSchemaCache").collect());
-    expect(cached).toHaveLength(1);
   });
 });
 
 describe("changing an existing recipe", () => {
   async function recipeWithVersion() {
-    stubProductionMcp();
     const { recipeId } = await owner().mutation(api.production_recipes.create, {
       instanceId: INSTANCE, templateId: VIDEO, missionType: TYPE, name: "Reel", description: "", instructions: "Be calm.", constraints: [],
     });
@@ -230,7 +206,6 @@ describe("changing an existing recipe", () => {
 
 describe("saving a proposal as a new recipe", () => {
   it("validates first, then creates the recipe, version 1 and its accepted record together, tied to the proposal", async () => {
-    stubProductionMcp();
     const runId = await started();
     await persist(runId, proposal());
     const saved = await owner().action(api.recipe_generation_node.createFromProposal, {
@@ -245,21 +220,17 @@ describe("saving a proposal as a new recipe", () => {
   });
 
   it("creates nothing when the Technical Recipe holds a key Convex cannot store, and never calls the production server", async () => {
-    const fake = stubProductionMcp();
     const runId = await started();
     await persist(runId, proposal());
-    const validated = fake.calls.filter((c) => c.tool === "validate_recipe").length;
     const saved = await owner().action(api.recipe_generation_node.createFromProposal, {
       instanceId: INSTANCE, proposalRunId: runId, templateId: VIDEO, missionType: TYPE, name: "Example video", description: "d",
       technicalRecipe: { scenes: [{ _meta: {} }] }, instructions: "x", constraints: [],
     });
     expect(saved).toMatchObject({ ok: false, kind: "rejected", message: expect.stringContaining('technicalRecipe /scenes/0/_meta: key "_meta" cannot be stored by Convex') });
-    expect(fake.calls.filter((c) => c.tool === "validate_recipe")).toHaveLength(validated);
     expect(await recipes()).toEqual([]);
   });
 
-  it("creates nothing when the production server refuses an edited Technical Recipe", async () => {
-    stubProductionMcp();
+  it("creates nothing when the edited Technical Recipe fails validation", async () => {
     const runId = await started();
     await persist(runId, proposal());
     const saved = await owner().action(api.recipe_generation_node.createFromProposal, {
@@ -274,7 +245,7 @@ describe("saving a proposal as a new recipe", () => {
 describe("the generation rules", () => {
   const file = buildRecipeGenerationRunFile({ sourceCount: 0 });
   it("say technical fields belong in the Technical Recipe only, read from the Recipe Schema", () => {
-    expect(file).toContain("get_recipe_schema");
+    expect(file).toContain("list_mission_types");
     expect(file).toContain("belong in `technicalRecipe` and nowhere else");
     expect(file).not.toContain("Never set technical or schema fields in the prompt");
   });

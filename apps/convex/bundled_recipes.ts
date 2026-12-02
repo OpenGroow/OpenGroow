@@ -9,7 +9,7 @@ import { isRecipeTarget } from "./production_recipe_rules.js";
 import { findSnapshot, toClawFiles } from "./template_registry_store.js";
 import { internal } from "./_generated/api.js";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
-import { isVersionUsable, productionOf } from "./recipe_validation_reads.js";
+import { isVersionUsable, latestValidation, productionOf } from "./recipe_validation_reads.js";
 
 // Provisioning of Bundled Recipes (ADR-091): the one idempotent function that makes a Project's recipes match what
 // its current Template version ships. Called by every install path, on applying a staged update, on Agent
@@ -18,7 +18,7 @@ import { isVersionUsable, productionOf } from "./recipe_validation_reads.js";
 export type ProvisionResult = { created: number; versionsAdded: number; becameCustom: number };
 
 /** Structural equality of two JSON values, key order aside: a Technical Recipe is compared as a value. */
-export function sameJson(a: unknown, b: unknown): boolean {
+function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
@@ -27,10 +27,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
   return keys.every((key) => key in b && sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
-export const sameContent = (a: RecipeContent, b: RecipeContent) =>
+const sameContent = (a: RecipeContent, b: RecipeContent) =>
   (a.prompt ?? "") === (b.prompt ?? "") &&
   sameJson(a.technicalRecipe, b.technicalRecipe) &&
-  a.schemaVersion === b.schemaVersion &&
   a.instructions === b.instructions &&
   a.constraints.length === b.constraints.length &&
   a.constraints.every((constraint, i) => constraint === b.constraints[i]);
@@ -92,6 +91,11 @@ export async function provisionBundledRecipes(
       const version = await appendVersion(ctx, existing, content);
       await scheduleValidation(ctx, args.template.manifest, recipe.missionType, existing._id, version, content);
       result.versionsAdded += 1;
+    } else {
+      const validation = await latestValidation(ctx, existing._id, latest.version);
+      if (validation?.status === "stale" && validation.fingerprint === undefined) {
+        await scheduleValidation(ctx, args.template.manifest, recipe.missionType, existing._id, latest.version, content);
+      }
     }
   }
 
@@ -100,16 +104,11 @@ export async function provisionBundledRecipes(
     result.becameCustom += 1;
   }
   await settleSchedules(ctx, args.projectId, args.templateId, args.template.manifest);
-  // A Recipe Provider (ADR-093): its catalogue is read by an action, which a mutation cannot call: schedule it. The
-  // sync is idempotent and changes nothing on a failure, so install, update, activation and backfill all end here.
-  if (args.template.manifest.recipeProvider === true) {
-    await ctx.scheduler.runAfter(0, internal.provided_recipes_node.sync, { projectId: args.projectId, templateId: args.templateId });
-  }
   return result;
 }
 
 /**
- * A provisioned version of a `production` Mission type has no validation record: a mutation cannot call the MCP, so an
+ * A provisioned version of a `production` Mission type has no validation record: local schema validation runs in a Node action, so an
  * action is scheduled to validate it and append the record (ADR-092). Until then the version is unusable.
  */
 async function scheduleValidation(

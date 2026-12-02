@@ -74,6 +74,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("refr
       const runId = await ctx.db.insert("runs", {
         missionId, ownerId: OWNER.subject, instanceId: PROJECT, templateId: shape.templateId, agentName: "video", sessionKey: `s-${missionId}`,
         status: "completed", dispatchedAt: now, createdAt: now, updatedAt: now,
+        production: { manifest: shape.recipe, submitAttempts: 0, fingerprint: "native-tool-fingerprint" },
         mcpJob: { serverName: shape.server, jobId: "job-7", summary: "Done.", reviewQuestions: [], jobType: shape.production.produceTool, missionType: TYPE },
       });
       await ctx.db.patch(missionId, { lastResultRunId: runId });
@@ -108,6 +109,20 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("refr
 
     expect(answer).toMatchObject({ status: "unavailable" });
     expect((answer as { message: string }).message).toMatch(/expired/i);
+    expect(mcp.calls).toEqual([]);
+  });
+
+  it("refuses a result from another Mission even when the owner can read both Missions", async () => {
+    const { t, missionId, as, mcp } = await setup();
+    await t.run(async (ctx) => {
+      const mission = (await ctx.db.get(missionId))!;
+      const other = await ctx.db.insert("missions", {
+        ownerId: OWNER.subject, instanceId: PROJECT, templateId: shape.templateId, type: TYPE, payload: {},
+        status: "to_validate", createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      await ctx.db.patch(mission.lastResultRunId!, { missionId: other });
+    });
+    expect(await as.action(api.missions_node.refreshProducedVideo, { missionId })).toMatchObject({ status: "unavailable" });
     expect(mcp.calls).toEqual([]);
   });
 

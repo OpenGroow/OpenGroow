@@ -12,7 +12,7 @@ const proposalSchema = z.object({
   templateId: text("templateId"),
   missionType: text("missionType"),
   prompt: z.string().optional(),
-  // ADR-092: the complete technical configuration, valid against the Recipe Schema (a Mission type produced through an MCP).
+  // ADR-094: native arguments and markers, validated against the effective production tool schema (a Mission type produced through an MCP).
   technicalRecipe: z.record(z.string(), z.unknown(), { error: "technicalRecipe must be a JSON object" }).optional(),
   // The recipe a change request starts from; the proposal is its next Version.
   baseRecipeId: z.string().trim().min(1).optional(),

@@ -62,9 +62,12 @@ const INSTALL_PATHS: Array<[string, (t: Setup["t"], f: PackageFile[]) => Promise
 
 // The folder install and `project_templates.install` are self-host features (process env of the test, not a deployment variable).
 beforeEach(() => {
+  vi.useFakeTimers();
   process.env.IS_SELF_HOST = "1";
 });
 afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
   delete process.env.IS_SELF_HOST;
   vi.unstubAllGlobals();
 });
@@ -141,16 +144,16 @@ describe("an authenticated MCP, installed before its credentials", () => {
     expect(await cacheRows(t)).not.toEqual([]);
   });
 
-  it("leaves a version 3 Template alone: nothing to discover, no state", async () => {
+  it("leaves a non-production Template alone: nothing to discover, no state", async () => {
     const { t, fake, owner } = await setup();
     await t.action(internal.template_install_local.addFromGit, {
       projectId: PROJECT,
-      files: (await import("../../../packages/agent-templates/src/__fixtures__/claw-package")).readClawPackageFixture("production"),
+      files: (await import("../../../packages/agent-templates/src/__fixtures__/claw-package")).readClawPackageFixture("studio"),
       gitOrigin: GIT_ORIGIN,
     });
     expect(fake.calls).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("mcpDiscoveryStates").collect())).toEqual([]);
-    expect(await owner.query(api.mcp_discovery_state.productionStatus, { instanceId: PROJECT, templateId: "@acme/production" })).toMatchObject({ applicable: false, usable: true });
+    expect(await owner.query(api.mcp_discovery_state.productionStatus, { instanceId: PROJECT, templateId: "@acme/studio" })).toMatchObject({ applicable: false, usable: true });
   });
 });
 

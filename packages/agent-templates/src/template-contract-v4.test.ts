@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clawPackageToTemplate } from "./index.js";
+import { clawPackageToTemplate, isTemplateVersionRunnable } from "./index.js";
 import { validatePackage } from "./validate-package.js";
 import { readClawPackageFixture, withFile, type PackageFile } from "./__fixtures__/claw-package.js";
 
@@ -76,7 +76,7 @@ describe("Template contract v4: the simple synchronous package", () => {
       }),
     ]);
     expect(result.template.recipes?.[0]?.technicalRecipe).toMatchObject({ width: 1080, style: "realistic" });
-    expect(result.template.recipes?.[0]?.schemaVersion).toBeUndefined();
+    expect(result.template.recipes?.[0]).not.toHaveProperty("schemaVersion");
   });
 
   it("lets several Mission types of one Template each declare production", () => {
@@ -171,12 +171,22 @@ describe("Template contract v4: the simple synchronous package", () => {
 
     it("a version 4 declaration under schemaVersion 3", () => {
       const reason = refusals(editProfile(fixture(), (y) => y.replace("schemaVersion: 4", "schemaVersion: 3")));
-      expect(reason).toContain(`${at}.artifactOutputs needs schemaVersion 4`);
+      expect(reason).toContain(`${at} needs schemaVersion 4`);
     });
   });
 
-  it("keeps a version 3 package as it was", () => {
-    expect(validatePackage(readClawPackageFixture("production")).ok).toBe(true);
+  it("keeps non-production version 3 Templates runnable", () => {
+    expect(validatePackage(readClawPackageFixture("studio")).ok).toBe(true);
+  });
+
+  it("refuses the retired production block even when it declares no version 4 fields", () => {
+    const files = editProfile(fixture(), (y) => y.replace("schemaVersion: 4", "schemaVersion: 3").replace(OUTPUT, ""));
+    expect(refusals(files)).toContain("production needs schemaVersion 4");
+    expect(isTemplateVersionRunnable({ schemaVersion: 3, missionTypes: [{ production: { server: "s", produceTool: "t" } }] })).toBe(false);
+  });
+
+  it("refuses a Recipe Provider declaration at installation and publication", () => {
+    expect(refusals(editProfile(fixture(), (y) => `${y}recipeProvider: true\n`))).toContain("recipeProvider");
   });
 
   it("is refused by a reader that predates version 4", () => {

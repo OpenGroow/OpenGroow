@@ -12,6 +12,10 @@ import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import schema from "./schema";
 import { MAX_GENERATION_SOURCES, isReadableSource } from "./recipe_generation_shared.js";
 import { describe as describeHubPackage } from "./hub_package_kinds";
+import { pauseUntilRecipeValidated } from "./schedule_recipes.js";
+import { latestValidation } from "./recipe_validation_reads.js";
+import { latestVersion } from "./production_recipe_reads.js";
+import { RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import { provisionCurrentTemplate } from "./bundled_recipes";
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
 
@@ -346,16 +350,61 @@ export const provisionBundledRecipes = migrations.define({
   },
 });
 
-/**
- * ADR-092: there is no Default Recipe. Clears the flag it left on every Production Recipe. Idempotent. The field
- * leaves the schema (the narrowing step) once this has run everywhere.
- */
-export const dropRecipeDefaultFlag = migrations.define({
+/** Keep former catalogue Recipes as editable Custom Recipes, with their original identities and history. */
+export const retireRecipeCatalogue = migrations.define({
   table: "productionRecipes",
-  migrateOne: async (ctx, recipe) => {
-    if (!("isDefault" in recipe)) return;
-    await ctx.db.patch(recipe._id, { isDefault: undefined });
+  migrateOne: async (ctx, row) => {
+    if (row.provided !== undefined || row.withdrawnAt !== undefined || row.isDefault !== undefined) {
+      await ctx.db.patch(row._id, { provided: undefined, withdrawnAt: undefined, isDefault: undefined });
+    }
   },
+});
+
+/** Native Recipe Versions carry their contract identity on the validation record. */
+export const retireRecipeVersionTag = migrations.define({
+  table: "productionRecipeVersions",
+  migrateOne: async (ctx, row) => {
+    const parent = row.instructions === "" ? await ctx.db.get(row.recipeId) : null;
+    const fallback = parent?.provided && parent.description;
+    if (row.schemaVersion !== undefined || fallback) {
+      await ctx.db.patch(row._id, { schemaVersion: undefined, ...(fallback ? { instructions: fallback } : {}) });
+    }
+  },
+});
+
+/** A proprietary acceptance cannot authorize a production with a native tool. Preserve the historical verdict date and issues. */
+export const retireRecipeValidationTag = migrations.define({
+  table: "recipeVersionValidations",
+  migrateOne: async (ctx, row) => {
+    if (row.schemaVersion !== undefined || (row.status === "accepted" && row.fingerprint === undefined)) {
+      await ctx.db.patch(row._id, {
+        schemaVersion: undefined,
+        status: row.status === "accepted" && row.fingerprint === undefined ? "stale" : row.status,
+      });
+    }
+  },
+});
+
+/** Keep manually resumed Schedules paused. Wait for native revalidation when the current version lost its old acceptance. */
+export const retireRecipeScheduleState = migrations.define({
+  table: "schedules",
+  migrateOne: async (ctx, schedule) => {
+    if (schedule.pausedReason === RECIPE_WITHDRAWN) {
+      await ctx.db.patch(schedule._id, { pausedReason: undefined });
+      return;
+    }
+    if (schedule.status !== "active" || !schedule.recipeId) return;
+    const version = await latestVersion(ctx, schedule.recipeId);
+    if (!version) return;
+    const record = await latestValidation(ctx, schedule.recipeId, version.version);
+    if (record?.status === "stale" && record.fingerprint === undefined) await pauseUntilRecipeValidated(ctx, schedule);
+  },
+});
+
+/** The retired server cache has no readers. Native discovery has its own cache and fingerprints. */
+export const clearRetiredRecipeSchemaCache = migrations.define({
+  table: "recipeSchemaCache",
+  migrateOne: (ctx, row) => ctx.db.delete(row._id),
 });
 
 const RUN_SETTLED =new Set(["completed", "failed", "cancelled"]);
@@ -460,6 +509,11 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.dropSourceProduction,
   internal.migrations.deleteSourceRoutingJobs,
   internal.migrations.provisionBundledRecipes,
+  internal.migrations.retireRecipeVersionTag,
+  internal.migrations.retireRecipeCatalogue,
+  internal.migrations.retireRecipeValidationTag,
+  internal.migrations.retireRecipeScheduleState,
+  internal.migrations.clearRetiredRecipeSchemaCache,
 ];
 
 // `migrations.runSerially` (mutation-only) just schedules batches to run

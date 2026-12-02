@@ -56,14 +56,14 @@ describe("substituteJobId", () => {
 
 describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("following the job of a version 4 production on %s", (_label, shape) => {
   let restore: () => void;
-  const register = (change: (async: Json) => Json = (a) => a, artifactPath = "/structuredContent/videoUrl") => {
+  const register = (change: (async: Json) => Json = (a) => a, artifactPath = "/structuredContent/videoUrl", schemaVersion = 4) => {
     restore?.();
     const production = { ...shape.production, async: change(structuredClone(shape.production.async)), artifactOutputs: [{ path: artifactPath, kind: "video" }] };
     restore = installTemplateRegistry(
       [PROJECT],
       [
         fixtureTemplate(shape.templateId, {
-          schemaVersion: 4,
+          schemaVersion,
           mcpServers: [{ name: shape.server, transport: "streamable-http", url: "https://video.example.com/mcp" }],
           missionTypes: [{ type: TYPE, kind: "creative", label: "Render a video", payload: "{}", agentsMd: "render_video.md", production: { server: shape.server, ...production }, publish: { kind: "video" } }],
         } as never),
@@ -107,6 +107,26 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
   const settle = (t: T, runId: Id<"runs">) => t.run(async (ctx) => ctx.db.patch(runId, { production: { ...(await ctx.db.get(runId))!.production!, retryNotBefore: Date.now() - 1 } }));
 
   const { poll: pollDeclaration, result: resultDeclaration } = shape.production.async as { poll: { tool: string }; result: { tool: string } };
+
+  it("refuses an archived production contract before polling its persisted job", async () => {
+    register(undefined, undefined, 3);
+    const { t, mcp, runId } = await setup();
+
+    await poll(t);
+
+    expect(code(await runOf(t, runId))).toBe("production_version_unsupported");
+    expect(mcp.calls).toEqual([]);
+  });
+
+  it("never polls a job from a retired Run under a newly installed native Template", async () => {
+    const { t, mcp, runId } = await setup();
+    await t.run((ctx) => ctx.db.patch(runId, { production: { manifest: {}, submitAttempts: 0 } }));
+
+    await poll(t);
+
+    expect(code(await runOf(t, runId))).toBe("production_version_unsupported");
+    expect(mcp.calls).toEqual([]);
+  });
 
   it("polls with only {jobId} substituted, reads the result, merges the Publishable and completes as needs_human_review", async () => {
     const { t, mcp, runId, missionId } = await setup();

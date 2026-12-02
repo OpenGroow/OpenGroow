@@ -1,6 +1,5 @@
 name: Quick clip
 description: One scene, a title and a voice-over.
-schemaVersion: "1"
 technicalRecipe:
   scenes:
     - layout: title-over-footage

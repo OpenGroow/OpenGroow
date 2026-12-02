@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { McpToolError } from "../mcp_errors";
-import { buildNativeArguments, decideNativeSubmitFailure, decideValidationIssues, idempotencyPointer, jobIdOf, recipeReferenceProblem, renderNativeProductionSection, resolveGeneratedValues, withIdempotencyKey } from "../mission_dispatcher/native_production";
+import { decideNativeSubmitFailure, decideValidationIssues, idempotencyPointer, jobIdOf, recipeReferenceProblem, renderNativeProductionSection, resolveGeneratedValues, withIdempotencyKey } from "../mission_dispatcher/native_production";
 
 // The pure parts of the native production pipeline (ADR-094, #283).
 
@@ -13,12 +13,6 @@ describe("the idempotency key", () => {
     expect(idempotencyPointer("a/b")).toBe("/a~1b");
   });
 
-  it("builds the complete arguments of a fixed Recipe, or names the markers still unresolved", () => {
-    expect(buildNativeArguments({ a: 1 }, { argument: "key", key: "k" })).toEqual({ ok: true, arguments: { a: 1, key: "k" } });
-    expect(buildNativeArguments({ a: 1 }, undefined)).toEqual({ ok: true, arguments: { a: 1 } });
-    const refused = buildNativeArguments({ a: { type: "generate", prompt: "p" }, b: [{ type: "generate", prompt: "q" }] }, undefined);
-    expect(refused).toMatchObject({ ok: false, problem: expect.stringContaining("/a, /b/0") });
-  });
 });
 
 describe("resolving generated values", () => {

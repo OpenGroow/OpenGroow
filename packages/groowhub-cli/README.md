@@ -4,7 +4,7 @@ The tooling of the OpenGroow hub repository (groowhub). It checks and builds wha
 
 ```bash
 # Templates
-npx @opengroow/groowhub-cli@0.1.0 validate template packages/seo [--tag seo@1.0.0]
+npx @opengroow/groowhub-cli@0.13.0 validate template packages/video [--tag video@1.0.0]
 npx @opengroow/groowhub-cli@0.1.0 validate index index.json
 
 # Publisher packages (ADR-072)
@@ -20,6 +20,8 @@ From the OpenGroow checkout, `pnpm publisher:pack <folder> --out ../groowhub/dis
 ## Versions
 
 The CLI is a bundle of `packages/agent-templates` (`validate-package.ts`, `hub-index.ts`, ...) and `packages/publisher-sdk` (manifest and capabilities readers) taken at publication time. A package that uses a field added after that version is rejected as an unknown key: publish a new version with each change to a manifest reader, and pin the version in the hub CI. `esbuild` is the only runtime dependency (used by `pack`).
+
+**0.13.0** validates native MCP production declarations in version 4 Templates (ADR-094). The CLI rejects version 3 production declarations and the retired Recipe Provider catalogue. Non-production version 3 Templates remain valid.
 
 **0.12.0**: `recipeProvider: true` on a `schemaVersion: 3` profile (ADR-093). A Template needs at least one Bundled Recipe or `recipeProvider`; the key is refused below version 3, must be `true`, and needs a single production Mission type named `produce_video` with no `fields`. Publish this release before any hub Template uses the key; a deployment that predates it refuses the Template.
 

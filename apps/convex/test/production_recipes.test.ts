@@ -220,7 +220,7 @@ describe("production_recipes", () => {
     const base = { instanceId: INSTANCE_ID, description: "", ...content };
     await owner.mutation(api.production_recipes.create, { ...base, name: "Other Template", templateId: "@example/video-b", missionType: "create_letter_video" });
     const offered = await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, ...TARGET });
-    expect(offered).toEqual([{ available: true, selectable: true, _id: recipeId, name: "Recipe A", description: "d", latestVersion: 1, origin: "custom" }]);
+    expect(offered).toEqual([{ selectable: true, _id: recipeId, name: "Recipe A", description: "d", latestVersion: 1, origin: "custom" }]);
     expect(await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, templateId: TARGET.templateId, missionType: "create_letter_only_video" })).toEqual([]);
     expect(await t.withIdentity(STRANGER).query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, ...TARGET })).toEqual([]);
   });
@@ -235,6 +235,23 @@ describe("production_recipes", () => {
     const targets = await owner.query(api.production_recipes.listTargets, { instanceId: INSTANCE_ID });
     expect(targets).toHaveLength(1);
     expect(targets[0]).toMatchObject({ templateId: "@example/video-a", missionType: "create_letter_video", label: "Letter video" });
+  });
+
+  it("keeps historical Recipes readable while excluding their retired production target from new work", async () => {
+    const { t, owner, recipeId } = await setup();
+    const archived = template(TARGET.templateId, [missionType({ production: { server: "studio", produceTool: "render" } })]);
+    const current = template("@example/writer");
+    setTemplateRegistryForTests(inMemoryRegistry([INSTANCE_ID], [archived, current]));
+    await t.run(async (ctx) => {
+      for (const { manifest } of [archived, current]) {
+        await ctx.db.insert("installedTemplates", { projectId: INSTANCE_ID, templateId: manifest.id, version: "1.0.0", origin: "hub", digest: "d", manifest, current: true, installedAt: 1 });
+      }
+    });
+    const args = { instanceId: INSTANCE_ID };
+    expect(await owner.query(api.production_recipes.listTargets, args)).toEqual([expect.objectContaining({ templateId: current.manifest.id })]);
+    expect(await owner.query(api.production_recipes.listForMissionType, { ...args, ...TARGET })).toEqual([]);
+    expect(await owner.query(api.production_recipes.get, { ...args, recipeId })).toMatchObject({ selectable: false, latest: { version: 1 } });
+    await expect(owner.mutation(api.production_recipes.create, { ...args, ...TARGET, name: "New", description: "", ...content })).rejects.toThrow(/outdated/i);
   });
 
   describe("staged Template version", () => {

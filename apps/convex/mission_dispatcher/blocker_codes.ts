@@ -44,7 +44,7 @@ export async function validateTerminalRunResult(
   });
 }
 
-/** The Mission type's `production` declaration (ADR-092), or undefined for the former pipeline. */
+/** The Mission type's `production` declaration, when this Mission uses a production tool. */
 export async function resolveMissionTypeProduction(
   registry: TemplateRegistry,
   projectId: string,

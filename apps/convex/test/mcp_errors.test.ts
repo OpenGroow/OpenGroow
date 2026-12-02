@@ -73,17 +73,6 @@ describe("classifyMcpFailure", () => {
   });
 
   const table: Array<[string, Record<string, unknown>, string]> = [
-    ["recipe invalid", { errorCategory: "validation", errorCode: "recipe_invalid", isRetryable: true }, "recipe_invalid"],
-    [
-      "content invalid",
-      { errorCategory: "validation", errorCode: "content_invalid", issues: [{ path: "a", problem: "p" }] },
-      "content_invalid",
-    ],
-    [
-      "schema version mismatch",
-      { errorCategory: "conflict", errorCode: "schema_version_mismatch", details: { schemaVersion: "2" } },
-      "schema_version_mismatch",
-    ],
     ["retryable external api", { errorCategory: "external_api", isRetryable: true }, "transient"],
     ["retryable database", { errorCategory: "database", isRetryable: true }, "transient"],
     ["non retryable external api", { errorCategory: "external_api", isRetryable: false }, "other"],

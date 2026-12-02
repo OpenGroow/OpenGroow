@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { clawPackageToTemplate } from "./index.js";
-import { productionDeclarationProblem } from "./production-contract.js";
 import { validatePackage } from "./validate-package.js";
 import { readClawPackageFixture, withFile, type PackageFile } from "./__fixtures__/claw-package.js";
 
@@ -317,21 +316,6 @@ describe("Template contract v4: the asynchronous composing package", () => {
     it("refuses a validateTool that is not a name", () => {
       const reason = refusals(replaceLine("      idempotency:", "      validateTool: [a]\n      idempotency:"));
       expect(reason).toContain(`${at}.validateTool`);
-    });
-  });
-
-  describe("versions", () => {
-    const base = { server: "s", produceTool: "t" };
-    const declared: Record<string, unknown> = {
-      artifactInputs: [{ path: "/a", kind: "image" }],
-      async: { jobId: "/j", poll: { tool: "p", arguments: {}, status: "/s", success: ["done"], failure: ["failed"] } },
-      idempotency: { argument: "key" },
-      validateTool: "validate",
-    };
-    it.each(Object.keys(declared))("refuses %s under schemaVersion 3", (key) => {
-      expect(productionDeclarationProblem({ ...base, [key]: declared[key] }, "missionTypes[0]", 3)).toBe(
-        `missionTypes[0].production.${key} needs schemaVersion 4: set "schemaVersion: 4" in the profile`,
-      );
     });
   });
 });
