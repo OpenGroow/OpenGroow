@@ -1,0 +1,138 @@
+[
+  {
+    "description": "Produce answers at once with a job id (content text block mirrors structuredContent).",
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"jobId\":\"00000000-0000-4000-8000-000000000001\",\"status\":\"pending\",\"deduplicated\":false}"
+          }
+        ],
+        "structuredContent": {
+          "jobId": "00000000-0000-4000-8000-000000000001",
+          "status": "pending",
+          "deduplicated": false
+        }
+      }
+    }
+  },
+  {
+    "description": "A failed job is a normal answer, not an isError.",
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"jobId\":\"00000000-0000-4000-8000-000000000001\",\"status\":\"failed\",\"stage\":\"fetch\",\"nextPollAfterSeconds\":0,\"failure\":{\"hint\":\"Correct the Assets that could not be used.\",\"issues\":[{\"code\":\"asset_unavailable\",\"path\":\"/scenes/0/elements/0/source\",\"message\":\"The HTTPS Asset URL must return a complete response.\"}],\"details\":{\"httpStatus\":403},\"message\":\"The HTTPS Asset URL must return a complete response.\",\"errorCode\":\"asset_unavailable\",\"isRetryable\":false,\"errorCategory\":\"validation\"}}"
+          }
+        ],
+        "structuredContent": {
+          "jobId": "00000000-0000-4000-8000-000000000001",
+          "status": "failed",
+          "stage": "fetch",
+          "nextPollAfterSeconds": 0,
+          "failure": {
+            "hint": "Correct the Assets that could not be used.",
+            "issues": [
+              {
+                "code": "asset_unavailable",
+                "path": "/scenes/0/elements/0/source",
+                "message": "The HTTPS Asset URL must return a complete response."
+              }
+            ],
+            "details": {
+              "httpStatus": 403
+            },
+            "message": "The HTTPS Asset URL must return a complete response.",
+            "errorCode": "asset_unavailable",
+            "isRetryable": false,
+            "errorCategory": "validation"
+          }
+        }
+      }
+    }
+  },
+  {
+    "description": "Idempotency conflict.",
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"errorCategory\":\"conflict\",\"isRetryable\":false,\"errorCode\":\"idempotency_conflict\",\"message\":\"This idempotencyKey was used with different arguments.\",\"hint\":\"Send the original arguments or a different idempotencyKey.\",\"details\":{\"jobId\":\"00000000-0000-4000-8000-000000000001\"}}"
+          }
+        ],
+        "structuredContent": {
+          "errorCategory": "conflict",
+          "isRetryable": false,
+          "errorCode": "idempotency_conflict",
+          "message": "This idempotencyKey was used with different arguments.",
+          "hint": "Send the original arguments or a different idempotencyKey.",
+          "details": {
+            "jobId": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        "isError": true
+      }
+    }
+  },
+  {
+    "description": "Validation refusal: structured error envelope with issues.",
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"isError\":true,\"errorCategory\":\"validation\",\"errorCode\":\"invalid_arguments\",\"isRetryable\":true,\"message\":\"Invalid arguments: /conversation/turns: Too small: expected array to have >=1 items\",\"hint\":\"Fix every entry of `issues`.\",\"retry\":{\"when\":\"after_fix\",\"sameArguments\":false},\"issues\":[{\"path\":\"/conversation/turns\",\"problem\":\"Too small: expected array to have >=1 items\"}],\"relatedTools\":[\"validate_video\"]}"
+          }
+        ],
+        "structuredContent": {
+          "isError": true,
+          "errorCategory": "validation",
+          "errorCode": "invalid_arguments",
+          "isRetryable": true,
+          "message": "Invalid arguments: /conversation/turns: Too small: expected array to have >=1 items",
+          "hint": "Fix every entry of `issues`.",
+          "retry": {
+            "when": "after_fix",
+            "sameArguments": false
+          },
+          "issues": [
+            {
+              "path": "/conversation/turns",
+              "problem": "Too small: expected array to have >=1 items"
+            }
+          ],
+          "relatedTools": [
+            "validate_video"
+          ]
+        },
+        "isError": true
+      }
+    }
+  },
+  {
+    "description": "Native answer carrying structuredContent only, empty content.",
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [],
+        "structuredContent": {
+          "jobId": "00000000-0000-4000-8000-000000000001",
+          "deduplicated": false
+        },
+        "isError": false
+      }
+    }
+  }
+]
