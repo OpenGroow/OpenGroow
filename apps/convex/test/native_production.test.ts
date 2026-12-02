@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { McpToolError } from "../mcp_errors";
-import { buildNativeArguments, decideNativeSubmitFailure, idempotencyPointer, jobIdOf, withIdempotencyKey } from "../mission_dispatcher/native_production";
+import { buildNativeArguments, decideNativeSubmitFailure, decideValidationIssues, idempotencyPointer, jobIdOf, recipeReferenceProblem, renderNativeProductionSection, resolveGeneratedValues, withIdempotencyKey } from "../mission_dispatcher/native_production";
 
 // The pure parts of the native production pipeline (ADR-094, #283).
 
@@ -18,6 +18,58 @@ describe("the idempotency key", () => {
     expect(buildNativeArguments({ a: 1 }, undefined)).toEqual({ ok: true, arguments: { a: 1 } });
     const refused = buildNativeArguments({ a: { type: "generate", prompt: "p" }, b: [{ type: "generate", prompt: "q" }] }, undefined);
     expect(refused).toMatchObject({ ok: false, problem: expect.stringContaining("/a, /b/0") });
+  });
+});
+
+describe("resolving generated values", () => {
+  const gen = (prompt: string) => ({ type: "generate", prompt });
+  const recipe = { title: gen("a title"), list: [{ n: gen("a number") }], fixed: { type: "video", slot: "main" } };
+
+  it("inserts each entry at its marker in a copy, in a single pass: an inserted value that looks like a marker stays data", () => {
+    const content = { "/title": gen("never interpreted"), "/list/0/n": { nested: gen("also inert") } };
+    const resolved = resolveGeneratedValues(recipe, content);
+    expect(resolved).toEqual({ ok: true, arguments: { title: gen("never interpreted"), list: [{ n: { nested: gen("also inert") } }], fixed: { type: "video", slot: "main" } } });
+    expect(recipe.title).toEqual(gen("a title"));
+    // The result is not rescanned by the engine: resolving it again as a Recipe would need its own markers, not these.
+    expect(content["/title"]).toEqual(gen("never interpreted"));
+  });
+
+  it("accepts a whole object or array at a marker location", () => {
+    expect(resolveGeneratedValues({ a: gen("x") }, { "/a": { b: [1, 2] } })).toEqual({ ok: true, arguments: { a: { b: [1, 2] } } });
+    expect(resolveGeneratedValues({ a: gen("x") }, { "/a": [1] })).toEqual({ ok: true, arguments: { a: [1] } });
+  });
+
+  it("names every problem: missing, extra, non-marker and fixed-value entries", () => {
+    const refused = resolveGeneratedValues(recipe, { "/title": "t", "/fixed/slot": "other", "/missing/place": 1, loose: 2 });
+    expect(refused.ok).toBe(false);
+    const problems = (refused as { problems: string[] }).problems.join("\n");
+    expect(problems).toContain("/list/0/n: missing entry");
+    expect(problems).toContain("/fixed/slot: this is a fixed value");
+    expect(problems).toContain("/missing/place: this is not a generated value");
+    expect(problems).toContain("loose: this is not a generated value");
+  });
+
+  it("refuses a Recipe Reference, naming where it is", () => {
+    expect(recipeReferenceProblem({ a: { type: "recipeRef", ref: "r" } })).toContain("/a");
+    expect(recipeReferenceProblem(recipe)).toBeUndefined();
+  });
+
+  it("sends issues at or under a generated value to the Agent, any other issue to recipe_invalid", () => {
+    const state = { retryableFailureCount: 0 };
+    const under = decideValidationIssues("bad", [{ path: "/title", problem: "too long" }, { path: "/list/0/n/x", problem: "bad" }], state, ["/title", "/list/0/n"]);
+    expect(under).toMatchObject({ type: "retryContent", error: expect.stringContaining("/title: too long") });
+    const mixed = decideValidationIssues("bad", [{ path: "/title", problem: "too long" }, { path: "/fixed/slot", problem: "bad" }], state, ["/title"]);
+    expect(mixed).toMatchObject({ type: "fail", code: "recipe_invalid" });
+    expect(decideValidationIssues("bad", [], state, ["/title"])).toMatchObject({ type: "fail", code: "recipe_invalid" });
+    expect(decideValidationIssues("bad", [{ path: "/title", problem: "x" }], { retryableFailureCount: 3 }, ["/title"])).toMatchObject({ type: "fail", code: "production_content_invalid" });
+  });
+
+  it("renders for the Agent the JSON Pointer, the instruction and the expected schema of each generated value", () => {
+    const section = renderNativeProductionSection([{ pointer: "/title", prompt: "a title", expectedSchema: { type: "string" } }]);
+    expect(section).toContain('"/title"');
+    expect(section).toContain('"a title"');
+    expect(section).toContain('"type": "string"');
+    expect(renderNativeProductionSection()).toContain('"content": {}');
   });
 });
 

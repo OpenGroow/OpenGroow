@@ -27,7 +27,16 @@ export async function handleProductionSubmitFailure(
     if (counted === null) return;
     submitAttempts = counted;
   }
-  const decision = decide(err, { submitAttempts, retryableFailureCount: state.retryableFailureCount });
+  await applyProductionDecision(ctx, runId, decide(err, { submitAttempts, retryableFailureCount: state.retryableFailureCount }), state);
+}
+
+/** Applies a decision: the Agent writes again (a fresh Run, the error in `context.md`), the same arguments are sent at the next tick, or the Run fails. */
+export async function applyProductionDecision(
+  ctx: ActionCtx,
+  runId: Id<"runs">,
+  decision: ProductionFailureDecision,
+  state: { parent: RunParent },
+): Promise<void> {
   switch (decision.type) {
     case "retrySubmit":
       return;

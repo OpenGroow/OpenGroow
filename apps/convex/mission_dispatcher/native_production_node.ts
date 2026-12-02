@@ -12,8 +12,19 @@ import { loadProjectAgentApiKey } from "./awaiting_job.js";
 import { checkRecipeAgainstSchema } from "../recipe_schema_check_node.js";
 import { productionAttemptKey } from "./production_poll_node.js";
 import { callNativeProductionTool } from "./production_node.js";
-import { handleProductionSubmitFailure } from "./production_submit_failure_node.js";
-import { buildNativeArguments, decideNativeSubmitFailure, jobIdOf, renderNativeProductionSection } from "./native_production.js";
+import { applyProductionDecision, handleProductionSubmitFailure } from "./production_submit_failure_node.js";
+import {
+  decideGeneratedValuesRetry,
+  decideNativeSubmitFailure,
+  decideValidationIssues,
+  generateMarkers,
+  jobIdOf,
+  recipeReferenceProblem,
+  renderNativeProductionSection,
+  resolveGeneratedValues,
+  withIdempotencyKey,
+} from "./native_production.js";
+import { expectedSchemaAt } from "./expected_schema.js";
 import type { ProductionDispatch } from "./production_run_node.js";
 
 // The native production pipeline of the dispatcher (ADR-094, #283): a Mission of a version 4 Mission type. The Agent writes
@@ -40,8 +51,9 @@ export function nativeProductionRefusal(production: MissionTypeProduction, missi
 }
 
 /**
- * Dispatch of a version 4 production: no MCP call and no Content Schema, the Agent has no generated value to write. A
- * declaration that cannot be run, or a server whose tools were not discovered, ends the Run before the Agent runs.
+ * Dispatch of a version 4 production: no MCP call and no Content Schema. The Agent is given each generated value (JSON
+ * Pointer, instruction, expected schema). A declaration that cannot be run, a Recipe Reference, or a server whose tools were
+ * not discovered, ends the Run before the Agent runs.
  */
 export async function dispatchNativeProduction(
   ctx: ActionCtx,
@@ -58,12 +70,28 @@ export async function dispatchNativeProduction(
   }
   const refusal = nativeProductionRefusal(production, mission.type);
   if (refusal) return await fail(refusal.code, refusal.message);
+  const referenceProblem = recipeReferenceProblem(mission.recipeSnapshot.technicalRecipe);
+  if (referenceProblem) return await fail("recipe_reference_unsupported", `The Recipe cannot be produced: ${referenceProblem}.`);
   const status = await ctx.runQuery(internal.mcp_discovery_state.productionStatusFor, { instanceId: mission.instanceId, templateId: mission.templateId });
   if (!status.usable) {
     const unready = status.servers.filter((server) => server.state !== "ready").map((server) => `${server.server}: ${server.state}`);
     return await fail("production_unavailable", `The production capability of this Agent is not usable (${unready.join(", ")}): refresh its tools, then retry`);
   }
-  return { type: "ready", section: renderNativeProductionSection() };
+  const schemaJson = await ctx.runQuery(internal.mcp_tool_schemas.effectiveToolSchemaJson, {
+    instanceId: mission.instanceId, templateId: mission.templateId, server: production.server, tool: production.produceTool,
+  });
+  if (schemaJson === null) {
+    return await fail("production_unavailable", `The schema of tool "${production.produceTool}" of server "${production.server}" is not known: refresh the tools of this Agent, then retry`);
+  }
+  const effective = JSON.parse(schemaJson) as { input: unknown };
+  const recipe = mission.recipeSnapshot.technicalRecipe;
+  // For each generated value: where it is, what is asked, and the schema it is expected to satisfy.
+  const requests = generateMarkers(recipe).map((marker) => ({
+    pointer: marker.pointer,
+    prompt: String(marker.value.prompt),
+    expectedSchema: expectedSchemaAt(effective.input, recipe, marker.pointer),
+  }));
+  return { type: "ready", section: renderNativeProductionSection(requests) };
 }
 
 /**
@@ -97,6 +125,17 @@ export async function submitNativeProduction(
   }
   const effective = JSON.parse(schemaJson) as { input: unknown; fingerprint: string };
 
+  const generated = generateMarkers(snapshot.technicalRecipe!).map((marker) => marker.pointer);
+  /** The schema refuses something in a fixed part: the contract changed under the Mission, or the Recipe is wrong. No Agent retry. */
+  const failFixed = async (issues: Array<{ path: string; problem: string }>, storedFingerprint: string | undefined) => {
+    const listed = issues.map((issue) => `${issue.path} ${issue.problem}`).join("; ");
+    const pinned = storedFingerprint ?? snapshot.fingerprint;
+    if (pinned !== undefined && pinned !== effective.fingerprint) {
+      return await fail("contract_changed", `The tool schema of "${production.produceTool}" changed since this Mission was created and the arguments no longer satisfy it: ${listed}. Nothing was submitted. Update the Recipe, then retry.`);
+    }
+    return await fail("recipe_invalid", `The arguments of the Recipe do not satisfy the schema of "${production.produceTool}": ${listed}. Fix the Recipe, then retry.`);
+  };
+
   // Arguments stored by an earlier attempt win: a retry sends exactly the same arguments and key.
   const stored = await ctx.runQuery(internal.runs_native_production.nativeProductionState, { runId });
   let args: Record<string, unknown>;
@@ -104,23 +143,47 @@ export async function submitNativeProduction(
   if (stored) {
     args = stored.arguments;
     key = stored.idempotencyKey;
-  } else {
-    key = idempotent ? productionAttemptKey(runId, 1) : undefined;
-    const built = buildNativeArguments(snapshot.technicalRecipe!, declaredIdempotency && key !== undefined ? { argument: declaredIdempotency.argument, key } : undefined);
-    if (!built.ok) return await fail("recipe_invalid", `The Recipe cannot be submitted: ${built.problem}. Fix the Recipe, then retry.`);
-    args = built.arguments;
-  }
-
-  // Validation never modifies the arguments, and nothing reaches the production tool without passing it.
-  const check = checkRecipeAgainstSchema(effective.input, args);
-  if (!check.ok) {
-    if (check.kind === "error") return await fail("production_unavailable", check.message);
-    const listed = check.issues.map((issue) => `${issue.path} ${issue.problem}`).join("; ");
-    const pinned = stored?.fingerprint ?? snapshot.fingerprint;
-    if (pinned !== undefined && pinned !== effective.fingerprint) {
-      return await fail("contract_changed", `The tool schema of "${production.produceTool}" changed since this Mission was created and the arguments no longer satisfy it: ${listed}. Nothing was submitted. Update the Recipe, then retry.`);
+    // Validation never modifies the arguments, and nothing reaches the production tool without passing it.
+    const check = checkRecipeAgainstSchema(effective.input, args, { resolved: true });
+    if (!check.ok) {
+      if (check.kind === "error") return await fail("production_unavailable", check.message);
+      return await failFixed(check.issues, stored.fingerprint);
     }
-    return await fail("recipe_invalid", `The arguments of the Recipe do not satisfy the schema of "${production.produceTool}": ${listed}. Fix the Recipe, then retry.`);
+  } else {
+    const referenceProblem = recipeReferenceProblem(snapshot.technicalRecipe!);
+    if (referenceProblem) return await fail("recipe_reference_unsupported", `The Recipe cannot be produced: ${referenceProblem}.`);
+    key = idempotent ? productionAttemptKey(runId, 1) : undefined;
+    const keyed = (recipe: Record<string, unknown>) =>
+      declaredIdempotency && key !== undefined ? withIdempotencyKey(recipe, declaredIdempotency.argument, key) : structuredClone(recipe);
+
+    // The fixed part first, the generated values not being known yet: an error there is the Recipe's, the Agent cannot fix it.
+    const fixedCheck = checkRecipeAgainstSchema(effective.input, keyed(snapshot.technicalRecipe!));
+    if (!fixedCheck.ok) {
+      if (fixedCheck.kind === "error") return await fail("production_unavailable", fixedCheck.message);
+      return await failFixed(fixedCheck.issues, undefined);
+    }
+    // Then the generated values, resolved in a single pass, then the complete arguments.
+    const resolved = resolveGeneratedValues(snapshot.technicalRecipe!, decision.content);
+    if (!resolved.ok) {
+      return await applyProductionDecision(ctx, runId, decideGeneratedValuesRetry(
+        "The generated values you wrote cannot be used. Write the `content` of your RunResult again: a flat map with one entry per generated JSON Pointer, and no other key.",
+        resolved.problems, state,
+      ), state);
+    }
+    args = keyed(resolved.arguments);
+    if (generated.length > 0) {
+      const check = checkRecipeAgainstSchema(effective.input, args, { resolved: true, generated });
+      if (!check.ok) {
+        if (check.kind === "error") return await fail("production_unavailable", check.message);
+        // An issue in a fixed part (the stand-in check of the fixed part is lenient around unions) is the Recipe's: no Agent retry.
+        if (check.attribution && check.attribution.fixed.length > 0) return await failFixed(check.attribution.fixed, undefined);
+        const issues = check.attribution && check.attribution.generated.length > 0 ? check.attribution.generated : check.issues;
+        return await applyProductionDecision(ctx, runId, decideGeneratedValuesRetry(
+          "The arguments built from your generated values do not satisfy the schema of the production tool. Write the generated values again, fixing every issue (each path is a JSON Pointer into the arguments; a generated value sits at its own JSON Pointer).",
+          issues.map((issue) => `${issue.path}: ${issue.problem}`), state,
+        ), state);
+      }
+    }
   }
 
   // The exact arguments, the key and the fingerprint are persisted before any call. A changed fingerprint whose
@@ -136,12 +199,18 @@ export async function submitNativeProduction(
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
   const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
   // `validateTool` has no side effect: a lost answer is simply asked again, whatever the idempotency of the production.
-  const decideValidation = (err: unknown, attempt: { submitAttempts: number; retryableFailureCount: number }) => decideNativeSubmitFailure(err, attempt, { idempotent: true });
+  const decideValidation = (err: unknown, attempt: { submitAttempts: number; retryableFailureCount: number }) => decideNativeSubmitFailure(err, attempt, { idempotent: true, generated });
   if (production.validateTool !== undefined) {
     try {
       const answer = await callNativeProductionTool(endpoint, production.validateTool, args);
-      if ((answer.structuredContent as { valid?: unknown } | null)?.valid === false) {
-        return await fail("recipe_invalid", `The production service judged the arguments of the Recipe invalid (${production.validateTool}). Fix the Recipe, then retry.`);
+      const verdict = answer.structuredContent as { valid?: unknown; issues?: unknown } | null;
+      if (verdict?.valid === false) {
+        const issues = Array.isArray(verdict.issues)
+          ? verdict.issues
+              .filter((issue): issue is { path: string; problem?: string } => typeof (issue as { path?: unknown } | null)?.path === "string")
+              .map((issue) => ({ path: issue.path, problem: issue.problem ?? "invalid" }))
+          : [];
+        return await applyProductionDecision(ctx, runId, decideValidationIssues(`${production.validateTool} judged the arguments invalid`, issues, state, generated), state);
       }
     } catch (err) {
       return await handleProductionSubmitFailure(ctx, runId, claim.claimedAt, err, state, decideValidation);
@@ -157,7 +226,7 @@ export async function submitNativeProduction(
   try {
     jobId = jobIdOf(await callNativeProductionTool(endpoint, production.produceTool, args), production.async!.jobId);
   } catch (err) {
-    return await handleProductionSubmitFailure(ctx, runId, claim.claimedAt, err, state, (e, attempt) => decideNativeSubmitFailure(e, attempt, { idempotent }));
+    return await handleProductionSubmitFailure(ctx, runId, claim.claimedAt, err, state, (e, attempt) => decideNativeSubmitFailure(e, attempt, { idempotent, generated }));
   }
   if (jobId === undefined) {
     return await fail("production_failed", `The production service accepted "${production.produceTool}" but its answer holds no job id at ${production.async!.jobId}`);
