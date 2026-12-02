@@ -157,6 +157,13 @@ const runSharedFields = {
       // may be submitted. Each attempt uses its own idempotency key (`<runId>`, then `<runId>:2`, ...).
       jobAttempts: v.optional(v.number()),
       retryNotBefore: v.optional(v.number()),
+      // Version 4 (ADR-094, #283): `manifest` holds the complete native arguments, the idempotency key included, exactly as
+      // sent. `idempotencyKey` is that key (absent when the Template declares no idempotency), `fingerprint` the Effective
+      // Tool Schema the arguments were validated against, and `sendingAt` when a submission without declared idempotency
+      // was sent: a later attempt that finds it ends the Run `submission_unknown` instead of sending again.
+      idempotencyKey: v.optional(v.string()),
+      fingerprint: v.optional(v.string()),
+      sendingAt: v.optional(v.number()),
     }),
   ),
   // Transient failures met at dispatch before the Agent ran (ADR-092): the budget of the Content Schema call.
@@ -460,6 +467,9 @@ export default defineSchema({
         // written for. Absent on a Mission made before it, and on a Mission type without `production`.
         technicalRecipe: v.optional(technicalRecipeV),
         schemaVersion: v.optional(v.string()),
+        // ADR-094 (#283): the fingerprint of the Effective Tool Schema the Recipe Version was validated against, pinned at
+        // Mission creation. The submission compares it with the current one (`contract_changed`). Absent under version 3.
+        fingerprint: v.optional(v.string()),
         instructions: v.string(),
         constraints: v.array(v.string()),
       }),

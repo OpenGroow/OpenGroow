@@ -16,3 +16,25 @@ export function jsonPointerProblem(path: unknown, options: { wildcard: boolean }
   }
   return undefined;
 }
+
+/**
+ * The value a JSON Pointer (RFC 6901) addresses in `root`, or `{ found: false }`. Never throws. An out-of-range index,
+ * a `-` and a pointer that does not start with "/" are not found; the empty pointer addresses the root itself.
+ */
+export function resolveJsonPointer(root: unknown, pointer: string): { found: true; value: unknown } | { found: false } {
+  if (pointer === "") return { found: true, value: root };
+  if (!pointer.startsWith("/")) return { found: false };
+  let current = root;
+  for (const raw of pointer.slice(1).split("/")) {
+    const segment = raw.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (Array.isArray(current)) {
+      if (!/^(0|[1-9]\d*)$/.test(segment) || Number(segment) >= current.length) return { found: false };
+      current = current[Number(segment)];
+    } else if (typeof current === "object" && current !== null && Object.prototype.hasOwnProperty.call(current, segment)) {
+      current = (current as Record<string, unknown>)[segment];
+    } else {
+      return { found: false };
+    }
+  }
+  return { found: true, value: current };
+}

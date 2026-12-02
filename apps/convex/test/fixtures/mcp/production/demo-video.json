@@ -1,0 +1,1972 @@
+{
+  "label": "demo-video (excerpt of a recorded tools/list, recorded answers)",
+  "server": "video-engine",
+  "templateId": "@example/demo-video",
+  "tools": [
+    {
+      "name": "produce_video",
+      "description": "Produces a video for the Project resolved from the caller's Project API Key. Arguments are a discriminated union on `type` (chat-mock): see the inputSchema. Returns { jobId, deduplicated } immediately; poll get_job_status(jobId), then call get_video(jobId). The idempotencyKey (per Project) makes a retry safe: the same key with the same arguments returns the same jobId with deduplicated: true, even after a restart or once the Job was purged; the same key with other arguments is idempotency_conflict. A failed Job is final and keeps its key: a new production needs a new key. validate_video checks the same arguments without producing anything.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "chat-mock"
+              },
+              "conversation": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "const": "turns"
+                      },
+                      "turns": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "speaker": {
+                                  "type": "string",
+                                  "const": "self"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                },
+                                "avatarLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                }
+                              },
+                              "required": [
+                                "speaker",
+                                "text",
+                                "avatarLabel"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "speaker": {
+                                  "type": "string",
+                                  "const": "partner"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                },
+                                "avatarLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                }
+                              },
+                              "required": [
+                                "speaker",
+                                "text",
+                                "avatarLabel"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "speaker": {
+                                  "type": "string",
+                                  "const": "facilitator"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                }
+                              },
+                              "required": [
+                                "speaker",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "turns"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "const": "transcript"
+                      },
+                      "theme": {
+                        "type": "string",
+                        "enum": [
+                          "hurt",
+                          "pattern",
+                          "decide",
+                          "dialogue",
+                          "overwhelming"
+                        ]
+                      },
+                      "personaDescriptionA": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "personaDescriptionB": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "avatarLabelA": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "avatarLabelB": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "turnCount": {
+                        "type": "integer",
+                        "minimum": 3,
+                        "maximum": 8
+                      },
+                      "language": {
+                        "type": "string",
+                        "enum": [
+                          "en",
+                          "fr"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "theme",
+                      "personaDescriptionA",
+                      "personaDescriptionB",
+                      "avatarLabelA",
+                      "avatarLabelB",
+                      "turnCount",
+                      "language"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "theme": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "background": {
+                    "default": "#F5F0E8",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "selfBubble": {
+                    "default": "#EAD9C8",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "selfText": {
+                    "default": "#2A2420",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "partnerBubble": {
+                    "default": "#FFFFFF",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "partnerText": {
+                    "default": "#2A2420",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "selfAvatarBg": {
+                    "default": "#D98E5C",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "partnerAvatarBg": {
+                    "default": "#8A9A6B",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "facilitatorBubble": {
+                    "default": "#EDE6F8",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "facilitatorText": {
+                    "default": "#2A2420",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "facilitatorAvatarBg": {
+                    "default": "#9B7FD4",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "messageSound": {
+                "type": "string",
+                "enum": [
+                  "sound/message_received.mp3",
+                  "sound/message_received2.wav",
+                  "sound/message_received3.mp3",
+                  "sound/piano.wav"
+                ]
+              },
+              "output": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "holdSec": {
+                    "default": 2,
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 60
+                  },
+                  "readingCharsPerSecond": {
+                    "default": 25,
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  },
+                  "minTurnSec": {
+                    "default": 1.2,
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 60
+                  },
+                  "maxTurnSec": {
+                    "default": 7,
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 60
+                  }
+                },
+                "additionalProperties": false
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            "required": [
+              "type",
+              "conversation",
+              "idempotencyKey"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+                "description": "Poll get_job_status with it, then call get_video."
+              },
+              "deduplicated": {
+                "type": "boolean",
+                "description": "true when this idempotencyKey was already bound to this Job: nothing new was started."
+              }
+            },
+            "required": [
+              "jobId",
+              "deduplicated"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "isError": {
+                "type": "boolean",
+                "const": true
+              },
+              "errorCategory": {
+                "type": "string",
+                "enum": [
+                  "validation",
+                  "not_found",
+                  "conflict",
+                  "not_configured",
+                  "external_api",
+                  "database",
+                  "failed",
+                  "unknown"
+                ]
+              },
+              "errorCode": {
+                "description": "Stable code to branch on.",
+                "type": "string"
+              },
+              "isRetryable": {
+                "type": "boolean",
+                "description": "true: a new call can succeed, possibly after the change `retry` describes."
+              },
+              "message": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string",
+                "description": "What to do next."
+              },
+              "retry": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "string",
+                    "enum": [
+                      "now",
+                      "after_delay",
+                      "after_fix",
+                      "after_prerequisite"
+                    ]
+                  },
+                  "sameArguments": {
+                    "type": "boolean"
+                  },
+                  "afterSeconds": {
+                    "type": "number"
+                  },
+                  "maxAttempts": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "when",
+                  "sameArguments"
+                ],
+                "additionalProperties": false
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "RFC 6901 JSON Pointer into the arguments you sent; the empty string is the whole document."
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "expected": {
+                      "type": "string"
+                    },
+                    "allowedValues": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "relatedTools": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "details": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "isError",
+              "errorCategory",
+              "isRetryable",
+              "message",
+              "hint"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "validate_video",
+      "description": "Checks the arguments of produce_video without producing anything, starting nothing and consuming no idempotency key. Arguments are a discriminated union on `type` (chat-mock): see the inputSchema. Takes exactly the same arguments as produce_video (idempotencyKey is optional and ignored). Returns { valid: true, resolved } where `resolved` is the arguments with every default applied, or the same validation errors produce_video would answer (issue paths are JSON Pointers into your arguments), or not_configured when the Project's Config lacks what this video needs.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "chat-mock"
+              },
+              "conversation": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "const": "turns"
+                      },
+                      "turns": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "speaker": {
+                                  "type": "string",
+                                  "const": "self"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                },
+                                "avatarLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                }
+                              },
+                              "required": [
+                                "speaker",
+                                "text",
+                                "avatarLabel"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "speaker": {
+                                  "type": "string",
+                                  "const": "partner"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                },
+                                "avatarLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                }
+                              },
+                              "required": [
+                                "speaker",
+                                "text",
+                                "avatarLabel"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "speaker": {
+                                  "type": "string",
+                                  "const": "facilitator"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                }
+                              },
+                              "required": [
+                                "speaker",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "turns"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "const": "transcript"
+                      },
+                      "theme": {
+                        "type": "string",
+                        "enum": [
+                          "hurt",
+                          "pattern",
+                          "decide",
+                          "dialogue",
+                          "overwhelming"
+                        ]
+                      },
+                      "personaDescriptionA": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "personaDescriptionB": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "avatarLabelA": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "avatarLabelB": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "turnCount": {
+                        "type": "integer",
+                        "minimum": 3,
+                        "maximum": 8
+                      },
+                      "language": {
+                        "type": "string",
+                        "enum": [
+                          "en",
+                          "fr"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "theme",
+                      "personaDescriptionA",
+                      "personaDescriptionB",
+                      "avatarLabelA",
+                      "avatarLabelB",
+                      "turnCount",
+                      "language"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "theme": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "background": {
+                    "default": "#F5F0E8",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "selfBubble": {
+                    "default": "#EAD9C8",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "selfText": {
+                    "default": "#2A2420",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "partnerBubble": {
+                    "default": "#FFFFFF",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "partnerText": {
+                    "default": "#2A2420",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "selfAvatarBg": {
+                    "default": "#D98E5C",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "partnerAvatarBg": {
+                    "default": "#8A9A6B",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "facilitatorBubble": {
+                    "default": "#EDE6F8",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "facilitatorText": {
+                    "default": "#2A2420",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  },
+                  "facilitatorAvatarBg": {
+                    "default": "#9B7FD4",
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "messageSound": {
+                "type": "string",
+                "enum": [
+                  "sound/message_received.mp3",
+                  "sound/message_received2.wav",
+                  "sound/message_received3.mp3",
+                  "sound/piano.wav"
+                ]
+              },
+              "output": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "holdSec": {
+                    "default": 2,
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 60
+                  },
+                  "readingCharsPerSecond": {
+                    "default": 25,
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  },
+                  "minTurnSec": {
+                    "default": 1.2,
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 60
+                  },
+                  "maxTurnSec": {
+                    "default": 7,
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 60
+                  }
+                },
+                "additionalProperties": false
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            "required": [
+              "type",
+              "conversation"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "valid": {
+                "type": "boolean",
+                "const": true
+              },
+              "resolved": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "chat-mock"
+                      },
+                      "conversation": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "const": "turns"
+                              },
+                              "turns": {
+                                "minItems": 1,
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "speaker": {
+                                          "type": "string",
+                                          "const": "self"
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 2000
+                                        },
+                                        "avatarLabel": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        }
+                                      },
+                                      "required": [
+                                        "speaker",
+                                        "text",
+                                        "avatarLabel"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "speaker": {
+                                          "type": "string",
+                                          "const": "partner"
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 2000
+                                        },
+                                        "avatarLabel": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        }
+                                      },
+                                      "required": [
+                                        "speaker",
+                                        "text",
+                                        "avatarLabel"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "speaker": {
+                                          "type": "string",
+                                          "const": "facilitator"
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 2000
+                                        }
+                                      },
+                                      "required": [
+                                        "speaker",
+                                        "text"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "turns"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "const": "transcript"
+                              },
+                              "theme": {
+                                "type": "string",
+                                "enum": [
+                                  "hurt",
+                                  "pattern",
+                                  "decide",
+                                  "dialogue",
+                                  "overwhelming"
+                                ]
+                              },
+                              "personaDescriptionA": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1000
+                              },
+                              "personaDescriptionB": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1000
+                              },
+                              "avatarLabelA": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              },
+                              "avatarLabelB": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              },
+                              "turnCount": {
+                                "type": "integer",
+                                "minimum": 3,
+                                "maximum": 8
+                              },
+                              "language": {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "fr"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "theme",
+                              "personaDescriptionA",
+                              "personaDescriptionB",
+                              "avatarLabelA",
+                              "avatarLabelB",
+                              "turnCount",
+                              "language"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "theme": {
+                        "type": "object",
+                        "properties": {
+                          "background": {
+                            "default": "#F5F0E8",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "selfBubble": {
+                            "default": "#EAD9C8",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "selfText": {
+                            "default": "#2A2420",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "partnerBubble": {
+                            "default": "#FFFFFF",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "partnerText": {
+                            "default": "#2A2420",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "selfAvatarBg": {
+                            "default": "#D98E5C",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "partnerAvatarBg": {
+                            "default": "#8A9A6B",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "facilitatorBubble": {
+                            "default": "#EDE6F8",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "facilitatorText": {
+                            "default": "#2A2420",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          },
+                          "facilitatorAvatarBg": {
+                            "default": "#9B7FD4",
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,24}|(rgb|hsl)a?\\(\\s*[-+0-9.%,\\s/]+\\))$"
+                          }
+                        },
+                        "required": [
+                          "background",
+                          "selfBubble",
+                          "selfText",
+                          "partnerBubble",
+                          "partnerText",
+                          "selfAvatarBg",
+                          "partnerAvatarBg",
+                          "facilitatorBubble",
+                          "facilitatorText",
+                          "facilitatorAvatarBg"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "messageSound": {
+                        "type": "string",
+                        "enum": [
+                          "sound/message_received.mp3",
+                          "sound/message_received2.wav",
+                          "sound/message_received3.mp3",
+                          "sound/piano.wav"
+                        ]
+                      },
+                      "output": {
+                        "type": "object",
+                        "properties": {
+                          "holdSec": {
+                            "default": 2,
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 60
+                          },
+                          "readingCharsPerSecond": {
+                            "default": 25,
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1000
+                          },
+                          "minTurnSec": {
+                            "default": 1.2,
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 60
+                          },
+                          "maxTurnSec": {
+                            "default": 7,
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 60
+                          }
+                        },
+                        "required": [
+                          "holdSec",
+                          "readingCharsPerSecond",
+                          "minTurnSec",
+                          "maxTurnSec"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "conversation",
+                      "theme",
+                      "output"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "letter-capture"
+                      },
+                      "letter": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "const": "authored"
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 29
+                              },
+                              "senderName": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z'-]{1,23}$"
+                              },
+                              "body1": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 5000
+                              },
+                              "body2": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 5000
+                              },
+                              "category": {
+                                "type": "string",
+                                "enum": [
+                                  "love-letter",
+                                  "anniversary",
+                                  "apology",
+                                  "birthday",
+                                  "long-distance",
+                                  "missing-you",
+                                  "encouragement",
+                                  "congratulations",
+                                  "proposal",
+                                  "new-beginning"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "title",
+                              "senderName",
+                              "body1",
+                              "body2"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "const": "existing"
+                              },
+                              "letterId": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "letterId"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "waitForSelector": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "clickSequence": {
+                        "default": [],
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "selector": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            },
+                            "delay": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 60000
+                            },
+                            "postDelay": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 60000
+                            },
+                            "markTrimStart": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "expectSelector": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
+                          },
+                          "required": [
+                            "selector",
+                            "delay",
+                            "postDelay",
+                            "markTrimStart"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "durationMs": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 120000
+                      },
+                      "viewport": {
+                        "type": "object",
+                        "properties": {
+                          "width": {
+                            "default": 1080,
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 4096
+                          },
+                          "height": {
+                            "default": 1920,
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 4096
+                          }
+                        },
+                        "required": [
+                          "width",
+                          "height"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "trimStartMs": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 120000
+                          },
+                          {
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ]
+                      },
+                      "cropTop": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 4096
+                      },
+                      "cropBottom": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 4096
+                      },
+                      "fps": {
+                        "default": 30,
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 60
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "letter",
+                      "clickSequence",
+                      "viewport",
+                      "fps"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "description": "The arguments with every default applied: what a Job would run."
+              }
+            },
+            "required": [
+              "valid",
+              "resolved"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "isError": {
+                "type": "boolean",
+                "const": true
+              },
+              "errorCategory": {
+                "type": "string",
+                "enum": [
+                  "validation",
+                  "not_found",
+                  "conflict",
+                  "not_configured",
+                  "external_api",
+                  "database",
+                  "failed",
+                  "unknown"
+                ]
+              },
+              "errorCode": {
+                "description": "Stable code to branch on.",
+                "type": "string"
+              },
+              "isRetryable": {
+                "type": "boolean",
+                "description": "true: a new call can succeed, possibly after the change `retry` describes."
+              },
+              "message": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string",
+                "description": "What to do next."
+              },
+              "retry": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "string",
+                    "enum": [
+                      "now",
+                      "after_delay",
+                      "after_fix",
+                      "after_prerequisite"
+                    ]
+                  },
+                  "sameArguments": {
+                    "type": "boolean"
+                  },
+                  "afterSeconds": {
+                    "type": "number"
+                  },
+                  "maxAttempts": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "when",
+                  "sameArguments"
+                ],
+                "additionalProperties": false
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "RFC 6901 JSON Pointer into the arguments you sent; the empty string is the whole document."
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "expected": {
+                      "type": "string"
+                    },
+                    "allowedValues": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "relatedTools": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "details": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "isError",
+              "errorCategory",
+              "isRetryable",
+              "message",
+              "hint"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_job_status",
+      "description": "Returns the status of a Job started by produce_video: pending, running, completed or failed, with nextPollAfterSeconds (poll again after that many seconds; 0 once terminal). A failed Job reports its failed Step (`stage`), `errorCode`, a public `message`, `isRetryable` and a `hint` (the technical detail is never returned). Once completed, call get_video(jobId).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "description": "Job id returned by produce_video"
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "running",
+                  "completed",
+                  "failed"
+                ]
+              },
+              "nextPollAfterSeconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Poll again after that many seconds; 0 once the Job is terminal."
+              },
+              "failure": {
+                "description": "Why the Job failed. Present when status is failed: a failed Job is a success of this call, not an error of it.",
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "description": "The Step that failed.",
+                    "type": "string"
+                  },
+                  "errorCode": {
+                    "type": "string"
+                  },
+                  "isRetryable": {
+                    "type": "boolean"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "hint": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "description": "What the Job may already have done outside the service.",
+                    "type": "object",
+                    "properties": {
+                      "sideEffects": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "sideEffects"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "errorCode",
+                  "isRetryable",
+                  "message",
+                  "hint"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "jobId",
+              "status",
+              "nextPollAfterSeconds"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "isError": {
+                "type": "boolean",
+                "const": true
+              },
+              "errorCategory": {
+                "type": "string",
+                "enum": [
+                  "validation",
+                  "not_found",
+                  "conflict",
+                  "not_configured",
+                  "external_api",
+                  "database",
+                  "failed",
+                  "unknown"
+                ]
+              },
+              "errorCode": {
+                "description": "Stable code to branch on.",
+                "type": "string"
+              },
+              "isRetryable": {
+                "type": "boolean",
+                "description": "true: a new call can succeed, possibly after the change `retry` describes."
+              },
+              "message": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string",
+                "description": "What to do next."
+              },
+              "retry": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "string",
+                    "enum": [
+                      "now",
+                      "after_delay",
+                      "after_fix",
+                      "after_prerequisite"
+                    ]
+                  },
+                  "sameArguments": {
+                    "type": "boolean"
+                  },
+                  "afterSeconds": {
+                    "type": "number"
+                  },
+                  "maxAttempts": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "when",
+                  "sameArguments"
+                ],
+                "additionalProperties": false
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "RFC 6901 JSON Pointer into the arguments you sent; the empty string is the whole document."
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "expected": {
+                      "type": "string"
+                    },
+                    "allowedValues": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "relatedTools": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "details": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "isError",
+              "errorCategory",
+              "isRetryable",
+              "message",
+              "hint"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_video",
+      "description": "Returns the Video of a completed Job: { jobId, videoUrl, expiresAt, width, height, fps, durationSeconds, frameCount, videoCodec, sizeBytes, audioCodec? }. Before completion it answers video_not_ready. The URL is signed and expires at expiresAt (call get_video again for a fresh one); it is served without any Project credential, so it can be handed to a publisher or to another MCP server as is. Treat it as a secret: do not log it. If the file was removed it answers video_deleted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "description": "Job id returned by produce_video"
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "videoUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "Fetchable without credentials, until expiresAt. Never log it: it carries its own authorisation."
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "description": "When videoUrl stops working; call get_video again for a fresh URL (the file itself is kept: see the retention of the deployment)."
+              },
+              "width": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "height": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "fps": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "durationSeconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "frameCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "videoCodec": {
+                "type": "string"
+              },
+              "audioCodec": {
+                "type": "string"
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "jobId",
+              "videoUrl",
+              "expiresAt",
+              "width",
+              "height",
+              "fps",
+              "durationSeconds",
+              "frameCount",
+              "videoCodec",
+              "sizeBytes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "isError": {
+                "type": "boolean",
+                "const": true
+              },
+              "errorCategory": {
+                "type": "string",
+                "enum": [
+                  "validation",
+                  "not_found",
+                  "conflict",
+                  "not_configured",
+                  "external_api",
+                  "database",
+                  "failed",
+                  "unknown"
+                ]
+              },
+              "errorCode": {
+                "description": "Stable code to branch on.",
+                "type": "string"
+              },
+              "isRetryable": {
+                "type": "boolean",
+                "description": "true: a new call can succeed, possibly after the change `retry` describes."
+              },
+              "message": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string",
+                "description": "What to do next."
+              },
+              "retry": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "string",
+                    "enum": [
+                      "now",
+                      "after_delay",
+                      "after_fix",
+                      "after_prerequisite"
+                    ]
+                  },
+                  "sameArguments": {
+                    "type": "boolean"
+                  },
+                  "afterSeconds": {
+                    "type": "number"
+                  },
+                  "maxAttempts": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "when",
+                  "sameArguments"
+                ],
+                "additionalProperties": false
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "RFC 6901 JSON Pointer into the arguments you sent; the empty string is the whole document."
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "expected": {
+                      "type": "string"
+                    },
+                    "allowedValues": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "relatedTools": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "details": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "isError",
+              "errorCategory",
+              "isRetryable",
+              "message",
+              "hint"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ],
+  "production": {
+    "produceTool": "produce_video",
+    "validateTool": "validate_video",
+    "idempotency": {
+      "argument": "idempotencyKey"
+    },
+    "async": {
+      "jobId": "/structuredContent/jobId",
+      "poll": {
+        "tool": "get_job_status",
+        "arguments": {
+          "jobId": "{jobId}"
+        },
+        "status": "/structuredContent/status",
+        "success": [
+          "completed"
+        ],
+        "failure": [
+          "failed"
+        ]
+      },
+      "result": {
+        "tool": "get_video",
+        "arguments": {
+          "jobId": "{jobId}"
+        }
+      }
+    },
+    "artifactOutputs": [
+      {
+        "path": "/structuredContent/videoUrl",
+        "kind": "video"
+      }
+    ]
+  },
+  "recipe": {
+    "type": "chat-mock",
+    "conversation": {
+      "source": "turns",
+      "turns": [
+        {
+          "speaker": "self",
+          "text": "I feel like you never listen to me.",
+          "avatarLabel": "Sam"
+        },
+        {
+          "speaker": "partner",
+          "text": "I am listening, I just get overwhelmed.",
+          "avatarLabel": "Alex"
+        },
+        {
+          "speaker": "facilitator",
+          "text": "Let us slow down and take turns."
+        }
+      ]
+    },
+    "theme": {
+      "background": "#F5F0E8"
+    },
+    "output": {
+      "holdSec": 2
+    }
+  },
+  "badRecipe": {
+    "type": "chat-mock",
+    "conversation": {
+      "source": "turns",
+      "turns": []
+    },
+    "theme": {
+      "background": "#F5F0E8"
+    },
+    "output": {
+      "holdSec": 2
+    }
+  },
+  "answers": {
+    "produce": {
+      "jobId": "fcbfba9f-0f5a-44e2-a58c-a513311005f2",
+      "deduplicated": false
+    },
+    "validate": {
+      "valid": true,
+      "resolved": {
+        "type": "chat-mock",
+        "conversation": {
+          "source": "turns",
+          "turns": [
+            {
+              "speaker": "self",
+              "text": "I feel like you never listen to me.",
+              "avatarLabel": "Sam"
+            },
+            {
+              "speaker": "partner",
+              "text": "I am listening, I just get overwhelmed.",
+              "avatarLabel": "Alex"
+            },
+            {
+              "speaker": "facilitator",
+              "text": "Let us slow down and take turns."
+            }
+          ]
+        },
+        "theme": {
+          "background": "#F5F0E8",
+          "selfBubble": "#EAD9C8",
+          "selfText": "#2A2420",
+          "partnerBubble": "#FFFFFF",
+          "partnerText": "#2A2420",
+          "selfAvatarBg": "#D98E5C",
+          "partnerAvatarBg": "#8A9A6B",
+          "facilitatorBubble": "#EDE6F8",
+          "facilitatorText": "#2A2420",
+          "facilitatorAvatarBg": "#9B7FD4"
+        },
+        "output": {
+          "holdSec": 2,
+          "readingCharsPerSecond": 25,
+          "minTurnSec": 1.2,
+          "maxTurnSec": 7
+        }
+      }
+    },
+    "validationRefusal": {
+      "isError": true,
+      "errorCategory": "validation",
+      "errorCode": "invalid_arguments",
+      "isRetryable": true,
+      "message": "Invalid arguments: /conversation/turns: Too small: expected array to have >=1 items; /conversation/turns: At least one facilitator turn is required.; /theme/background: Must be a colour: hex, a colour name such as white, or rgb()/hsl().",
+      "hint": "Fix every entry of `issues` (`path` is a JSON Pointer into the arguments you sent), then call again.",
+      "retry": {
+        "when": "after_fix",
+        "sameArguments": false
+      },
+      "issues": [
+        {
+          "path": "/conversation/turns",
+          "problem": "Too small: expected array to have >=1 items"
+        },
+        {
+          "path": "/conversation/turns",
+          "problem": "At least one facilitator turn is required."
+        },
+        {
+          "path": "/theme/background",
+          "problem": "Must be a colour: hex, a colour name such as white, or rgb()/hsl()."
+        }
+      ],
+      "relatedTools": [
+        "validate_video"
+      ]
+    }
+  }
+}

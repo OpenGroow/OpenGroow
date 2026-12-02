@@ -3,7 +3,7 @@
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { renderPublishableSection } from "./publishable.js";
 import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md.js";
-import { flattenRequirementFields, GENERIC_PRODUCTION_SCHEMA_VERSION, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
+import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
 import { productionServerNames } from "./project_agents/mcp_servers.js";
 import { internalAction } from "./_generated/server.js";
 import type { ActionCtx } from "./_generated/server.js";
@@ -430,16 +430,6 @@ export const dispatchPendingRuns = internalAction({
         // production server in its runtime configuration (ADR-092): the Agent
         // could call the MCP itself with the credential.
         const declaredProduction = template?.manifest.missionTypes?.find((mt) => mt.type === mission.type)?.production;
-        // The version 3 pipeline is the only one that runs (ADR-094, step 1): a version 4 declaration installs and
-        // validates, but its production is not executable yet, so it never reaches the version 3 submission.
-        if (declaredProduction !== undefined && (template?.manifest.schemaVersion ?? 1) >= GENERIC_PRODUCTION_SCHEMA_VERSION) {
-          await ctx.runMutation(internal.runs.markFailed, {
-            runId: claimed.runId,
-            code: "production_version_unsupported",
-            message: `Mission type "${mission.type}" declares a schemaVersion ${template?.manifest.schemaVersion} production, which this deployment cannot run yet: only schemaVersion 3 productions run`,
-          });
-          continue;
-        }
         const productionServer = declaredProduction?.server;
         if (productionServer !== undefined && mcpServerKeys.includes(productionServer)) {
           await ctx.runMutation(internal.runs.markFailed, {

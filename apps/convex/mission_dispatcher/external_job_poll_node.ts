@@ -23,6 +23,7 @@ import { mergePublishResource, publishResourceCall } from "./publish_resource.js
 import { productionDeclarationFor } from "./production.js";
 import { loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
 import { pollProductionJob } from "./production_poll_node.js";
+import { isNativeProduction } from "../recipe_validation_reads.js";
 import type { PollDecision } from "./external_job_polling.js";
 
 const MCP_JOB_STATUS_TIMEOUT_MS = 30_000;
@@ -408,6 +409,8 @@ export async function pollExternalJobRun(
   // polling contract and `review.path` are the former pipeline's and are not read.
   const production = productionDeclarationFor(resolvedTemplate?.manifest, run.missionType);
   if (resolvedTemplate && production) {
+    // A version 4 production is followed by its own poller (ADR-094, #284): the version 3 one leaves the Run alone.
+    if (isNativeProduction(resolvedTemplate.manifest)) return;
     await applyDecision(await pollProductionJob(ctx, { ...run, mcpJob: run.mcpJob }, resolvedTemplate, production, opts));
     return;
   }

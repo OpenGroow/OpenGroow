@@ -14,6 +14,7 @@ import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-
 import { markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
 import { checkRecipeAgainstSchema } from "./recipe_schema_check_node.js";
 import { technicalRecipeV } from "./schema.js";
+import { idempotencyPointer } from "./mission_dispatcher/native_production.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
 // revalidation, the validation of Bundled Recipes, and the Recipe Schema cache. No mutation calls an MCP: the outcome
@@ -50,7 +51,6 @@ export async function nativeProductionOf(ctx: ActionCtx, target: Target) {
 
 type NativeProduction = NonNullable<Awaited<ReturnType<typeof nativeProductionOf>>>;
 
-const pointerOf = (argument: string) => (argument.startsWith("/") ? argument : "/" + argument.replace(/~/g, "~0").replace(/\//g, "~1"));
 
 /**
  * Validates a Technical Recipe of a version 4 Mission type against the Effective Tool Schema of its produce tool, read from
@@ -88,7 +88,7 @@ export async function validateNative(
     return { ok: false, kind: "rejected", message: ambiguity.message, issues: [{ path: ambiguity.pointer, problem: ambiguity.message }], fingerprint };
   }
   const argument = production.idempotency?.argument;
-  const check = checkRecipeAgainstSchema(schema.input, technicalRecipe, { injected: argument === undefined ? [] : [pointerOf(argument)] });
+  const check = checkRecipeAgainstSchema(schema.input, technicalRecipe, { injected: argument === undefined ? [] : [idempotencyPointer(argument)] });
   if (check.ok) return { fingerprint };
   if (check.kind === "error") return { ok: false, kind: "error", message: check.message };
   return {

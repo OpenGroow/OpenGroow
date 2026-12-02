@@ -286,7 +286,7 @@ describe("production server isolation (ADR-092)", () => {
     expect(runtime.commands.filter((command) => command.type === RUNTIME_OPENCLAW_EXEC)).toHaveLength(0);
   });
 
-  it("never starts a version 3 style production Run for a version 4 Mission type (ADR-094)", async () => {
+  it("takes a version 4 Mission type through the native pipeline, never the version 3 one (ADR-094, #283)", async () => {
     const v4 = template(TEMPLATE, true);
     v4.manifest.schemaVersion = 4;
     v4.manifest.missionTypes![0]!.production = {
@@ -302,7 +302,9 @@ describe("production server isolation (ADR-092)", () => {
 
     const run = await t.run((ctx) => ctx.db.get(runId));
     expect(run?.status).toBe("failed");
-    expect(run?.errorMessage).toMatch(/^production_version_unsupported: .*create_clip.*schemaVersion 4/);
+    // The seeded Mission has no Technical Recipe: the native pipeline refuses it before the Agent runs, and no Content Schema
+    // is asked of the MCP (the version 3 pipeline would have called get_content_schema).
+    expect(run?.errorMessage).toMatch(/^technical_recipe_missing: /);
     expect(runtime.commands.filter((command) => command.type === RUNTIME_OPENCLAW_EXEC)).toHaveLength(0);
   });
 

@@ -106,6 +106,12 @@ export async function readProductionStatus(ctx: QueryCtx, target: Target): Promi
   return { applicable: true, usable: servers.every((entry) => entry.state === "ready"), servers };
 }
 
+/** The same for the dispatcher of a version 4 production (#283): no authentication, an internal caller. */
+export const productionStatusFor = internalQuery({
+  args: { instanceId: v.string(), templateId: v.string() },
+  handler: async (ctx, args): Promise<ProductionStatus> => await readProductionStatus(ctx, args),
+});
+
 export const productionStatus = query({
   args: { instanceId: v.string(), templateId: v.string() },
   handler: async (ctx, args): Promise<ProductionStatus> => {

@@ -28,7 +28,8 @@
     "./pinned-source": "./src/pinned-source.ts",
     "./schema-version": "./src/schema-version.ts",
     "./technical-recipe-keys": "./src/technical-recipe-keys.ts",
-    "./recipe-markers": "./src/recipe-markers.ts"
+    "./recipe-markers": "./src/recipe-markers.ts",
+    "./json-pointer": "./src/json-pointer.ts"
   },
   "dependencies": {
     "@opengroow/publisher-sdk": "workspace:*",

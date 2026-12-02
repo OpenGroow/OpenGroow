@@ -21,6 +21,7 @@ const modules = {
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../schedules.ts": () => import("../schedules.js"),
+  "../missions.ts": () => import("../missions.js"),
   "../bundled_recipes.ts": () => import("../bundled_recipes.js"),
 };
 
@@ -205,6 +206,16 @@ describe("the verdict follows the schema", () => {
     const latest = (await records(t, recipeId)).at(-1)!;
     expect(latest).toMatchObject({ status: "rejected", issues: [expect.objectContaining({ path: "/title" })] });
     expect(latest.fingerprint).toBeDefined();
+  });
+});
+
+describe("the Recipe Snapshot of a Mission (#283)", () => {
+  it("pins the fingerprint of the Effective Tool Schema the version was validated against", async () => {
+    const { t, owner, recipeId } = await setup();
+    await save(owner, recipeId);
+    const { missionId } = await owner.mutation(api.missions.create, { instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, recipe: { recipeId } } as never);
+    const snapshot = (await t.run((ctx) => ctx.db.get(missionId)))?.recipeSnapshot;
+    expect(snapshot).toMatchObject({ version: 2, technicalRecipe: GOOD, fingerprint: await fingerprintOf(produce) });
   });
 });
 
