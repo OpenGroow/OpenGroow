@@ -160,6 +160,59 @@
       "relatedTools": [
         "validate_video"
       ]
+    },
+    "poll": {
+      "running": {
+        "jobId": "{jobId}",
+        "status": "running",
+        "nextPollAfterSeconds": 5
+      },
+      "completed": {
+        "jobId": "{jobId}",
+        "status": "completed",
+        "sources": [
+          {
+            "path": "/scenes/0/elements/0/source",
+            "kind": "existing",
+            "state": "staged"
+          }
+        ],
+        "stage": "delivery",
+        "nextPollAfterSeconds": 0
+      },
+      "failed": {
+        "jobId": "{jobId}",
+        "status": "failed",
+        "nextPollAfterSeconds": 0,
+        "failure": {
+          "hint": "Correct the Assets that could not be used, or replace their URLs and resume the Job.",
+          "issues": [
+            {
+              "code": "asset_unavailable",
+              "path": "/scenes/0/elements/0/source",
+              "message": "The HTTPS Asset URL must return a complete response."
+            }
+          ],
+          "details": {
+            "httpStatus": 403
+          },
+          "message": "The HTTPS Asset URL must return a complete response.",
+          "errorCode": "asset_unavailable",
+          "isRetryable": false,
+          "errorCategory": "validation"
+        }
+      }
+    },
+    "result": {
+      "jobId": "{jobId}",
+      "videoUrl": "https://video.example.com/runs/{jobId}/outputs/final.mp4",
+      "fps": 30,
+      "width": 1080,
+      "height": 1920,
+      "sizeBytes": 12211,
+      "frameCount": 90,
+      "videoCodec": "h264",
+      "durationSeconds": 3
     }
   }
 }

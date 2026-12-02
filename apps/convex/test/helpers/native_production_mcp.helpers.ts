@@ -22,7 +22,14 @@ export type NativeShape = {
   recipe: Json;
   /** Fixed arguments the schema refuses. */
   badRecipe: Json;
-  answers: { produce: Json; validate: Json; validationRefusal: Json };
+  answers: {
+    produce: Json;
+    validate: Json;
+    validationRefusal: Json;
+    /** The recorded answers of the poll tool and of the result tool; `{jobId}` stands for the job id. */
+    poll: { running: Json; completed: Json; failed: Json };
+    result: Json;
+  };
 };
 
 function load(file: string): NativeShape {
@@ -49,6 +56,18 @@ export type NativeMcpOptions = {
   produceStatus?: number;
   /** The tools `tools/list` serves (a server that changed). */
   tools?: NativeTool[];
+  /** Where each job stands at its n-th poll (default: completed at once). */
+  outcome?: (jobId: string, poll: number) => "running" | "completed" | "failed";
+  /** Replaces the failure object of the recorded failed poll answer. */
+  failure?: Json;
+  /** Replaces the whole structured answer of the poll tool (a malformed one), or the result tool. */
+  pollAnswer?: Json;
+  resultAnswer?: Json;
+  /** The poll or the result tool answers `isError` with this envelope. */
+  pollRefusal?: Json;
+  resultRefusal?: Json;
+  /** The poll tool is unreachable (fetch rejects) for this many calls. */
+  pollUnreachable?: number;
   /** Runs when the produce tool is called, before it answers. */
   onProduce?: () => Promise<void>;
 };
@@ -74,6 +93,11 @@ export function stubNativeProductionMcp(shape: NativeShape, options: NativeMcpOp
   const jobs = new Map<string, { jobId: string; args: string }>();
   let dropped = false;
   const { produceTool, validateTool, idempotency } = shape.production;
+  const pollTool = (shape.production.async as { poll: { tool: string } }).poll.tool;
+  const resultTool = (shape.production.async as { result: { tool: string } }).result.tool;
+  const polls = new Map<string, number>();
+  let unreachable = options.pollUnreachable ?? 0;
+  const forJob = (answer: Json, jobId: string): Json => JSON.parse(JSON.stringify(answer).replaceAll("{jobId}", jobId));
 
   vi.stubGlobal(
     "fetch",
@@ -106,11 +130,29 @@ export function stubNativeProductionMcp(shape: NativeShape, options: NativeMcpOp
           dropped = true;
           throw new TypeError("fetch failed");
         }
+      } else if (name === pollTool) {
+        if (unreachable > 0) {
+          unreachable -= 1;
+          throw new TypeError("fetch failed");
+        }
+        const jobId = args.jobId as string;
+        const n = (polls.get(jobId) ?? 0) + 1;
+        polls.set(jobId, n);
+        if (options.pollRefusal) result = failure(options.pollRefusal);
+        else if (options.pollAnswer) result = success(options.pollAnswer);
+        else {
+          const state = options.outcome?.(jobId, n) ?? "completed";
+          const answer = forJob(shape.answers.poll[state], jobId);
+          if (state === "failed" && options.failure) answer.failure = options.failure;
+          result = success(answer);
+        }
+      } else if (name === resultTool) {
+        result = options.resultRefusal ? failure(options.resultRefusal) : success(forJob(options.resultAnswer ?? shape.answers.result, args.jobId as string));
       } else {
         throw new Error(`fake native MCP: unexpected tool ${name}`);
       }
       return reply({ jsonrpc: "2.0", id: rpc.id, result });
     }),
   );
-  return { calls, jobs, options, called: (tool: string) => calls.filter((call) => call.tool === tool) };
+  return { calls, jobs, options, polls, called: (tool: string) => calls.filter((call) => call.tool === tool) };
 }

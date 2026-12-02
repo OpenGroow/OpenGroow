@@ -366,16 +366,6 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     expect(await execCommands(t)).toEqual([]);
     expect(failure(await runOf(t, runId))).toEqual({ status: "failed", code: "production_unavailable" });
   });
-
-  it("leaves a version 4 Run awaiting its job alone for the version 3 poller", async () => {
-    const { t, mcp, runId } = await submitted();
-    const before = mcp.calls.length;
-
-    await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
-
-    expect(mcp.calls).toHaveLength(before);
-    expect((await runOf(t, runId)).status).toBe("awaiting_job");
-  });
 });
 
 // ---- Generated values (#286): `{type: generate, prompt}` markers resolved by the Agent's flat map ----
