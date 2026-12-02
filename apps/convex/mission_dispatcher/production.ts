@@ -5,7 +5,7 @@ import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
 import { classifyMcpFailure, McpToolError } from "../mcp_errors.js";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 
-/** Previously installed Templates can still be resolved for historical Missions. */
+/** A historical production declaration is readable, but cannot execute. */
 export function productionVersionRefusal(manifest: AgentTemplate["manifest"]) {
   const version = profileSchemaVersionOf(manifest);
   if (version === GENERIC_PRODUCTION_SCHEMA_VERSION) return undefined;
@@ -15,7 +15,7 @@ export function productionVersionRefusal(manifest: AgentTemplate["manifest"]) {
   };
 }
 
-/** Native production snapshots and persisted jobs always identify the schema they were validated against. */
+/** Native production snapshots and persisted jobs identify the schema they were validated against. */
 export const MISSING_PRODUCTION_FINGERPRINT = {
   code: "production_version_unsupported",
   message: "This production has no native tool schema fingerprint. Validate the Recipe with the current Template and create a new Mission.",

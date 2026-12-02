@@ -70,7 +70,7 @@ function withMcpUrlOverrides(registry: TemplateRegistry, reader: SnapshotReader)
 function templateOf(snapshot: TemplateSnapshot): AgentTemplate {
   const converted = clawPackageToTemplate(toClawFiles(snapshot.files));
   if (converted.ok) return converted.template;
-  // History and Review use the manifest accepted at install. New work checks its runnable status.
+  // Keep the installed manifest readable for historical Missions; execution checks reject retired production contracts.
   if (snapshot.retiredManifest) {
     return { manifest: snapshot.retiredManifest, agentsMd: snapshot.files.find((file) => file.path === "workspace/AGENTS.md")?.content ?? "" };
   }

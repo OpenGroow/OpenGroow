@@ -8,11 +8,7 @@
 export const GENERIC_PRODUCTION_SCHEMA_VERSION = 4;
 export const CURRENT_PROFILE_SCHEMA_VERSION = GENERIC_PRODUCTION_SCHEMA_VERSION;
 
-/**
- * Schema versions this deployment reads. Version 1 stays readable so the
- * history of a stored version (Missions, Runs, Artifacts, Publications, Recipe
- * Snapshots) keeps resolving; it is outdated, not executable.
- */
+/** Old versions remain readable for history; version 3 is still runnable without a retired production contract. */
 export const SUPPORTED_PROFILE_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4];
 
 /** Reads "1 and 2" or "1, 2 and 3": the versions a message says OpenGroow reads. */
@@ -35,6 +31,7 @@ type StoredProfile = {
   schemaVersion?: number;
   missionTypes?: readonly { production?: unknown }[];
   mcpServers?: readonly { internal?: { tools: readonly string[] } }[];
+  recipeProvider?: unknown;
 };
 
 /** Historical installs can still carry declarations no current package is allowed to use. */
@@ -46,7 +43,7 @@ export function usesRetiredProductionContract(manifest: StoredProfile): boolean 
   );
 }
 
-/** New work needs a supported profile and current production declarations. */
+/** New work uses versions 3 or 4, but an old production contract cannot run. */
 export function isTemplateVersionRunnable(manifest: StoredProfile): boolean {
   const version = profileSchemaVersionOf(manifest);
   return version >= MIN_RUNNABLE_PROFILE_SCHEMA_VERSION

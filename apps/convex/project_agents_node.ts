@@ -13,7 +13,7 @@ import {
   openClawAgentSlug,
   type ProjectAgentSkill,
 } from "@opengroow/agent-templates";
-import { usesRetiredProductionContract } from "@opengroow/agent-templates/schema-version";
+import { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
 import {
   RUNTIME_WORKSPACE_CREATE,
   RUNTIME_MCP_SERVERS_REMOVE,
@@ -60,7 +60,7 @@ export function canActivateAgent(_instanceId: string): boolean {
   return true;
 }
 
-const retiredTemplateMessage = "This Template uses a retired production contract. Update it to a native production Template.";
+const outdatedTemplateMessage = "This Template format is no longer supported. Install its version 4 update.";
 
 const activationArgs = {
   instanceId: v.string(),
@@ -125,7 +125,7 @@ async function activateAgent(
     if (!template) {
       throw new Error(`Template not found: ${templateId}`);
     }
-    if (usesRetiredProductionContract(template.manifest)) return { status: "error", errorMessage: retiredTemplateMessage };
+    if (!isTemplateVersionRunnable(template.manifest)) return { status: "error", errorMessage: outdatedTemplateMessage };
     if (!isTemplateVisible(template.manifest, { includeDevelopment: env.OPENGROOW_ENABLE_DEMO_AGENTS })) {
       throw new Error(`Template not available: ${templateId}`);
     }
@@ -299,7 +299,7 @@ export const retryProjectAgentStatusCheck = action({
     if (!template) {
       return { status: "error", errorMessage: `Template not found: ${templateId}` };
     }
-    if (usesRetiredProductionContract(template.manifest)) return { status: "error", errorMessage: retiredTemplateMessage };
+    if (!isTemplateVersionRunnable(template.manifest)) return { status: "error", errorMessage: outdatedTemplateMessage };
     const statusCheckContract = template.manifest.statusCheck;
     if (!statusCheckContract) {
       return { status: "error", errorMessage: `Template ${templateId} has no status check` };
@@ -392,7 +392,7 @@ async function refreshFromRegistry(
       throw new Error(`Template not found: ${templateId}`);
     }
 
-    if (usesRetiredProductionContract(template.manifest)) return { status: "error", errorMessage: retiredTemplateMessage };
+    if (!isTemplateVersionRunnable(template.manifest)) return { status: "error", errorMessage: outdatedTemplateMessage };
 
     // Isolation first (ADR-092): a failed removal is stored for the owner and
     // keeps production Runs refused; the rest of the refresh is not blocked.
@@ -512,7 +512,7 @@ export const pushMcpServers = internalAction({
     if (agent?.status !== "active") return;
     const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
     if (!template) throw new Error(`Template not found: ${templateId}`);
-    if (usesRetiredProductionContract(template.manifest)) return;
+    if (!isTemplateVersionRunnable(template.manifest)) return;
     const { servers } = resolveMcpServers(template);
     await mergeRuntimeMcpServers(ctx, instanceId, template, servers, agent.config);
   },
@@ -675,7 +675,7 @@ export const reconfigureProjectAgent = action({
       if (!template) {
         return { status: "error", errorMessage: `Template not found: ${templateId}` };
       }
-      if (usesRetiredProductionContract(template.manifest)) return { status: "error", errorMessage: retiredTemplateMessage };
+      if (!isTemplateVersionRunnable(template.manifest)) return { status: "error", errorMessage: outdatedTemplateMessage };
       const reconfigurationEffect = template.manifest.reconfiguration;
       const isConfigOnly = template.manifest.reconfigurable === true;
       if (!reconfigurationEffect && !isConfigOnly) {
