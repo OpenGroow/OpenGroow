@@ -86,3 +86,11 @@ export function readArtifactOutput(answer: ToolAnswer, pointer: string, source: 
   }
   return { ok: true, value: found.value };
 }
+
+/** The expiry the answer exposes next to the Artifact Output (an `expiresAt` string in the same object), or undefined: never required. */
+export function readExpiresAt(answer: ToolAnswer, pointer: string): string | undefined {
+  const cut = pointer.lastIndexOf("/");
+  if (cut < 0) return undefined;
+  const found = resolveJsonPointer(answer, `${pointer.slice(0, cut)}/expiresAt`);
+  return found.found && typeof found.value === "string" && found.value !== "" ? found.value : undefined;
+}
