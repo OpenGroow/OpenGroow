@@ -16,9 +16,68 @@ export type RecipeIssue = { path: string; problem: string };
 export type SchemaCheck =
   | { ok: true }
   /** The Recipe does not satisfy the schema: every issue names the JSON Pointer of the value. */
-  | { ok: false; kind: "rejected"; issues: RecipeIssue[] }
+  | { ok: false; kind: "rejected"; issues: RecipeIssue[]; attribution?: IssueAttribution }
   /** The schema itself cannot be used (unsupported dialect, does not compile): nothing is known about the Recipe. */
   | { ok: false; kind: "error"; message: string };
+
+/** With `generated` pointers: which issues come from the generated values, and which are in a fixed part of the arguments. */
+export type IssueAttribution = { generated: RecipeIssue[]; fixed: RecipeIssue[] };
+
+const BRANCH = /^(.*?\/(?:oneOf|anyOf))\/(\d+)\//;
+
+/**
+ * Splits the errors of complete arguments into those the generated values caused and those of a fixed part. An error at or
+ * under a generated value is generated. Errors inside the branches of a oneOf/anyOf are read by branch: a branch with an
+ * error on a `const`/`enum` outside a generated value is excluded by a fixed discriminant (the other branches' errors are
+ * not about this Recipe); when exactly one branch is left, or one has strictly fewer errors, it is the intended one. An
+ * error still ambiguous, and a union error that only says that no branch matched, are given to the Agent (the budget bounds it).
+ */
+function attribute(errors: ErrorObject[], generated: readonly string[]): IssueAttribution {
+  /** Where the union itself sits in the arguments: the error's path minus the steps its schema path took below the branch. */
+  const unionKey = (error: ErrorObject, match: RegExpExecArray) => {
+    const segments = error.schemaPath.slice(match[0].length).split("/").slice(0, -1);
+    let depth = 0;
+    for (let i = 0; i < segments.length; ) {
+      const segment = segments[i];
+      if (segment === "properties" || segment === "prefixItems") { depth += 1; i += 2; }
+      else if (segment === "items" || segment === "additionalProperties") { depth += 1; i += 1; }
+      else break;
+    }
+    const tokens = error.instancePath === "" ? [] : error.instancePath.slice(1).split("/");
+    return `${tokens.slice(0, Math.max(0, tokens.length - depth)).join("/")}|${match[1]}`;
+  };
+  const isGenerated = (path: string) => generated.some((pointer) => path === pointer || path.startsWith(`${pointer}/`));
+  const isAncestor = (path: string) => generated.some((pointer) => path === "" || pointer.startsWith(`${path}/`));
+  const groups = new Map<string, Map<string, ErrorObject[]>>();
+  for (const error of errors) {
+    const match = BRANCH.exec(error.schemaPath);
+    if (!match) continue;
+    const key = unionKey(error, match);
+    const group = groups.get(key) ?? new Map<string, ErrorObject[]>();
+    group.set(match[2]!, [...(group.get(match[2]!) ?? []), error]);
+    groups.set(key, group);
+  }
+  const intended = new Map<string, string | null>();
+  for (const [key, branches] of groups) {
+    const open = [...branches].filter(([, list]) => !list.some((error) => (error.keyword === "const" || error.keyword === "enum") && !isGenerated(error.instancePath)));
+    const candidates = open.length > 0 ? open : [...branches];
+    const fewest = Math.min(...candidates.map(([, list]) => list.length));
+    const best = candidates.filter(([, list]) => list.length === fewest);
+    intended.set(key, best.length === 1 ? best[0]![0] : null);
+  }
+  const result: IssueAttribution = { generated: [], fixed: [] };
+  for (const error of errors) {
+    const issue = describeError(error);
+    const match = BRANCH.exec(error.schemaPath);
+    const verdict = match ? intended.get(unionKey(error, match)) : undefined;
+    // An error of a branch that is not the intended one is not about this Recipe; an ambiguous one goes to the Agent.
+    if (match && verdict !== undefined && verdict !== null && verdict !== match[2]) continue;
+    const ambiguous = match !== null && verdict === null;
+    const noise = COMBINATORS.has(error.keyword) && isAncestor(error.instancePath);
+    (isGenerated(error.instancePath) || ambiguous || noise ? result.generated : result.fixed).push(issue);
+  }
+  return result;
+}
 
 const OPTIONS = { strict: false, allErrors: true, validateFormats: false, coerceTypes: false, removeAdditional: false, useDefaults: false } as const;
 
@@ -82,7 +141,7 @@ function describeError(error: ErrorObject): RecipeIssue {
  * `injected` are JSON Pointers of arguments OpenGroow adds at submission (the idempotency key): a schema that requires one
  * does not make the Recipe invalid for not holding it.
  */
-export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, options: { injected?: readonly string[] } = {}): SchemaCheck {
+export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, options: { injected?: readonly string[]; resolved?: boolean; generated?: readonly string[] } = {}): SchemaCheck {
   if (typeof schema !== "object" || schema === null) return { ok: false, kind: "error", message: "The Effective Tool Schema is not a JSON Schema object" };
   const ajv = instanceFor(schema);
   if (!ajv) return { ok: false, kind: "error", message: `Unsupported JSON Schema dialect "${String((schema as { $schema?: unknown }).$schema)}": only Draft-07 and 2020-12 are supported` };
@@ -94,7 +153,8 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
     return { ok: false, kind: "error", message: `The Effective Tool Schema cannot be compiled: ${err instanceof Error ? err.message : String(err)}` };
   }
   try {
-    const markers = findMarkers(recipe).filter((marker) => marker.pointer !== "");
+    // `resolved`: the arguments hold generated values, and nothing in them is a marker even if it looks like one.
+    const markers = options.resolved === true ? [] : findMarkers(recipe).filter((marker) => marker.pointer !== "");
     const fillers = new Map<string, unknown>(markers.map((marker) => [marker.pointer, null]));
     const underMarker = (path: string) => markers.some((marker) => path === marker.pointer || path.startsWith(`${marker.pointer}/`));
     const isAncestor = (path: string) => markers.some((marker) => path === "" || marker.pointer.startsWith(`${path}/`));
@@ -132,7 +192,8 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
       seen.add(key);
       return true;
     });
-    return { ok: false, kind: "rejected", issues: issues.slice(0, 30) };
+    const attribution = options.generated === undefined ? undefined : attribute(issues0.map(({ error }) => error), options.generated);
+    return { ok: false, kind: "rejected", issues: issues.slice(0, 30), ...(attribution === undefined ? {} : { attribution }) };
   } finally {
     ajv.removeSchema(schema);
   }

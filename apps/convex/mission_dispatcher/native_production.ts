@@ -1,10 +1,13 @@
 import { findMarkers } from "@opengroow/agent-templates/recipe-markers";
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
+import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
 import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
 import { decideProductionFailure, type ProductionFailureDecision } from "./production.js";
+import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
+import { fenceFor } from "./context_providers.js";
 
-// The pure parts of the native production pipeline (ADR-094, #283): the Production Manifest of a version 4 Mission type is the
-// complete native arguments of the produce tool. Nothing here calls an MCP or reads the database.
+// The pure parts of the native production pipeline (ADR-094, #283, #286): the Production Manifest of a version 4 Mission type
+// is the complete native arguments of the produce tool. Nothing here calls an MCP or reads the database.
 
 /** The JSON Pointer of the idempotency argument: the declaration may name a top-level argument or give a pointer. */
 export function idempotencyPointer(argument: string): string {
@@ -26,10 +29,21 @@ export function withIdempotencyKey(args: Record<string, unknown>, argument: stri
 
 export type NativeArguments = { ok: true; arguments: Record<string, unknown> } | { ok: false; problem: string };
 
+/** The `generate` markers of a Technical Recipe, in document order (a `recipeRef` marker is refused: see `recipeReferenceProblem`). */
+export function generateMarkers(technicalRecipe: Record<string, unknown>) {
+  return findMarkers(technicalRecipe).filter((marker) => marker.pointer !== "" && marker.kind === "generate");
+}
+
+/** Why a Recipe holding a Recipe Reference cannot be run, or undefined. References are not resolved by this programme step. */
+export function recipeReferenceProblem(technicalRecipe: Record<string, unknown>): string | undefined {
+  const references = findMarkers(technicalRecipe).filter((marker) => marker.kind === "recipeRef");
+  if (references.length === 0) return undefined;
+  return `the Technical Recipe holds a Recipe Reference at ${references.map((marker) => marker.pointer || "/").join(", ")}: Recipe References are not supported yet. Replace it with a fixed or a generated value`;
+}
+
 /**
- * The complete native arguments of a production: the Technical Recipe with the idempotency key at the declared argument (when the
- * Template declares one). Every marker must be resolved by now; fixed values are the only ones this step knows, so one that
- * remains makes the arguments unusable and is named by its JSON Pointer.
+ * The complete native arguments of a Recipe WITHOUT generated value: the Technical Recipe with the idempotency key at the
+ * declared argument (when the Template declares one). A marker that remains is named by its JSON Pointer.
  */
 export function buildNativeArguments(technicalRecipe: Record<string, unknown>, idempotency: { argument: string; key: string } | undefined): NativeArguments {
   const unresolved = findMarkers(technicalRecipe).filter((marker) => marker.pointer !== "");
@@ -37,6 +51,67 @@ export function buildNativeArguments(technicalRecipe: Record<string, unknown>, i
     return { ok: false, problem: `the Technical Recipe still holds ${unresolved.length === 1 ? "an unresolved marker" : "unresolved markers"} at ${unresolved.map((marker) => marker.pointer).join(", ")}: a value that is not fixed has no value yet` };
   }
   return { ok: true, arguments: idempotency ? withIdempotencyKey(technicalRecipe, idempotency.argument, idempotency.key) : structuredClone(technicalRecipe) };
+}
+
+export type ResolvedArguments = { ok: true; arguments: Record<string, unknown> } | { ok: false; problems: string[] };
+
+function setAtPointer(target: Record<string, unknown>, pointer: string, value: unknown): void {
+  const tokens = pointer.slice(1).split("/").map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
+  let parent: unknown = target;
+  for (const token of tokens.slice(0, -1)) parent = (parent as Record<string, unknown>)[token];
+  (parent as Record<string, unknown>)[tokens[tokens.length - 1]!] = value;
+}
+
+/**
+ * Resolves the generated values into the Recipe, in a SINGLE PASS: the markers are those of the Recipe as stored, each one
+ * is replaced by the Agent's entry, and what was inserted is never searched again (a generated value that looks like a
+ * marker stays data). `content` is the flat map `{ "<JSON Pointer>": value }` the Agent wrote. A missing entry, an extra
+ * one, a pointer that is not a marker and an attempt to change a fixed value are all refused, each with its own message.
+ * The Recipe and the content are never modified.
+ */
+export function resolveGeneratedValues(technicalRecipe: Record<string, unknown>, content: Record<string, unknown>): ResolvedArguments {
+  const markers = generateMarkers(technicalRecipe);
+  const known = new Set(markers.map((marker) => marker.pointer));
+  const problems: string[] = [];
+  for (const marker of markers) {
+    if (!Object.prototype.hasOwnProperty.call(content, marker.pointer)) {
+      problems.push(`${marker.pointer}: missing entry. Write the value requested by ${JSON.stringify(String(marker.value.prompt))}`);
+    }
+  }
+  for (const key of Object.keys(content)) {
+    if (known.has(key)) continue;
+    const fixed = key.startsWith("/") ? resolveJsonPointer(technicalRecipe, key) : { found: false as const };
+    problems.push(
+      fixed.found
+        ? `${key}: this is a fixed value of the Recipe, not a generated one. You cannot change it: remove this entry`
+        : `${key}: this is not a generated value of this Recipe (one entry per JSON Pointer listed in the Production section, no other). Remove this entry`,
+    );
+  }
+  if (problems.length > 0) return { ok: false, problems };
+  const resolved = structuredClone(technicalRecipe);
+  for (const marker of markers) setAtPointer(resolved, marker.pointer, structuredClone(content[marker.pointer]));
+  return { ok: true, arguments: resolved };
+}
+
+/** Whether a JSON Pointer of the arguments is at, or under, one of the generated values. */
+export function isGeneratedPath(path: string, markers: readonly string[]): boolean {
+  return markers.some((pointer) => path === pointer || path.startsWith(`${pointer}/`));
+}
+
+/**
+ * The Agent writes again, with the issues, within the Mission's existing correction budget; once it is spent the Run fails
+ * explicitly. `problems` are lines naming a JSON Pointer.
+ */
+export function decideGeneratedValuesRetry(headline: string, problems: string[], state: { retryableFailureCount: number }): ProductionFailureDecision {
+  const budget = decideBoundedRetry({ attempts: state.retryableFailureCount }, { maxAttempts: MAX_RETRYABLE_JOB_FAILURES });
+  if (isRetryDecision(budget)) {
+    return { type: "retryContent", error: [headline, ...problems].join("\n"), details: { issues: problems } };
+  }
+  return {
+    type: "fail",
+    code: "production_content_invalid",
+    message: `The Agent kept writing generated values that could not be used, and its retries ran out. Last problems: ${problems.join("; ")}`,
+  };
 }
 
 /** The external job id of a produce answer, read at the declared JSON Pointer of the tool result (`/structuredContent/...`). */
@@ -58,15 +133,37 @@ export function isUncertainSubmission(err: unknown): boolean {
 }
 
 /**
+ * What to do with the JSON Pointer issues the production service gave for the arguments: when every issue is at or under a
+ * generated value the Agent writes again (within the budget); an issue anywhere else is in a fixed part of the Recipe, which
+ * the Agent cannot change: the Run fails `recipe_invalid` with no Agent retry.
+ */
+export function decideValidationIssues(
+  message: string,
+  issues: Array<{ path: string; problem: string }>,
+  state: { retryableFailureCount: number },
+  generated: readonly string[],
+): ProductionFailureDecision {
+  const listed = issues.map((issue) => `${issue.path}: ${issue.problem}`);
+  if (issues.length > 0 && issues.every((issue) => isGeneratedPath(issue.path, generated))) {
+    return decideGeneratedValuesRetry("The production service refused the generated values. Write them again, fixing every issue (each path is a JSON Pointer into the arguments).", listed, state);
+  }
+  return {
+    type: "fail",
+    code: "recipe_invalid",
+    message: ["The production service refused the arguments of the Recipe", message, ...listed].filter(Boolean).join(": ") + ". Fix the Recipe, then retry.",
+  };
+}
+
+/**
  * What to do with a failed submission of native arguments. Without declared idempotency, an uncertain submission ends the Run
  * `submission_unknown` and is never repeated automatically. A refusal in the error envelope with `errorCategory: validation`
- * is a certain answer: no generated value exists in this step, so it concerns a fixed part of the Recipe (`recipe_invalid`,
- * no Agent retry). Anything else keeps the existing rules.
+ * is a certain answer: issues at or under a generated value go back to the Agent (within the budget), any other issue is a
+ * fixed part of the Recipe (`recipe_invalid`, no Agent retry). Anything else keeps the existing rules.
  */
 export function decideNativeSubmitFailure(
   err: unknown,
   state: { submitAttempts: number; retryableFailureCount: number },
-  options: { idempotent: boolean },
+  options: { idempotent: boolean; generated?: readonly string[] },
 ): ProductionFailureDecision {
   if (!options.idempotent && isUncertainSubmission(err)) {
     return {
@@ -77,27 +174,47 @@ export function decideNativeSubmitFailure(
   }
   const envelope = err instanceof McpToolError ? err.envelope : undefined;
   if (envelope?.errorCategory === "validation") {
-    const issues = (envelope.issues ?? []).map((issue) => `${issue.path ?? "/"}: ${issue.problem ?? "invalid"}`);
-    return {
-      type: "fail",
-      code: "recipe_invalid",
-      message: ["The production service refused the arguments of the Recipe", envelope.message ?? err, ...issues].filter(Boolean).join(": ") + ". Fix the Recipe, then retry.",
-    };
+    const issues = (envelope.issues ?? []).map((issue) => ({ path: issue.path ?? "/", problem: issue.problem ?? "invalid" }));
+    return decideValidationIssues(envelope.message ?? String(err), issues, state, options.generated ?? []);
   }
   return decideProductionFailure(err, state);
 }
 
+export type GeneratedValueRequest = { pointer: string; prompt: string; expectedSchema: unknown };
+
 /**
  * The `Production` section of `context.md` for a version 4 Mission type: OpenGroow builds and submits the production from the
- * Recipe, so the Agent writes no production content, only the text part of the Publishable.
+ * Recipe. The Agent writes only the generated values, as a flat map keyed by JSON Pointer, and the text part of the
+ * Publishable. For each value: its JSON Pointer, its instruction and the schema it is expected to satisfy (the Mission
+ * context is the rest of this file).
  */
-export function renderNativeProductionSection(): string {
-  return [
+export function renderNativeProductionSection(requests: readonly GeneratedValueRequest[] = []): string {
+  const lines = [
     "# Production",
     "",
-    "OpenGroow produces the media of this Mission from the Production Recipe: you write no production content. Do not call any production tool.",
+    "OpenGroow produces the media of this Mission from the Production Recipe. Do not call any production tool. The fixed values of the Recipe are not yours to change: you write only the generated values listed below, using the Mission Brief, the Recipe instructions and the other sections of this file as your context.",
     "",
-    'Write your RunResult as `{ "status": "success", "summary": "...", "content": {}, "publishable": <the text part of the Publishable, when the Publishable section asks for one> }`, or `{ "status": "failed", ... }` when you cannot.',
+  ];
+  if (requests.length === 0) {
+    lines.push('This Recipe has no generated value: write `"content": {}`.', "");
+  } else {
+    lines.push("## Generated values", "");
+    for (const request of requests) {
+      lines.push(`### JSON Pointer ${JSON.stringify(request.pointer)}`, "", `Instruction: ${JSON.stringify(request.prompt)}`, "");
+      if (request.expectedSchema === undefined) {
+        lines.push("Expected schema: none known for this location. Write a value the production tool accepts.", "");
+      } else {
+        const schemaText = JSON.stringify(request.expectedSchema, null, 2);
+        const fence = fenceFor(schemaText);
+        lines.push("Expected schema (the value must be valid against it; when it offers alternatives, pick the one that fits):", "", fence + "json", schemaText, fence, "");
+      }
+    }
+  }
+  lines.push(
+    requests.length === 0
+      ? 'Write your RunResult as `{ "status": "success", "summary": "...", "content": {}, "publishable": <the text part of the Publishable, when the Publishable section asks for one> }`, or `{ "status": "failed", ... }` when you cannot.'
+      : 'Write your RunResult as `{ "status": "success", "summary": "...", "content": { "<JSON Pointer>": <value>, ... }, "publishable": <the text part of the Publishable, when the Publishable section asks for one> }`, or `{ "status": "failed", ... }` when you cannot. `content` is a flat map with exactly one entry per JSON Pointer above (the pointer is the key, the generated value is the entry: any JSON value, an object or an array included, when the schema allows it), no missing entry and no other key. A value that looks like a marker is written as is and is never interpreted.',
     "",
-  ].join("\n");
+  );
+  return lines.join("\n");
 }

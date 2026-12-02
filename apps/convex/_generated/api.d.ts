@@ -111,6 +111,7 @@ import type * as mission_dispatcher_context_providers from "../mission_dispatche
 import type * as mission_dispatcher_decision_log from "../mission_dispatcher/decision_log.js";
 import type * as mission_dispatcher_enqueue_command from "../mission_dispatcher/enqueue_command.js";
 import type * as mission_dispatcher_error_message from "../mission_dispatcher/error_message.js";
+import type * as mission_dispatcher_expected_schema from "../mission_dispatcher/expected_schema.js";
 import type * as mission_dispatcher_external_job_poll_node from "../mission_dispatcher/external_job_poll_node.js";
 import type * as mission_dispatcher_external_job_polling from "../mission_dispatcher/external_job_polling.js";
 import type * as mission_dispatcher_mission_context from "../mission_dispatcher/mission_context.js";
@@ -367,6 +368,7 @@ declare const fullApi: ApiFromModules<{
   "mission_dispatcher/decision_log": typeof mission_dispatcher_decision_log;
   "mission_dispatcher/enqueue_command": typeof mission_dispatcher_enqueue_command;
   "mission_dispatcher/error_message": typeof mission_dispatcher_error_message;
+  "mission_dispatcher/expected_schema": typeof mission_dispatcher_expected_schema;
   "mission_dispatcher/external_job_poll_node": typeof mission_dispatcher_external_job_poll_node;
   "mission_dispatcher/external_job_polling": typeof mission_dispatcher_external_job_polling;
   "mission_dispatcher/mission_context": typeof mission_dispatcher_mission_context;
