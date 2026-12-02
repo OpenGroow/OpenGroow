@@ -2,6 +2,8 @@
 
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import Ajv2020 from "ajv/dist/2020.js";
+import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
+import { withIdempotencyKey } from "./mission_dispatcher/native_production.js";
 import { findMarkers } from "@opengroow/agent-templates/recipe-markers";
 
 // Ajv validation of a Technical Recipe against an Effective Tool Schema (ADR-094, #282). This file is "use node": Ajv builds
@@ -159,10 +161,19 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
     const underMarker = (path: string) => markers.some((marker) => path === marker.pointer || path.startsWith(`${marker.pointer}/`));
     const isAncestor = (path: string) => markers.some((marker) => path === "" || marker.pointer.startsWith(`${path}/`));
 
+    // Ajv must see the injected property when it chooses a oneOf branch. Filtering
+    // a missing-key error afterwards would leave the errors from unrelated branches.
+    let candidate = recipe;
+    for (const pointer of options.injected ?? []) {
+      if (typeof candidate === "object" && candidate !== null && !Array.isArray(candidate) && !resolveJsonPointer(candidate, pointer).found) {
+        candidate = withIdempotencyKey(candidate as Record<string, unknown>, pointer, "0".repeat(32));
+      }
+    }
+
     let errors: ErrorObject[] = [];
     for (let attempt = 0; attempt <= 6; attempt += 1) {
       // Without a marker the original is validated as it is; with markers, a copy holding the stand-ins.
-      validate(markers.length === 0 ? recipe : withFillers(recipe, fillers));
+      validate(markers.length === 0 ? candidate : withFillers(candidate, fillers));
       errors = validate.errors ? [...validate.errors] : [];
       let changed = false;
       for (const error of errors) {
@@ -182,8 +193,7 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
     const reported = concerned
       ? kept.filter((error) => !(COMBINATORS.has(error.keyword) && isAncestor(error.instancePath)) && !/\/(oneOf|anyOf)\/\d+\//.test(error.schemaPath))
       : kept;
-    const injected = new Set(options.injected ?? []);
-    const issues0 = reported.map((error) => ({ error, issue: describeError(error) })).filter(({ error, issue }) => !(error.keyword === "required" && injected.has(issue.path)));
+    const issues0 = reported.map((error) => ({ error, issue: describeError(error) }));
     if (issues0.length === 0) return { ok: true };
     const seen = new Set<string>();
     const issues = issues0.map(({ issue }) => issue).filter((issue) => {

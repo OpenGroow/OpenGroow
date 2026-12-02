@@ -484,6 +484,9 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("gene
     await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
     const context = await contextOf(t, missionId);
 
+    expect(context).toContain("top-level `publishable`");
+    expect(context).not.toContain("`artifact.publishable`");
+    expect(context).not.toContain('"videoUrl"');
     expect(context).toContain("# Production");
     expect(context).toContain("Announce the spring launch.");
     for (const pointer of Object.keys(scenario.values)) {

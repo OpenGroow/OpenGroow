@@ -41,6 +41,20 @@ describe("the idempotency key", () => {
     expect(pathsOf(checkRecipeAgainstSchema(produce.inputSchema, recipe))).toEqual(["/idempotencyKey"]);
     expect(checkRecipeAgainstSchema(produce.inputSchema, recipe, INJECTED).ok).toBe(true);
   });
+
+  it("checks a discriminated union before the Run supplies its key", () => {
+    const branch = (kind: string) => ({
+      type: "object",
+      properties: { kind: { const: kind }, title: { type: "string" }, idempotencyKey: { type: "string" } },
+      required: ["kind", "title", "idempotencyKey"],
+      additionalProperties: false,
+    });
+    const schema = { oneOf: [branch("text"), branch("clip")] };
+    const recipe = { kind: "clip", title: marker() };
+    expect(checkRecipeAgainstSchema(schema, recipe, INJECTED)).toEqual({ ok: true });
+    expect(checkRecipeAgainstSchema(schema, { ...recipe, kind: "other" }, INJECTED).ok).toBe(false);
+    expect(recipe).not.toHaveProperty("idempotencyKey");
+  });
 });
 
 describe("pointers", () => {

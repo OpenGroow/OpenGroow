@@ -1,6 +1,7 @@
 "use node";
 
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
+import { isNativeProduction } from "./recipe_validation_reads.js";
 import { renderPublishableSection } from "./publishable.js";
 import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md.js";
 import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
@@ -479,7 +480,10 @@ export const dispatchPendingRuns = internalAction({
         const { contextMd: baseMd, runMd } = buildMissionContext(mission, run);
         let contextMd = baseMd;
         if (publishDeclaration) {
-          contextMd += renderPublishableSection(publishDeclaration.kind, { require: publishDeclaration.require });
+          contextMd += renderPublishableSection(publishDeclaration.kind, {
+            require: publishDeclaration.require,
+            nativeProduction: !!declaredProduction && !!template && isNativeProduction(template.manifest),
+          });
         }
         if (runContext) {
           contextMd += renderRunContext(runContext, {
