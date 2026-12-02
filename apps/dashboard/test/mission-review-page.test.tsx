@@ -22,6 +22,7 @@ const useMutationMock = vi.fn();
 const routerPushMock = vi.fn();
 const getReviewMock = vi.fn();
 const loadReviewContentMock = vi.fn();
+const refreshProducedVideoMock = vi.fn();
 const loadArticleMarkdownMock = vi.fn();
 const performReviewActionMock = vi.fn();
 
@@ -53,6 +54,7 @@ vi.mock("@convex/_generated/api", () => ({
       getReview: "missions_node.getReview",
       performReviewAction: "missions_node.performReviewAction",
       loadReviewContent: "missions_node.loadReviewContent",
+      refreshProducedVideo: "missions_node.refreshProducedVideo",
     },
     mission_articles: { loadMarkdown: "mission_articles.loadMarkdown" },
     publisher_node: { retryPublication: "publisher_node.retryPublication" },
@@ -132,6 +134,7 @@ describe("MissionReviewContent", () => {
     routerPushMock.mockReset();
     getReviewMock.mockReset();
     loadReviewContentMock.mockReset();
+    refreshProducedVideoMock.mockReset();
     loadArticleMarkdownMock.mockReset();
     performReviewActionMock.mockReset();
 
@@ -141,6 +144,9 @@ describe("MissionReviewContent", () => {
       }
       if (action === "missions_node.loadReviewContent") {
         return loadReviewContentMock;
+      }
+      if (action === "missions_node.refreshProducedVideo") {
+        return refreshProducedVideoMock;
       }
       if (action === "missions_node.performReviewAction") {
         return performReviewActionMock;
@@ -261,6 +267,47 @@ describe("MissionReviewContent", () => {
       const video = preview?.querySelector("video") as HTMLVideoElement | null;
       expect(video?.src).toBe("https://cdn.example.com/v.mp4");
       expect(video?.poster).toBe("https://cdn.example.com/c.png");
+    });
+
+    describe("a video whose signed URL expired", () => {
+      const VIDEO = { kind: "video", videoUrl: "https://cdn.example.com/expired.mp4", caption: "Watch this" };
+      const loadFails = () => {
+        const video = document.querySelector('[data-testid="publishable-video"]') as HTMLVideoElement;
+        return act(async () => {
+          video.dispatchEvent(new Event("error"));
+        });
+      };
+
+      it("asks once for a fresh URL when the video fails to load, and plays it", async () => {
+        refreshProducedVideoMock.mockResolvedValue({ status: "refreshed", url: "https://cdn.example.com/fresh.mp4" });
+        await renderWith(VIDEO);
+        await loadFails();
+
+        expect(refreshProducedVideoMock).toHaveBeenCalledTimes(1);
+        expect(refreshProducedVideoMock).toHaveBeenCalledWith({ missionId: "mission-1" });
+        const video = document.querySelector('[data-testid="publishable-video"]') as HTMLVideoElement;
+        expect(video.src).toBe("https://cdn.example.com/fresh.mp4");
+
+        await loadFails();
+        expect(refreshProducedVideoMock).toHaveBeenCalledTimes(1);
+        expect(document.querySelector('[data-testid="publishable-video-error"]')?.textContent).toContain("could not be loaded");
+      });
+
+      it("says so, and keeps the Review usable, when no fresh URL can be obtained", async () => {
+        refreshProducedVideoMock.mockResolvedValue({ status: "unavailable", message: "This video link has expired, and the production service declares no way to get a new one." });
+        await renderWith(VIDEO);
+        await loadFails();
+
+        expect(document.querySelector('[data-testid="publishable-video-error"]')?.textContent).toContain("link has expired");
+        expect(document.querySelector('[data-testid="review-bar"]')).not.toBeNull();
+      });
+
+      it("says so when the refresh itself throws", async () => {
+        refreshProducedVideoMock.mockRejectedValue(new Error("boom"));
+        await renderWith(VIDEO);
+        await loadFails();
+        expect(document.querySelector('[data-testid="publishable-video-error"]')?.textContent).toContain("boom");
+      });
     });
 
     it("previews an image from its URL", async () => {

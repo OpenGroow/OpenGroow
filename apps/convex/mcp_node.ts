@@ -7,17 +7,43 @@
 
 import { McpToolError, type McpErrorEnvelope } from "./mcp_errors.js";
 
+export type McpContentBlock = { type: string; text?: string; [key: string]: unknown };
+
 type McpToolResponse = {
-  result?: { content?: Array<{ type: string; text?: string }>; isError?: boolean };
+  result?: { content?: McpContentBlock[]; structuredContent?: unknown; isError?: boolean };
   error?: { message?: string };
 };
 
+/** Everything a native MCP answers to `tools/call`. JSON Pointers of a Manifest v4 declaration address `structuredContent`. */
+export type McpToolResult = {
+  /** The answer's `structuredContent`; for a text-only JSON answer, the parsed text block. */
+  structuredContent: unknown;
+  content: McpContentBlock[];
+  isError: boolean;
+};
+
+type McpCallOptions = { headers?: Record<string, string>; signal?: AbortSignal };
+
+/** Historical entry point: the bare structured value of a successful call. */
 export async function callMcpTool(
   serverUrl: string,
   toolName: string,
   toolArgs: Record<string, unknown>,
-  options: { headers?: Record<string, string>; signal?: AbortSignal } = {},
+  options: McpCallOptions = {},
 ): Promise<unknown> {
+  return (await callMcpToolDetailed(serverUrl, toolName, toolArgs, options)).structuredContent;
+}
+
+/**
+ * Calls a tool and keeps `structuredContent`, `content` and `isError`. `isError: true` throws an
+ * `McpToolError` whose `envelope` is the error object (from `structuredContent`, else the parsed text).
+ */
+export async function callMcpToolDetailed(
+  serverUrl: string,
+  toolName: string,
+  toolArgs: Record<string, unknown>,
+  options: McpCallOptions = {},
+): Promise<McpToolResult> {
   const response = await fetch(serverUrl, {
     method: "POST",
     signal: options.signal,
@@ -60,26 +86,34 @@ export async function callMcpTool(
   if (data.error) {
     throw new McpToolError(`MCP tool error in ${toolName}: ${data.error.message ?? JSON.stringify(data.error)}`);
   }
-  const textContent = data.result?.content?.find((c) => c.type === "text");
-  if (!textContent?.text) {
+  const result = data.result;
+  const content = result?.content ?? [];
+  const text = content.find((c) => c.type === "text")?.text;
+  const structured = result?.structuredContent;
+  const hasStructured = structured !== undefined && structured !== null;
+  if (!hasStructured && !text) {
     throw new McpToolError(`MCP tool ${toolName} returned no text content`);
   }
-  if (data.result?.isError) {
-    throw new McpToolError(`MCP tool error in ${toolName}: ${textContent.text}`, {
-      envelope: parseEnvelope(textContent.text),
-    });
+  if (result?.isError) {
+    const envelope = isPlainObject(structured) ? (structured as McpErrorEnvelope) : parseEnvelope(text ?? "");
+    throw new McpToolError(`MCP tool error in ${toolName}: ${text ?? JSON.stringify(structured)}`, { envelope });
   }
+  if (hasStructured) return { structuredContent: structured, content, isError: false };
   try {
-    return JSON.parse(textContent.text) as unknown;
+    return { structuredContent: JSON.parse(text as string) as unknown, content, isError: false };
   } catch {
-    throw new McpToolError(`MCP tool ${toolName} returned non-JSON text: ${textContent.text}`);
+    throw new McpToolError(`MCP tool ${toolName} returned non-JSON text: ${text}`);
   }
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
 function parseEnvelope(text: string): McpErrorEnvelope | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as McpErrorEnvelope;
+    if (isPlainObject(parsed)) return parsed as McpErrorEnvelope;
   } catch {
     // Unreadable: no envelope, classified as terminal.
   }

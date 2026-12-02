@@ -115,8 +115,9 @@ export type Publishable = z.output<typeof publishableSchema>;
  * `imageUrl`, `slideUrls`) is rejected here, it comes from the MCP through
  * `publish.resource` when the External Job completes.
  */
+const videoDraft = videoPublishableSchema.omit({ videoUrl: true, coverUrl: true });
 export const publishableDraftSchema = z.discriminatedUnion("kind", [
-  videoPublishableSchema.omit({ videoUrl: true, coverUrl: true }),
+  videoDraft,
   imageBase.omit({ imageUrl: true, variants: true }),
   carouselBase.omit({ slideUrls: true, variants: true }),
   // An `article` has no text part (the MCP owns all of it, ADR-074). Accepted
@@ -173,9 +174,18 @@ export function publishableForPlatform(
 /** The section of context.md that tells the Agent what to return (ADR-069). */
 export function renderPublishableSection(
   kind: PublishableKind,
-  options: { require?: readonly string[] } = {},
+  options: { require?: readonly string[]; nativeProduction?: boolean } = {},
 ): string {
   const required = options.require ?? [];
+  if (options.nativeProduction && kind === "video") {
+    const schema = z.toJSONSchema(videoDraft);
+    schema.required = [...new Set([...(schema.required ?? []), ...required.filter((key) => Object.keys(videoDraft.shape).includes(key))])];
+    return [
+      "", "## Publishable", "",
+      "Write the text of the video post in the top-level `publishable` field of your RunResult. OpenGroow adds the media when the production finishes.",
+      "", "```json", JSON.stringify(schema, null, 2), "```", "",
+    ].join("\n");
+  }
   if (isMcpOwnedKind(kind)) {
     return [
       "",

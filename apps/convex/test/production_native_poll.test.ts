@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { convexTest } from "convex-test";
+import { internal } from "../_generated/api";
+import schema from "../schema";
+import type { Id } from "../_generated/dataModel";
+import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { NATIVE_SHAPES, stubNativeProductionMcp, type NativeMcpOptions, type NativeShape } from "./helpers/native_production_mcp.helpers";
+import { substituteJobId } from "../mission_dispatcher/native_poll";
+
+// The asynchronous contract of a version 4 production, as the Template declares it (ADR-094, #284). The seam: a Run awaiting
+// its job, polled by the scheduler action against a fake native MCP built from recorded answers. The same tests run over every
+// shape (the native video MCP and the demo video MCP); the engine has no code path per MCP.
+
+const modules = {
+  "../_generated/api.ts": () => import("../_generated/api.js"),
+  "../commands.ts": () => import("../commands.js"),
+  "../commands_node.ts": () => import("../commands_node.js"),
+  "../connect_tickets.ts": () => import("../connect_tickets.js"),
+  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
+  "../events.ts": () => import("../events.js"),
+  "../health.ts": () => import("../health.js"),
+  "../http.ts": () => import("../http.js"),
+  "../instances.ts": () => import("../instances.js"),
+  "../instances_node.ts": () => import("../instances_node.js"),
+  "../missions.ts": () => import("../missions.js"),
+  "../runs.ts": () => import("../runs.js"),
+  "../runs_native_production.ts": () => import("../runs_native_production.js"),
+  "../project_agents.ts": () => import("../project_agents.js"),
+  "../project_agents_node.ts": () => import("../project_agents_node.js"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
+  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
+  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
+  "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
+  "../recipe_validation.ts": () => import("../recipe_validation.js"),
+};
+
+type T = ReturnType<typeof convexTest>;
+type Json = Record<string, unknown>;
+
+const PROJECT = "inst-native-poll";
+const OWNER = "owner-native-poll";
+const TYPE = "render_video";
+const DRAFT = { kind: "video", caption: "Watch this", title: "A clip", tags: ["spring"] };
+
+describe("substituteJobId", () => {
+  it("replaces {jobId} recursively and nothing else", () => {
+    expect(substituteJobId({ id: "{jobId}", nested: [{ ref: "run-{jobId}" }], other: "{runId}", n: 3 }, "j1")).toEqual({
+      id: "j1",
+      nested: [{ ref: "run-j1" }],
+      other: "{runId}",
+      n: 3,
+    });
+  });
+});
+
+describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("following the job of a version 4 production on %s", (_label, shape) => {
+  let restore: () => void;
+  const register = (change: (async: Json) => Json = (a) => a, artifactPath = "/structuredContent/videoUrl") => {
+    restore?.();
+    const production = { ...shape.production, async: change(structuredClone(shape.production.async)), artifactOutputs: [{ path: artifactPath, kind: "video" }] };
+    restore = installTemplateRegistry(
+      [PROJECT],
+      [
+        fixtureTemplate(shape.templateId, {
+          schemaVersion: 4,
+          mcpServers: [{ name: shape.server, transport: "streamable-http", url: "https://video.example.com/mcp" }],
+          missionTypes: [{ type: TYPE, kind: "creative", label: "Render a video", payload: "{}", agentsMd: "render_video.md", production: { server: shape.server, ...production }, publish: { kind: "video" } }],
+        } as never),
+      ],
+    );
+  };
+  beforeEach(() => register());
+  afterEach(() => {
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  /** A Run that submitted its production and awaits the job: the state `markAwaitingJob` leaves. */
+  async function setup(options: NativeMcpOptions = {}) {
+    const t = convexTest(schema, modules);
+    const mcp = stubNativeProductionMcp(shape, options);
+    const { runId, missionId } = await t.run(async (ctx) => {
+      const now = Date.now();
+      await ctx.db.insert("projectAgents", {
+        instanceId: PROJECT, templateId: shape.templateId, workspaceKey: "ws", openclawAgentName: "video", status: "active",
+        mcpServerKeys: [], config: { apiKey: "key-native-poll" }, createdAt: now, updatedAt: now,
+      });
+      const missionId = await ctx.db.insert("missions", {
+        ownerId: OWNER, instanceId: PROJECT, templateId: shape.templateId, type: TYPE, payload: {}, status: "doing", createdAt: now, updatedAt: now,
+      });
+      const runId = await ctx.db.insert("runs", {
+        missionId, ownerId: OWNER, instanceId: PROJECT, templateId: shape.templateId, agentName: "video", sessionKey: `s-${missionId}`,
+        status: "awaiting_job", dispatchedAt: now, createdAt: now, updatedAt: now,
+      });
+      await ctx.db.patch(runId, {
+        mcpJob: { serverName: shape.server, jobId: "job-1", summary: "Submitted.", reviewQuestions: [], jobType: shape.production.produceTool, missionType: TYPE, publishableDraft: DRAFT },
+        production: { manifest: { ...shape.recipe, [shape.production.idempotency.argument]: runId }, submitAttempts: 0, idempotencyKey: runId, fingerprint: "sha256:x" },
+      });
+      return { runId, missionId };
+    });
+    return { t, mcp, runId, missionId };
+  }
+  const poll = (t: T) => t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
+  const runOf = (t: T, runId: Id<"runs">) => t.run(async (ctx) => (await ctx.db.get(runId))!);
+  const code = (run: { errorMessage?: string | undefined }) => run.errorMessage?.split(":")[0];
+  const settle = (t: T, runId: Id<"runs">) => t.run(async (ctx) => ctx.db.patch(runId, { production: { ...(await ctx.db.get(runId))!.production!, retryNotBefore: Date.now() - 1 } }));
+
+  const { poll: pollDeclaration, result: resultDeclaration } = shape.production.async as { poll: { tool: string }; result: { tool: string } };
+
+  it("polls with only {jobId} substituted, reads the result, merges the Publishable and completes as needs_human_review", async () => {
+    const { t, mcp, runId, missionId } = await setup();
+    await poll(t);
+
+    expect(mcp.called(pollDeclaration.tool).map((call) => call.args)).toEqual([{ jobId: "job-1" }]);
+    expect(mcp.called(resultDeclaration.tool).map((call) => call.args)).toEqual([{ jobId: "job-1" }]);
+    expect(mcp.called(shape.production.produceTool)).toEqual([]);
+    const run = await runOf(t, runId);
+    const videoUrl = (shape.answers.result as { videoUrl: string }).videoUrl.replaceAll("{jobId}", "job-1");
+    expect(run.status).toBe("completed");
+    expect(run.result).toMatchObject({
+      status: "needs_human_review",
+      artifact: { kind: "video", external: { service: shape.server, id: "job-1" }, publishable: { ...DRAFT, videoUrl } },
+    });
+    expect((await t.run(async (ctx) => ctx.db.get(missionId)))?.status).toBe("to_validate");
+  });
+
+  it("waits while the job runs, and resumes with a persisted job id without submitting again", async () => {
+    const { t, mcp, runId } = await setup({ outcome: (_job, n) => (n < 3 ? "running" : "completed") });
+    await poll(t);
+    await poll(t);
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+    expect(mcp.called(resultDeclaration.tool)).toEqual([]);
+
+    await poll(t);
+    expect((await runOf(t, runId)).status).toBe("completed");
+    expect(mcp.called(shape.production.produceTool)).toEqual([]);
+  });
+
+  it("leaves the Run waiting when the service cannot be reached, and times it out when its budget is spent", async () => {
+    const { t, runId } = await setup({ pollUnreachable: 2 });
+    await poll(t);
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+
+    await t.run(async (ctx) => ctx.db.patch(runId, { dispatchedAt: 1 }));
+    await poll(t);
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(code(run)).toBe("timeout");
+  });
+
+  it("takes the Artifact Output from the terminal poll answer when no result tool is declared", async () => {
+    register(({ result: _result, ...rest }) => rest, "/structuredContent/videoUrl");
+    const { t, mcp, runId } = await setup({ pollAnswer: { status: "completed", videoUrl: "https://video.example.com/final.mp4" } });
+    await poll(t);
+
+    expect(mcp.called(resultDeclaration.tool)).toEqual([]);
+    expect((await runOf(t, runId)).result).toMatchObject({ artifact: { publishable: { ...DRAFT, videoUrl: "https://video.example.com/final.mp4" } } });
+  });
+
+  describe("a failed job", () => {
+    const failed = (extra: Json) => ({ outcome: (job: string) => (job === "job-1" ? ("failed" as const) : ("completed" as const)), failure: { ...(shape.answers.poll.failed.failure as Json), ...extra } });
+    const withoutRetryFlag = () => {
+      const { isRetryable: _drop, ...rest } = shape.answers.poll.failed.failure as Json;
+      return rest;
+    };
+
+    it("is final, with the failure read generically, when isRetryable is false or absent", async () => {
+      for (const failure of [{ ...(shape.answers.poll.failed.failure as Json), isRetryable: false }, withoutRetryFlag()]) {
+        const { t, mcp, runId } = await setup({ outcome: () => "failed", failure });
+        await poll(t);
+        const run = await runOf(t, runId);
+        expect(run.status).toBe("failed");
+        expect(code(run)).toBe("external_job_failed");
+        expect(run.errorMessage).toContain((shape.answers.poll.failed.failure as { message: string }).message);
+        expect(mcp.called(shape.production.produceTool)).toEqual([]);
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("is retried once under a new idempotency key, same arguments, when isRetryable is true, then completes", async () => {
+      const { t, mcp, runId } = await setup(failed({ isRetryable: true }));
+      mcp.jobs.set(runId, { jobId: "job-1", args: "x" });
+      await poll(t);
+      expect((await runOf(t, runId)).status).toBe("awaiting_job");
+      await settle(t, runId);
+      await poll(t);
+
+      const sent = mcp.called(shape.production.produceTool);
+      expect(sent).toHaveLength(1);
+      const argument = shape.production.idempotency.argument;
+      expect(sent[0]!.args[argument]).toBe(`${runId}:2`);
+      expect({ ...sent[0]!.args, [argument]: undefined }).toEqual({ ...shape.recipe, [argument]: undefined });
+      const run = await runOf(t, runId);
+      expect(run.mcpJob?.jobId).toBe("job-2");
+      expect(run.production?.jobAttempts).toBe(2);
+
+      await poll(t);
+      expect((await runOf(t, runId)).status).toBe("completed");
+    });
+
+    it("is retried a bounded number of times", async () => {
+      const { t, mcp, runId } = await setup({ outcome: () => "failed", failure: { ...(shape.answers.poll.failed.failure as Json), isRetryable: true } });
+      for (let i = 0; i < 12; i += 1) {
+        await poll(t);
+        if ((await runOf(t, runId)).status === "failed") break;
+        await settle(t, runId);
+      }
+      const run = await runOf(t, runId);
+      expect(run.status).toBe("failed");
+      expect(code(run)).toBe("external_job_failed");
+      expect(mcp.called(shape.production.produceTool)).toHaveLength(2);
+    });
+
+    it("is read from an error envelope of the poll tool, and not retried without isRetryable", async () => {
+      const { t, runId } = await setup({ pollRefusal: { isError: true, errorCategory: "not_found", errorCode: "job_not_found", message: "Job not found" } });
+      await poll(t);
+      const run = await runOf(t, runId);
+      expect(code(run)).toBe("external_job_failed");
+      expect(run.errorMessage).toContain("Job not found");
+    });
+  });
+
+  describe("a contract error", () => {
+    it("is raised when the status is missing from the poll answer", async () => {
+      const { t, runId } = await setup({ pollAnswer: { jobId: "job-1" } });
+      await poll(t);
+      const run = await runOf(t, runId);
+      expect(run.status).toBe("failed");
+      expect(code(run)).toBe("production_contract_error");
+      expect(run.errorMessage).toContain("/structuredContent/status");
+    });
+
+    it("is raised when the Artifact Output pointer finds nothing in the result", async () => {
+      const { t, runId } = await setup({ resultAnswer: { jobId: "job-1" } });
+      await poll(t);
+      const run = await runOf(t, runId);
+      expect(code(run)).toBe("production_contract_error");
+      expect(run.errorMessage).toContain("/structuredContent/videoUrl");
+    });
+
+    it("is raised when the Artifact Output is not a string", async () => {
+      const { t, runId } = await setup({ resultAnswer: { videoUrl: 42 } });
+      await poll(t);
+      expect(code(await runOf(t, runId))).toBe("production_contract_error");
+    });
+  });
+
+  it("fails an invalid Publishable (the video merged with a draft the kind refuses) instead of reaching review", async () => {
+    const { t, runId } = await setup();
+    await t.run(async (ctx) => {
+      const run = (await ctx.db.get(runId))!;
+      await ctx.db.patch(runId, { mcpJob: { ...run.mcpJob!, publishableDraft: { kind: "video" } } });
+    });
+    await poll(t);
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    expect(code(run)).toBe("external_job_poll_failed");
+  });
+});

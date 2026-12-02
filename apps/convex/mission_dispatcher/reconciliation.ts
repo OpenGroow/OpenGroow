@@ -1,5 +1,5 @@
 import { decideBoundedRetry, isRetryDecision, isTerminalDecision } from "@opengroow/reliability";
-import { isMcpOwnedKind } from "@opengroow/agent-templates";
+import { isMcpOwnedKind, type MissionTypeProduction } from "@opengroow/agent-templates";
 import type { Id } from "../_generated/dataModel.js";
 import {
   runResultSchema,
@@ -86,7 +86,7 @@ export type ReconcileDecision =
   // stores it on the Run and submits it. The content is data, never logged (only its arrival).
   | {
       type: "submitProduction";
-      production: { server: string; produceTool: string };
+      production: MissionTypeProduction;
       content: Record<string, unknown>;
       summary: string;
       publishableDraft?: unknown;
@@ -285,7 +285,7 @@ export function decideReconciliation(
     /** The Mission type's `publish` declaration, when it has one (ADR-069). */
     publish?: { kind: string; require?: readonly string[]; targets?: readonly string[]; resource?: unknown };
     /** The Mission type's `production` declaration (ADR-092): the Agent then writes content, not a job pointer. */
-    production?: { server: string; produceTool: string };
+    production?: MissionTypeProduction;
     retryableFailureCount: number;
   },
 ): ReconcileDecision {

@@ -83,6 +83,9 @@ importers:
       '@opengroow/reliability':
         specifier: workspace:*
         version: link:../../packages/reliability
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
       better-auth:
         specifier: 1.5.3
         version: 1.5.3(next@16.2.9(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@1.6.1(@edge-runtime/vm@5.0.0)(@types/node@22.20.0)(jsdom@26.1.0)(lightningcss@1.32.0))
