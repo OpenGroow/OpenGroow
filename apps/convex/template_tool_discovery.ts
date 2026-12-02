@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
-import type { AgentManifest } from "@opengroow/agent-templates/types";
+import { markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
+import type { AgentManifest, BundledRecipe } from "@opengroow/agent-templates/types";
 import { internal } from "./_generated/api.js";
 import type { ActionCtx } from "./_generated/server.js";
 import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
@@ -77,6 +78,38 @@ export async function discoverServers(
   return outcomes;
 }
 
+/** The effective input schema (override first) of a tool, parsed; `undefined` when it is not valid JSON. */
+const effectiveInputSchema = (tool: DiscoveredServerTools["tools"][number]): unknown => {
+  try {
+    return JSON.parse(tool.override?.inputSchemaJson ?? tool.inputSchemaJson);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * A Bundled Recipe marker (`{type: generate, prompt}` / `{type: recipeRef, ref}`) is only unambiguous where the produce
+ * tool's Effective Tool Schema does not also accept a literal object of that shape (ADR-094, #268). Checked at install,
+ * where both are known; refuses the install with the Mission type, the recipe and a JSON Pointer, before any write.
+ * Step 1 scope: marker locations only. Validating a whole Recipe against the schema and resolving markers is step 2.
+ */
+export function assertRecipeMarkersUnambiguous(manifest: AgentManifest, recipes: readonly BundledRecipe[], tools: readonly DiscoveredServerTools[]): void {
+  for (const recipe of recipes) {
+    if (recipe.technicalRecipe === undefined) continue;
+    const production = manifest.missionTypes?.find((missionType) => missionType.type === recipe.missionType)?.production as { server?: string; produceTool?: string } | undefined;
+    const tool = tools.find((server) => server.server === production?.server)?.tools.find((candidate) => candidate.name === production?.produceTool);
+    if (!tool) continue;
+    const ambiguity = markerLiteralAmbiguity(effectiveInputSchema(tool), recipe.technicalRecipe);
+    if (ambiguity) {
+      throw fail({
+        code: "mcp_discovery_failed",
+        retryable: false,
+        message: `missionTypes["${recipe.missionType}"].recipes["${recipe.id}"]: technicalRecipe ${ambiguity.message}`,
+      });
+    }
+  }
+}
+
 /** The part of an outcome that is recorded: the state, never the tools. */
 export const toServerState = ({ tools: _tools, ...state }: ServerOutcome): ServerState => state;
 
@@ -99,7 +132,7 @@ const refusal = (outcome: ServerOutcome) =>
  * install before anything is written, unless `skipUnchanged` and the declaration is unchanged since the last record: saving never fails on that.
  */
 export async function discoverPackageTools(ctx: ActionCtx, projectId: string, files: readonly PackageFile[], options: { skipUnchanged?: boolean } = {}): Promise<PackageDiscovery> {
-  const { manifest, templateId } = await validatePackage(files);
+  const { manifest, templateId, recipes } = await validatePackage(files);
   const digests = await declarationDigests(manifest, files);
   if (digests.size === 0) return { discovered: [], states: [] };
   const known = await ctx.runQuery(internal.mcp_discovery_state.discoveryContext, { instanceId: projectId, templateId });
@@ -114,6 +147,8 @@ export async function discoverPackageTools(ctx: ActionCtx, projectId: string, fi
   const outcomes = await discoverServers(manifest, files, { apiKey: known.apiKey, only: stale });
   const refused = outcomes.find((outcome) => (outcome.state === "unreachable" || outcome.state === "invalid_answer" || outcome.state === "tool_missing") && !recordedFor(outcome.server));
   if (refused) throw refusal(refused);
+  // Both the Effective Tool Schema and the package recipes are known here: the marker check runs now, before any write.
+  assertRecipeMarkersUnambiguous(manifest, recipes, readyTools(outcomes));
   const kept = outcomes.filter((outcome) => outcome.state !== "unreachable" && outcome.state !== "invalid_answer" && outcome.state !== "tool_missing");
   return { discovered: readyTools(kept), states: kept.map(toServerState) };
 }

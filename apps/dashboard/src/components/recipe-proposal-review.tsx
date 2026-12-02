@@ -204,7 +204,7 @@ export function RecipeProposalReview({
           // A Mission type produced through an MCP: the production server validates the Technical Recipe before anything is created.
           const result = await createFromProposal({
             instanceId, proposalRunId: generation.runId as Id<"runs">, templateId: fields.templateId, missionType: fields.missionType, name: fields.name,
-            description: fields.description, technicalRecipe: JSON.stringify(proposal.technicalRecipe), instructions: fields.instructions, constraints: fields.constraints,
+            description: fields.description, technicalRecipe: proposal.technicalRecipe, instructions: fields.instructions, constraints: fields.constraints,
           });
           if (!result.ok) throw new Error(`The production server did not accept this recipe, nothing was saved: ${result.message}`);
           return;

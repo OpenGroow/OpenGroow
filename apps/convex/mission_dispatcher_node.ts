@@ -1,5 +1,6 @@
 "use node";
 
+import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { renderPublishableSection } from "./publishable.js";
 import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md.js";
 import { flattenRequirementFields, GENERIC_PRODUCTION_SCHEMA_VERSION, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
@@ -285,10 +286,15 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       return;
     case "persistRecipeProposal":
       // The proposal's Technical Recipe is validated by the production MCP here, in an action, never in a mutation.
+      // A key Convex cannot store would be refused by the transport of this very call: it is reported first, and the
+      // recipe leaves the envelope (MVP limitation of the storage, ADR-094).
+      const envelope = decision.envelope as Record<string, unknown> | undefined;
+      const keyProblem = technicalRecipeKeyProblem(envelope?.technicalRecipe);
       await ctx.runAction(internal.recipe_generation_node.persistProposal, {
         runId: state.runId,
         result: { status: "success", summary: "Recipe Generation result received" },
-        envelope: decision.envelope,
+        envelope: keyProblem ? { ...envelope, technicalRecipe: undefined } : decision.envelope,
+        ...(keyProblem ? { keyProblem } : {}),
       });
       return;
     case "markFailed": {

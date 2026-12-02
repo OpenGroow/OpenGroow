@@ -17,7 +17,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = { "generation.start"
 let generations: unknown[];
 
 const GOOD = { scenes: [{ layout: "full" }] };
-const LATEST = { version: 2, technicalRecipe: JSON.stringify(GOOD), instructions: "Be calm", constraints: ["No dialogue"], createdAt: 1, validation: { status: "accepted", schemaVersion: "1", validatedAt: 1 }, usable: true };
+const LATEST = { version: 2, technicalRecipe: GOOD, instructions: "Be calm", constraints: ["No dialogue"], createdAt: 1, validation: { status: "accepted", schemaVersion: "1", validatedAt: 1 }, usable: true };
 const RECIPE = { _id: "rec-1", templateId: "@example/video", missionType: "create_letter_video", name: "Reel", description: "d", origin: "custom", production: true, latest: LATEST };
 
 vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
@@ -112,7 +112,7 @@ describe("Modify with AI in the Recipe Editor", () => {
     await press("Load the proposal into the editor");
     await act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
     expect(actions["validation.save"]).toHaveBeenCalledWith({
-      instanceId: "p1", recipeId: "rec-1", technicalRecipe: JSON.stringify({ scenes: [] }), instructions: "Be calm and brief", constraints: ["No dialogue", "Short"],
+      instanceId: "p1", recipeId: "rec-1", technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"],
     });
   });
 

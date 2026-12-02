@@ -266,10 +266,13 @@ const runSharedFields = {
 };
 
 /**
- * A Technical Recipe (ADR-092, ADR-094): the production MCP's own JSON object, stored as JSON text (canonical, see
- * technical_recipe.ts) because its fixed values are native tool arguments whose keys (`_meta`, `$ref`) Convex may refuse.
+ * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written, as a native Convex object.
+ * OpenGroow never reads inside it, so only its being an object is a rule here. Known MVP limitation of OpenGroow's
+ * storage (not of MCP): Convex refuses a field name that starts with `$` or `_`, so such a key is refused early, with
+ * a JSON Pointer, before any function stores it (findUnstorableKey in agent-templates). The tool schemas, which
+ * legitimately hold `$ref` / `$defs`, are stored as JSON text instead (mcpToolSchemas).
  */
-export const technicalRecipeV = v.string();
+export const technicalRecipeV = v.record(v.string(), v.any());
 
 /** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
 export const validationIssuesV = v.optional(v.array(v.any()));

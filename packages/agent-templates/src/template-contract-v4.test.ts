@@ -32,6 +32,30 @@ const refusals = (files: PackageFile[]) => {
   return reader;
 };
 
+describe("Template contract v4: a Technical Recipe Convex can store", () => {
+  it.each([
+    ["a leading underscore", "_x"],
+    ["a leading dollar", "$ref"],
+    ["a non-ASCII key", "caf\u00e9"],
+  ])("refuses %s in the recipe, naming the recipe file and a JSON Pointer, identically everywhere", (_label, key) => {
+    const files = edit(fixture(), RECIPE, (t) => t.replace("  style: realistic\n", `  style: realistic\n  options:\n    nested:\n      - ${JSON.stringify(key)}: 1\n`));
+    const reason = refusals(files);
+    expect(reason).toContain(RECIPE);
+    expect(reason).toContain('missionTypes["generate_image"].recipes["product-photo"]');
+    expect(reason).toContain(`technicalRecipe /options/nested/0/${key}: key ${JSON.stringify(key)} cannot be stored by Convex (MVP limitation`);
+  });
+
+  it("refuses an empty key and escapes the JSON Pointer", () => {
+    const files = edit(fixture(), RECIPE, (t) => t.replace("  style: realistic\n", '  style: realistic\n  "a/b~":\n    "": 1\n'));
+    expect(refusals(files)).toContain('technicalRecipe /a~1b~0/: key "" cannot be stored by Convex');
+  });
+
+  it("still accepts the generate marker and keys with an inner underscore", () => {
+    const files = edit(fixture(), RECIPE, (t) => t.replace("  style: realistic\n", "  style: realistic\n  film_grain: 0.2\n"));
+    expect(validatePackage(files).ok).toBe(true);
+  });
+});
+
 describe("Template contract v4: the simple synchronous package", () => {
   it("validates and reads the A.1 package", () => {
     expect(validatePackage(fixture())).toEqual({ ok: true, id: "@example/image-generator", version: "1.0.0" });

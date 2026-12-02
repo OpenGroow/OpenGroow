@@ -7,7 +7,7 @@ import { call, endpointFor, validate, type Issue } from "./recipe_validation_nod
 import { classifyMcpFailure, McpToolError, type McpFailureClass } from "./mcp_errors.js";
 import type { ProvidedResult } from "./provided_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { serializeTechnicalRecipe } from "./technical_recipe.js";
+import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 
 // Provisioning of Provided Recipes (ADR-093, #254): the action half. It reads `list_recipes` of the Template's
 // production server, validates every entry with `validate_recipe`, then hands the complete outcome to one mutation. Any
@@ -19,13 +19,16 @@ type Entry = { id: string; name: string; description: string; technicalRecipe: R
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** Reads the catalogue as the contract gives it, or null when it cannot be read as a whole (never a partial list). */
-function readCatalogue(answer: unknown): { schemaVersion: string; recipes: Entry[] } | null {
+function readCatalogue(answer: unknown): { schemaVersion: string; recipes: Entry[] } | { problem: string } | null {
   if (!isRecord(answer) || typeof answer.schemaVersion !== "string" || answer.schemaVersion === "" || !Array.isArray(answer.recipes)) return null;
   const recipes: Entry[] = [];
   const ids = new Set<string>();
   for (const raw of answer.recipes) {
     if (!isRecord(raw) || typeof raw.id !== "string" || !CATALOGUE_ID.test(raw.id) || ids.has(raw.id)) return null;
     if (typeof raw.name !== "string" || raw.name.trim() === "" || typeof raw.description !== "string" || !isRecord(raw.technicalRecipe)) return null;
+    // A key Convex cannot store (MVP limitation) makes the entry invalid like any other: nothing of the catalogue is applied.
+    const keyProblem = technicalRecipeKeyProblem(raw.technicalRecipe);
+    if (keyProblem) return { problem: `The catalogue recipe "${raw.id}" cannot be stored: ${keyProblem}` };
     if (raw.instructions !== undefined && typeof raw.instructions !== "string") return null;
     if (raw.constraints !== undefined && (!Array.isArray(raw.constraints) || raw.constraints.some((c) => typeof c !== "string"))) return null;
     ids.add(raw.id);
@@ -72,15 +75,16 @@ export const sync = internalAction({
       }
       const catalogue = readCatalogue(answer);
       if (!catalogue) return { ok: false, message: "The production server gave a catalogue that cannot be read", errorClass: "unreadable" };
+      if ("problem" in catalogue) return { ok: false, message: catalogue.problem, errorClass: "unreadable" };
 
       const recipes = [];
       for (const entry of catalogue.recipes) {
         const verdict = await validate(endpoint, entry.technicalRecipe);
         if (!("ok" in verdict)) {
-          recipes.push({ ...entry, technicalRecipe: serializeTechnicalRecipe(verdict.recipe), schemaVersion: verdict.schemaVersion, verdict: { status: "accepted" as const } });
+          recipes.push({ ...entry, technicalRecipe: verdict.recipe, schemaVersion: verdict.schemaVersion, verdict: { status: "accepted" as const } });
         } else if (verdict.kind === "rejected") {
           // The type is not allowed by the Project configuration (or the recipe is refused): available, but incompatible.
-          recipes.push({ ...entry, technicalRecipe: serializeTechnicalRecipe(entry.technicalRecipe), schemaVersion: catalogue.schemaVersion, verdict: { status: "rejected" as const, issues: verdict.issues as Issue[] } });
+          recipes.push({ ...entry, schemaVersion: catalogue.schemaVersion, verdict: { status: "rejected" as const, issues: verdict.issues as Issue[] } });
         } else {
           const errorClass: SyncErrorClass = verdict.kind === "unavailable" ? "transient" : verdict.kind === "stale" ? "schema_version_mismatch" : "other";
           return { ok: false, message: verdict.message, errorClass };

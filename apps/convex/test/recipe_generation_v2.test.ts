@@ -7,7 +7,6 @@ import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
 import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp.helpers";
 import { buildRecipeGenerationRunFile } from "../recipe_generation_run_file";
-import { serializeTechnicalRecipe } from "../technical_recipe";
 
 // Recipe Generation V2 (ADR-092, #244): a proposal carries a complete Technical Recipe, validated by the production MCP in
 // the action that persists it, with the three-try loop; a change request proposes the next Version and never modifies one.
@@ -122,6 +121,16 @@ describe("a proposal with a Technical Recipe", () => {
     expect(await recipes()).toEqual([]);
   });
 
+  it("is retried with the key problem as its reason when the Technical Recipe holds a key Convex cannot store, the MCP never called", async () => {
+    const fake = stubProductionMcp();
+    const first = await started();
+    const keyProblem = 'technicalRecipe /scenes/0/_x: key "_x" cannot be stored by Convex (MVP limitation: a key must not be empty, start with "$" or "_", or hold a character outside printable ASCII)';
+    await t.action(internal.recipe_generation_node.persistProposal, { runId: first, result: SUCCESS, envelope: proposal({ technicalRecipe: undefined }), keyProblem });
+    expect(fake.calls.filter((c) => c.tool === "validate_recipe")).toHaveLength(0);
+    expect(await getRun(first)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("cannot be stored by Convex") });
+    expect((await runs()).find((r) => r._id !== first)).toMatchObject({ status: "pending", recipeGeneration: { tryCount: 2, feedback: expect.stringContaining('"_x"') } });
+  });
+
   it("is accepted on a retry once the Technical Recipe is valid", async () => {
     stubProductionMcp();
     const first = await started();
@@ -182,7 +191,7 @@ describe("changing an existing recipe", () => {
     const { recipeId } = await owner().mutation(api.production_recipes.create, {
       instanceId: INSTANCE, templateId: VIDEO, missionType: TYPE, name: "Reel", description: "", instructions: "Be calm.", constraints: [],
     });
-    await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: serializeTechnicalRecipe(GOOD), instructions: "Be calm.", constraints: [] });
+    await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: GOOD, instructions: "Be calm.", constraints: [] });
     return recipeId;
   }
 
@@ -199,7 +208,7 @@ describe("changing an existing recipe", () => {
   it("saves the accepted change as the next Version, history kept", async () => {
     const recipeId = await recipeWithVersion();
     const before = await versionsOf(recipeId);
-    const next = await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: serializeTechnicalRecipe({ scenes: [] }), instructions: "Shorter", constraints: [] });
+    const next = await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: { scenes: [] }, instructions: "Shorter", constraints: [] });
     expect(next).toMatchObject({ ok: true, version: before.length + 1 });
     expect(await versionsOf(recipeId)).toEqual([...before, expect.objectContaining({ instructions: "Shorter" })]);
   });
@@ -226,13 +235,27 @@ describe("saving a proposal as a new recipe", () => {
     await persist(runId, proposal());
     const saved = await owner().action(api.recipe_generation_node.createFromProposal, {
       instanceId: INSTANCE, proposalRunId: runId, templateId: VIDEO, missionType: TYPE, name: "Example video", description: "d",
-      technicalRecipe: serializeTechnicalRecipe(GOOD), instructions: "Write a calm hook", constraints: ["short"],
+      technicalRecipe: GOOD, instructions: "Write a calm hook", constraints: ["short"],
     });
     expect(saved).toMatchObject({ ok: true, version: 1 });
     const [recipe] = await recipes();
-    expect(await versionsOf(recipe!._id)).toMatchObject([{ version: 1, technicalRecipe: serializeTechnicalRecipe(GOOD) }]);
+    expect(await versionsOf(recipe!._id)).toMatchObject([{ version: 1, technicalRecipe: GOOD }]);
     expect(await t.run((ctx) => ctx.db.query("recipeVersionValidations").collect())).toMatchObject([{ recipeId: recipe!._id, status: "accepted" }]);
     expect(await getRun(runId)).toMatchObject({ recipeId: recipe!._id });
+  });
+
+  it("creates nothing when the Technical Recipe holds a key Convex cannot store, and never calls the production server", async () => {
+    const fake = stubProductionMcp();
+    const runId = await started();
+    await persist(runId, proposal());
+    const validated = fake.calls.filter((c) => c.tool === "validate_recipe").length;
+    const saved = await owner().action(api.recipe_generation_node.createFromProposal, {
+      instanceId: INSTANCE, proposalRunId: runId, templateId: VIDEO, missionType: TYPE, name: "Example video", description: "d",
+      technicalRecipe: { scenes: [{ _meta: {} }] }, instructions: "x", constraints: [],
+    });
+    expect(saved).toMatchObject({ ok: false, kind: "rejected", message: expect.stringContaining('technicalRecipe /scenes/0/_meta: key "_meta" cannot be stored by Convex') });
+    expect(fake.calls.filter((c) => c.tool === "validate_recipe")).toHaveLength(validated);
+    expect(await recipes()).toEqual([]);
   });
 
   it("creates nothing when the production server refuses an edited Technical Recipe", async () => {
@@ -241,7 +264,7 @@ describe("saving a proposal as a new recipe", () => {
     await persist(runId, proposal());
     const saved = await owner().action(api.recipe_generation_node.createFromProposal, {
       instanceId: INSTANCE, proposalRunId: runId, templateId: VIDEO, missionType: TYPE, name: "Example video", description: "d",
-      technicalRecipe: serializeTechnicalRecipe({}), instructions: "x", constraints: [],
+      technicalRecipe: {}, instructions: "x", constraints: [],
     });
     expect(saved).toMatchObject({ ok: false, kind: "rejected" });
     expect(await recipes()).toEqual([]);

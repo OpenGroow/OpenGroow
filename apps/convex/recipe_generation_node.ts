@@ -4,8 +4,8 @@ import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { runResultV } from "./run_result.js";
+import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { technicalRecipeV } from "./schema.js";
-import { parseTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
 import { validateForTarget, type ValidationOutcome } from "./recipe_validation_node.js";
 
@@ -22,11 +22,13 @@ const describeIssue = (issue: { path?: string; problem?: string; expected?: stri
   ].join("");
 
 export const persistProposal = internalAction({
-  args: { runId: v.id("runs"), result: runResultV, envelope: v.any() },
+  // `keyProblem`: the caller found a key Convex cannot store in the proposal's Technical Recipe and removed the recipe from
+  // the envelope (it could not cross a Convex function): the Agent gets the problem as the reason for its next try.
+  args: { runId: v.id("runs"), result: runResultV, envelope: v.any(), keyProblem: v.optional(v.string()) },
   handler: async (ctx, args): Promise<void> => {
     const parsed = args.envelope === undefined ? undefined : parseRecipeResult(args.envelope);
-    let recipeValidation: { issues?: string[]; unavailable?: string } | undefined;
-    if (parsed?.ok && parsed.kind === "proposal" && parsed.proposal.technicalRecipe) {
+    let recipeValidation: { issues?: string[]; unavailable?: string } | undefined = args.keyProblem ? { issues: [args.keyProblem] } : undefined;
+    if (!args.keyProblem && parsed?.ok && parsed.kind === "proposal" && parsed.proposal.technicalRecipe) {
       const { templateId, missionType, technicalRecipe } = parsed.proposal;
       const target = await ctx.runQuery(internal.recipe_validation.generationTarget, { runId: args.runId, templateId, missionType });
       // A target with no production server is refused by the settling mutation, which knows the whole proposal.
@@ -67,11 +69,13 @@ export const createFromProposal = action({
   },
   handler: async (ctx, args): Promise<ValidationOutcome & { recipeId?: string }> => {
     await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId });
-    const verdict = await validateForTarget(ctx, args, parseTechnicalRecipe(args.technicalRecipe));
+    const keyProblem = technicalRecipeKeyProblem(args.technicalRecipe);
+    if (keyProblem) return { ok: false, kind: "rejected", message: keyProblem, issues: [] };
+    const verdict = await validateForTarget(ctx, args, args.technicalRecipe);
     if ("ok" in verdict) return verdict;
     const { proposalRunId, templateId, missionType, name, description, instructions, constraints, instanceId } = args;
     const created: { recipeId: string; version: number } = await ctx.runMutation(internal.recipe_validation.insertValidatedRecipe, {
-      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe: serializeTechnicalRecipe(verdict.recipe), instructions, constraints, schemaVersion: verdict.schemaVersion,
+      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe: verdict.recipe, instructions, constraints, schemaVersion: verdict.schemaVersion,
     });
     return { ok: true, version: created.version, schemaVersion: verdict.schemaVersion, recipeId: created.recipeId };
   },

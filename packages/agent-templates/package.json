@@ -26,7 +26,9 @@
     "./folder-files": "./src/folder-files.ts",
     "./git-archive": "./src/git-archive.ts",
     "./pinned-source": "./src/pinned-source.ts",
-    "./schema-version": "./src/schema-version.ts"
+    "./schema-version": "./src/schema-version.ts",
+    "./technical-recipe-keys": "./src/technical-recipe-keys.ts",
+    "./recipe-markers": "./src/recipe-markers.ts"
   },
   "dependencies": {
     "@opengroow/publisher-sdk": "workspace:*",

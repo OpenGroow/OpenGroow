@@ -148,6 +148,14 @@ describe("Template contract v3: production and technicalRecipe", () => {
     expect(reasonOf(files)).toContain("object");
   });
 
+  it("refuses a Technical Recipe key Convex cannot store, with a JSON Pointer, the recipe file and the Mission type (a new refusal)", () => {
+    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace("instructions:", "  meta:\n    _x: 1\ninstructions:"));
+    const reason = reasonOf(files);
+    expect(reason).toContain('missionTypes["make_clip"].recipes["quick"]');
+    expect(reason).toContain("recipes/make_clip/quick.yml");
+    expect(reason).toContain('technicalRecipe /meta/_x: key "_x" cannot be stored by Convex (MVP limitation');
+  });
+
   it("refuses a technicalRecipe on a Mission type without production", () => {
     const files = editFile(production(), "recipes/write_post/freeform.yml", (t) => `${t}schemaVersion: "1"\ntechnicalRecipe:\n  scenes: []\n`);
     const reason = reasonOf(files);

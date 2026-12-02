@@ -8,18 +8,14 @@ import { pauseForUnavailableRecipe, pauseUntilRecipeValidated } from "./schedule
 import { isRecipeTarget } from "./production_recipe_rules.js";
 import { findSnapshot, toClawFiles } from "./template_registry_store.js";
 import { internal } from "./_generated/api.js";
+import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { isVersionUsable, productionOf } from "./recipe_validation_reads.js";
-import { canonicalTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
 
 // Provisioning of Bundled Recipes (ADR-091): the one idempotent function that makes a Project's recipes match what
 // its current Template version ships. Called by every install path, on applying a staged update, on Agent
 // activation and by the backfill. Creating a Mission never calls it.
 
 export type ProvisionResult = { created: number; versionsAdded: number; becameCustom: number };
-
-/** Two stored Technical Recipes are the same when their canonical serialised forms are: key order never matters. */
-const sameRecipe = (a: string | undefined, b: string | undefined) =>
-  a === undefined || b === undefined ? a === b : canonicalTechnicalRecipe(a) === canonicalTechnicalRecipe(b);
 
 /** Structural equality of two JSON values, key order aside: a Technical Recipe is compared as a value. */
 export function sameJson(a: unknown, b: unknown): boolean {
@@ -33,7 +29,7 @@ export function sameJson(a: unknown, b: unknown): boolean {
 
 export const sameContent = (a: RecipeContent, b: RecipeContent) =>
   (a.prompt ?? "") === (b.prompt ?? "") &&
-  sameRecipe(a.technicalRecipe, b.technicalRecipe) &&
+  sameJson(a.technicalRecipe, b.technicalRecipe) &&
   a.schemaVersion === b.schemaVersion &&
   a.instructions === b.instructions &&
   a.constraints.length === b.constraints.length &&
@@ -55,6 +51,11 @@ export async function provisionBundledRecipes(
   const result: ProvisionResult = { created: 0, versionsAdded: 0, becameCustom: 0 };
   if (!isTemplateVersionRunnable(args.template.manifest)) return result;
   const declared = args.template.recipes ?? [];
+  // The package validation already refuses these; this keeps a recipe Convex cannot store from half-provisioning.
+  for (const recipe of declared) {
+    const keyProblem = technicalRecipeKeyProblem(recipe.technicalRecipe);
+    if (keyProblem) throw new Error(`missionTypes["${recipe.missionType}"].recipes["${recipe.id}"]: ${keyProblem}`);
+  }
 
   // The Project's recipes of this Template: bounded by what the Project and the Template carry.
   const rows = await ctx.db
@@ -66,9 +67,7 @@ export async function provisionBundledRecipes(
 
   for (const recipe of declared) {
     const key = `${recipe.missionType}::${recipe.id}`;
-    // The Technical Recipe is stored as canonical JSON text; the Template package gives it as an object.
-    const { technicalRecipe, ...rest } = recipe;
-    const content = cleanContent({ ...rest, ...(technicalRecipe === undefined ? {} : { technicalRecipe: serializeTechnicalRecipe(technicalRecipe) }) });
+    const content = cleanContent(recipe);
     const existing = bundled.get(key);
     bundled.delete(key);
     if (!existing) {
