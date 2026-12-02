@@ -22,6 +22,7 @@
     "@opengroow/protocol": "workspace:*",
     "@opengroow/publisher-sdk": "workspace:*",
     "@opengroow/reliability": "workspace:*",
+    "ajv": "^8.20.0",
     "better-auth": "1.5.3",
     "convex-helpers": "^0.1.119",
     "zod": "^4.4.3"

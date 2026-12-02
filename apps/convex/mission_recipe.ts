@@ -4,7 +4,7 @@ import type { QueryCtx } from "./_generated/server.js";
 import { isRecipeTarget } from "./production_recipe_rules.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { isVersionUsable, productionOf } from "./recipe_validation_reads.js";
+import { isVersionUsable, latestValidation, productionOf } from "./recipe_validation_reads.js";
 
 // The recipe argument of `missions.create` and the Recipe Snapshot it produces
 // (issue #137, ADR-083). Every check runs before anything is written, so a
@@ -83,6 +83,9 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
           .withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id).eq("version", arg.version!))
           .unique();
   if (!version) throw new Error(`Production Recipe has no version ${arg.version ?? ""}`.trim());
+  // Version 4 (ADR-094, #283): the Effective Tool Schema the version was validated against, pinned for the submission.
+  const validated = await latestValidation(ctx, recipe._id, version.version);
+  const fingerprint = validated?.status === "accepted" ? validated.fingerprint : undefined;
 
   return {
     recipeId: recipe._id,
@@ -92,6 +95,7 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
     // A full copy (ADR-092), so the snapshot still reads when the recipe is deleted and a later Version changes nothing.
     ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: structuredClone(version.technicalRecipe) }),
     ...(version.schemaVersion === undefined ? {} : { schemaVersion: version.schemaVersion }),
+    ...(fingerprint === undefined ? {} : { fingerprint }),
     // A Provided Recipe whose catalogue gave no instructions (#254): its description is the Production Agent's context.
     instructions: version.instructions === "" && recipe.provided !== undefined ? recipe.description : version.instructions,
     constraints: version.constraints,

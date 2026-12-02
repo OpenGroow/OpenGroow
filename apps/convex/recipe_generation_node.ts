@@ -75,8 +75,14 @@ export const createFromProposal = action({
     if ("ok" in verdict) return verdict;
     const { proposalRunId, templateId, missionType, name, description, instructions, constraints, instanceId } = args;
     const created: { recipeId: string; version: number } = await ctx.runMutation(internal.recipe_validation.insertValidatedRecipe, {
-      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe: verdict.recipe, instructions, constraints, schemaVersion: verdict.schemaVersion,
+      instanceId, proposalRunId, templateId, missionType, name, description, technicalRecipe: verdict.recipe, instructions, constraints,
+      ...(verdict.schemaVersion === undefined ? {} : { schemaVersion: verdict.schemaVersion }),
+      ...(verdict.fingerprint === undefined ? {} : { fingerprint: verdict.fingerprint }),
     });
-    return { ok: true, version: created.version, schemaVersion: verdict.schemaVersion, recipeId: created.recipeId };
+    return {
+      ok: true, version: created.version, recipeId: created.recipeId,
+      ...(verdict.schemaVersion === undefined ? {} : { schemaVersion: verdict.schemaVersion }),
+      ...(verdict.fingerprint === undefined ? {} : { fingerprint: verdict.fingerprint }),
+    };
   },
 });

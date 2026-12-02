@@ -153,7 +153,7 @@ async function versionWithValidation(ctx: QueryCtx, version: Doc<"productionReci
   const record = await latestValidation(ctx, version.recipeId, version.version);
   return {
     ...versionView(version),
-    validation: record ? { status: record.status, schemaVersion: record.schemaVersion, validatedAt: record.validatedAt, issues: record.issues } : null,
+    validation: record ? { status: record.status, schemaVersion: record.schemaVersion, fingerprint: record.fingerprint, validatedAt: record.validatedAt, issues: record.issues } : null,
     usable: record?.status === "accepted",
   };
 }

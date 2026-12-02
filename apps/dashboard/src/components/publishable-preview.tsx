@@ -98,6 +98,63 @@ function ArticlePreview({ p, missionId }: { p: Record<string, unknown>; missionI
   );
 }
 
+/**
+ * The produced video. A signed URL can expire (ADR-094, #285): when the video fails to load, ask once for a fresh URL
+ * (the production service's declared result tool, no new production) and play it; otherwise say why it cannot play.
+ */
+function VideoMedia({ src, poster, missionId }: { src: string; poster: string | undefined; missionId: string }) {
+  const refresh = useAction(api.missions_node.refreshProducedVideo);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function onError() {
+    if (asked) {
+      setFailure((current) => current ?? "The video could not be loaded.");
+      return;
+    }
+    setAsked(true);
+    setRefreshing(true);
+    try {
+      const answer = await refresh({ missionId: missionId as Id<"missions"> });
+      if (answer?.status === "refreshed" && httpUrl(answer.url)) setFresh(answer.url);
+      else setFailure(answer?.status === "unavailable" ? answer.message : "This video link has expired and could not be renewed.");
+    } catch (err) {
+      setFailure(`This video link has expired and could not be renewed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      {/* A reel is vertical: keep it to a readable size, centered on black, instead of the full width of the card. */}
+      <div className="flex justify-center overflow-hidden rounded-xl bg-black">
+        <video
+          key={fresh ?? src}
+          controls
+          src={fresh ?? src}
+          poster={poster}
+          className="max-h-[70vh] w-auto max-w-full"
+          data-testid="publishable-video"
+          onError={() => void onError()}
+        />
+      </div>
+      {refreshing && (
+        <p className="m-0 text-sm text-muted-foreground" data-testid="publishable-video-refreshing">
+          Renewing the video link...
+        </p>
+      )}
+      {failure && (
+        <p className="m-0 text-sm text-status-warning" role="alert" data-testid="publishable-video-error">
+          {failure}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PublishablePreview({ publishable, missionId }: PreviewProps) {
   if (!publishable || typeof publishable !== "object") return null;
   const p = publishable as Record<string, unknown>;
@@ -132,20 +189,7 @@ export function PublishablePreview({ publishable, missionId }: PreviewProps) {
   if (kind === "video") {
     const src = httpUrl(p.videoUrl);
     const poster = httpUrl(p.coverUrl) ?? undefined;
-    if (src) {
-      // A reel is vertical: keep it to a readable size, centered on black, instead of the full width of the card.
-      media = (
-        <div className="flex justify-center overflow-hidden rounded-xl bg-black">
-          <video
-            controls
-            src={src}
-            poster={poster}
-            className="max-h-[70vh] w-auto max-w-full"
-            data-testid="publishable-video"
-          />
-        </div>
-      );
-    }
+    if (src) media = <VideoMedia src={src} poster={poster} missionId={missionId} />;
   } else if (kind === "image") {
     media = imageMedia(p.imageUrl);
   } else if (kind === "carousel") {

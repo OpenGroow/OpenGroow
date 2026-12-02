@@ -8,6 +8,7 @@ import type { ReconcileDecision } from "./reconciliation.js";
 import type { ReconcileRun } from "./reconcile_apply_node.js";
 import type { RunParent } from "../run_parent.js";
 import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
+import { isNativeProduction } from "../recipe_validation_reads.js";
 import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import { getTemplateRegistry, runTemplateVersion } from "../template_registry.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
@@ -20,6 +21,8 @@ import {
   snapshotSchemaVersion,
 } from "./production.js";
 import { fetchContentSchema, submitProductionManifest } from "./production_node.js";
+import { handleProductionSubmitFailure } from "./production_submit_failure_node.js";
+import { dispatchNativeProduction, submitNativeProduction } from "./native_production_node.js";
 
 // The Production Manifest pipeline of the dispatcher (ADR-092): the Content Schema at dispatch, and the submission of
 // the Agent's content at reconciliation. Every MCP call is here, in an action.
@@ -49,10 +52,14 @@ export type ProductionDispatch =
 export async function dispatchProductionContext(
   ctx: ActionCtx,
   runId: Id<"runs">,
-  mission: { instanceId: string; templateId: string; recipeSnapshot?: Snapshot | null | undefined },
+  mission: { instanceId: string; templateId: string; type: string; recipeSnapshot?: Snapshot | null | undefined },
   template: AgentTemplate,
   production: MissionTypeProduction,
 ): Promise<ProductionDispatch> {
+  // A version 4 Mission type runs on the native contract (ADR-094): no Content Schema is asked of the MCP.
+  if (isNativeProduction(template.manifest)) {
+    return await dispatchNativeProduction(ctx, runId, mission, production);
+  }
   const snapshot = mission.recipeSnapshot;
   const fail = async (code: string, message: string): Promise<ProductionDispatch> => {
     await ctx.runMutation(internal.runs.markFailed, { runId, code, message });
@@ -108,13 +115,18 @@ export async function submitProduction(
     });
     return;
   }
+  const template = await getTemplateRegistry(ctx).resolve(run.instanceId, run.templateId, runTemplateVersion(run));
+  if (!template) throw new Error(`Template not found: ${run.templateId}`);
+  // A version 4 Mission type runs on the native contract (ADR-094, #283).
+  if (isNativeProduction(template.manifest)) {
+    await submitNativeProduction(ctx, run, runId, decision, snapshot, template, state);
+    return;
+  }
   const schemaVersion = snapshotSchemaVersion(snapshot);
   if (schemaVersion === undefined) {
     await ctx.runMutation(internal.runs.markFailed, { runId, code: "schema_version_missing", message: SCHEMA_VERSION_MISSING });
     return;
   }
-  const template = await getTemplateRegistry(ctx).resolve(run.instanceId, run.templateId, runTemplateVersion(run));
-  if (!template) throw new Error(`Template not found: ${run.templateId}`);
 
   const manifest = await ctx.runMutation(internal.runs.storeProductionManifest, {
     runId,
@@ -162,43 +174,4 @@ async function recordStaleOnVersionMismatch(ctx: ActionCtx, snapshot: Snapshot |
     version: snapshot.version,
     schemaVersion: supported,
   });
-}
-
-/**
- * A failed submission, by class of failure (ADR-092 section 5). Only invalid content runs the Agent again; a transient
- * failure leaves the Run `running` so the next tick submits the same stored manifest; everything else fails the Run.
- */
-async function handleProductionSubmitFailure(
-  ctx: ActionCtx,
-  runId: Id<"runs">,
-  claimedAt: number,
-  err: unknown,
-  state: { parent: RunParent; retryableFailureCount: number },
-): Promise<void> {
-  let submitAttempts = 0;
-  if (classifyMcpFailure(err) === "transient") {
-    // Counts the failure and releases the lease. Null: this submitter's lease is gone, another tick owns the Run.
-    const counted = await ctx.runMutation(internal.runs.recordProductionSubmitFailure, { runId, claimedAt });
-    if (counted === null) return;
-    submitAttempts = counted;
-  }
-  const decision = decideProductionFailure(err, { submitAttempts, retryableFailureCount: state.retryableFailureCount });
-  switch (decision.type) {
-    case "retrySubmit":
-      return;
-    case "retryContent":
-      await ctx.runMutation(internal.runs.markResumed, { runId, intermediateResult: undefined });
-      if (state.parent.kind === "mission") {
-        await ctx.runMutation(internal.missions.resumeMissionAfterRetryableFailure, {
-          missionId: state.parent.missionId,
-          jobType: undefined,
-          error: decision.error,
-          details: decision.details,
-        });
-      }
-      return;
-    case "fail":
-      await ctx.runMutation(internal.runs.markFailed, { runId, code: decision.code, message: decision.message });
-      return;
-  }
 }

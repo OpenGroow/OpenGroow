@@ -39,7 +39,11 @@ function describeJobError(error: JobError | undefined): string {
 }
 
 function retryDelayMs(error: JobError | undefined): number {
-  const seconds = error?.retry?.afterSeconds;
+  return boundedRetryDelayMs(error?.retry?.afterSeconds);
+}
+
+/** The delay before a new attempt for a server hint in seconds (also used by the version 4 poller). */
+export function boundedRetryDelayMs(seconds: number | undefined): number {
   const wanted = typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1000 : MIN_PRODUCTION_RETRY_DELAY_MS;
   return Math.min(MAX_PRODUCTION_RETRY_DELAY_MS, Math.max(MIN_PRODUCTION_RETRY_DELAY_MS, wanted));
 }

@@ -1,0 +1,148 @@
+"use node";
+
+import type { ActionCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import { publishDeclarationFor } from "@opengroow/agent-templates";
+import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
+import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
+import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
+import { loadProjectAgentApiKey, type JobRun } from "./awaiting_job.js";
+import { callNativeProductionTool, type Endpoint } from "./production_node.js";
+import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production_poll_node.js";
+import { mergePublishResource } from "./publish_resource.js";
+import { jobIdOf, withIdempotencyKey } from "./native_production.js";
+import {
+  ARTIFACT_KIND_FIELD,
+  PRODUCTION_CONTRACT_ERROR,
+  describeFailure,
+  failureInfoOf,
+  readArtifactOutput,
+  readPollStatus,
+  substituteJobId,
+  type FailureInfo,
+  type ToolAnswer,
+} from "./native_poll.js";
+import type { PollDecision } from "./external_job_polling.js";
+
+// Following the job of a version 4 production (ADR-094, #284), on the same infrastructure as version 3: the scheduler tick, the
+// run timeout, the bounded retry. What the Template declares (`production.async`) drives every call and every reading.
+
+const contractError = (message: string): PollDecision => ({ type: "markFailed", code: PRODUCTION_CONTRACT_ERROR, message: `The production service broke its declared contract: ${message}` });
+
+/**
+ * The Run is reviewed from its `publishable` when the Mission type declares `publish`: the Artifact Output is written to the
+ * Publishable field of its kind, next to the text part the Agent wrote (the Agent's fields win); otherwise it travels as the
+ * Artifact's display metadata. Review, Publishing and Analytics are unchanged.
+ */
+export function completeNativeProduction(template: AgentTemplate, run: JobRun, production: MissionTypeProduction, url: string): PollDecision {
+  const { mcpJob } = run;
+  const kind = production.artifactOutputs?.[0]?.kind ?? "";
+  const field = ARTIFACT_KIND_FIELD[kind];
+  if (field === undefined) return contractError(`the Artifact Output kind "${kind}" is not supported`);
+  const base = { status: "needs_human_review" as const, summary: mcpJob.summary, reviewQuestions: mcpJob.reviewQuestions };
+  const media = { [field]: url };
+  const artifact = { kind: "video" as const, external: { service: mcpJob.serverName, id: mcpJob.jobId }, metadata: media };
+  const declaration = publishDeclarationFor(template.manifest, run.missionType);
+  if (!declaration) return { type: "markCompleted", result: { ...base, artifact } };
+  const merged = mergePublishResource({
+    missionType: run.missionType,
+    declaration: { ...declaration, resource: { tool: production.async?.result?.tool ?? production.async?.poll.tool ?? production.produceTool } },
+    draft: mcpJob.publishableDraft,
+    toolOutput: media,
+  });
+  if (!merged.ok) {
+    return { type: "markFailed", code: "external_job_poll_failed", message: `The Publishable could not be built from the Artifact Output of the job: ${merged.message}` };
+  }
+  return { type: "markCompleted", result: { ...base, artifact: { ...artifact, publishable: merged.publishable } } };
+}
+
+/** One poll of a version 4 production Run's job, returning the decision `pollExternalJobRun` applies. */
+export async function pollNativeProductionJob(
+  ctx: ActionCtx,
+  run: JobRun,
+  template: AgentTemplate,
+  production: MissionTypeProduction,
+  opts: { timedOut: boolean; maxMs: number },
+): Promise<PollDecision> {
+  const declared = production.async;
+  if (!declared) return contractError(`Mission type "${run.missionType}" declares no asynchronous lifecycle`);
+  const timeout: PollDecision = { type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` };
+  const waitOrTimeout = (): PollDecision => (opts.timedOut ? timeout : { type: "wait" });
+  const { jobId } = run.mcpJob;
+  const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
+  const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
+  const call = (tool: string, args: unknown) => callNativeProductionTool(endpoint, tool, substituteJobId(args, jobId) as Record<string, unknown>);
+
+  let polled: ToolAnswer;
+  try {
+    polled = await call(declared.poll.tool, declared.poll.arguments);
+  } catch (err) {
+    if (classifyMcpFailure(err) === "transient") return waitOrTimeout();
+    // An error envelope of the poll tool is a failed job like any other: it says whether it is retryable.
+    if (err instanceof McpToolError && err.envelope !== undefined) {
+      return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(err), opts.timedOut);
+    }
+    return { type: "markFailed", code: "external_job_poll_failed", message: `Production job status poll failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+
+  const reading = readPollStatus(polled, declared.poll);
+  if (reading.kind === "contract_error") return contractError(reading.message);
+  if (reading.kind === "pending") return waitOrTimeout();
+  if (reading.kind === "failure") return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(polled), opts.timedOut);
+
+  // Success: the Artifact Output is in the result tool's answer, or in this terminal poll answer when none is declared.
+  let holder = polled;
+  let holderTool = declared.poll.tool;
+  if (declared.result) {
+    holderTool = declared.result.tool;
+    try {
+      holder = await call(declared.result.tool, declared.result.arguments);
+    } catch (err) {
+      const retryable = err instanceof McpToolError && err.envelope?.isRetryable === true;
+      if (classifyMcpFailure(err) === "transient" || retryable) return waitOrTimeout();
+      return { type: "markFailed", code: "external_job_poll_failed", message: `The result of a completed job could not be retrieved: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  }
+  const output = readArtifactOutput(holder, production.artifactOutputs![0]!.path, holderTool);
+  if (!output.ok) return contractError(output.message);
+  return completeNativeProduction(template, run, production, output.value);
+}
+
+/**
+ * A job that ended failed is final. It earns a new attempt only when the failure says `isRetryable: true` and the production
+ * declares an idempotency argument to put a NEW key in: bounded by MAX_PRODUCTION_JOB_ATTEMPTS, after a bounded delay. The
+ * resubmission sends the stored arguments, only the key changed.
+ */
+async function decideFailedJob(
+  ctx: ActionCtx,
+  run: JobRun,
+  endpoint: Endpoint,
+  production: MissionTypeProduction,
+  info: FailureInfo,
+  timedOut: boolean,
+): Promise<PollDecision> {
+  const final: PollDecision = { type: "markFailed", code: "external_job_failed", message: describeFailure(info) };
+  if (info.isRetryable !== true || !production.idempotency) return final;
+  const state = await ctx.runQuery(internal.runs.productionJobState, { runId: run._id });
+  if (!state || state.jobAttempts >= MAX_PRODUCTION_JOB_ATTEMPTS) return final;
+
+  const now = Date.now();
+  const notBefore =
+    state.retryNotBefore ??
+    (await ctx.runMutation(internal.runs.scheduleProductionJobRetry, { runId: run._id, jobId: run.mcpJob.jobId, retryNotBefore: now + boundedRetryDelayMs(info.afterSeconds) }));
+  if (notBefore === null) return { type: "wait" };
+  if (now < notBefore) return timedOut ? { type: "markFailed", code: "timeout", message: final.message } : { type: "wait" };
+
+  const attempt = state.jobAttempts + 1;
+  try {
+    const args = withIdempotencyKey(state.manifest as Record<string, unknown>, production.idempotency.argument, productionAttemptKey(run._id, attempt));
+    const jobId = jobIdOf(await callNativeProductionTool(endpoint, production.produceTool, args), production.async!.jobId);
+    if (jobId === undefined) return contractError(`the answer of "${production.produceTool}" holds no job id at ${production.async!.jobId}`);
+    await ctx.runMutation(internal.runs.replaceProductionJob, { runId: run._id, previousJobId: run.mcpJob.jobId, jobId, attempt });
+    return { type: "wait" };
+  } catch (err) {
+    // Nothing started or the answer was lost: the same new key is sent again at the next tick and the server returns the same job.
+    if (classifyMcpFailure(err) === "transient") return timedOut ? final : { type: "wait" };
+    return final;
+  }
+}

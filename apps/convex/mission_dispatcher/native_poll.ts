@@ -1,0 +1,96 @@
+import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
+import type { MissionTypeProduction } from "@opengroow/agent-templates";
+import { McpToolError } from "../mcp_errors.js";
+
+type AsyncProductionDeclaration = NonNullable<MissionTypeProduction["async"]>;
+
+// The pure parts of the version 4 poller (ADR-094, #284): everything is read from the Template's declaration (`production.async`)
+// and from the shape of the MCP answers. No tool name, status or error code of any MCP appears here.
+
+/** The whole answer of an MCP tool call; the declared JSON Pointers address it (`/structuredContent/...`). */
+export type ToolAnswer = { structuredContent: unknown; content: unknown[]; isError: boolean };
+
+/** The code of a malformed answer or a missing pointer: the declaration and the server disagree. */
+export const PRODUCTION_CONTRACT_ERROR = "production_contract_error";
+
+/** The Publishable field each supported kind of Artifact Output is written to. Any other kind is refused before submission. */
+export const ARTIFACT_KIND_FIELD: Record<string, string> = { video: "videoUrl" };
+
+/** The declaration's arguments with `{jobId}` replaced, recursively, in every string. No other placeholder exists. */
+export function substituteJobId(value: unknown, jobId: string): unknown {
+  if (typeof value === "string") return value.replaceAll("{jobId}", jobId);
+  if (Array.isArray(value)) return value.map((item) => substituteJobId(item, jobId));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, substituteJobId(item, jobId)]));
+  }
+  return value;
+}
+
+export type PollReading =
+  | { kind: "pending" }
+  | { kind: "success" }
+  | { kind: "failure" }
+  | { kind: "contract_error"; message: string };
+
+/** Where the job stands, read at the declared status pointer against the declared literals. Any other status is in progress. */
+export function readPollStatus(answer: ToolAnswer, poll: AsyncProductionDeclaration["poll"]): PollReading {
+  const found = resolveJsonPointer(answer, poll.status);
+  if (!found.found) return { kind: "contract_error", message: `the answer of "${poll.tool}" holds no status at ${poll.status}` };
+  const status = found.value;
+  if (typeof status !== "string" && typeof status !== "number") {
+    return { kind: "contract_error", message: `the status of "${poll.tool}" at ${poll.status} is not a string or a number` };
+  }
+  if (poll.success.includes(status)) return { kind: "success" };
+  if (poll.failure.includes(status)) return { kind: "failure" };
+  return { kind: "pending" };
+}
+
+/** What a failure says of itself, read generically: `isRetryable` only when it is a boolean. */
+export type FailureInfo = { isRetryable?: boolean; errorCode?: string; message?: string; hint?: string; afterSeconds?: number };
+
+function infoOf(source: unknown): FailureInfo | undefined {
+  if (typeof source !== "object" || source === null || Array.isArray(source)) return undefined;
+  const record = source as Record<string, unknown>;
+  const retry = record.retry;
+  const afterSeconds = typeof retry === "object" && retry !== null ? (retry as Record<string, unknown>).afterSeconds : undefined;
+  return {
+    ...(typeof record.isRetryable === "boolean" ? { isRetryable: record.isRetryable } : {}),
+    ...(typeof record.errorCode === "string" ? { errorCode: record.errorCode } : {}),
+    ...(typeof record.message === "string" ? { message: record.message } : {}),
+    ...(typeof record.hint === "string" ? { hint: record.hint } : {}),
+    ...(typeof afterSeconds === "number" ? { afterSeconds } : {}),
+  };
+}
+
+/** The failure of a poll answer (its top-level `failure`, else `error` object) or of an error envelope. */
+export function failureInfoOf(source: ToolAnswer | McpToolError): FailureInfo {
+  if (source instanceof McpToolError) return infoOf(source.envelope) ?? { message: source.message };
+  const body = typeof source.structuredContent === "object" && source.structuredContent !== null ? (source.structuredContent as Record<string, unknown>) : {};
+  return infoOf(body.failure) ?? infoOf(body.error) ?? {};
+}
+
+/** A failed job's message for the Run. */
+export function describeFailure(info: FailureInfo): string {
+  const head = info.message ?? info.errorCode ?? "The production job failed";
+  return [head, info.hint].filter((part) => typeof part === "string" && part !== "").join(" - ");
+}
+
+export type ArtifactOutputReading = { ok: true; value: string } | { ok: false; message: string };
+
+/** The URL at the declared Artifact Output pointer of the answer that holds it. */
+export function readArtifactOutput(answer: ToolAnswer, pointer: string, source: string): ArtifactOutputReading {
+  const found = resolveJsonPointer(answer, pointer);
+  if (!found.found) return { ok: false, message: `the answer of "${source}" holds no Artifact Output at ${pointer}` };
+  if (typeof found.value !== "string" || found.value === "") {
+    return { ok: false, message: `the Artifact Output at ${pointer} in the answer of "${source}" is not a non-empty string` };
+  }
+  return { ok: true, value: found.value };
+}
+
+/** The expiry the answer exposes next to the Artifact Output (an `expiresAt` string in the same object), or undefined: never required. */
+export function readExpiresAt(answer: ToolAnswer, pointer: string): string | undefined {
+  const cut = pointer.lastIndexOf("/");
+  if (cut < 0) return undefined;
+  const found = resolveJsonPointer(answer, `${pointer.slice(0, cut)}/expiresAt`);
+  return found.found && typeof found.value === "string" && found.value !== "" ? found.value : undefined;
+}
