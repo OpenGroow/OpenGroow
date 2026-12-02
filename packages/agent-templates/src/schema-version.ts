@@ -4,12 +4,9 @@
  * version?", from the manifest stored with it.
  */
 
-/**
- * The profile schema version this deployment writes: `kind` and Bundled Recipes
- * (version 2), `production` and a Technical Recipe per Bundled Recipe, with no
- * Default Recipe (version 3, ADR-092).
- */
-export const CURRENT_PROFILE_SCHEMA_VERSION = 3;
+/** Native MCP production is declared in profile version 4 (ADR-094). */
+export const GENERIC_PRODUCTION_SCHEMA_VERSION = 4;
+export const CURRENT_PROFILE_SCHEMA_VERSION = GENERIC_PRODUCTION_SCHEMA_VERSION;
 
 /**
  * Schema versions this deployment reads. Version 1 stays readable so the
@@ -23,13 +20,6 @@ export function describeSupportedVersions(versions: readonly number[] = SUPPORTE
   return versions.length < 2 ? versions.join("") : `${versions.slice(0, -1).join(", ")} and ${versions[versions.length - 1]}`;
 }
 
-/**
- * First profile schema version with the generic production block (ADR-094):
- * Artifact Outputs, and a Recipe file with no `schemaVersion`. Version 3 stays
- * the version this deployment writes and the only one the production pipeline runs.
- */
-export const GENERIC_PRODUCTION_SCHEMA_VERSION = 4;
-
 /** The first profile schema version a new Run may start from. */
 export const MIN_RUNNABLE_PROFILE_SCHEMA_VERSION = 3;
 
@@ -41,11 +31,25 @@ export function profileSchemaVersionOf(manifest: { schemaVersion?: number }): nu
   return manifest.schemaVersion ?? 1;
 }
 
-/**
- * Whether a new Run may start from a stored Template version. Derived from the
- * stored manifest, never stored itself: a version below 3 is outdated, readable
- * for history but never executed again until the Project updates the Template.
- */
-export function isTemplateVersionRunnable(manifest: { schemaVersion?: number }): boolean {
-  return profileSchemaVersionOf(manifest) >= MIN_RUNNABLE_PROFILE_SCHEMA_VERSION;
+type StoredProfile = {
+  schemaVersion?: number;
+  missionTypes?: readonly { production?: unknown }[];
+  mcpServers?: readonly { internal?: { tools: readonly string[] } }[];
+};
+
+/** Historical installs can still carry declarations no current package is allowed to use. */
+export function usesRetiredProductionContract(manifest: StoredProfile): boolean {
+  return (
+    (profileSchemaVersionOf(manifest) < GENERIC_PRODUCTION_SCHEMA_VERSION && !!manifest.missionTypes?.some((type) => type.production !== undefined))
+    || "recipeProvider" in manifest
+    || !!manifest.mcpServers?.some((server) => server.internal?.tools.includes("get_recipe_schema"))
+  );
+}
+
+/** New work needs a supported profile and current production declarations. */
+export function isTemplateVersionRunnable(manifest: StoredProfile): boolean {
+  const version = profileSchemaVersionOf(manifest);
+  return version >= MIN_RUNNABLE_PROFILE_SCHEMA_VERSION
+    && SUPPORTED_PROFILE_SCHEMA_VERSIONS.includes(version)
+    && !usesRetiredProductionContract(manifest);
 }

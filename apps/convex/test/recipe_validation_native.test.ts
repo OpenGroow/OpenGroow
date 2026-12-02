@@ -210,6 +210,19 @@ describe("the verdict follows the schema", () => {
 });
 
 describe("the Recipe Snapshot of a Mission (#283)", () => {
+  it("requires a native verdict even before the migration processes a proprietary acceptance", async () => {
+    const { t, owner, recipeId } = await setup();
+    await t.run((ctx) => ctx.db.insert("recipeVersionValidations", {
+      instanceId: INSTANCE, recipeId, version: 1, schemaVersion: "1", status: "accepted", validatedAt: 1,
+    }));
+    expect((await owner.query(api.production_recipes.get, { instanceId: INSTANCE, recipeId }))?.latest).toMatchObject({
+      usable: false, validation: { status: "stale" },
+    });
+    await expect(owner.mutation(api.missions.create, {
+      instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, recipe: { recipeId },
+    } as never)).rejects.toThrow(/not validated/);
+  });
+
   it("pins the fingerprint of the Effective Tool Schema the version was validated against", async () => {
     const { t, owner, recipeId } = await setup();
     await save(owner, recipeId);
@@ -231,6 +244,19 @@ describe("a Bundled Recipe of a version 4 Mission type", () => {
     await expect(create()).rejects.toThrow(/not validated/);
     await t.action(internal.recipe_validation_node.validateVersion, { recipeId, version });
     await expect(create()).resolves.toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("the Recipe Editor input schema", () => {
+  it("exposes the native schema only to the project owner and preserves its JSON Schema keywords", async () => {
+    const { t, owner } = await setup();
+    const target = { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE };
+    const schema = await owner.query(api.mcp_tool_schemas.effectiveInputSchema, target);
+    expect(JSON.parse(schema!.schemaJson)).toEqual(produce.inputSchema);
+    expect(schema!.fingerprint).toBe(await fingerprintOf(produce));
+    expect(await t.withIdentity({ subject: "stranger" }).query(api.mcp_tool_schemas.effectiveInputSchema, target)).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

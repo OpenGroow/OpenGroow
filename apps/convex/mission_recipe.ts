@@ -42,9 +42,6 @@ export async function assertRecipeCompatible(
 ): Promise<Doc<"productionRecipes">> {
   const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
   if (!recipe) throw new Error("Production Recipe not found");
-  if (recipe.withdrawnAt !== undefined) {
-    throw new Error("This Production Recipe was withdrawn: its production server no longer provides it. Pick another recipe, or duplicate it to get a Custom Recipe");
-  }
   if (recipe.templateId !== args.templateId || recipe.missionType !== args.type) {
     throw new Error(`This Production Recipe is not written for Mission type "${args.type}" of ${args.templateId}`);
   }
@@ -60,14 +57,14 @@ export async function assertRecipeCompatible(
 
 /**
  * For a Mission type that declares `production` (ADR-092), the version used (the latest by default) must have an
- * accepted validation record: a version the MCP did not accept is selected by no Mission, Schedule or Planned Content.
+ * accepted validation record: a version without a native validation is selected by no Mission, Schedule or Planned Content.
  */
 async function assertVersionUsable(ctx: QueryCtx, recipe: Doc<"productionRecipes">, manifest: Parameters<typeof productionOf>[0], version: number | undefined) {
   if (!productionOf(manifest, recipe.missionType)) return;
   const number = version ?? (await latestVersion(ctx, recipe._id))?.version;
   if (number !== undefined && (await isVersionUsable(ctx, recipe._id, number))) return;
   throw new Error(
-    `Version ${number ?? "?"} of this Production Recipe is not validated by the production server: it cannot be used until it is (save it again from the Recipe Editor, or validate it)`,
+    `Version ${number ?? "?"} of this Production Recipe is not validated against the production tool schema: it cannot be used until it is (save it again from the Recipe Editor, or validate it)`,
   );
 }
 
@@ -94,10 +91,8 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
     ...(version.prompt === undefined ? {} : { prompt: version.prompt }),
     // A full copy (ADR-092), so the snapshot still reads when the recipe is deleted and a later Version changes nothing.
     ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: structuredClone(version.technicalRecipe) }),
-    ...(version.schemaVersion === undefined ? {} : { schemaVersion: version.schemaVersion }),
     ...(fingerprint === undefined ? {} : { fingerprint }),
-    // A Provided Recipe whose catalogue gave no instructions (#254): its description is the Production Agent's context.
-    instructions: version.instructions === "" && recipe.provided !== undefined ? recipe.description : version.instructions,
+    instructions: version.instructions,
     constraints: version.constraints,
   };
 }

@@ -1,4 +1,4 @@
-schemaVersion: 3
+schemaVersion: 4
 category: marketing
 mcpServers:
   - name: video-mcp
@@ -13,6 +13,9 @@ missionTypes:
     production:
       server: video-mcp
       produceTool: produce_clip
+      artifactOutputs:
+        - path: /structuredContent/videoUrl
+          kind: video
     recipes:
       - id: quick
         path: recipes/make_clip/quick.yml

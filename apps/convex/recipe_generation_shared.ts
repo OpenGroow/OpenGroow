@@ -23,7 +23,6 @@ export const RECIPE_GENERATION_TOOLS = [
   "list_production_recipes",
   "get_production_recipe",
   "list_mission_types",
-  "get_recipe_schema",
 ] as const;
 
 /** The statuses of a Run in flight. */

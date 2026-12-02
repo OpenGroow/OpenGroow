@@ -11,11 +11,11 @@ const creative = (production: unknown) => ({
 
 describe("production block validation (characterization)", () => {
   it.each([
-    [{ server: "s", produceTool: "t" }, 3, undefined],
-    [{ server: "s", produceTool: "t" }, 2, 'missionTypes["make_clip"].production needs schemaVersion 3: set "schemaVersion: 3" in the profile'],
-    ["nope", 3, 'missionTypes["make_clip"].production must be a mapping { server, produceTool }'],
-    [{ server: "s" }, 3, 'missionTypes["make_clip"].production.produceTool is required (a non-empty string)'],
-    [{ server: " ", produceTool: "t" }, 3, 'missionTypes["make_clip"].production.server is required (a non-empty string)'],
+    [{ server: "s", produceTool: "t", artifactOutputs: [{ path: "/video", kind: "video" }] }, 4, undefined],
+    [{ server: "s", produceTool: "t" }, 2, 'missionTypes["make_clip"].production needs schemaVersion 4: set "schemaVersion: 4" in the profile'],
+    ["nope", 4, 'missionTypes["make_clip"].production must be a mapping { server, produceTool }'],
+    [{ server: "s" }, 4, 'missionTypes["make_clip"].production.produceTool is required (a non-empty string)'],
+    [{ server: " ", produceTool: "t" }, 4, 'missionTypes["make_clip"].production.server is required (a non-empty string)'],
   ])("declaration %j at schemaVersion %i", (production, version, expected) => {
     expect(missionTypeContractProblem([creative(production)], version)).toBe(expected);
   });

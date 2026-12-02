@@ -12,19 +12,19 @@ globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
 // AI modification in the Recipe Editor (ADR-092, #244): a change request, a proposal shown for review, never saved
 // automatically; saving is the editor's validating save, which appends the next Version.
 
-const actions: Record<string, ReturnType<typeof vi.fn>> = { "validation.save": vi.fn(), "validation.revalidate": vi.fn(), "validation.refresh": vi.fn() };
+const actions: Record<string, ReturnType<typeof vi.fn>> = { "validation.save": vi.fn(), "validation.revalidate": vi.fn() };
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "generation.start": vi.fn() };
 let generations: unknown[];
 
 const GOOD = { scenes: [{ layout: "full" }] };
-const LATEST = { version: 2, technicalRecipe: GOOD, instructions: "Be calm", constraints: ["No dialogue"], createdAt: 1, validation: { status: "accepted", schemaVersion: "1", validatedAt: 1 }, usable: true };
+const LATEST = { version: 2, technicalRecipe: GOOD, instructions: "Be calm", constraints: ["No dialogue"], createdAt: 1, validation: { status: "accepted", fingerprint: "sha256:example", validatedAt: 1 }, usable: true };
 const RECIPE = { _id: "rec-1", templateId: "@example/video", missionType: "create_letter_video", name: "Reel", description: "d", origin: "custom", production: true, latest: LATEST };
 
 vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
 vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
   useQuery: (key: string) =>
-    key === "recipes.get" ? RECIPE : key === "recipes.listVersions" ? [LATEST] : key === "recipes.listTargets" ? [] : key === "generation.list" ? { generations } : undefined,
+    key === "recipes.get" ? RECIPE : key === "recipes.listVersions" ? [LATEST] : key === "recipes.listTargets" ? [] : key === "validation.schema" ? { schemaJson: "{}", fingerprint: "sha256:example" } : key === "generation.list" ? { generations } : undefined,
   useMutation: (key: string) => mutations[key] ?? vi.fn(),
   useAction: (key: string) => actions[key],
   useConvex: () => ({ query: vi.fn() }),
@@ -35,8 +35,8 @@ vi.mock("@convex/_generated/api", () => ({
       saveVersion: "recipes.saveVersion", remove: "recipes.remove", deletionImpact: "recipes.deletionImpact", get: "recipes.get",
       listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
     },
-    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate", refreshSchema: "validation.refresh" },
-    recipe_validation: { cachedSchema: "validation.cached" },
+    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
+    mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation: { generateRecipe: "generation.start" },
     recipe_generation_views: { listGenerations: "generation.list" },
   },
@@ -50,7 +50,6 @@ describe("Modify with AI in the Recipe Editor", () => {
 
   beforeEach(async () => {
     for (const a of [...Object.values(actions), ...Object.values(mutations)]) a.mockReset();
-    actions["validation.refresh"]!.mockResolvedValue({ ok: true, schemaVersion: "1", schema: {}, fetchedAt: 1 });
     mutations["generation.start"]!.mockResolvedValue({ runId: "run-1" });
     generations = [];
     container = document.createElement("div");
@@ -106,7 +105,7 @@ describe("Modify with AI in the Recipe Editor", () => {
   });
 
   it("saves a loaded proposal only through the validating save, as the next version", async () => {
-    actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, schemaVersion: "1" });
+    actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, fingerprint: "sha256:example" });
     generations = [{ generationId: "run-1", runId: "run-1", state: "ready_to_review", proposal: PROPOSAL }];
     await rerender();
     await press("Load the proposal into the editor");

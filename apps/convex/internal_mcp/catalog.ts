@@ -1,12 +1,13 @@
-import type { InternalMcpToolName } from "@opengroow/agent-templates";
+import { isTemplateVersionRunnable, type InternalMcpToolName } from "@opengroow/agent-templates";
 import { DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, listPublicationReadings, resolveWindow, summarizeProject } from "../analytics_summary.js";
 import { summarizeByRecipe } from "../analytics_recipe.js";
 import { recipeCatalog } from "../recipe_usage.js";
 import { listPlannedContents, listSources, missionTypeContentTypes, contentTypeOf } from "../planning_reads.js";
-import { getProductionRecipe, getRecipeSchema, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads.js";
+import { getProductionRecipe, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads.js";
 import { getProductionManifest } from "../production_manifest_reads.js";
 import { isRecipeTarget } from "../production_recipe_rules.js";
 import { readStrategicMemory } from "../strategic_reviews.js";
+import { readEffectiveToolSchema } from "../mcp_tool_schemas.js";
 import { getTemplateRegistry } from "../template_registry.js";
 import type { QueryCtx } from "../_generated/server.js";
 
@@ -34,7 +35,11 @@ export type InternalMcpTool = {
 
 const NO_ARGUMENTS = { type: "object", properties: {}, additionalProperties: false } as const;
 
-async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope) {
+async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope, args: Record<string, unknown>) {
+  const targeted = args.templateId !== undefined || args.missionType !== undefined;
+  if (targeted && (typeof args.templateId !== "string" || typeof args.missionType !== "string")) {
+    throw new Error("Specify both templateId and missionType to read the production input schema.");
+  }
   const agents = await ctx.db
     .query("projectAgents")
     .withIndex("by_instance_status", (q) => q.eq("instanceId", scope.instanceId).eq("status", "active"))
@@ -42,11 +47,16 @@ async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope) {
   const registry = getTemplateRegistry(ctx);
   const types: ({ templateId: string; templateName: string; type: string; label: string; description: string; creative: boolean } & ReturnType<typeof contentTypeOf>)[] = [];
   for (const agent of agents) {
+    if (targeted && args.templateId !== agent.templateId) continue;
     const template = await registry.resolve(scope.instanceId, agent.templateId);
-    if (!template) continue;
+    if (!template || !isTemplateVersionRunnable(template.manifest)) continue;
     const hidden = new Set(agent.hiddenMissionTypes ?? []);
     for (const missionType of template.manifest.missionTypes ?? []) {
-      if (hidden.has(missionType.type)) continue;
+      if (hidden.has(missionType.type) || (targeted && missionType.type !== args.missionType)) continue;
+      const production = missionType.production;
+      const schema = targeted && production
+        ? await readEffectiveToolSchema(ctx, { instanceId: scope.instanceId, templateId: agent.templateId, server: production.server, tool: production.produceTool })
+        : null;
       types.push({
         templateId: agent.templateId,
         templateName: template.manifest.name,
@@ -55,6 +65,9 @@ async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope) {
         description: missionType.description ?? template.manifest.description,
         creative: isRecipeTarget(template.manifest, missionType.type),
         ...contentTypeOf(missionType as never),
+        ...(targeted && production ? {
+          production: { inputSchema: schema?.input ?? null, ...(production.idempotency ? { idempotencyArgument: production.idempotency.argument } : {}) },
+        } : {}),
       });
     }
   }
@@ -130,9 +143,9 @@ async function getBrandCore(ctx: QueryCtx, scope: InternalMcpScope) {
 export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> = {
   list_mission_types: {
     description:
-      "List the Mission types this Project can activate right now: the Mission types of its active Agents, minus the ones the operator hid. Each entry has the Template id, the Mission type, its label, a description of what it produces, its Content Type (contentType: video, image, carousel, article, or null when it declares no publishing and cannot be planned), the platforms it can publish to (empty: any) and sourceRequired (it needs a Source to be produced) and creative (a Mission of this type is creative: it requires a Production Recipe, and a recipe can target it; false means operational).",
-    inputSchema: NO_ARGUMENTS,
-    run: (ctx, scope) => listMissionTypes(ctx, scope),
+      "List the Mission types this Project can activate right now: the Mission types of its active Agents, minus the ones the operator hid. Each entry has the Template id, the Mission type, its label, a description of what it produces, its Content Type (contentType: video, image, carousel, article, or null when it declares no publishing and cannot be planned), the platforms it can publish to (empty: any) and sourceRequired (it needs a Source to be produced) and creative (a Mission of this type is creative: it requires a Production Recipe, and a recipe can target it; false means operational). Pass templateId and missionType together to read one type with its effective production input schema (null if discovery is pending) and its optional system-supplied idempotency argument.",
+    inputSchema: { type: "object", properties: { templateId: { type: "string" }, missionType: { type: "string" } }, additionalProperties: false },
+    run: (ctx, scope, args) => listMissionTypes(ctx, scope, args),
   },
   get_analytics_summary: {
     description:
@@ -190,7 +203,7 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_production_recipes: {
     description:
-      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project; provided: supplied by the production server's catalogue, read-only), its availability (available; a recipe the catalogue withdrew is omitted), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut.",
+      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut.",
     inputSchema: { type: "object", properties: { days: DAYS_PROPERTY, ...RANGE_PROPERTIES }, additionalProperties: false },
     run: async (ctx, scope, args) => {
       const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args));
@@ -247,23 +260,9 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
     inputSchema: { type: "object", properties: { recipeId: { type: "string", description: "The Production Recipe id." } }, required: ["recipeId"], additionalProperties: false },
     run: (ctx, scope, args) => getProductionRecipe(ctx, scope, args),
   },
-  get_recipe_schema: {
-    description:
-      "The Recipe Schema of the production server of a Mission type: the JSON Schema a Technical Recipe must satisfy, with its schemaVersion, read from OpenGroow's cache of the server's own answer (fetchedAt says how old). Only a Mission type produced through a production server has one (list_mission_types does not say which: ask for the one you target). Read it before writing a Technical Recipe; OpenGroow validates your result with the server and hands back its reasons if it refuses.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        templateId: { type: "string", description: "The Template id." },
-        missionType: { type: "string", description: "The Mission type." },
-      },
-      required: ["templateId", "missionType"],
-      additionalProperties: false,
-    },
-    run: (ctx, scope, args) => getRecipeSchema(ctx, scope, args),
-  },
   get_production_manifest: {
     description:
-      "The Production Manifest of one Run of the Project, exactly as OpenGroow stored and submitted it (the Technical Recipe of the Recipe Snapshot plus the Production Content, with its schemaVersion), to see what a Publication was produced from. runId is the Run of a Publication (from list_publications). manifest is null for a Run that was not produced from one. Read-only; holds no credential.",
+      "The Production Manifest of one Run of the Project, exactly as OpenGroow stored and submitted it (the resolved native arguments of the production tool), to see what a Publication was produced from. runId is the Run of a Publication (from list_publications). manifest is null for a Run that was not produced from one. Read-only; holds no credential.",
     inputSchema: { type: "object", properties: { runId: { type: "string", description: "The Run id." } }, required: ["runId"], additionalProperties: false },
     run: (ctx, scope, args) => getProductionManifest(ctx, scope, args),
   },

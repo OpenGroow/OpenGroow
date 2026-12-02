@@ -389,19 +389,13 @@ export type BundledRecipe = {
   description: string;
   /** Version 2 only: a verbatim prompt. From version 3 a permanent prompt belongs to `technicalRecipe`. */
   prompt?: string;
-  /**
-   * Version 3, Mission types with `production`: the complete technical
-   * configuration, stored and submitted as written; OpenGroow never reads it
-   * (ADR-092). Absent on a Mission type without `production`.
-   */
+  /** Native arguments of the declared production tool, including any typed markers. */
   technicalRecipe?: Record<string, unknown>;
-  /** The Recipe Schema version `technicalRecipe` is written for; present with it. */
-  schemaVersion?: string;
   instructions: string;
   constraints: string[];
 };
 
-/** Declares that a creative Mission type is produced by OpenGroow through the server's production tool (ADR-092). */
+/** Declares that a creative Mission type is produced by OpenGroow through the server's production tool (ADR-094). */
 export type MissionTypeProduction = {
   /** MCP server name from `mcpServers`. Convex-only for the whole Template: never exposed to the Agent. */
   server: string;
@@ -409,7 +403,7 @@ export type MissionTypeProduction = {
   produceTool: string;
   /**
    * Version 4 (ADR-094): where the Production Artifact is read in the tool's result.
-   * Exactly one entry for now, with no name. Absent under version 3.
+   * New declarations require exactly one entry. Historical production manifests can omit it.
    */
   artifactOutputs?: ArtifactOutputDeclaration[];
   /** Version 4: where a Production Artifact may be placed in the tool's arguments. */
@@ -487,8 +481,7 @@ export type MissionType = {
    */
   recipes?: BundledRecipeDeclaration[];
   /**
-   * Schema version 3, creative types only: the production tool of the
-   * Mission type. Absent: the former pipeline (the Agent calls the MCP).
+   * Version 4 creative Mission types can declare a native MCP production tool.
    */
   production?: MissionTypeProduction;
   label: string;
@@ -753,13 +746,6 @@ export type AgentManifest = {
    * Mission types that do not list a resource are unaffected by it.
    */
   exclusiveResources?: Record<string, string[]>;
-  /**
-   * Schema version 3 (ADR-093): the server named by the production Mission
-   * type's `production` exposes `list_recipes`, so OpenGroow provisions that
-   * catalogue as Provided Recipes. A Template needs at least one Bundled Recipe
-   * or this. Absent = not a Recipe Provider.
-   */
-  recipeProvider?: true;
   /**
    * External Job polling contracts, keyed by Mission type and then by job
    * type (the MCP tool name the Agent called). Required for Templates where

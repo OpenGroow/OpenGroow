@@ -54,7 +54,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const MANIFEST = { schemaVersion: "2", recipe: { layout: "split", style: { palette: "warm" } }, content: { title: "Example title" } };
+const MANIFEST = { layout: "split", style: { palette: "warm" }, title: "Example title" };
 const TECHNICAL = { layout: "split", style: { palette: "warm" } };
 
 type Fixture = {
@@ -77,7 +77,7 @@ async function seed(): Promise<Fixture> {
     await ctx.db.insert("projectAgents", { instanceId: PROJECT, templateId: TEMPLATE, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
     const recipe = async (name: string) => {
       const id = await ctx.db.insert("productionRecipes", { instanceId: PROJECT, templateId: TEMPLATE, missionType: "make_video", name, description: "d" });
-      await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT, recipeId: id, version: 1, technicalRecipe: TECHNICAL, schemaVersion: "2", instructions: "i", constraints: [], createdAt: now });
+      await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT, recipeId: id, version: 1, technicalRecipe: TECHNICAL, instructions: "i", constraints: [], createdAt: now });
       return id;
     };
     const recipeA = await recipe("Recipe A");
@@ -86,7 +86,7 @@ async function seed(): Promise<Fixture> {
       const at = now - o.ageDays * DAY;
       const missionId = await ctx.db.insert("missions", {
         ownerId: "owner", instanceId: PROJECT, templateId: TEMPLATE, type: "make_video", payload: {}, status: "approved", createdAt: at, updatedAt: at,
-        ...(o.recipe ? { recipeSnapshot: { recipeId: o.recipe, recipeName: o.recipe === recipeA ? "Recipe A" : "Recipe B", version: 1, technicalRecipe: TECHNICAL, schemaVersion: "2", instructions: "i", constraints: [] } } : {}),
+        ...(o.recipe ? { recipeSnapshot: { recipeId: o.recipe, recipeName: o.recipe === recipeA ? "Recipe A" : "Recipe B", version: 1, technicalRecipe: TECHNICAL, instructions: "i", constraints: [] } } : {}),
       } as never);
       const runId = await ctx.db.insert("runs", {
         missionId, ownerId: "owner", instanceId: PROJECT, templateId: TEMPLATE, agentName: "a", sessionKey: `s-${o.ageDays}`, status: "completed", createdAt: at, updatedAt: at,

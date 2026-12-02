@@ -31,7 +31,7 @@ const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "tes
 const STRANGER = { name: "Other", email: "other@example.com", tokenIdentifier: "test|stranger-rg", subject: "stranger-rg" };
 const SUCCESS = { status: "success" as const, summary: "Recipe Generation result received" };
 
-const NEEDED_TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types", "get_recipe_schema"];
+const NEEDED_TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
 
 /** The Strategy Agent fixture, declaring every tool a generation needs, plus one Mission type that accepts a recipe. */
 function strategist(tools: string[] = NEEDED_TOOLS) {

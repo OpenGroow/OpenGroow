@@ -153,7 +153,7 @@ const runSharedFields = {
       manifest: v.any(),
       submitAttempts: v.number(),
       submitClaimedAt: v.optional(v.number()),
-      // Contract v2: how many Jobs were started for this Run (the first included), and when a failed Job's new attempt
+      // How many Jobs were started for this Run (the first included), and when a failed Job's new attempt
       // may be submitted. Each attempt uses its own idempotency key (`<runId>`, then `<runId>:2`, ...).
       jobAttempts: v.optional(v.number()),
       retryNotBefore: v.optional(v.number()),
@@ -166,7 +166,7 @@ const runSharedFields = {
       sendingAt: v.optional(v.number()),
     }),
   ),
-  // Transient failures met at dispatch before the Agent ran (ADR-092): the budget of the Content Schema call.
+  // Historical v3 dispatch counter on stored Runs. Retain the original execution record on upgrade.
   dispatchAttempts: v.optional(v.number()),
   // Strategic Review Runs only (ADR-085, issue #166): the analysis period and
   // the base Review pinned by Convex when the Run starts, never taken from the
@@ -463,9 +463,9 @@ export default defineSchema({
         recipeName: v.string(),
         version: v.number(),
         prompt: v.optional(v.string()),
-        // ADR-092: a full copy of the Technical Recipe of the version, and the Recipe Schema version it is
-        // written for. Absent on a Mission made before it, and on a Mission type without `production`.
+        // Full copy of the Technical Recipe pinned at Mission creation.
         technicalRecipe: v.optional(technicalRecipeV),
+        // Historical snapshot metadata, never written on a native production Mission.
         schemaVersion: v.optional(v.string()),
         // ADR-094 (#283): the fingerprint of the Effective Tool Schema the Recipe Version was validated against, pinned at
         // Mission creation. The submission compares it with the current one (`contract_changed`). Absent under version 3.
@@ -756,9 +756,7 @@ export default defineSchema({
     // The Production Recipe a creative Schedule produces with (ADR-091). Absent for an operational Mission type, and
     // while the recipe is unavailable (see `pausedReason`).
     recipeId: v.optional(v.id("productionRecipes")),
-    // Why the Schedule was paused by the system: its recipe was deleted or stopped being compatible (blocks resuming
-    // until a compatible recipe is set; cleared by that change, which never resumes the Schedule), its Provided Recipe
-    // was withdrawn (the recipe stays; resumed by hand once it is selectable again), or the video migration retired it.
+    // A Recipe became unavailable, or a historical migration or catalogue withdrawal paused the Schedule.
     pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(RECIPE_WITHDRAWN), v.literal(MIGRATED_TO_GENERIC_VIDEO), v.literal(LEGACY_VIDEO_MIGRATION_REASON))),
     // Default `autoPublish` propagated to every Mission this Schedule creates
     // (issue #330, PRD #326). Same capability restriction as a manually
@@ -851,14 +849,9 @@ export default defineSchema({
     // Bundled Recipe's identity is (Project, Template, Mission type, bundledId); both fields are cleared when a new
     // Template version no longer ships it, which turns it into a Custom Recipe.
     bundledId: v.optional(v.string()),
-    // Provided Recipe (ADR-093): where the recipe comes from, the production server of the Template and the id the
-    // catalogue (`list_recipes`) gives it. Its identity is (Project, Template, Mission type, server, id). Absent on a
-    // Bundled or Custom Recipe. `withdrawnAt` is set when a complete catalogue no longer lists it (written by the
-    // provisioning, only after a complete, successful catalogue).
+    // Storage compatibility until retireRecipeCatalogue has run on every deployment.
     provided: v.optional(v.object({ server: v.string(), id: v.string() })),
     withdrawnAt: v.optional(v.number()),
-    // Transitional (ADR-092): there is no Default Recipe any more. Nothing reads or writes this; it leaves the schema
-    // (narrowing) once `dropRecipeDefaultFlag` has run everywhere.
     isDefault: v.optional(v.boolean()),
   })
     // The Create Mission picker: a Project's recipes for one Mission type of one Template.
@@ -869,39 +862,35 @@ export default defineSchema({
     recipeId: v.id("productionRecipes"),
     version: v.number(),
     prompt: v.optional(v.string()),
-    // ADR-092: the complete technical configuration and the Recipe Schema version it is written for, written once
-    // with the version like the Creative Instructions: a version is never patched. Absent on a version written before.
+    // Native tool arguments and generate markers for this immutable version.
     technicalRecipe: v.optional(technicalRecipeV),
+    // Transitional storage for retireRecipeVersionTag.
     schemaVersion: v.optional(v.string()),
     instructions: v.string(),
     constraints: v.array(v.string()),
     createdAt: v.number(),
   })
     .index("by_recipe_version", ["recipeId", "version"]),
-  // The validation of a Recipe Version by the production MCP (ADR-092): append-only and separate from the version,
-  // which is never patched. A version is usable when its latest record is `accepted`. Revalidating appends a record.
+  // Each local validation appends a verdict. A production version needs an acceptance with a native schema fingerprint.
   recipeVersionValidations: defineTable({
     instanceId: v.string(),
     recipeId: v.id("productionRecipes"),
     version: v.number(),
     status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
-    // The Recipe Schema version the MCP validated against, as the MCP wrote it. Absent on a version 4 record.
+    // Transitional storage for retireRecipeValidationTag.
     schemaVersion: v.optional(v.string()),
-    // Version 4 (ADR-094, #282): the fingerprint of the Effective Tool Schema the Recipe was validated against, in place of
-    // schemaVersion. A discovery that changes it appends a `stale` record.
+    // Identity of the effective tool schema checked by native validation.
     fingerprint: v.optional(v.string()),
     validatedAt: v.number(),
-    // The MCP's issues as reported, on a rejection.
+    // The validation issues on a rejection.
     issues: validationIssuesV,
   }).index("by_recipe_version", ["recipeId", "version", "validatedAt"]),
-  // The last Recipe Schema read from a Template's production server, for reading when the MCP cannot be reached.
-  // One row per (Project, Template, server). It never decides validity: only the MCP does.
+  // Storage compatibility until clearRetiredRecipeSchemaCache has drained each deployment.
   recipeSchemaCache: defineTable({
     instanceId: v.string(),
     templateId: v.string(),
     server: v.string(),
     schemaVersion: v.string(),
-    // The server's hash of the schema as it composes it for the Project (contract v2): the cache is keyed by it.
     revision: v.optional(v.string()),
     schema: v.any(),
     fetchedAt: v.number(),

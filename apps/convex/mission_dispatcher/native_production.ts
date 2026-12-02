@@ -27,8 +27,6 @@ export function withIdempotencyKey(args: Record<string, unknown>, argument: stri
   return copy;
 }
 
-export type NativeArguments = { ok: true; arguments: Record<string, unknown> } | { ok: false; problem: string };
-
 /** The `generate` markers of a Technical Recipe, in document order (a `recipeRef` marker is refused: see `recipeReferenceProblem`). */
 export function generateMarkers(technicalRecipe: Record<string, unknown>) {
   return findMarkers(technicalRecipe).filter((marker) => marker.pointer !== "" && marker.kind === "generate");
@@ -39,18 +37,6 @@ export function recipeReferenceProblem(technicalRecipe: Record<string, unknown>)
   const references = findMarkers(technicalRecipe).filter((marker) => marker.kind === "recipeRef");
   if (references.length === 0) return undefined;
   return `the Technical Recipe holds a Recipe Reference at ${references.map((marker) => marker.pointer || "/").join(", ")}: Recipe References are not supported yet. Replace it with a fixed or a generated value`;
-}
-
-/**
- * The complete native arguments of a Recipe WITHOUT generated value: the Technical Recipe with the idempotency key at the
- * declared argument (when the Template declares one). A marker that remains is named by its JSON Pointer.
- */
-export function buildNativeArguments(technicalRecipe: Record<string, unknown>, idempotency: { argument: string; key: string } | undefined): NativeArguments {
-  const unresolved = findMarkers(technicalRecipe).filter((marker) => marker.pointer !== "");
-  if (unresolved.length > 0) {
-    return { ok: false, problem: `the Technical Recipe still holds ${unresolved.length === 1 ? "an unresolved marker" : "unresolved markers"} at ${unresolved.map((marker) => marker.pointer).join(", ")}: a value that is not fixed has no value yet` };
-  }
-  return { ok: true, arguments: idempotency ? withIdempotencyKey(technicalRecipe, idempotency.argument, idempotency.key) : structuredClone(technicalRecipe) };
 }
 
 export type ResolvedArguments = { ok: true; arguments: Record<string, unknown> } | { ok: false; problems: string[] };

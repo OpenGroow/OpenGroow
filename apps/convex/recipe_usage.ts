@@ -3,7 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { linkedAdapters } from "./analytics_adapters.js";
 import { claimStatus, measurementClaims } from "./analytics_claims.js";
 import type { RecipeOrigin } from "./recipe_origin.js";
-import { availabilityOf, originOf } from "./production_recipes.js";
+import { originOf } from "./production_recipes.js";
 import { publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
 
 // The Production Recipe catalog with its usage history (ADR-084, issue #158), read through the
@@ -30,8 +30,6 @@ export type RecipeCatalog = {
     templateId: string;
     /** Bundled: shipped by its Template, read-only. Custom: written in the Project. */
     origin: RecipeOrigin;
-    /** Always true here: a withdrawn Provided Recipe is omitted. */
-    available: boolean;
     usage: Usage;
     /** Absent (unknown) when the Missions read was incomplete and none was seen. */
     neverUsedEver?: boolean;
@@ -65,8 +63,7 @@ export async function recipeCatalog(
   // One more than the limit: it tells whether the Project has more recipes than are listed.
   const rows = await ctx.db.query("productionRecipes").withIndex("by_instance_target", (q) => q.eq("instanceId", instanceId)).take(MAX_RECIPES + 1);
   const recipesCut = rows.length > MAX_RECIPES;
-  // A withdrawn Provided Recipe is not offered to the Strategy Agent (ADR-093); its history stays in the Missions and Publications.
-  const recipes = rows.slice(0, MAX_RECIPES).filter((r) => r.withdrawnAt === undefined);
+  const recipes = rows.slice(0, MAX_RECIPES);
   const usage = new Map<Id<"productionRecipes">, Usage>(recipes.map((r) => [r._id, { lifetime: empty(), period: empty() }]));
   const bump = (recipeId: Id<"productionRecipes">, step: keyof Counts, at: number, last?: "lastMissionAt" | "lastAttemptAt" | "lastPublicationAt") => {
     const u = usage.get(recipeId);
@@ -132,7 +129,6 @@ export async function recipeCatalog(
         missionType: recipe.missionType,
         templateId: recipe.templateId,
         ...originOf(recipe),
-        ...availabilityOf(recipe),
         usage: u,
         ...(neverUsedEver !== undefined ? { neverUsedEver } : {}),
         ...(neverPublishedEver !== undefined ? { neverPublishedEver } : {}),

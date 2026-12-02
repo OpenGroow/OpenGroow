@@ -8,7 +8,7 @@ import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 import { loadProjectAgentApiKey, type JobRun } from "./awaiting_job.js";
 import { callNativeProductionTool, type Endpoint } from "./production_node.js";
-import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production_poll_node.js";
+import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production.js";
 import { mergePublishResource } from "./publish_resource.js";
 import { jobIdOf, withIdempotencyKey } from "./native_production.js";
 import {
@@ -24,8 +24,7 @@ import {
 } from "./native_poll.js";
 import type { PollDecision } from "./external_job_polling.js";
 
-// Following the job of a version 4 production (ADR-094, #284), on the same infrastructure as version 3: the scheduler tick, the
-// run timeout, the bounded retry. What the Template declares (`production.async`) drives every call and every reading.
+// The Template declares the tools and output pointers. The shared scheduler drives one poll per tick.
 
 const contractError = (message: string): PollDecision => ({ type: "markFailed", code: PRODUCTION_CONTRACT_ERROR, message: `The production service broke its declared contract: ${message}` });
 
@@ -34,7 +33,7 @@ const contractError = (message: string): PollDecision => ({ type: "markFailed", 
  * Publishable field of its kind, next to the text part the Agent wrote (the Agent's fields win); otherwise it travels as the
  * Artifact's display metadata. Review, Publishing and Analytics are unchanged.
  */
-export function completeNativeProduction(template: AgentTemplate, run: JobRun, production: MissionTypeProduction, url: string): PollDecision {
+function completeNativeProduction(template: AgentTemplate, run: JobRun, production: MissionTypeProduction, url: string): PollDecision {
   const { mcpJob } = run;
   const kind = production.artifactOutputs?.[0]?.kind ?? "";
   const field = ARTIFACT_KIND_FIELD[kind];

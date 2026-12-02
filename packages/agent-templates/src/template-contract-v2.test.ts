@@ -164,7 +164,7 @@ describe("Template contract: stored versions", () => {
   it("refuses to publish a v1 package: the validator is for the current contract", () => {
     const result = validatePackage(readClawPackageFixture("legacy"));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join("\n")).toContain("schemaVersion 3");
+    if (!result.ok) expect(result.errors.join("\n")).toContain("schemaVersion 4");
   });
 
   it("refuses a v1 package that declares kind or recipes", () => {

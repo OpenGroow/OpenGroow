@@ -1,7 +1,7 @@
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
-import { RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
+import { RECIPE_UNAVAILABLE } from "./schedule_reasons.js";
 import { assertRecipeCompatible, isCreativeMissionType } from "./mission_recipe.js";
 
 // The recipe of a Schedule (ADR-091). A Schedule of a creative Mission type carries a compatible Production Recipe;
@@ -60,21 +60,12 @@ export async function pauseForUnavailableRecipe(ctx: MutationCtx, schedule: Doc<
 }
 
 /**
- * Pauses an active Schedule whose Provided Recipe was withdrawn: its own reason, the recipe kept (never replaced), and
- * no automatic resume when the recipe returns. A Schedule already paused (by its owner or the system) is left alone.
- */
-export async function pauseForWithdrawnRecipe(ctx: MutationCtx, schedule: Doc<"schedules">): Promise<void> {
-  if (schedule.status !== "active") return;
-  await ctx.db.patch(schedule._id, { status: "paused", pausedReason: RECIPE_WITHDRAWN, updatedAt: Date.now() });
-}
-
-/**
  * Pauses a Schedule whose recipe exists but whose latest version is not usable yet (not validated, or stale): same
  * reason, but the recipe is kept, so the Schedule resumes by itself once a version is accepted (ADR-092).
  */
 export async function pauseUntilRecipeValidated(ctx: MutationCtx, schedule: Doc<"schedules">): Promise<void> {
   // Paused by its owner already: it stays so, with no system reason, and is never resumed by a validation.
-  if (schedule.status === "paused" && (schedule.pausedReason === undefined || schedule.pausedReason === RECIPE_WITHDRAWN)) return;
+  if (schedule.status === "paused" && schedule.pausedReason !== RECIPE_UNAVAILABLE) return;
   await ctx.db.patch(schedule._id, { status: "paused", pausedReason: RECIPE_UNAVAILABLE, updatedAt: Date.now() });
 }
 

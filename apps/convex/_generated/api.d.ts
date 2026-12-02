@@ -122,8 +122,6 @@ import type * as mission_dispatcher_native_production_node from "../mission_disp
 import type * as mission_dispatcher_native_refresh_node from "../mission_dispatcher/native_refresh_node.js";
 import type * as mission_dispatcher_production from "../mission_dispatcher/production.js";
 import type * as mission_dispatcher_production_node from "../mission_dispatcher/production_node.js";
-import type * as mission_dispatcher_production_poll_node from "../mission_dispatcher/production_poll_node.js";
-import type * as mission_dispatcher_production_run_node from "../mission_dispatcher/production_run_node.js";
 import type * as mission_dispatcher_production_submit_failure_node from "../mission_dispatcher/production_submit_failure_node.js";
 import type * as mission_dispatcher_publish_resource from "../mission_dispatcher/publish_resource.js";
 import type * as mission_dispatcher_reconcile_apply_node from "../mission_dispatcher/reconcile_apply_node.js";
@@ -171,8 +169,6 @@ import type * as project_publishers from "../project_publishers.js";
 import type * as project_templates from "../project_templates.js";
 import type * as project_templates_node from "../project_templates_node.js";
 import type * as projects from "../projects.js";
-import type * as provided_recipes from "../provided_recipes.js";
-import type * as provided_recipes_node from "../provided_recipes_node.js";
 import type * as publication_notifications from "../publication_notifications.js";
 import type * as publication_notify_node from "../publication_notify_node.js";
 import type * as publication_polling from "../publication_polling.js";
@@ -256,7 +252,6 @@ import type * as test_postiz_reference_src_index from "../test/postiz_reference/
 import type * as test_postiz_reference_src_postiz from "../test/postiz_reference/src/postiz.js";
 import type * as test_postiz_reference_src_settings from "../test/postiz_reference/src/settings.js";
 import type * as validators from "../validators.js";
-import type * as video_migration from "../video_migration.js";
 import type * as workspace_logs from "../workspace_logs.js";
 import type * as workspace_logs_node from "../workspace_logs_node.js";
 import type * as workspace_operations_node from "../workspace_operations_node.js";
@@ -382,8 +377,6 @@ declare const fullApi: ApiFromModules<{
   "mission_dispatcher/native_refresh_node": typeof mission_dispatcher_native_refresh_node;
   "mission_dispatcher/production": typeof mission_dispatcher_production;
   "mission_dispatcher/production_node": typeof mission_dispatcher_production_node;
-  "mission_dispatcher/production_poll_node": typeof mission_dispatcher_production_poll_node;
-  "mission_dispatcher/production_run_node": typeof mission_dispatcher_production_run_node;
   "mission_dispatcher/production_submit_failure_node": typeof mission_dispatcher_production_submit_failure_node;
   "mission_dispatcher/publish_resource": typeof mission_dispatcher_publish_resource;
   "mission_dispatcher/reconcile_apply_node": typeof mission_dispatcher_reconcile_apply_node;
@@ -431,8 +424,6 @@ declare const fullApi: ApiFromModules<{
   project_templates: typeof project_templates;
   project_templates_node: typeof project_templates_node;
   projects: typeof projects;
-  provided_recipes: typeof provided_recipes;
-  provided_recipes_node: typeof provided_recipes_node;
   publication_notifications: typeof publication_notifications;
   publication_notify_node: typeof publication_notify_node;
   publication_polling: typeof publication_polling;
@@ -516,7 +507,6 @@ declare const fullApi: ApiFromModules<{
   "test/postiz_reference/src/postiz": typeof test_postiz_reference_src_postiz;
   "test/postiz_reference/src/settings": typeof test_postiz_reference_src_settings;
   validators: typeof validators;
-  video_migration: typeof video_migration;
   workspace_logs: typeof workspace_logs;
   workspace_logs_node: typeof workspace_logs_node;
   workspace_operations_node: typeof workspace_operations_node;

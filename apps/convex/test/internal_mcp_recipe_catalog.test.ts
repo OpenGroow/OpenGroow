@@ -236,18 +236,6 @@ describe("list_production_recipes", () => {
     expect(answer.partial).toBe(false);
   });
 
-  it("omits a withdrawn Provided Recipe and exposes the origin and availability of the others", async () => {
-    await seedProject(PROJECT_A);
-    await recipe(PROJECT_A, "Custom one");
-    await t.run(async (ctx) => {
-      const base = { instanceId: PROJECT_A, templateId: STRATEGIST, missionType: "produce_video", description: "d" };
-      await ctx.db.insert("productionRecipes", { ...base, name: "Provided here", provided: { server: "s", id: "here" } });
-      await ctx.db.insert("productionRecipes", { ...base, name: "Provided gone", provided: { server: "s", id: "gone" }, withdrawnAt: Date.now() });
-    });
-    const answer = await t.run((ctx) => recipeCatalog(ctx, PROJECT_A, { from: 0, to: Date.now() }));
-    expect(answer.recipes.map((r) => [r.name, r.origin, r.available])).toEqual([["Custom one", "custom", true], ["Provided here", "provided", true]]);
-  });
-
   it("never asserts a never flag when the read was incomplete", async () => {
     await seedProject(PROJECT_A);
     await setupPublishing(PROJECT_A);

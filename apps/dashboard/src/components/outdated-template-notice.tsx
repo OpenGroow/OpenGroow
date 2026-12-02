@@ -4,7 +4,7 @@ import { TriangleAlert } from "lucide-react";
 import { isTemplateVersionRunnable, type AgentManifest } from "@convex/template_manifest_contract";
 
 /** Whether the installed version of a Template is outdated (ADR-091): readable, but nothing new starts from it. */
-export function isTemplateOutdated(manifest: Pick<AgentManifest, "schemaVersion"> | undefined | null): boolean {
+export function isTemplateOutdated(manifest: Partial<Pick<AgentManifest, "schemaVersion" | "missionTypes" | "mcpServers">> | undefined | null): boolean {
   return manifest ? !isTemplateVersionRunnable(manifest) : false;
 }
 

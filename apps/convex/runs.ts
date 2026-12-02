@@ -202,25 +202,7 @@ export const markRunning = internalMutation({
   },
 });
 
-/**
- * Stores the Production Manifest on its Run before any MCP call (ADR-092). A manifest already stored wins: a
- * submission repeated after a crash sends what the first one stored.
- */
-export const storeProductionManifest = internalMutation({
-  args: { runId: v.id("runs"), manifest: v.any() },
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.runId);
-    if (!run) throw new Error(`Run not found: ${args.runId}`);
-    if (run.production !== undefined) return run.production.manifest;
-    await ctx.db.patch(args.runId, {
-      production: { manifest: args.manifest, submitAttempts: 0 },
-      updatedAt: Date.now(),
-    });
-    return args.manifest;
-  },
-});
-
-/** A failed Job is final (contract v2): when its error is retryable, a new attempt may be submitted from `retryNotBefore`. */
+/** A failed Job is final: when its error is retryable, a new attempt may be submitted from `retryNotBefore`. */
 export const scheduleProductionJobRetry = internalMutation({
   args: { runId: v.id("runs"), jobId: v.string(), retryNotBefore: v.number() },
   handler: async (ctx, args) => {
@@ -257,73 +239,59 @@ export const replaceProductionJob = internalMutation({
 });
 
 /** How long a submitter holds a Run's submission before another tick may take it over (a crashed one never releases). */
-export const PRODUCTION_SUBMIT_LEASE_MS = 120_000;
+const PRODUCTION_SUBMIT_LEASE_MS = 120_000;
 
 /**
- * Claims the submission of a Production Run (ADR-092): one submitter at a time. Refused while another holds an
+ * Claims the submission of a Production Run (ADR-094): one submitter at a time. Refused while another holds an
  * unexpired lease or when the Run is no longer `running`; an expired lease is taken over. The returned `claimedAt`
  * identifies the lease: only its holder may record a failure.
  */
 export const claimProductionSubmission = internalMutation({
   args: { runId: v.id("runs") },
-  handler: async (ctx, args): Promise<{ claimed: false } | { claimed: true; claimedAt: number }> => {
+  handler: async (ctx, args): Promise<{ claimed: false } | { claimed: true; claimedAt: number; submitAttempts: number }> => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running" || run.production === undefined) return { claimed: false };
     const now = Date.now();
     const claimedAt = run.production.submitClaimedAt;
     if (claimedAt !== undefined && now - claimedAt < PRODUCTION_SUBMIT_LEASE_MS) return { claimed: false };
+    if (run.production.idempotencyKey === undefined && run.production.sendingAt !== undefined) {
+      // A crashed sender may have started a paid job. Settle this before another validation or submission.
+      await ctx.runMutation(internal.runs.markFailed, {
+        runId: args.runId, code: "submission_unknown",
+        message: "An earlier submission may have reached the production service. Check the service before starting a new Run.",
+      });
+      return { claimed: false };
+    }
     await ctx.db.patch(args.runId, { production: { ...run.production, submitClaimedAt: now }, updatedAt: now });
-    return { claimed: true, claimedAt: now };
+    return { claimed: true, claimedAt: now, submitAttempts: run.production.submitAttempts };
   },
 });
 
 /**
- * Counts one failed submission of the stored manifest (transient failures, ADR-092) and releases the lease, so the
+ * Counts one failed submission of the stored manifest (transient failures, ADR-094) and releases the lease, so the
  * next tick resubmits the same manifest without waiting for the lease to expire. Only the holder of the lease it names
  * counts: a submitter whose lease was released or taken over counts nothing (`null`), so overlapping ticks never
  * double-count one failure.
  */
 export const recordProductionSubmitFailure = internalMutation({
-  args: { runId: v.id("runs"), claimedAt: v.number() },
+  args: {
+    runId: v.id("runs"), claimedAt: v.number(),
+    terminalFailure: v.optional(v.object({ code: v.string(), message: v.string() })),
+  },
   handler: async (ctx, args): Promise<number | null> => {
     const run = await ctx.db.get(args.runId);
-    if (!run?.production) throw new Error(`Run has no Production Manifest: ${args.runId}`);
-    if (run.production.submitClaimedAt !== args.claimedAt) return null;
+    if (!run?.production || run.status !== "running" || run.production.submitClaimedAt !== args.claimedAt) return null;
     const submitAttempts = run.production.submitAttempts + 1;
     await ctx.db.patch(args.runId, {
-      // A failure the submitter saw is settled by the caller (retry or fail): the "sending" mark of a version 4 production
-      // only serves to recognise a submitter that never saw its own outcome.
-      production: { ...run.production, submitAttempts, submitClaimedAt: undefined, sendingAt: undefined },
+      production: {
+        ...run.production, submitAttempts, submitClaimedAt: undefined,
+        ...(args.terminalFailure ? {} : { sendingAt: undefined }),
+      },
       updatedAt: Date.now(),
     });
+    // Settle a terminal refusal in the transaction that releases the lease. A crash cannot open a retry window.
+    if (args.terminalFailure) await ctx.runMutation(internal.runs.markFailed, { runId: args.runId, ...args.terminalFailure });
     return submitAttempts;
-  },
-});
-
-/**
- * Counts one transient failure met at dispatch, before the Agent ran (ADR-092), and returns how many there are. The
- * Run stays `dispatching`: the caller decides between `releaseToPending` and a failure.
- */
-export const recordDispatchFailure = internalMutation({
-  args: { runId: v.id("runs") },
-  handler: async (ctx, args): Promise<number> => {
-    const run = await ctx.db.get(args.runId);
-    if (!run) throw new Error(`Run not found: ${args.runId}`);
-    const dispatchAttempts = (run.dispatchAttempts ?? 0) + 1;
-    await ctx.db.patch(args.runId, { dispatchAttempts, updatedAt: Date.now() });
-    return dispatchAttempts;
-  },
-});
-
-/** Puts a `dispatching` Run back to `pending`, nothing having run, so the next tick dispatches it again. */
-export const releaseToPending = internalMutation({
-  args: { runId: v.id("runs") },
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.runId);
-    if (!run) throw new Error(`Run not found: ${args.runId}`);
-    if (run.status !== "dispatching") throw new Error(`illegal transition: releaseToPending from status ${run.status}`);
-    await ctx.db.patch(args.runId, { status: "pending", dispatchedAt: undefined, updatedAt: Date.now() });
-    return null;
   },
 });
 

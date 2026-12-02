@@ -81,17 +81,9 @@ A **Production Recipe** provided by an Agent Template for one of its creative Mi
 - **Outlives its Agent**: it belongs to the Project, not to an Agent. Deleting an Agent deletes no recipe, Bundled or Custom; they keep their target and cannot be used to create a Mission until a compatible Agent exists again. Installing the Template again finds them (same identity) and provisioning reuses them, never duplicates them. It is deleted only with its Project, never on its own.
 - _Avoid_: "built-in" or "system" recipe, and saying a Custom Recipe "inherits" from a Bundled one: a duplicate keeps no link to its source.
 
-### Recipe Provider
-
-A Template that declares `recipeProvider: true` (ADR-093): the MCP server named by its `production` exposes `list_recipes`, so it owns a catalogue of recipes. It is the alternative to shipping **Bundled Recipes**: a Template needs at least one of the two. It declares a single production Mission type, `produce_video`, with no payload field (the Mission Brief is the only input). OpenGroow reads the catalogue from Convex only; neither the credential nor the call reaches the Agent. _Avoid_: saying the Agent or the Template "provides" the recipes: the server does.
-
-### Provided Recipe
-
-A **Production Recipe** whose technical part comes from the catalogue of a **Recipe Provider**'s MCP, as opposed to a **Bundled Recipe** that the Template ships as files. Read-only for the user like a Bundled Recipe, and duplicated into a **Custom Recipe** to be changed. Provisioning it (reading the catalogue, validating each entry) is specified in ADR-093. It is **withdrawn** (`withdrawnAt`) only after a complete, successful `list_recipes` that lacks its id; a failed or partial answer withdraws nothing. A withdrawn recipe keeps its identity, origin and Versions, is labelled, is not selectable (selectable = available and compatible, two independent states), can still be duplicated, and is never turned Custom. Its Schedules are paused with the reason `recipe_withdrawn` (the recipe is kept, never replaced) and are resumed by hand, also after the id returns. The Strategy Internal MCP omits withdrawn recipes. The owner can **Refresh** an Agent's recipes on demand. Dashboard (#256): a Provided Recipe is **read-only in the editor** (no Edit, Delete or Mission type change) and offers **Duplicate to Custom**, so a later synchronisation never overwrites a user Version; the Recipes page labels the origin (Bundled, Custom, Provided) and a withdrawn recipe, shows one Refresh per providing Template with its last result (changes, already up to date, or the failure with its MCP error class, the list unchanged), Create Mission and the Schedule form list only selectable recipes and give the reason (withdrawn, or the MCP issues) for the others, and a Schedule paused with `recipe_withdrawn` reads "recipe withdrawn from the catalogue".
-
 ### Technical Recipe
 
-The complete technical configuration of a production (scenes, layouts, components, styles, typography, dimensions, providers, and any permanent prompt), valid against the **Recipe Schema** the MCP exposes. It is **not an entity**: it has no table, no identity and no lifecycle. It is the `technicalRecipe` part of a **Recipe Version** and is copied into the **Recipe Snapshot**. The Production Agent cannot change it. _Avoid_: "technical configuration" or "recipe config" as a noun, and any table or id for it.
+The native argument tree on a Recipe Version. Fixed values pass through unchanged. Each generate marker requests a value at its JSON Pointer. OpenGroow stores it as a native Convex object. Unsupported keys and ambiguous markers are reported with their JSON Pointers. A Mission pins a copy in its Recipe Snapshot.
 
 ### Creative Instructions
 
@@ -99,15 +91,11 @@ The `instructions` and `constraints` of a **Recipe Version**: reusable guidance 
 
 ### Production Content
 
-What the Production Agent writes for one Mission (hooks, texts, scripts, generated media prompts), valid against the **Content Schema**, which the MCP derives from the Technical Recipe. A permanent prompt is Technical Recipe; a generated one is Production Content.
+The values the Production Agent writes for the generate markers, keyed by JSON Pointer. The Agent also writes the editorial part of the Publishable.
 
 ### Production Manifest
 
-What OpenGroow submits to the MCP: the **Technical Recipe** of the Recipe Snapshot, the **Production Content** and a `schemaVersion` (the MCP's wire keys are `recipe` and `content`). Assembled by code, never by an Agent, stored on the Run before it is submitted and kept readable. Always written in full: "manifest" alone is the Template manifest.
-
-### Recipe Schema and Content Schema
-
-Owned by the MCP, never copied into OpenGroow's rules. The **Recipe Schema** (`get_recipe_schema`) says what a Technical Recipe may hold; the **Content Schema** (`get_content_schema`) says what the Production Content must hold for one Technical Recipe. OpenGroow keeps a versioned cache of the Recipe Schema for reading, never for validating.
+The final native tool arguments, including the declared idempotency key, persisted on the Run before submission. The engine resolves all generated values in one pass and validates the complete arguments before it calls the production tool.
 
 ### Custom Recipe
 
@@ -133,14 +121,14 @@ An on-demand action of the user, from the Recipes workspace: the Strategy Agent 
 
 What a Recipe Generation returns, stored on its Run and never in the catalogue: either `proposal` (a Production Recipe's creation fields: name, description, Template, Mission type, Technical Recipe, Creative Instructions, optionally the recipe it started from; the ids of the Sources that inspired it; a short rationale) or `no_opportunity` (a reason; not an error). It carries no status of its own: "ready to review", "created" and "no opportunity" are read from the Run and from whether a recipe was created from it.
 
-- **Validated by OpenGroow before it is shown**: schema, the target (the Mission type exists and declares the `production-recipe` provider, the same rule as creation), every cited Source among the pinned Sources. A technically invalid result is retried (3 tries, reasons fed back); a `no_opportunity` never is.
+- **Validated by OpenGroow before it is shown**: schema, the target (the Mission type exists and is creative, the same rule as creation), every cited Source among the pinned Sources. A technically invalid result is retried (3 tries, reasons fed back); a `no_opportunity` never is.
 - **Creates at most one Production Recipe**: saving it stamps the Run, so a second save of the same proposal is refused. The rationale stays on the Run and is shown read-only next to the form; neither it nor the Sources are copied to the recipe.
 - **Re-validated at creation** with the same rules as any manual creation, because the user may have edited it and the installed Templates may have changed.
 - _Avoid_: "draft recipe" (the form before saving is the draft), "proposed", "active" or "archived" as a recipe status (a recipe has none).
 
 ### Recipe Version
 
-One immutable save of a **Production Recipe**: a **Technical Recipe** and **Creative Instructions** (free-form `instructions`, a list of `constraints`; versions written before ADR-092 may also hold a verbatim `prompt`). Editing a recipe appends the next version; a saved version is never modified, in any of its parts. Its validation by the MCP is a separate, append-only record, and a version is usable only when its latest record is accepted.
+One immutable save of a **Production Recipe**: a **Technical Recipe** and **Creative Instructions** (free-form `instructions`, a list of `constraints`; versions written before ADR-092 may also hold a verbatim `prompt`). Editing a recipe appends the next version; a saved version is never modified, in any of its parts. Its local validation against the Effective Tool Schema is a separate, append-only record, and a version is usable only when its latest record is accepted.
 
 
 ### Recipe Snapshot
@@ -251,23 +239,13 @@ The Replication Score's performance sub-score: a 0–1 measure of how well a Sou
 
 See ADR-051.
 
-## Target model: generic MCP integration and composable Recipes (ADR-094)
+## Native production and composition (ADR-094)
 
-**Mostly not implemented.** Implemented by step 1 of the PRD: the **Effective Tool Schema** (discovery, cache, Schema Overrides, refresh) and the version 4 **Manifest declarations** (accepted and validated at install and by `groowhub validate template`, not yet executed). Everything else in this section is target. Everything above, including the Recipe Provider, Provided Recipes, the Recipe Schema and Content Schema and the Production Manifest as `recipe` + `content`, is the implemented model and stays supported until step 7 of `docs/prd/generic-mcp-integration.md`. This section records the target vocabulary so code and tickets use one language; the PRD is the reference.
+### Effective Tool Schema
 
-### Effective Tool Schema (implemented, step 1)
+The discovered tool schema or its declared override. The native production engine validates against the effective input schema and pins the fingerprint. Discovery records the origin and fingerprint history per Agent. A schema change marks affected validations stale and requires validation of the pinned arguments before submission.
 
-The input schema OpenGroow works with for a production tool: the Template's **Schema Override** if it ships one (it replaces the native schema outright, no merge), else the `inputSchema` found by `tools/list`. Cached with a content fingerprint; a change of fingerprint triggers revalidation of the Recipes and of a production pinned to the former one. It replaces the MCP-owned Recipe Schema and Content Schema (target: until step 7 the version 3 pipeline still uses those). Implemented: both input and output schemas are cached per Agent, with their origin and fingerprint, and a fingerprint history; what still reads it (revalidation of Recipes, pinned productions) is target.
-
-### Technical Recipe (target)
-
-A tree of parameters of one tool call. Each parameter is **Fixed** (sent unchanged), **Generated** (`{ type: generate, prompt }`, any JSON type, written by the Production Agent) or a **Recipe Reference** (`{ type: recipeRef, ref }`, `ref` a local key, only where an Artifact Input is declared). A value is a marker only if its key set is exactly `{type, prompt}` or `{type, ref}`; any other object is Fixed. The Technical Recipe is stored as a native Convex object, so a key Convex refuses (empty, `$` or `_` first character, non printable ASCII) is refused explicitly (MVP limitation of the storage, not of MCP); a marker location where the Effective Tool Schema also accepts a literal of that shape is refused at install. Validated as `valid`, `deferred` (some constraints are checkable only once generated values and references are resolved) or `invalid`; a `deferred` Recipe is saveable and runnable.
-
-**Format.** No field marks a Recipe Version as version 4: a Version with a `technicalRecipe` and a `schemaVersion` is version 3, one with a `technicalRecipe` and no `schemaVersion` is version 4. The Effective Tool Schema fingerprint pins the contract a Version was validated against; it is not the format.
-
-### Production Content (target)
-
-The values the Production Agent generates for one Production Plan, one per `generate` marker. The Agent never returns complete arguments nor markers.
+The following definitions describe the planned composition of multiple productions. The current engine executes a single native production and uses its declared Artifact Output in Review.
 
 ### Recipe Reference
 
@@ -291,10 +269,6 @@ The Production Agent decides creatively and writes the Production Content; the P
 
 See ADR-094.
 
-## Production Job (contract v2, ADR-093)
+### External Job for a native production
 
-OpenGroow follows a production with the MCP's **Job**: `get_job_status` (`pending`, `running`, `completed`, `failed`), then `get_video`, the only source of the video URL. `Run` never appears on an MCP; the Run id is the idempotency key of the first submission.
-
-A Job that ended `failed` is final. When its error is retryable (`external_api` or `database`, `isRetryable`), OpenGroow starts a new attempt under a new key (`<runId>:2`, `<runId>:3`), at most three Jobs per Run and after a bounded delay. Any other error fails the Run.
-
-A server answering with the former vocabulary (`runId`, no `get_job_status`, no `revision`, no resolved recipe) is refused with an explicit error. The Recipe Schema cache is keyed by `revision`: a changed revision marks the accepted versions of the server's recipes `stale`, and the recipe `validate_recipe` resolved (defaults applied) is the one stored. Runs created before contract v2 keep their stored results; an `awaiting_job` Run of a production Mission type is followed with v2 tools.
+The Template declares how to extract the Job ID, poll its status and read its result. A Run resumes polling a known Job. An uncertain submission can only be repeated automatically when the tool declares idempotence. The declared result tool can refresh a signed video URL in Review.

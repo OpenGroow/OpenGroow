@@ -5,29 +5,33 @@ import { internal } from "../_generated/api.js";
 import type { Id } from "../_generated/dataModel.js";
 import type { RunParent } from "../run_parent.js";
 import { classifyMcpFailure } from "../mcp_errors.js";
-import { decideProductionFailure, type ProductionFailureDecision } from "./production.js";
+import type { ProductionFailureDecision } from "./production.js";
+import { decideNativeSubmitFailure } from "./native_production.js";
 
 /**
- * A failed submission, by class of failure (ADR-092 section 5). Only invalid content runs the Agent again; a transient
+ * A failed submission, by class of failure. Only invalid content runs the Agent again; a transient
  * failure leaves the Run `running` so the next tick submits the same stored arguments; everything else fails the Run.
- * `decide` is the classification: the version 3 one by default, the version 4 one for a native production (#283).
  */
 export async function handleProductionSubmitFailure(
   ctx: ActionCtx,
   runId: Id<"runs">,
-  claimedAt: number,
+  claim: { claimedAt: number; submitAttempts: number },
   err: unknown,
   state: { parent: RunParent; retryableFailureCount: number },
-  decide: (err: unknown, state: { submitAttempts: number; retryableFailureCount: number }) => ProductionFailureDecision = decideProductionFailure,
+  options: { idempotent: boolean; generated: readonly string[] },
 ): Promise<void> {
-  let submitAttempts = 0;
-  if (classifyMcpFailure(err) === "transient") {
-    // Counts the failure and releases the lease. Null: this submitter's lease is gone, another tick owns the Run.
-    const counted = await ctx.runMutation(internal.runs.recordProductionSubmitFailure, { runId, claimedAt });
-    if (counted === null) return;
-    submitAttempts = counted;
+  const decision = decideNativeSubmitFailure(err, {
+    submitAttempts: claim.submitAttempts + 1,
+    retryableFailureCount: state.retryableFailureCount,
+  }, options);
+  if (classifyMcpFailure(err) === "transient" && decision.type !== "retryContent") {
+    await ctx.runMutation(internal.runs.recordProductionSubmitFailure, {
+      runId, claimedAt: claim.claimedAt,
+      ...(decision.type === "fail" ? { terminalFailure: { code: decision.code, message: decision.message } } : {}),
+    });
+    return;
   }
-  await applyProductionDecision(ctx, runId, decide(err, { submitAttempts, retryableFailureCount: state.retryableFailureCount }), state);
+  await applyProductionDecision(ctx, runId, decision, state);
 }
 
 /** Applies a decision: the Agent writes again (a fresh Run, the error in `context.md`), the same arguments are sent at the next tick, or the Run fails. */

@@ -28,18 +28,23 @@ const modules = {
 const PROJECT_A = "project-a";
 const PROJECT_B = "project-b";
 const STRATEGIST = "example/strategist";
-const TOOLS = ["list_mission_types", "list_sources", "list_generation_sources", "get_source", "get_production_recipe", "get_recipe_schema"];
+const TOOLS = ["list_mission_types", "list_sources", "list_generation_sources", "get_source", "get_production_recipe"];
 const internalServer = (tools: string[]) => ({ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } });
 
 useTemplateRegistry(
   [PROJECT_A, PROJECT_B],
   [
+    fixtureTemplate("example/retired", {
+      schemaVersion: 3,
+      missionTypes: [{ type: "render", kind: "creative", production: { server: "studio", produceTool: "render" } }],
+    } as never),
     fixtureTemplate(STRATEGIST, {
+      schemaVersion: 4,
       mcpServers: [internalServer(TOOLS)],
       missionTypes: [
         { type: "make_image", label: "Make image", agentsMd: "a.md", publish: { kind: "image" }, kind: "creative" },
         { type: "note", label: "Note", agentsMd: "b.md" },
-        { type: "make_video", label: "Video", kind: "creative", fields: [], production: { server: "video-mcp", produceTool: "produce_video" } },
+        { type: "make_video", label: "Video", kind: "creative", fields: [], production: { server: "video-mcp", produceTool: "produce_video", artifactOutputs: [{ kind: "video", path: "/structuredContent/url" }] } },
       ],
     } as never),
   ],
@@ -209,27 +214,29 @@ describe("get_production_recipe", () => {
   });
 });
 
-describe("get_recipe_schema and the Technical Recipe of get_production_recipe (ADR-092)", () => {
-  const cache = (projectId: string) =>
-    t.run((ctx) => ctx.db.insert("recipeSchemaCache", { instanceId: projectId, templateId: STRATEGIST, server: "video-mcp", schemaVersion: "1", schema: { type: "object", required: ["scenes"] }, fetchedAt: 5 }));
+describe("native input schema for Recipe Generation", () => {
+  const input = { type: "object", properties: { scenes: { $ref: "#/$defs/scenes" } }, $defs: { scenes: { type: "array" } } };
+  const target = { templateId: STRATEGIST, missionType: "make_video" };
 
-  it("serves the cached Recipe Schema of a Mission type produced through a production server", async () => {
+  it("omits a retired Template from both the catalogue and a targeted lookup", async () => {
     const { token } = await seed(PROJECT_A);
-    await cache(PROJECT_A);
-    expect(await call(token, "get_recipe_schema", { templateId: STRATEGIST, missionType: "make_video" })).toEqual({
-      schemaVersion: "1", schema: { type: "object", required: ["scenes"] }, fetchedAt: 5,
-    });
+    await t.run((ctx) => ctx.db.insert("projectAgents", {
+      instanceId: PROJECT_A, templateId: "example/retired", status: "active", mcpServerKeys: [], createdAt: 0, updatedAt: 0,
+    }));
+    expect(await call(token, "list_mission_types")).not.toContainEqual(expect.objectContaining({ templateId: "example/retired" }));
+    expect(await call(token, "list_mission_types", { templateId: "example/retired", missionType: "render" })).toEqual([]);
   });
 
-  it("never serves the cache of another Project", async () => {
+  it("exposes the selected tool's effective input schema, scoped to the calling Project", async () => {
     const { token } = await seed(PROJECT_A);
-    await cache(PROJECT_B);
-    expect((await call(token, "get_recipe_schema", { templateId: STRATEGIST, missionType: "make_video" })).error).toMatch(/not available yet/);
-  });
-
-  it("says a Mission type with no production server has no Recipe Schema", async () => {
-    const { token } = await seed(PROJECT_A);
-    expect((await call(token, "get_recipe_schema", { templateId: STRATEGIST, missionType: "make_image" })).error).toMatch(/no Recipe Schema/);
+    const other = await seed(PROJECT_B);
+    await t.run((ctx) => ctx.db.insert("mcpToolSchemas", {
+      instanceId: PROJECT_A, templateId: STRATEGIST, server: "video-mcp", tool: "produce_video", inputOrigin: "override", nativeFingerprint: "original", fingerprint: "overridden", fetchedAt: 5,
+      nativeInputSchemaJson: "{}", effectiveInputSchemaJson: JSON.stringify(input),
+    }));
+    expect(await call(token, "list_mission_types", target)).toMatchObject([{ type: "make_video", production: { inputSchema: input } }]);
+    expect(await call(other.token, "list_mission_types", target)).toMatchObject([{ type: "make_video", production: { inputSchema: null } }]);
+    expect(await call(token, "list_mission_types", { ...target, missionType: "make_image" })).toEqual([expect.not.objectContaining({ production: expect.anything() })]);
   });
 
   it("returns the Technical Recipe of a recipe's latest version", async () => {

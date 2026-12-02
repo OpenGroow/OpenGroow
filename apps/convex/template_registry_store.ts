@@ -5,6 +5,7 @@ import {
   CURRENT_PROFILE_SCHEMA_VERSION,
   isTemplateVersionRunnable,
   profileSchemaVersionOf,
+  usesRetiredProductionContract,
 } from "@opengroow/agent-templates/schema-version";
 import type { AgentManifest, BundledRecipe } from "@opengroow/agent-templates/types";
 import { buildUpdatePlan, isNewerVersion, type UpdatePlan } from "@opengroow/agent-templates/update-plan";
@@ -24,7 +25,7 @@ import { env } from "./env.js";
 export type PackageFile = { path: string; content: string };
 
 /** A Template as stored: its version and the package files it is rebuilt from. */
-export type TemplateSnapshot = { version: string; files: PackageFile[] };
+export type TemplateSnapshot = { version: string; files: PackageFile[]; retiredManifest?: AgentManifest };
 
 export const packageFilesV = v.array(v.object({ path: v.string(), content: v.string() }));
 
@@ -41,7 +42,8 @@ async function fileDocsOf(ctx: RegistryDbCtx, installedTemplateId: Doc<"installe
 
 async function snapshotOf(ctx: RegistryDbCtx, doc: Doc<"installedTemplates">): Promise<TemplateSnapshot> {
   const files = (await fileDocsOf(ctx, doc._id)).map(({ path, content }) => ({ path, content }));
-  return { version: doc.version, files };
+  const manifest = doc.manifest as AgentManifest;
+  return { version: doc.version, files, ...(usesRetiredProductionContract(manifest) ? { retiredManifest: manifest } : {}) };
 }
 
 /** The Project's Template at an exact version, or its current one. */
@@ -459,6 +461,9 @@ export async function promoteStagedVersion(
 ): Promise<void> {
   const staged = (await stagedDocs(ctx, projectId, templateId)).find((doc) => doc.version === version);
   if (!staged) throw new ConvexError(`Version ${version} of "${templateId}" is not offered as an update`);
+  if (!isTemplateVersionRunnable(staged.manifest)) {
+    throw new ConvexError(`Version ${version} of "${templateId}" uses an outdated Template contract. Install an updated package.`);
+  }
   // At most one current version per (project, template).
   const currents = await ctx.db
     .query("installedTemplates")

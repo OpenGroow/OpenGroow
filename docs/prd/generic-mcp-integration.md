@@ -1,6 +1,6 @@
 # PRD — Generic MCP Integration and Composable Production Recipes
 
-**Status:** Proposed (target architecture, not implemented). Decision: ADR-094 (supersedes ADR-093, amends ADR-092). Replaces `docs/prd/provided-recipes.md` and the OpenGroow workstreams of `docs/prd/production-recipes-v2-programme.md`; §5 of `docs/prd/production-recipes-v2.md` is replaced by §6 and §7 below.
+**Status:** ADR-094 is accepted and supersedes ADR-092 and ADR-093. Native single-tool execution, generated values, asynchronous polling and video Review are implemented. Recipe References and multi-production planning remain on the roadmap. Replaces `docs/prd/provided-recipes.md` and the OpenGroow workstreams of `docs/prd/production-recipes-v2-programme.md`; §5 of `docs/prd/production-recipes-v2.md` is replaced by §6 and §7 below.
 
 This document is self-contained: it is the reference for the whole implementation. Until a step of §20 ships, the mechanisms of ADR-092 and ADR-093 described in `GLOSSARY.md` and `docs/domain/marketing-engine.md` remain the implemented model and stay supported. Ids and URLs below are placeholders (`example.com`, `@example/...`).
 
@@ -64,7 +64,7 @@ Existing terms keep their name and are redefined only where noted. See `GLOSSARY
 | **Production Engine** | Code that resolves, validates and assembles Production Manifests. |
 | **Orchestration** | Code that handles dependencies, execution, parallelism, persistence and resume. |
 
-Retired by this model (documented while they exist in code): Recipe Provider, Provided Recipe, Recipe Schema and Content Schema as MCP-owned contracts, and the fixed tool set of ADR-092 (`get_recipe_schema`, `get_content_schema`, `validate_recipe`, `validate_manifest`, `list_recipes`).
+Retired by this model: Recipe Provider, Provided Recipe, Recipe Schema and Content Schema as MCP-owned contracts, and the fixed tool set of ADR-092 (`get_recipe_schema`, `get_content_schema`, `validate_recipe`, `validate_manifest`, `list_recipes`).
 
 ## 5. Responsibilities
 
@@ -517,7 +517,7 @@ Community Agent Templates are untrusted until installed and authorised. OpenGroo
 - **The old contracts stay documented and supported while any Template depends on them** (`GLOSSARY.md` and `docs/domain/marketing-engine.md` describe the implemented model, with the target model marked). `schemaVersion` 3 and 4 coexist **only during the migration**; there is never a permanent second production pipeline, and no migration is silent.
 - **Bundled Recipes**: authors ship their `schemaVersion: 4` versions; users migrate nothing by hand.
 - **Custom Recipes**: no automatic transformation (none is reliable). After a Template reaches version 4 a v3 Recipe stays readable with its history, is marked "to migrate", is unusable for a v4 Mission type, and its Schedules are paused with their own reason. A "Migrate" action asks the existing Recipe Generation for a new **Recipe Version v4 of the same Recipe**, reviewed as a Recipe Proposal; identity, attribution history and Schedules are kept. Pending Planned Contents and pinned references that become incompatible are listed.
-- **Former Provided Recipes**: converted to Custom Recipes keeping identity, versions and attribution history, then migrated like any Custom Recipe. Recipe Provider and `list_recipes` provisioning are retired at the end of the roadmap.
+- **Former Provided Recipes**: converted to Custom Recipes keeping identity, versions and attribution history, then migrated like any Custom Recipe. The retirement migration removes provider provenance after preserving each Recipe and its versions.
 
 | Former mechanism | Replacement |
 |---|---|

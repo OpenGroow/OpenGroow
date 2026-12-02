@@ -177,95 +177,19 @@ constraints:                    # required, may be []
 
 A neutral recipe that follows the Mission Brief is a good one to ship, but it is chosen like any other: no recipe is preselected, and from version 3 no recipe is the default. The same folder, git, hub and link installs carry `recipes/` since a package is installed whole.
 
-`pnpm template:validate <folder>` (and the `groowhub-cli` in a hub's CI) refuses, with the Mission type and recipe named: a missing or invalid `kind`, a creative type with no `recipes`, no or two defaults, a duplicate id, a missing or unsafe recipe file (outside `recipes/`, `..`, absolute, another extension) or an invalid one, and a `recipes` declaration on an operational type. Fixtures: `packages/agent-templates/src/__fixtures__/claw/studio-v2` (a valid v2 package, still readable), `studio` and `production` (v3) and `legacy` (a stored v1).
+`pnpm template:validate <folder>` (and the `groowhub-cli` in a hub's CI) refuses, with the Mission type and recipe named: a missing or invalid `kind`, a creative type with no `recipes`, no or two defaults, a duplicate id, a missing or unsafe recipe file (outside `recipes/`, `..`, absolute, another extension) or an invalid one, and a `recipes` declaration on an operational type. Fixtures: `packages/agent-templates/src/__fixtures__/claw/studio-v2` (a valid v2 package, still readable), `studio` (non-production) and `production` (v4) and `legacy` (a stored v1).
 
-### Version 3: `production` and a Technical Recipe per Bundled Recipe (ADR-092)
-
-The profile is `schemaVersion: 3`. Everything above holds, with these changes:
-
-- A **creative** Mission type may declare `production: { server, produceTool }`: the MCP server (declared in `mcpServers`, not the Internal MCP) and the tool that takes the Production Manifest. Only a creative type may. Without it the Mission type keeps the former pipeline, unchanged (the Agent calls its MCP itself; `generativeMcpCall`, `runContext`, External Jobs and review still apply to it). That pipeline is deleted once no Template uses it; the deployment order and what remains are in `docs/ROLLOUT_PRODUCTION_RECIPES_V2.md`.
-- **`default` is refused** in a recipe declaration: there is no Default Recipe, and exactly one default is no longer required. A Template ships several complete Bundled Recipes.
-- A recipe file may carry `technicalRecipe` (an object: the complete technical configuration, as the MCP's Recipe Schema defines it) and `schemaVersion` (a non-empty **string**: the Recipe Schema version it is written for, an opaque value OpenGroow never parses or compares, so quote it: `schemaVersion: "2"`; a bare YAML number is refused). Both are **required together for each recipe of a type that declares `production`**, and refused for a type that does not. `prompt` is refused: a permanent prompt belongs in `technicalRecipe`, guidance on writing in `instructions`. OpenGroow stores the Technical Recipe as written and never reads inside it; the validator does not check it against the Recipe Schema (it cannot reach the MCP).
-- **Stored form.** Provisioning stores `technicalRecipe` as a native Convex object; `sameContent` compares it structurally, key order aside, so reinstalling an unchanged Bundled or Provided Recipe appends no Version (see docs/CONVEX.md).
-- **Keys Convex cannot store (known MVP limitation of OpenGroow's storage, not of MCP).** A key of the Technical Recipe, at any depth, that is empty, starts with `$` or `_`, or holds a character outside printable ASCII is refused when the package is validated, in versions 3 and 4 alike (`pnpm template:validate`, the hub CLI and every install path give the same message), with the recipe file, the Mission type and a JSON Pointer: `technicalRecipe /scenes/0/meta/_x: key "_x" cannot be stored by Convex (MVP limitation ...)`. For version 3 this only refuses a recipe Convex could never have stored. A recipe a native tool needs such a key for cannot be shipped yet.
-- **Marker or literal, never both (version 4).** At install, once the produce tool's Effective Tool Schema is read, a marker whose location also accepts a literal object of exactly the marker's shape (a `oneOf`/`anyOf` branch with `type` accepting `generate` or `recipeRef` and only that second key, or a free-form object location) refuses the install with the Mission type, the recipe and a JSON Pointer, and nothing is installed. The check walks `properties`, `items`, `oneOf`/`anyOf`/`allOf` and local `$ref` conservatively: a location it cannot resolve never refuses. Step 1 checks marker locations only; validating a whole Recipe against the schema and resolving markers (in a single pass: a resolved, generated or referenced value is never rescanned) is step 2.
-- **A default Schedule names its recipe by id**: `defaultSchedule: { unit: weekly, dayOfWeek: 1, hour: 8, minute: 0, recipe: freeform }`. Required on a creative Mission type that declares a `defaultSchedule`, refused on an operational one, and the id must be one of the type's declared recipes. At activation OpenGroow creates the Schedule with that Bundled Recipe; if it is not provisioned, no default Schedule is created and the error is recorded.
-- **A server named by `production` is Convex-only for the whole Template**: a Mission type without `production` may not declare an External Job or a review on it.
-
-```yaml
-schemaVersion: 3
-mcpServers:
-  - name: video-mcp
-    transport: streamable-http
-    url: https://video.example.com/mcp
-missionTypes:
-  - type: make_clip
-    kind: creative
-    production:
-      server: video-mcp
-      produceTool: produce_clip
-    recipes:
-      - id: quick
-        path: recipes/make_clip/quick.yml
-```
-
-```yaml
-# recipes/make_clip/quick.yml
-name: Quick clip
-description: One scene, a title and a voice-over.
-schemaVersion: "1"
-technicalRecipe:
-  scenes:
-    - layout: title-over-footage
-      durationSeconds: 8
-instructions: Write the title and the voice-over from the Mission Brief.
-constraints:
-  - Title under 40 characters
-```
-
-Installing the Template provisions each recipe with its Technical Recipe in Version 1 (a later change of the file adds exactly one Version; a Version is never patched). A Mission created with it stores a full copy of the Technical Recipe and its `schemaVersion` in its Recipe Snapshot, next to the Creative Instructions. Fixture: `packages/agent-templates/src/__fixtures__/claw/production`.
-
-#### Declaring a Recipe Provider: `recipeProvider` (ADR-093)
-
-A Template whose production MCP owns its catalogue of recipes declares `recipeProvider: true` at the top of the profile, on `schemaVersion: 3`:
-
-```yaml
-schemaVersion: 3
-recipeProvider: true
-mcpServers:
-  - name: video-mcp
-    transport: streamable-http
-    url: https://video.example.com/mcp
-missionTypes:
-  - type: produce_video
-    kind: creative
-    label: Create Video
-    production:
-      server: video-mcp
-      produceTool: produce_video
-```
-
-It says that the server named by `production` exposes `list_recipes`; OpenGroow reads that catalogue and provisions each entry as a **Provided Recipe**. Rules, checked by `validateManifest` and by `groowhub validate`:
-
-- A Template needs **at least one Bundled Recipe or `recipeProvider: true`**. A creative Mission type that is not the production one still declares its Bundled Recipes.
-- `recipeProvider` must be `true` (omit it otherwise) and is **refused below `schemaVersion: 3`**.
-- It needs a production Mission type: a Recipe Provider Template declares **one** Mission type with `production`, named `produce_video` (label "Create Video"), with **no payload field** (`fields`): the recipe fixes the structure and the Mission Brief is the only input.
-- The server named by `production` keeps the Convex-only isolation (see below): its credential and its calls, `list_recipes` included, never reach the Agent.
-
-A deployment that predates this key refuses the version at install and update (an unknown manifest key), and keeps the current one. Publish the `groowhub-cli` release that knows `recipeProvider` before any hub Template uses it.
-
-#### Isolation of the production server (ADR-092)
+### Isolation of the production server (ADR-094)
 
 A server named by `production` is not in the Agent's runtime: it is left out of `mcp.servers` in `openclaw.json` and carries no `Authorization` header, so the Agent can neither call it nor read its credential. On a Template update and on Project reconciliation every active Agent is resynchronised: a recorded key for a production server is removed with `runtime.mcp.servers.remove` (the whole entry goes, header included). The runtime's servers are one list for the Project: a key another active Agent still records stays. The Agent's recorded `mcpServerKeys` change only once the removal is confirmed. A production Run is refused (`isolation_pending`) while the Agent still records the server; when a removal fails the Agent keeps it, the Agent's page shows the error, and the next reconciliation retries. The credential then exists only in the Agent's configuration in Convex.
 
 Manual check on a real gateway (not run by the test suite, which fakes the runtime on the real `openclaw.json` helpers): with an Agent whose Template declares `production`, (1) activate it from a build that predates the isolation, so `openclaw.json` holds the server with its header; (2) update the Template, or reconcile the Project, and read `mcp.servers` in the Instance's `openclaw.json`: the production server and the header must be gone; (3) with a session of that Agent that was already open before the removal, ask it to list its tools and note whether the production server's tools are still listed (a running session may keep them until it restarts or the gateway reloads its configuration; record the result and, if they persist, whether a gateway restart is needed); (4) start a production Mission and check that the Run starts and that the Agent cannot reach the server.
 
-### Version 4: native tool schemas and declarative production (ADR-094, step 1 implemented)
+### Version 4: native tool schemas and declarative production (ADR-094)
 
-**Implemented by step 1:** the reader, `template:validate` and the `groowhub-cli` accept `schemaVersion: 4`; the declarations below are validated at install; the server reads the native tool schemas with `tools/list` (install, activation, update, manual refresh), applies Schema Overrides and caches the **Effective Tool Schema** with a fingerprint history (see "Schema refresh and fingerprint history"). A version 4 Bundled Recipe is installed and stored as written (a native Convex object, `docs/CONVEX.md`), `generate` / `recipeRef` markers included. **Still target (not implemented):** executing a version 4 production (a Mission type of a version 4 Template does not start a production Run yet), the *meaning* of the `generate` / `recipeRef` markers (and their guard-rails) and the Production Plan, `async` polling, Artifact Input composition, Recipe Editor and revalidation on a changed fingerprint, retiring version 3. Everything in "Version 3" above stays valid. A reference Template for a standard third-party MCP, with a Template manifest only, is the `generic-manifest-only` fixture of `packages/agent-templates`; the tests install it over every real, anonymised `tools/list` recording found in `apps/convex/test/fixtures/mcp/recordings` (adding a recording is adding one JSON file there, see its README), and over a clearly synthetic shape (`apps/convex/test/fixtures/mcp/synthetic`), which is not a recording. The full contract is in `docs/prd/generic-mcp-integration.md`.
+A production Mission type requires `schemaVersion: 4`. OpenGroow discovers the native tools, validates the Technical Recipe against the effective input schema and gives the Agent the JSON Pointers, instructions and expected schemas of its generate markers. The engine resolves those values, validates and persists the final native arguments, then submits them. A declared video Artifact Output supplies the media in Review. Recipe References and composed Production Plans are reserved for later steps.
 
-- A version 4 Template integrates an **unmodified** MCP: OpenGroow reads the tool schemas with `tools/list`; the MCP exposes none of `get_recipe_schema`, `get_content_schema`, `validate_recipe` or `list_recipes`. There is no Recipe Provider, no `recipeProvider` key and no catalogue: recipes are Bundled (shipped in `recipes/`) or Custom.
-- Several Mission types of one Template may declare `production`. Besides `server` and `produceTool`: `schemaOverrides` (`input`, `output`: paths to JSON Schema files in the package, each replacing the native schema outright), `artifactOutputs`, `artifactInputs`, `async`, `idempotency.argument` and `validateTool`. Declare only what the MCP does not already say: a Mission type declares exactly one Artifact Output (`path`, `kind`; no name), an Artifact Input receives the URL as is, `valueTemplate` and `when` are optional. The `publish` declaration is unchanged and has no `artifact` key: the root production's single Artifact Output feeds the media of the Publishable in the existing vocabulary (a URL, the ordered `slideUrls` of a carousel, or an object with `variants`); `publish.resource` is refused on a version 4 Mission type that declares `production` (the error names the Mission type and `publish.resource`): the media has one source, the Artifact Output. `publish.kind`, `require`, `platforms` and `onPublished` are unchanged, and version 3 Mission types keep `publish.resource`.
+- Several Mission types of one Template may declare `production`. Besides `server` and `produceTool`: `schemaOverrides` (`input`, `output`: paths to JSON Schema files in the package, each replacing the native schema outright), `artifactOutputs`, `artifactInputs`, `async`, `idempotency.argument` and `validateTool`. Declare only what the MCP does not already say: a Mission type declares exactly one Artifact Output (`path`, `kind`; no name), an Artifact Input receives the URL as is, `valueTemplate` and `when` are optional. The `publish` declaration is unchanged and has no `artifact` key: the root production's single Artifact Output feeds the media of the Publishable in the existing vocabulary (a URL, the ordered `slideUrls` of a carousel, or an object with `variants`); `publish.resource` is refused on a version 4 Mission type that declares `production` (the error names the Mission type and `publish.resource`): the media has one source, the Artifact Output. `publish.kind`, `require`, `platforms` and `onPublished` are unchanged.
 - Composition and lifecycle rules, checked at install and by `groowhub validate template` (the complete reference package is the `generic-async` fixture of `packages/agent-templates`):
   - Paths are JSON Pointers. `*` ("each element of an array") is accepted in an Artifact Input `path` only; output, job id and status pointers never carry it.
   - `when` is a mapping of property names to literals (string, number or boolean) on the immediate parent object of the pointed value. Several keys form a conjunction (all must match). No operator, list, object, null, index or filter.
@@ -274,10 +198,9 @@ Manual check on a real gateway (not run by the test suite, which fakes the runti
   - `async` needs `jobId`, `poll.tool`, `poll.arguments`, `poll.status`, and non-empty `poll.success` and `poll.failure` lists of literals (strings or numbers, compared strictly, never both at once). `result` is optional.
 - Paths are JSON Pointers; `*` ("each element of an array") is allowed on Artifact Inputs only. `when` is an equality on a property of the immediate parent object. `valueTemplate` accepts only `{url}` and `{kind}`; asynchronous arguments accept only `{jobId}`. No expressions, no code. Two Artifact Inputs may not match the same location.
 - `idempotency.argument` is a promise about the MCP, not a feature of OpenGroow: declare it only if the server really guarantees idempotence for that argument. It is reserved to the engine; a recipe cannot set it.
-- A Bundled Recipe file keeps `name`, `description`, `instructions` and `constraints` at its root and no `templateId` or `missionType` (the Mission type gives them). A version 4 recipe file carries **no** `schemaVersion`: that field marks a version 3 recipe (the MCP's Recipe Schema version), so its absence next to a `technicalRecipe` is what says "version 4"; a version 4 file that carries one is refused. Its `technicalRecipe` is the arguments tree of the produce tool. Each parameter is a fixed value, `{ type: generate, prompt: "<instruction>" }` (any JSON type, a whole object or array included) or `{ type: recipeRef, ref: "<key>" }` (only at a declared Artifact Input; `ref` is a local key with a matching `recipeReferences` entry). A value is a marker if and only if its key set is exactly `{type, prompt}` with `type: generate`, or exactly `{type, ref}` with `type: recipeRef`; any other object (a native `{ type: video, slot, source }` for example) is a fixed value. The Agent never sees or sends the Technical Recipe.
+- A Bundled Recipe file keeps `name`, `description`, `instructions` and `constraints` at its root and no `templateId` or `missionType` (the Mission type gives them). A production Recipe file carries a native `technicalRecipe` and omits `schemaVersion`. Its `technicalRecipe` is the arguments tree of the produce tool. Each parameter is a fixed value, `{ type: generate, prompt: "<instruction>" }` (any JSON type, a whole object or array included) or `{ type: recipeRef, ref: "<key>" }` (only at a declared Artifact Input; `ref` is a local key with a matching `recipeReferences` entry). A value is a marker if and only if its key set is exactly `{type, prompt}` with `type: generate`, or exactly `{type, ref}` with `type: recipeRef`; any other object (a native `{ type: video, slot, source }` for example) is a fixed value. The Agent never sees or sends the Technical Recipe.
 - **`agentsMd` of a Mission type that declares `production` is editorial guidance** (how to prepare a good prompt for this engine, constraints of its syntax). It must not describe how to call or orchestrate a tool: the Agent has no access to the production tools. OpenGroow also injects it into the context of a Mission that composes this Mission type's Recipe, so keep it self-contained. This is a convention, not validated.
 - Never put a credential in a package, a recipe or a schema override. Credentials stay in the integration's secure configuration.
-- Version 3 and 4 coexist only during the migration; the version 3 production contract is deleted when no active Template depends on it.
 
 ```yaml
 schemaVersion: 4
@@ -346,7 +269,7 @@ States, per Agent (project + Template) and production server, table `mcpDiscover
 
 Install refuses (nothing written, no half install) on `unreachable`, `invalid_answer` and `tool_missing`, as before; a retryable refusal says "retry later". An auth answer never refuses an install. At refresh, a failure keeps the previous cache; an `unreachable` answer leaves a `ready` server `ready` (it records `lastError`), the other failures move the state.
 
-The production capability is usable only when every production server is `ready`: `readProductionStatus` (and the public query `mcp_discovery_state.productionStatus`) answers `{ applicable, usable, servers }`; a version 3 Template is `applicable: false`. The dispatcher already refuses version 4 runs; later steps must check `usable`.
+The production capability is usable only when every production server is `ready`: `readProductionStatus` (and the public query `mcp_discovery_state.productionStatus`) answers `{ applicable, usable, servers }`; a version 3 Template is `applicable: false`. Production requires discovery of the declared native tool schema.
 
 A linked folder is saved again and again. Discovery runs only for a production server whose discovery-relevant declaration changed since a settled answer (`ready`, `credentials_required`, `credentials_rejected`): the digest covers the `mcpServers` entry (URL, transport, headers), the production blocks that use the server and the Schema Override files they name. An unchanged declaration makes no network call and a failing server never blocks saving it. The other install paths always discover (an install is deliberate). A key the Agent gained since a `credentials_required` answer makes that server worth asking again.
 

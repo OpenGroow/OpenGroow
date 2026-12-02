@@ -127,7 +127,7 @@ const RUN_CONTEXT = keySetOf<RunContextDeclaration>({ heading: true, lines: true
 const BUNDLED_RECIPE = keySetOf<BundledRecipeDeclaration>({ id: true, path: true, default: true });
 const MANIFEST = keySetOf<AgentManifest>({
   schemaVersion: true, id: true, name: true, description: true, category: true, mcpServers: true, contextProviders: true,
-  requirements: true, skills: true, openclawProfile: true, machinePrerequisites: true, runContext: true, visibility: true, missionTypes: true, exclusiveResources: true, externalJobsByMissionType: true, recipeProvider: true,
+  requirements: true, skills: true, openclawProfile: true, machinePrerequisites: true, runContext: true, visibility: true, missionTypes: true, exclusiveResources: true, externalJobsByMissionType: true,
   sources: true, jobTypes: true, externalJobsBySource: true, generativeMcpCall: true, activation: true,
   reconfiguration: true, reconfigurable: true, statusCheck: true,
 });

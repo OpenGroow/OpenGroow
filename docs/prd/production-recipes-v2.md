@@ -4,7 +4,7 @@ Decision: ADR-092 (amends ADR-083, ADR-087, ADR-091). Builds on `docs/prd/recipe
 
 **Note (ADR-094):** the fixed MCP contract of §5 is retired by `docs/prd/generic-mcp-integration.md`; it stays the implemented model until that PRD's roadmap reaches step 7.
 
-**Status:** Implemented (tickets #233 to #246 merged, clean-up #247). Deployment order and the manual steps that remain: `docs/ROLLOUT_PRODUCTION_RECIPES_V2.md`.
+**Status:** Historical. ADR-094 supersedes this production contract.
 
 ## 1. Context
 

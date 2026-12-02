@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
-import { isTemplateVersionRunnable } from "@opengroow/agent-templates";
+import { clawPackageToTemplate, isTemplateVersionRunnable } from "@opengroow/agent-templates";
 import schema from "../schema";
 import { getTemplateRegistry } from "../template_registry";
-import { offerTemplateUpdate } from "../template_registry_store";
+import { offerTemplateUpdate, promoteStagedVersion } from "../template_registry_store";
 import { installTemplatePackage } from "../template_install";
 import { storeOutdatedVersion } from "./helpers/outdated_version";
 import { collectTemplateWorkspaceFiles } from "../project_agents/template_workspace_files";
@@ -29,7 +29,11 @@ const install = (t: ReturnType<typeof convexTest>, files: PackageFile[], origin:
 const resolve = (t: ReturnType<typeof convexTest>, templateId: string, version?: string) =>
   t.run((ctx) => getTemplateRegistry(ctx).resolve(PROJECT, templateId, version));
 
-describe("installing a version 3 package", () => {
+// These install tests inspect the stored data before any scheduled validation runs.
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+
+describe("installing Bundled Recipes", () => {
   it.each(["local_folder", "linked_folder", "hub", "git"] as const)("carries the Bundled Recipes with a %s install", async (origin) => {
     const t = convexTest(schema, modules);
     await install(t, studio(), origin);
@@ -57,13 +61,14 @@ describe("installing a version 3 package", () => {
     expect(template.manifest.missionTypes?.find((m) => m.type === "make_clip")?.production).toEqual({
       server: "video-mcp",
       produceTool: "produce_clip",
+      artifactOutputs: [{ path: "/structuredContent/videoUrl", kind: "video" }],
     });
     const quick = template.recipes?.find((r) => r.id === "quick");
     expect(quick?.technicalRecipe).toEqual({
       scenes: [{ layout: "title-over-footage", durationSeconds: 8 }],
       output: { width: 1080, height: 1920 },
     });
-    expect(quick?.schemaVersion).toBe("1");
+    expect(quick).not.toHaveProperty("schemaVersion");
   });
 
   it("refuses a package with a missing recipe file, storing nothing", async () => {
@@ -77,7 +82,7 @@ describe("installing a version 3 package", () => {
 describe("installing a version 1 package", () => {
   it.each(["local_folder", "linked_folder", "hub", "git"] as const)("refuses a %s install with the way out, storing nothing", async (origin) => {
     const t = convexTest(schema, modules);
-    await expect(install(t, legacy(), origin)).rejects.toThrow(/schemaVersion 1.*update it to schemaVersion 3/);
+    await expect(install(t, legacy(), origin)).rejects.toThrow(/schemaVersion 1.*update it to schemaVersion 4/);
     expect(await resolve(t, "@acme/legacy")).toBeFalsy();
   });
 
@@ -86,7 +91,7 @@ describe("installing a version 1 package", () => {
     await t.run((ctx) => storeOutdatedVersion(ctx, { projectId: PROJECT, files: legacy() }));
     const update = withFile(legacy(), "package.json", JSON.stringify({ name: "@acme/legacy", version: "2.0.0", openclaw: { claw: "CLAW.md" } }));
     await expect(t.run((ctx) => offerTemplateUpdate(ctx, { projectId: PROJECT, files: update, origin: "hub" }))).rejects.toThrow(
-      /update it to schemaVersion 3/,
+      /update it to schemaVersion 4/,
     );
     expect(await resolve(t, "@acme/legacy", "2.0.0")).toBeFalsy();
   });
@@ -95,7 +100,7 @@ describe("installing a version 1 package", () => {
 describe("a version 2 package", () => {
   it("is refused at install: nothing new is published under version 2", async () => {
     const t = convexTest(schema, modules);
-    await expect(install(t, studioV2(), "hub")).rejects.toThrow(/schemaVersion 2.*update it to schemaVersion 3/);
+    await expect(install(t, studioV2(), "hub")).rejects.toThrow(/schemaVersion 2.*update it to schemaVersion 4/);
     expect(await resolve(t, "@acme/studio")).toBeFalsy();
   });
 
@@ -116,6 +121,35 @@ describe("stored versions", () => {
     expect(template?.manifest.missionTypes?.map((m) => m.type)).toEqual(["write_post", "moderate"]);
     expect(template?.missionAgentsMd?.write_post).toContain("Write the post");
     expect(isTemplateVersionRunnable(template!.manifest)).toBe(false);
+  });
+
+  it("reads a retired production manifest for history and refuses it as a new install or staged update", async () => {
+    const t = convexTest(schema, modules);
+    const files = production();
+    const profile = files.find((file) => file.path === "profiles/opengroow.yml")!;
+    const retired = withFile(files, profile.path, profile.content.replace("schemaVersion: 4", "schemaVersion: 3").replace(/ {6}artifactOutputs:\n.*\n.*\n/, ""));
+    await expect(install(t, retired, "hub")).rejects.toThrow(/production needs schemaVersion 4/);
+
+    // Prior releases persisted the validated manifest and the original package files.
+    const parsed = clawPackageToTemplate(Object.fromEntries(files.map((file) => [file.path, file.content])));
+    if (!parsed.ok) throw new Error(parsed.reason);
+    const manifest = {
+      ...parsed.template.manifest,
+      schemaVersion: 3,
+      missionTypes: parsed.template.manifest.missionTypes!.map((type) =>
+        type.production ? { ...type, production: { server: type.production.server, produceTool: type.production.produceTool } } : type,
+      ),
+    };
+    const installedTemplateId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("installedTemplates", { projectId: PROJECT, templateId: manifest.id, version: "1.0.0", origin: "hub", digest: "archived", current: true, installedAt: 1, manifest });
+      for (const file of retired) await ctx.db.insert("templateFiles", { installedTemplateId: id, ...file });
+      return id;
+    });
+    const archived = await resolve(t, manifest.id, "1.0.0");
+    expect(archived?.manifest).toEqual(manifest);
+    expect(isTemplateVersionRunnable(archived!.manifest)).toBe(false);
+    await t.run((ctx) => ctx.db.patch(installedTemplateId, { current: false, staged: true }));
+    await expect(t.run((ctx) => promoteStagedVersion(ctx, PROJECT, manifest.id, "1.0.0"))).rejects.toThrow(/outdated Template/);
   });
 
   it("refuses a version this deployment does not know, leaving the current version untouched", async () => {

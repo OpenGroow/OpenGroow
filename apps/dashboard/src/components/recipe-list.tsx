@@ -14,7 +14,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { recipeDeletionMessage, type RecipeTarget } from "@/src/lib/production-recipe-form";
 import { isReadOnlyRecipe, recipeOriginLabel, type RecipeOrigin } from "@/src/lib/recipe-origin";
-import { StatusBadge } from "@/components/opengroow/status-badge";
 
 // The Project's Production Recipes as a gallery, on the Recipes page (issue #143, ADR-088).
 
@@ -26,10 +25,8 @@ type RecipeRow = {
   name: string;
   description: string;
   latestVersion: number;
-  /** Bundled and Provided recipes are read-only; absent means Custom. */
+  /** Bundled Recipes are read-only. */
   origin?: RecipeOrigin;
-  /** False once a Provided Recipe left its catalogue (withdrawn). */
-  available?: boolean;
 };
 type RecipeStats = { recipeId: string; publications: number };
 type Sort = "recent" | "name" | "posts";
@@ -52,14 +49,8 @@ export function RecipeCover({ recipeId, className }: { recipeId: string; classNa
   );
 }
 
-/** The origin badge of a recipe (Bundled, Custom or Provided), and a Withdrawn badge once a Provided Recipe left its catalogue. */
-export function RecipeOriginBadges({ recipe }: { recipe: { origin?: RecipeOrigin; available?: boolean } }) {
-  return (
-    <>
-      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{recipeOriginLabel(recipe.origin)}</span>
-      {recipe.available === false ? <StatusBadge tone="warning" label="Withdrawn" /> : null}
-    </>
-  );
+export function RecipeOriginBadge({ recipe }: { recipe: { origin?: RecipeOrigin } }) {
+  return <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{recipeOriginLabel(recipe.origin)}</span>;
 }
 
 function RecipeCard({ recipe, instanceId, target, posts, onDelete, onDuplicate }: { recipe: RecipeRow; instanceId: string; target?: RecipeTarget; posts?: number; onDelete: () => void; onDuplicate: () => void }) {
@@ -100,7 +91,7 @@ function RecipeCard({ recipe, instanceId, target, posts, onDelete, onDuplicate }
           </div>
           <p className="m-0 line-clamp-2 text-sm text-muted-foreground">{recipe.description}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <RecipeOriginBadges recipe={recipe} />
+            <RecipeOriginBadge recipe={recipe} />
             <span className="flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
               <Play aria-hidden="true" className="size-3.5" />
               {target?.templateName ?? recipe.templateId}

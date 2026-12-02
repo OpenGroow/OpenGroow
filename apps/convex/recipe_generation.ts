@@ -10,8 +10,6 @@ import { getTemplateRegistry } from "./template_registry.js";
 import { requireValidTarget } from "./production_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { productionOf } from "./recipe_validation_reads.js";
-import { internal } from "./_generated/api.js";
-import { projectProductionTargets } from "./recipe_validation.js";
 import { buildRecipeGenerationRunFile } from "./recipe_generation_run_file.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
 import type { RunResult } from "./run_result.js";
@@ -136,10 +134,6 @@ export const generateRecipe = mutation({
       recipeGeneration: buildGenerationPin(input, { tryCount: 1 }),
     });
     await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}`, recipeGeneration: buildGenerationPin(input, { tryCount: 1, generationId: runId }) });
-    // The Agent reads the Recipe Schema from the cache: warm it in the background (no MCP call in a mutation).
-    if ((await projectProductionTargets(ctx, args.instanceId)).length > 0) {
-      await ctx.scheduler.runAfter(0, internal.recipe_validation_node.warmProjectSchemas, { instanceId: args.instanceId });
-    }
     return { runId };
   },
 });
@@ -217,7 +211,7 @@ async function proposalProblems(ctx: MutationCtx, run: Doc<"runs">, given: reado
     // ADR-092: a Mission type produced through an MCP takes a complete Technical Recipe, and only such a type does.
     const template = await getTemplateRegistry(ctx).resolve(run.instanceId, proposal.templateId);
     const production = template ? productionOf(template.manifest, proposal.missionType) : undefined;
-    if (production && proposal.technicalRecipe === undefined) problems.push("technicalRecipe: required for this Mission type: write the complete Technical Recipe, valid against the Recipe Schema (get_recipe_schema).");
+    if (production && proposal.technicalRecipe === undefined) problems.push("technicalRecipe: required for this Mission type: write the complete Technical Recipe, valid against the effective input schema of the production tool (list_mission_types).");
     if (!production && proposal.technicalRecipe !== undefined) problems.push("technicalRecipe: this Mission type is not produced through a production server and takes no Technical Recipe.");
   }
   const pinnedBase = "recipeGeneration" in run ? run.recipeGeneration?.baseRecipeId : undefined;
@@ -256,7 +250,7 @@ export async function settleRecipeGenerationRun(
   run: Doc<"runs">,
   result: RunResult,
   envelope: unknown,
-  /** The production server's verdict on the Technical Recipe, obtained by the action that persists (no MCP call here). */
+  /** The result of local schema validation in the action that persists the proposal. */
   recipeValidation?: { issues?: string[]; unavailable?: string },
 ): Promise<void> {
   if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") return;

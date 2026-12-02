@@ -22,8 +22,7 @@
  *   the manifest references (Mission types, Sources, Jobs), at the same
  *   relative path the manifest declares.
  * - `profiles/opengroow.yml` — the rest of the manifest, as JSON-compatible YAML,
- *   plus `schemaVersion` (2 today; 1 is still read for stored versions and is
- *   outdated, ADR-091). Validated by `validateManifest`, so unknown keys are
+ *   plus `schemaVersion` (4 for native MCP production, ADR-094). Validated by `validateManifest`, so unknown keys are
  *   refused (#644). A creative Mission type's Bundled Recipes are the YAML
  *   files it lists under `recipes/`, read into `AgentTemplate.recipes` and
  *   never copied to the workspace. Its `openclawProfile` carries what OpenClaw's native

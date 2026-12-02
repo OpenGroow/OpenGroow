@@ -3,19 +3,25 @@ import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-temp
 import { publishableDraftSchema } from "../publishable.js";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
 import { classifyMcpFailure, McpToolError } from "../mcp_errors.js";
-import { fenceFor } from "./context_providers.js";
-import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
+import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 
-// The Production Manifest pipeline (ADR-092). Pure parts: nothing here calls an MCP or reads the database.
+/** Previously installed Templates can still be resolved for historical Missions. */
+export function productionVersionRefusal(manifest: AgentTemplate["manifest"]) {
+  const version = profileSchemaVersionOf(manifest);
+  if (version === GENERIC_PRODUCTION_SCHEMA_VERSION) return undefined;
+  return {
+    code: "production_version_unsupported",
+    message: `Template schema version ${version} cannot execute production. Install a version ${GENERIC_PRODUCTION_SCHEMA_VERSION} Template and create a new Mission.`,
+  };
+}
 
-/** What a Technical Recipe, as a Recipe Snapshot stores it, and the MCP's schema version make of a manifest. */
-export type ProductionManifest = {
-  schemaVersion: string;
-  recipe: Record<string, unknown>;
-  content: Record<string, unknown>;
+/** Native production snapshots and persisted jobs always identify the schema they were validated against. */
+export const MISSING_PRODUCTION_FINGERPRINT = {
+  code: "production_version_unsupported",
+  message: "This production has no native tool schema fingerprint. Validate the Recipe with the current Template and create a new Mission.",
 };
 
-/** The `production` declaration of a Mission type, or undefined when it has none (the former pipeline). */
+/** The `production` declaration of a Mission type, or undefined when it has none. */
 export function productionDeclarationFor(
   manifest: AgentTemplate["manifest"] | undefined,
   missionType: string,
@@ -23,60 +29,18 @@ export function productionDeclarationFor(
   return manifest?.missionTypes?.find((entry) => entry.type === missionType)?.production;
 }
 
-/**
- * The Recipe Schema version a Recipe Snapshot was validated against, or undefined when it has none. The version is an
- * opaque string (the MCP's contract): it is never parsed or compared, only copied.
- */
-export function snapshotSchemaVersion(snapshot: { schemaVersion?: string | undefined }): string | undefined {
-  return typeof snapshot.schemaVersion === "string" && snapshot.schemaVersion !== "" ? snapshot.schemaVersion : undefined;
-}
-
-/**
- * The Production Manifest: the snapshot's Technical Recipe exactly as stored, the Production Content the Agent wrote,
- * and the Recipe Schema version the recipe was written for. The version is an opaque string, copied verbatim. The version is never
- * defaulted: a snapshot without one is refused before this is called.
- */
-export function assembleProductionManifest(
-  snapshot: { technicalRecipe: Record<string, unknown>; schemaVersion: string },
-  content: Record<string, unknown>,
-): ProductionManifest {
-  return { schemaVersion: snapshot.schemaVersion, recipe: snapshot.technicalRecipe, content };
-}
-
-/** The Production Agent's successful result file: the Production Content and the text part of the Publishable. */
+/** Generated values by JSON Pointer, plus the optional text part of the Publishable. */
 export const productionResultSchema = z.object({
   status: z.literal("success"),
   summary: z.string().optional(),
   content: z.record(z.string(), z.unknown()),
   publishable: publishableDraftSchema.optional(),
 });
-export type ProductionResult = z.output<typeof productionResultSchema>;
-
-/**
- * The `Content Schema` section of `context.md`: what the Agent writes, and the shape of its result file. It tells the
- * Agent nothing about how the production is run: OpenGroow submits it.
- */
-export function renderContentSchemaSection(contentSchema: unknown): string {
-  const schemaText = JSON.stringify(contentSchema, null, 2);
-  const fence = fenceFor(schemaText);
-  return [
-    "# Content Schema",
-    "",
-    "Write the Production Content for this Mission: a JSON object valid against this JSON Schema. Do not call any production tool and do not build a manifest: OpenGroow assembles and submits it from your content.",
-    "",
-    fence + "json",
-    schemaText,
-    fence,
-    "",
-    'Write your RunResult as `{ "status": "success", "summary": "...", "content": <the Production Content>, "publishable": <the text part of the Publishable, when the Publishable section asks for one> }`, or `{ "status": "failed", ... }` when you cannot.',
-    "",
-  ].join("\n");
-}
 
 /** Submissions of one stored Production Manifest a transient failure may take, the first included (ADR-033). */
-export const MAX_PRODUCTION_SUBMIT_ATTEMPTS = 3;
+const MAX_PRODUCTION_SUBMIT_ATTEMPTS = 3;
 
-/** What to do with a Run whose Production Manifest could not be submitted, by class of failure (ADR-092 section 5). */
+/** What to do with a Run whose Production Manifest could not be submitted, by class of failure. */
 export type ProductionFailureDecision =
   // Invalid content: the Agent writes again, with the MCP's issues, within the Mission's retry budget.
   | { type: "retryContent"; error: string; details: { issues: unknown[] } }
@@ -91,35 +55,13 @@ function describeFailure(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * Classifies a failed submission. `submitAttempts` counts this failure; `retryableFailureCount` is the Mission's
- * content-retry counter (shared with the invalid-output budget, `MAX_RETRYABLE_JOB_FAILURES`).
- */
+/** Applies the bounded retry policy to transport and service failures. */
 export function decideProductionFailure(
   err: unknown,
-  state: { submitAttempts: number; retryableFailureCount: number },
+  state: { submitAttempts: number },
 ): ProductionFailureDecision {
   const reason = describeFailure(err);
   switch (classifyMcpFailure(err)) {
-    case "content_invalid": {
-      const issues = err instanceof McpToolError ? (err.envelope?.issues ?? []) : [];
-      const budget = decideBoundedRetry({ attempts: state.retryableFailureCount }, { maxAttempts: MAX_RETRYABLE_JOB_FAILURES });
-      if (isRetryDecision(budget)) {
-        const listed = issues.map(
-          (issue) => `${issue.path ?? "content"}: ${issue.problem ?? "invalid"}${issue.expected ? ` (expected ${issue.expected})` : ""}`,
-        );
-        return {
-          type: "retryContent",
-          error: ["The Production Content was refused by the production service.", reason, ...listed].join("\n"),
-          details: { issues },
-        };
-      }
-      return {
-        type: "fail",
-        code: "production_content_invalid",
-        message: `The Agent kept writing content the production service refused, and its retries ran out. Last problem: ${reason}`,
-      };
-    }
     case "transient": {
       const budget = decideBoundedRetry({ attempts: state.submitAttempts - 1 }, { maxAttempts: MAX_PRODUCTION_SUBMIT_ATTEMPTS });
       if (isRetryDecision(budget)) return { type: "retrySubmit" };
@@ -129,14 +71,6 @@ export function decideProductionFailure(
         message: `The production service stayed unavailable after ${MAX_PRODUCTION_SUBMIT_ATTEMPTS} attempts. Retry the Mission later. Last problem: ${reason}`,
       };
     }
-    case "recipe_invalid":
-      return { type: "fail", code: "recipe_invalid", message: `The production service refused the recipe: ${reason}. Fix the recipe, then retry.` };
-    case "schema_version_mismatch":
-      return {
-        type: "fail",
-        code: "schema_version_mismatch",
-        message: `The recipe was written for another version of the production service's schema: ${reason}. Update the recipe, then retry.`,
-      };
     case "idempotency_conflict":
       return {
         type: "fail",
@@ -146,4 +80,21 @@ export function decideProductionFailure(
     default:
       return { type: "fail", code: "production_failed", message: `The production failed: ${reason}` };
   }
+}
+
+/** Jobs a Run may start, the first included. */
+export const MAX_PRODUCTION_JOB_ATTEMPTS = 3;
+/** The delay before a new attempt: the server's own hint, never more than this, never less than the floor. */
+const MAX_PRODUCTION_RETRY_DELAY_MS = 5 * 60_000;
+const MIN_PRODUCTION_RETRY_DELAY_MS = 5_000;
+
+/** The idempotency key of attempt `n`: the Run id for the first, so a Run's first submission is unchanged. */
+export function productionAttemptKey(runId: string, attempt: number): string {
+  return attempt <= 1 ? runId : `${runId}:${attempt}`;
+}
+
+/** The delay before a new attempt for a server hint in seconds. */
+export function boundedRetryDelayMs(seconds: number | undefined): number {
+  const wanted = typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1000 : MIN_PRODUCTION_RETRY_DELAY_MS;
+  return Math.min(MAX_PRODUCTION_RETRY_DELAY_MS, Math.max(MIN_PRODUCTION_RETRY_DELAY_MS, wanted));
 }

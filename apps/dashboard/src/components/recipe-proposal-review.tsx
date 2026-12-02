@@ -22,7 +22,7 @@ export type RecipeProposal = {
   templateId: string;
   missionType: string;
   prompt?: string;
-  /** ADR-092: the complete technical configuration, already validated by the production server. */
+  /** Native arguments validated against the production tool’s input schema. */
   technicalRecipe?: Record<string, unknown>;
   instructions: string;
   constraints: string[];
@@ -97,7 +97,7 @@ function ProposalContext({ instanceId, generation, proposal }: { instanceId: str
       {proposal.technicalRecipe ? (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t border-border pt-4">
           <h4 className="m-0 text-sm font-semibold text-foreground">Technical Recipe</h4>
-          <p className="m-0 text-xs text-muted-foreground">Validated by the production server. Saved with the recipe; edit it afterwards in the Recipe Editor.</p>
+          <p className="m-0 text-xs text-muted-foreground">Validated against the tool’s input schema. You can edit these arguments in the Recipe Editor.</p>
           <pre aria-label="Technical Recipe" className="m-0 max-h-64 overflow-auto rounded-lg bg-card p-3 text-xs">{JSON.stringify(proposal.technicalRecipe, null, 2)}</pre>
         </div>
       ) : null}
@@ -201,12 +201,12 @@ export function RecipeProposalReview({
       prefill={{ name: proposal.name, description: proposal.description, templateId: proposal.templateId, missionType: proposal.missionType }}
       onSubmit={async (fields) => {
         if (proposal.technicalRecipe) {
-          // A Mission type produced through an MCP: the production server validates the Technical Recipe before anything is created.
+          // A Mission type produced through an MCP: OpenGroow validates the Technical Recipe before anything is created.
           const result = await createFromProposal({
             instanceId, proposalRunId: generation.runId as Id<"runs">, templateId: fields.templateId, missionType: fields.missionType, name: fields.name,
             description: fields.description, technicalRecipe: proposal.technicalRecipe, instructions: fields.instructions, constraints: fields.constraints,
           });
-          if (!result.ok) throw new Error(`The production server did not accept this recipe, nothing was saved: ${result.message}`);
+          if (!result.ok) throw new Error(result.message);
           return;
         }
         await create({ instanceId, ...fields, proposalRunId: generation.runId as Id<"runs"> });

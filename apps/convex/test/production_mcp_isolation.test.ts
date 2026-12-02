@@ -103,6 +103,7 @@ const template = (id: string, withProduction: boolean) => ({
 
 const templateManifest = (id: string, withProduction: boolean) =>
   fixtureTemplate(id, {
+    schemaVersion: 4,
     mcpServers: [
       { name: PRODUCTION_SERVER, transport: "streamable-http", url: "https://clips.example.com/mcp" },
       { name: OTHER_SERVER, transport: "streamable-http", url: "https://notes.example.com/mcp" },
@@ -115,7 +116,7 @@ const templateManifest = (id: string, withProduction: boolean) =>
         payload: "{}",
         agentsMd: "instructions/create_clip.md",
         recipes: [{ id: "clip-basic", path: "recipes/create_clip/clip-basic.yml" }],
-        ...(withProduction ? { production: { server: PRODUCTION_SERVER, produceTool: "produce_clip" } } : {}),
+        ...(withProduction ? { production: { server: PRODUCTION_SERVER, produceTool: "produce_clip", artifactOutputs: [{ kind: "video", path: "/structuredContent/clipUrl" }] } } : {}),
       },
     ],
   });
@@ -218,6 +219,23 @@ afterEach(async () => {
 });
 
 describe("production server isolation (ADR-092)", () => {
+  it("leaves a retired production Agent alone on activation and reconciliation", async () => {
+    const old = template(TEMPLATE, true);
+    setTemplateRegistryForTests(inMemoryRegistry([PROJECT], [{ ...old, manifest: { ...old.manifest, schemaVersion: 3 } }]));
+    const t = await seed();
+    await seedLegacyRuntime();
+    const before = await readServers();
+
+    expect(await t.withIdentity(OWNER).action(api.project_agents_node.activateProjectAgent, { instanceId: PROJECT, templateId: TEMPLATE }))
+      .toMatchObject({ status: "error", errorMessage: expect.stringContaining("retired production") });
+    expect(await t.action(internal.project_agents_node.reconcileInstanceAgents, { instanceId: PROJECT }))
+      .toEqual([{ templateId: TEMPLATE, status: "error", errorMessage: expect.stringContaining("retired production") }]);
+    await t.action(internal.project_agents_node.pushMcpServers, { instanceId: PROJECT, templateId: TEMPLATE });
+    expect(runtime.commands).toEqual([]);
+    expect(await readServers()).toEqual(before);
+    expect(await agentRecord(t)).toMatchObject({ status: "active" });
+  });
+
   it("never writes the production server nor its credential to the runtime configuration", async () => {
     const t = await seed();
     await t.action(internal.project_agents_node.pushMcpServers, { instanceId: PROJECT, templateId: TEMPLATE });
@@ -286,15 +304,7 @@ describe("production server isolation (ADR-092)", () => {
     expect(runtime.commands.filter((command) => command.type === RUNTIME_OPENCLAW_EXEC)).toHaveLength(0);
   });
 
-  it("takes a version 4 Mission type through the native pipeline, never the version 3 one (ADR-094, #283)", async () => {
-    const v4 = template(TEMPLATE, true);
-    v4.manifest.schemaVersion = 4;
-    v4.manifest.missionTypes![0]!.production = {
-      server: PRODUCTION_SERVER,
-      produceTool: "produce_clip",
-      artifactOutputs: [{ path: "/structuredContent/clipUrl", kind: "video" }],
-    };
-    setTemplateRegistryForTests(inMemoryRegistry([PROJECT], [v4]));
+  it("refuses a production Mission with no Technical Recipe before running the Agent", async () => {
     const t = await seed({ keys: [] });
     const runId = await seedPendingProductionRun(t);
 
@@ -302,8 +312,6 @@ describe("production server isolation (ADR-092)", () => {
 
     const run = await t.run((ctx) => ctx.db.get(runId));
     expect(run?.status).toBe("failed");
-    // The seeded Mission has no Technical Recipe: the native pipeline refuses it before the Agent runs, and no Content Schema
-    // is asked of the MCP (the version 3 pipeline would have called get_content_schema).
     expect(run?.errorMessage).toMatch(/^technical_recipe_missing: /);
     expect(runtime.commands.filter((command) => command.type === RUNTIME_OPENCLAW_EXEC)).toHaveLength(0);
   });

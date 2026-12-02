@@ -20,11 +20,9 @@ import { errorMessage } from "./error_message.js";
 import { validateTerminalRunResult } from "./blocker_codes.js";
 import { parentMissionId, type RunParent } from "../run_parent.js";
 import { mergePublishResource, publishResourceCall } from "./publish_resource.js";
-import { productionDeclarationFor } from "./production.js";
+import { MISSING_PRODUCTION_FINGERPRINT, productionDeclarationFor, productionVersionRefusal } from "./production.js";
 import { loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
-import { pollProductionJob } from "./production_poll_node.js";
 import { pollNativeProductionJob } from "./native_poll_node.js";
-import { isNativeProduction } from "../recipe_validation_reads.js";
 import type { PollDecision } from "./external_job_polling.js";
 
 const MCP_JOB_STATUS_TIMEOUT_MS = 30_000;
@@ -406,16 +404,20 @@ export async function pollExternalJobRun(
   // aborts this tick and the Run is polled again on the next one.
   const resolvedTemplate = await registry.resolve(run.instanceId, run.templateId, templateVersion);
 
-  // A Mission type with `production` follows its Job with contract v2 (get_job_status, then get_video): the declared
-  // polling contract and `review.path` are the former pipeline's and are not read.
   const production = productionDeclarationFor(resolvedTemplate?.manifest, run.missionType);
+  if (run.productionFingerprint === null || (production && !run.productionFingerprint)) {
+    await applyDecision({ type: "markFailed", ...MISSING_PRODUCTION_FINGERPRINT });
+    return;
+  }
+  if (run.productionFingerprint && !production) {
+    await applyDecision({ type: "markFailed", code: "production_unavailable", message: "The production declaration for this Run is no longer available." });
+    return;
+  }
   if (resolvedTemplate && production) {
-    // A version 4 production is followed by its own poller (ADR-094, #284), driven by `production.async`.
-    if (isNativeProduction(resolvedTemplate.manifest)) {
-      await applyDecision(await pollNativeProductionJob(ctx, { ...run, mcpJob: run.mcpJob }, resolvedTemplate, production, opts));
-      return;
-    }
-    await applyDecision(await pollProductionJob(ctx, { ...run, mcpJob: run.mcpJob }, resolvedTemplate, production, opts));
+    const refusal = productionVersionRefusal(resolvedTemplate.manifest);
+    await applyDecision(refusal
+      ? { type: "markFailed", ...refusal }
+      : await pollNativeProductionJob(ctx, { ...run, mcpJob: run.mcpJob }, resolvedTemplate, production, opts));
     return;
   }
 

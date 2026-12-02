@@ -103,7 +103,7 @@ describe("RecipeProposalReview", () => {
     });
 
     it("creates the recipe through the validating action, tied to the proposal's Run", async () => {
-      createFromProposal.mockResolvedValue({ ok: true, version: 1, schemaVersion: "1", recipeId: "rec-9" });
+      createFromProposal.mockResolvedValue({ ok: true, version: 1, fingerprint: "sha256:example", recipeId: "rec-9" });
       await render(WITH_TECHNICAL);
       await submit();
       expect(createFromProposal).toHaveBeenCalledWith({
@@ -113,11 +113,11 @@ describe("RecipeProposalReview", () => {
       expect(create).not.toHaveBeenCalled();
     });
 
-    it("keeps the form open and says nothing was saved when the production server refuses", async () => {
+    it("keeps the form open and shows the schema validation error", async () => {
       createFromProposal.mockResolvedValue({ ok: false, kind: "rejected", message: "The recipe is not valid", issues: [] });
       await render(WITH_TECHNICAL);
       await submit();
-      expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("nothing was saved");
+      expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("The recipe is not valid");
       expect(document.body.querySelector("form")).not.toBeNull();
     });
   });

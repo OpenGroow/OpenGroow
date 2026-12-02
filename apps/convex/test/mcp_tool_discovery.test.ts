@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { internal } from "../_generated/api";
 import schema from "../schema";
@@ -62,7 +62,10 @@ async function seed() {
 }
 const addFromGit = (t: Awaited<ReturnType<typeof seed>>, files: PackageFile[]) =>
   t.action(internal.template_install_local.addFromGit, { projectId: PROJECT, files, gitOrigin: GIT_ORIGIN });
+beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -202,12 +205,12 @@ describe.each(SHAPES)("native tool discovery at install: $label", (shape: McpSha
     expect(JSON.stringify(rows)).not.toContain("secret-value-123");
   });
 
-  it("leaves a version 3 Template untouched: no tools/list call, nothing cached", async () => {
+  it("leaves a non-production Template untouched: no tools/list call, nothing cached", async () => {
     const fake = stubToolsListMcp({ tools: [] });
     const t = await seed();
     await t.action(internal.template_install_local.addFromGit, {
       projectId: PROJECT,
-      files: readV3(),
+      files: readClawPackageFixture("studio"),
       gitOrigin: GIT_ORIGIN,
     });
     expect(fake.calls).toEqual([]);
@@ -274,7 +277,3 @@ describe("the schema cache keeps arbitrary keys exactly", () => {
     expect(read.fingerprint).toBe(await sha256(JSON.stringify({ input: sorted(EXOTIC) })));
   });
 });
-
-function readV3(): PackageFile[] {
-  return withFile(readClawPackageFixture("production"), "package.json", JSON.stringify({ name: "@example/production", version: "1.0.0", openclaw: { claw: "CLAW.md" } }));
-}

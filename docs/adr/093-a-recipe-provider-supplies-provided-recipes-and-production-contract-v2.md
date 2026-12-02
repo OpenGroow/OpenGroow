@@ -1,6 +1,6 @@
 # ADR-093: A Template may declare a Recipe Provider; Provided Recipes are Production Recipes whose technical part comes from the MCP; the production contract is v2
 
-**Status:** Superseded by ADR-094 (the Recipe Provider, Provided Recipes and the fixed production contract v2 are retired; they stay documented while a Template depends on them). Was: Proposed. Amends ADR-091 (a Template no longer needs a Bundled Recipe if it declares a Recipe Provider; the retire-to-Custom rule is unchanged for Bundled Recipes) and ADR-092 (the contract gains `get_job_status`, `get_video`, `list_recipes`, `revision` and resolved recipes, and loses every alias).
+**Status:** Superseded by ADR-094. This document records the retired catalogue and proprietary tool contract.
 
 ## Context
 
