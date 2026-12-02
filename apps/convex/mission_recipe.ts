@@ -1,4 +1,3 @@
-import { technicalRecipeText } from "./technical_recipe.js";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
@@ -91,7 +90,7 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
     version: version.version,
     ...(version.prompt === undefined ? {} : { prompt: version.prompt }),
     // A full copy (ADR-092), so the snapshot still reads when the recipe is deleted and a later Version changes nothing.
-    ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: technicalRecipeText(version.technicalRecipe) }),
+    ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: structuredClone(version.technicalRecipe) }),
     ...(version.schemaVersion === undefined ? {} : { schemaVersion: version.schemaVersion }),
     // A Provided Recipe whose catalogue gave no instructions (#254): its description is the Production Agent's context.
     instructions: version.instructions === "" && recipe.provided !== undefined ? recipe.description : version.instructions,

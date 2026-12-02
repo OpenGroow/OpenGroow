@@ -9,6 +9,7 @@
 import { parseDocument } from "yaml";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
 import { productionDeclarationProblem, productionVersionProblem } from "./production-contract";
+import { technicalRecipeKeyProblem } from "./technical-recipe-keys";
 import type { BundledRecipe } from "./types";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -215,6 +216,11 @@ function readRecipeFile(
       return fail(`${at}: ${path} is missing "schemaVersion" (a non-empty string: the Recipe Schema version "technicalRecipe" is written for, such as "2")`);
     }
   }
+  // A key Convex cannot store (`$`/`_` first character, empty, non printable ASCII) is refused here, for versions 3 and 4
+  // alike, so the validation command, the hub CLI and every install path say the same thing. For version 3 it only
+  // refuses a recipe Convex could never have stored.
+  const keyProblem = isRecord(technicalRecipe) ? technicalRecipeKeyProblem(technicalRecipe) : undefined;
+  if (keyProblem) return fail(`${at}: ${path} ${keyProblem}`);
   if (data.prompt !== undefined && (typeof data.prompt !== "string" || data.prompt.trim().length === 0)) {
     return fail(`${at}: ${path} "prompt" must be a non-empty string when present`);
   }

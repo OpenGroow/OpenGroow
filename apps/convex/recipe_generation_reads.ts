@@ -6,7 +6,6 @@ import { latestVersion } from "./production_recipe_reads.js";
 import { availabilityOf, originOf } from "./production_recipes.js";
 import { productionOf } from "./recipe_validation_reads.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { parseTechnicalRecipe } from "./technical_recipe.js";
 
 // The Internal MCP's reads for a Recipe Generation (ADR-087, ticket #190). Read-only. The
 // pinned Creative Family comes from the Agent's running Standalone Run, never from arguments.
@@ -117,6 +116,6 @@ export async function getProductionRecipe(ctx: QueryCtx, scope: Scope, args: Rec
     missionType: recipe.missionType,
     ...originOf(recipe),
     ...availabilityOf(recipe),
-    latestVersion: version ? { version: version.version, prompt: version.prompt, technicalRecipe: version.technicalRecipe === undefined ? undefined : parseTechnicalRecipe(version.technicalRecipe), instructions: version.instructions, constraints: version.constraints, createdAt: version.createdAt } : null,
+    latestVersion: version ? { version: version.version, prompt: version.prompt, technicalRecipe: version.technicalRecipe, instructions: version.instructions, constraints: version.constraints, createdAt: version.createdAt } : null,
   };
 }

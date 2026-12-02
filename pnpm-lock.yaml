@@ -111,6 +111,9 @@ importers:
       '@convex-dev/better-auth':
         specifier: ^0.11.2
         version: 0.11.5(@standard-schema/spec@1.1.0)(better-auth@1.5.3(next@16.2.9(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@1.6.1(@edge-runtime/vm@5.0.0)(@types/node@22.20.0)(jsdom@26.1.0)(lightningcss@1.32.0)))(convex@1.41.0(react@19.2.7))(hono@4.12.26)(react@19.2.7)(typescript@6.0.3)
+      '@opengroow/agent-templates':
+        specifier: workspace:*
+        version: link:../../packages/agent-templates
       '@opengroow/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

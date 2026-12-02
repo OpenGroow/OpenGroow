@@ -10,8 +10,8 @@ import { McpToolError, classifyMcpFailure, v1ContractMessage } from "./mcp_error
 import { getTemplateRegistry } from "./template_registry.js";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/awaiting_job.js";
 import { productionOf } from "./recipe_validation_reads.js";
-import { technicalRecipeTextV } from "./schema.js";
-import { parseTechnicalRecipe, serializeTechnicalRecipe } from "./technical_recipe.js";
+import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
+import { technicalRecipeV } from "./schema.js";
 
 // Calls to the production MCP for the Recipe Editor (ADR-092, #238): `validate_recipe` before a Version is saved,
 // revalidation, the validation of Bundled Recipes, and the Recipe Schema cache. No mutation calls an MCP: the outcome
@@ -148,12 +148,15 @@ export const saveVersion = action({
   args: {
     instanceId: v.string(),
     recipeId: v.id("productionRecipes"),
-    technicalRecipe: technicalRecipeTextV,
+    technicalRecipe: technicalRecipeV,
     instructions: v.string(),
     constraints: v.array(v.string()),
   },
   handler: async (ctx, args): Promise<ValidationOutcome> => {
     await ctx.runQuery(internal.recipe_validation.authorize, { instanceId: args.instanceId, recipeId: args.recipeId });
+    // A key Convex cannot store (MVP limitation) is refused here, before the production server or any mutation sees it.
+    const keyProblem = technicalRecipeKeyProblem(args.technicalRecipe);
+    if (keyProblem) return { ok: false, kind: "rejected", message: keyProblem, issues: [] };
     const target = await ctx.runQuery(internal.recipe_validation.target, { recipeId: args.recipeId });
     if (!target) throw new Error("Production Recipe not found");
     if (target.readOnly) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template. Duplicate it to get a Custom Recipe you can change");
@@ -161,10 +164,10 @@ export const saveVersion = action({
     // Version saved below is validated against the new one. A failure here changes nothing about the save.
     await refreshCache(ctx, target).catch(() => undefined);
     const endpoint = await endpointFor(ctx, target);
-    const verdict = await validate(endpoint, parseTechnicalRecipe(args.technicalRecipe));
+    const verdict = await validate(endpoint, args.technicalRecipe);
     if ("ok" in verdict) return verdict;
     const version: number = await ctx.runMutation(internal.recipe_validation.insertValidatedVersion, {
-      instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: serializeTechnicalRecipe(verdict.recipe),
+      instanceId: args.instanceId, recipeId: args.recipeId, technicalRecipe: verdict.recipe,
       schemaVersion: verdict.schemaVersion, instructions: args.instructions, constraints: args.constraints,
     });
     return { ok: true, version, schemaVersion: verdict.schemaVersion };
@@ -180,7 +183,7 @@ async function revalidateVersion(ctx: ActionCtx, recipeId: Id<"productionRecipes
   }
   await refreshCache(ctx, target).catch(() => undefined);
   const endpoint = await endpointFor(ctx, target);
-  const verdict = await validate(endpoint, parseTechnicalRecipe(target.version.technicalRecipe));
+  const verdict = await validate(endpoint, target.version.technicalRecipe);
   const record = (status: "accepted" | "rejected" | "stale", schemaVersion: string, issues?: Issue[]) =>
     ctx.runMutation(internal.recipe_validation.recordValidation, { recipeId, version: target.version!.version, status, schemaVersion, ...(issues ? { issues } : {}) });
   if (!("ok" in verdict)) {

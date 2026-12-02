@@ -1,4 +1,3 @@
-import { parseTechnicalRecipe, serializeTechnicalRecipe } from "../technical_recipe";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -106,7 +105,7 @@ describe("provisioning a Technical Recipe", () => {
     const quick = rows.find((r) => r.instructions.startsWith("Write the title"))!;
     expect(quick).toMatchObject({
       version: 1,
-      technicalRecipe: serializeTechnicalRecipe(QUICK_TECHNICAL_RECIPE),
+      technicalRecipe: QUICK_TECHNICAL_RECIPE,
       schemaVersion: "1",
       constraints: ["Title under 40 characters"],
     });
@@ -137,8 +136,7 @@ describe("provisioning a Technical Recipe", () => {
     const quick = await recipeNamed(owner, "Quick clip");
     expect(quick.latestVersion).toBe(2);
     const added = after.find((r) => !before.some((b) => b._id === r._id))!;
-    expect(added).toMatchObject({ version: 2 });
-    expect(JSON.parse(added.technicalRecipe!)).toMatchObject({ scenes: [{ layout: "title-over-footage", durationSeconds: 12 }] });
+    expect(added).toMatchObject({ version: 2, technicalRecipe: { scenes: [{ layout: "title-over-footage", durationSeconds: 12 }] } });
   });
 
   it("duplicating a Bundled Recipe keeps its Technical Recipe", async () => {
@@ -146,7 +144,7 @@ describe("provisioning a Technical Recipe", () => {
     const quick = await recipeNamed(owner, "Quick clip");
     const { recipeId } = await owner.mutation(api.production_recipes.duplicate, { instanceId: PROJECT, recipeId: quick._id });
     const copy = (await owner.query(api.production_recipes.get, { instanceId: PROJECT, recipeId }))!;
-    expect(copy.latest).toMatchObject({ technicalRecipe: serializeTechnicalRecipe(QUICK_TECHNICAL_RECIPE), schemaVersion: "1" });
+    expect(copy.latest).toMatchObject({ technicalRecipe: QUICK_TECHNICAL_RECIPE, schemaVersion: "1" });
     expect(await versionRows(t)).toHaveLength(4);
   });
 });
@@ -165,7 +163,7 @@ describe("the Recipe Snapshot of a Mission", () => {
       recipeId: quick._id,
       recipeName: "Quick clip",
       version: 1,
-      technicalRecipe: serializeTechnicalRecipe(QUICK_TECHNICAL_RECIPE),
+      technicalRecipe: QUICK_TECHNICAL_RECIPE,
       schemaVersion: "1",
       instructions: "Write the title and the voice-over from the Mission Brief.",
       constraints: ["Title under 40 characters"],
@@ -178,12 +176,13 @@ describe("the Recipe Snapshot of a Mission", () => {
     await accept(t);
     const { missionId } = await createClip(owner, quick._id);
     await update(t, production("1.1.0", { [QUICK]: (text) => text.replace("durationSeconds: 8", "durationSeconds: 12") }));
-    expect((await t.run((ctx) => ctx.db.get(missionId)))?.recipeSnapshot).toMatchObject({ version: 1, technicalRecipe: serializeTechnicalRecipe(QUICK_TECHNICAL_RECIPE) });
+    expect((await t.run((ctx) => ctx.db.get(missionId)))?.recipeSnapshot).toMatchObject({ version: 1, technicalRecipe: QUICK_TECHNICAL_RECIPE });
     await accept(t);
     const next = await createClip(owner, quick._id);
-    const second = (await t.run((ctx) => ctx.db.get(next.missionId)))?.recipeSnapshot;
-    expect(second).toMatchObject({ version: 2 });
-    expect(parseTechnicalRecipe(second!.technicalRecipe!)).toMatchObject({ scenes: [{ durationSeconds: 12 }] });
+    expect((await t.run((ctx) => ctx.db.get(next.missionId)))?.recipeSnapshot).toMatchObject({
+      version: 2,
+      technicalRecipe: { scenes: [{ durationSeconds: 12 }] },
+    });
   });
 
   it("copies nothing technical for a Mission type without production", async () => {

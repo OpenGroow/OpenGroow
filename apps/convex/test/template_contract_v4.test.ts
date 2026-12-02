@@ -39,15 +39,13 @@ describe("installing a version 4 package", () => {
     expect(isTemplateVersionRunnable(template.manifest)).toBe(true);
   });
 
-  it("stores the Bundled Recipe as JSON text, its generate marker included, and reads back exactly what the package wrote", async () => {
+  it("stores the Bundled Recipe as a native object, its generate marker included, and reads back exactly what the package wrote", async () => {
     const t = convexTest(schema, modules);
     await install(t, generic());
     const expected = (await resolve(t))!.recipes![0]!.technicalRecipe;
     expect(expected).toMatchObject({ prompt: { type: "generate", prompt: expect.any(String) } });
     const stored = await t.run(async (ctx) => (await ctx.db.query("productionRecipeVersions").collect()).map((row) => row.technicalRecipe));
-    expect(stored).toHaveLength(1);
-    expect(typeof stored[0]).toBe("string");
-    expect(JSON.parse(stored[0] as string)).toEqual(expected);
+    expect(stored).toEqual([expected]);
   });
 
   it("stores the Schema Override files with the installed version, readable by the server", async () => {

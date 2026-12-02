@@ -67,6 +67,9 @@ export type {
   TemplateSkillDeclaration,
   TemplatePlugin,
 } from "./types";
+export { findUnstorableKey, technicalRecipeKeyProblem, unstorableKeyReason } from "./technical-recipe-keys";
+export { findMarkers, markerKind, markerLiteralAmbiguity } from "./recipe-markers";
+export type { FoundMarker, MarkerAmbiguity, MarkerKind } from "./recipe-markers";
 export {
   CURRENT_PROFILE_SCHEMA_VERSION,
   GENERIC_PRODUCTION_SCHEMA_VERSION,

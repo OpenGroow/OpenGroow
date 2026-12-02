@@ -6,7 +6,7 @@ import { latestVersion } from "./production_recipe_reads.js";
 import { sameContent, sameJson } from "./bundled_recipes.js";
 import { appendRecord } from "./recipe_validation.js";
 import { latestValidation } from "./recipe_validation_reads.js";
-import { technicalRecipeTextV, validationIssuesV } from "./schema.js";
+import { technicalRecipeV, validationIssuesV } from "./schema.js";
 import { pauseForWithdrawnRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 
 // Provided Recipes (ADR-093, #254): the mutation half of the provisioning. The action of provided_recipes_node.ts reads
@@ -18,7 +18,7 @@ export const providedEntryV = v.object({
   id: v.string(),
   name: v.string(),
   description: v.string(),
-  technicalRecipe: technicalRecipeTextV,
+  technicalRecipe: technicalRecipeV,
   schemaVersion: v.string(),
   instructions: v.optional(v.string()),
   constraints: v.optional(v.array(v.string())),

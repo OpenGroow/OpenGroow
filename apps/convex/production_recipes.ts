@@ -1,4 +1,3 @@
-import { technicalRecipeText, type StoredTechnicalRecipe } from "./technical_recipe.js";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -33,20 +32,18 @@ const contentArgs = {
  */
 export type RecipeContent = {
   prompt?: string;
-  /** JSON text (canonical): see technical_recipe.ts. */
-  technicalRecipe?: StoredTechnicalRecipe;
+  technicalRecipe?: Record<string, unknown>;
   schemaVersion?: string;
   instructions: string;
   constraints: string[];
 };
 
-/** Trims the Creative Instructions and drops blank constraint lines. The Technical Recipe text is kept as it is. */
+/** Trims the Creative Instructions and drops blank constraint lines. The Technical Recipe is kept as it is. */
 export function cleanContent(args: RecipeContent): RecipeContent {
   const prompt = args.prompt?.trim();
   return {
     ...(prompt ? { prompt } : {}),
-    // A new write is always the canonical text: a legacy object (copied from an old version) is serialised here.
-    ...(args.technicalRecipe === undefined ? {} : { technicalRecipe: technicalRecipeText(args.technicalRecipe) }),
+    ...(args.technicalRecipe === undefined ? {} : { technicalRecipe: args.technicalRecipe }),
     ...(args.schemaVersion === undefined ? {} : { schemaVersion: args.schemaVersion }),
     instructions: args.instructions.trim(),
     constraints: args.constraints.map((c) => c.trim()).filter((c) => c !== ""),
@@ -165,7 +162,7 @@ function versionView(version: Doc<"productionRecipeVersions">) {
   return {
     version: version.version,
     prompt: version.prompt,
-    technicalRecipe: version.technicalRecipe === undefined ? undefined : technicalRecipeText(version.technicalRecipe),
+    technicalRecipe: version.technicalRecipe,
     schemaVersion: version.schemaVersion,
     instructions: version.instructions,
     constraints: version.constraints,
@@ -418,7 +415,7 @@ export const listBundledTechnicalRecipes = query({
       if (sibling.bundledId === undefined) continue;
       const latest = await latestVersion(ctx, sibling._id);
       if (!latest?.technicalRecipe) continue;
-      sources.push({ recipeId: sibling._id, name: sibling.name, version: latest.version, technicalRecipe: technicalRecipeText(latest.technicalRecipe) });
+      sources.push({ recipeId: sibling._id, name: sibling.name, version: latest.version, technicalRecipe: latest.technicalRecipe });
     }
     return sources;
   },
