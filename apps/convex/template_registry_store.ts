@@ -6,7 +6,7 @@ import {
   isTemplateVersionRunnable,
   profileSchemaVersionOf,
 } from "@opengroow/agent-templates/schema-version";
-import type { AgentManifest } from "@opengroow/agent-templates/types";
+import type { AgentManifest, BundledRecipe } from "@opengroow/agent-templates/types";
 import { buildUpdatePlan, isNewerVersion, type UpdatePlan } from "@opengroow/agent-templates/update-plan";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
@@ -153,7 +153,7 @@ function readPackageVersion(files: ClawPackageFiles): string {
   return version;
 }
 
-type ValidatedPackage = { version: string; manifest: AgentManifest; templateId: string; digest: string };
+type ValidatedPackage = { version: string; manifest: AgentManifest; templateId: string; digest: string; recipes: BundledRecipe[] };
 
 export async function validatePackage(files: readonly PackageFile[]): Promise<ValidatedPackage> {
   const paths = new Set(files.map((f) => f.path));
@@ -169,7 +169,7 @@ export async function validatePackage(files: readonly PackageFile[]): Promise<Va
       `${manifest.id} declares profile schemaVersion ${profileSchemaVersionOf(manifest)}, which is outdated: update it to schemaVersion ${CURRENT_PROFILE_SCHEMA_VERSION} ("schemaVersion: ${CURRENT_PROFILE_SCHEMA_VERSION}" in profiles/opengroow.yml, a kind on every Mission type and the recipes of each creative one) and install it again`,
     );
   }
-  return { version: readPackageVersion(clawFiles), manifest, templateId: manifest.id, digest: await computePackageDigest(files) };
+  return { version: readPackageVersion(clawFiles), manifest, templateId: manifest.id, digest: await computePackageDigest(files), recipes: converted.template.recipes ?? [] };
 }
 
 export type InstallResult = { templateId: string; version: string; digest: string };

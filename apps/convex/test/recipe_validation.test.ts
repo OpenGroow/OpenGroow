@@ -6,7 +6,6 @@ import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
 import { FAKE_MCP_URL, stubProductionMcp } from "./helpers/fake_production_mcp.helpers";
-import { serializeTechnicalRecipe } from "../technical_recipe";
 
 // The Recipe Editor's save and the validation record (ADR-092, #238): the MCP validates, the Version and its accepted
 // record are inserted together, a validation is append-only and separate, and a version without an accepted record is
@@ -72,7 +71,7 @@ async function setup() {
 }
 
 const save = (owner: ReturnType<T["withIdentity"]>, recipeId: Id<"productionRecipes">, technicalRecipe: Record<string, unknown> = GOOD, instructions = "Write a calm hook.") =>
-  owner.action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: serializeTechnicalRecipe(technicalRecipe), instructions, constraints: [" No dialogue ", ""] });
+  owner.action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe, instructions, constraints: [" No dialogue ", ""] });
 
 const versions = (t: T, recipeId: Id<"productionRecipes">) => t.run((ctx) => ctx.db.query("productionRecipeVersions").collect().then((rows) => rows.filter((r) => r.recipeId === recipeId)));
 const records = (t: T, recipeId: Id<"productionRecipes">) => t.run((ctx) => ctx.db.query("recipeVersionValidations").collect().then((rows) => rows.filter((r) => r.recipeId === recipeId)));
@@ -85,30 +84,18 @@ describe("saving a Technical Recipe", () => {
     expect(result).toMatchObject({ ok: true, version: 2, schemaVersion: "1" });
     expect(fake.calls.find((c) => c.tool === "validate_recipe")).toMatchObject({ args: { recipe: GOOD }, authorization: "Bearer project-key" });
     const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
-    expect(stored).toMatchObject({ technicalRecipe: serializeTechnicalRecipe(GOOD), instructions: "Write a calm hook.", constraints: ["No dialogue"] });
+    expect(stored).toMatchObject({ technicalRecipe: GOOD, instructions: "Write a calm hook.", constraints: ["No dialogue"] });
     expect(await records(t, recipeId)).toEqual([expect.objectContaining({ version: 2, status: "accepted", schemaVersion: "1" })]);
   });
 
-  it("keeps the native keys Convex refuses: the production MCP gets the recipe as written, the store holds JSON text", async () => {
+  it("refuses a key Convex cannot store, with a JSON Pointer, before the production server or any write (MVP limitation)", async () => {
     const { t, owner, recipeId } = await setup();
     const fake = stubProductionMcp({ schemaVersion: "1" });
-    const written = {
-      prompt: { type: "generate", prompt: "Write a hook" },
-      options: { _meta: { trace: true }, schema: { $ref: "#/$defs/x", $defs: { x: { type: "string" } } } },
-      scenes: [{ layout: "full" }],
-    };
-    expect(await save(owner, recipeId, written)).toMatchObject({ ok: true, version: 2 });
-    expect(fake.calls.find((c) => c.tool === "validate_recipe")?.args).toEqual({ recipe: written });
-    const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
-    expect(typeof stored.technicalRecipe).toBe("string");
-    expect(JSON.parse(stored.technicalRecipe!)).toEqual(written);
-  });
-
-  it("refuses a Technical Recipe that is not a JSON object, storing nothing", async () => {
-    const { t, owner, recipeId } = await setup();
-    stubProductionMcp();
-    await expect(owner.action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: "[1]", instructions: "i", constraints: [] })).rejects.toThrow(/JSON object/);
+    const result = await save(owner, recipeId, { ...GOOD, scenes: [{ elements: [{ meta: { _x: 1 } }] }] });
+    expect(result).toMatchObject({ ok: false, kind: "rejected", message: expect.stringContaining('technicalRecipe /scenes/0/elements/0/meta/_x: key "_x" cannot be stored by Convex (MVP limitation') });
+    expect(fake.calls.filter((c) => c.tool === "validate_recipe")).toHaveLength(0);
     expect(await versions(t, recipeId)).toHaveLength(1);
+    expect(await records(t, recipeId)).toEqual([]);
   });
 
   it("stores the resolved recipe the MCP returned, defaults applied, not the one the user wrote", async () => {
@@ -116,7 +103,7 @@ describe("saving a Technical Recipe", () => {
     stubProductionMcp({ defaults: { fps: 30, scenes: [] } });
     expect(await save(owner, recipeId)).toMatchObject({ ok: true, version: 2 });
     const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
-    expect(stored.technicalRecipe).toBe(serializeTechnicalRecipe({ fps: 30, ...GOOD }));
+    expect(stored.technicalRecipe).toEqual({ fps: 30, ...GOOD });
   });
 
   it("refuses a server that does not return the resolved recipe, and stores nothing", async () => {
@@ -163,7 +150,7 @@ describe("saving a Technical Recipe", () => {
   it("is refused for a stranger and for a Bundled Recipe", async () => {
     const { t, stranger, owner, recipeId } = await setup();
     stubProductionMcp();
-    await expect(stranger.action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: serializeTechnicalRecipe(GOOD), instructions: "i", constraints: [] })).rejects.toThrow(/Forbidden|not found/);
+    await expect(stranger.action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: GOOD, instructions: "i", constraints: [] })).rejects.toThrow(/Forbidden|not found/);
     await t.run((ctx) => ctx.db.patch(recipeId, { bundledId: "reel" }));
     await expect(save(owner, recipeId)).rejects.toThrow(/Bundled/);
   });
@@ -251,7 +238,7 @@ describe("Bundled Recipes", () => {
       await ctx.db.patch(recipeId, { bundledId: "reel" });
       const v = (await ctx.db.query("productionRecipeVersions").collect()).find((x) => x.recipeId === recipeId)!;
       await ctx.db.delete(v._id);
-      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId, version: 1, technicalRecipe: serializeTechnicalRecipe(GOOD), schemaVersion: "1", instructions: "i", constraints: [], createdAt: Date.now() });
+      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId, version: 1, technicalRecipe: GOOD, schemaVersion: "1", instructions: "i", constraints: [], createdAt: Date.now() });
     });
     expect(await records(t, recipeId)).toEqual([]);
     await t.action(internal.recipe_validation_node.validateVersion, { recipeId, version: 1 });
@@ -269,7 +256,7 @@ describe("Bundled Recipes", () => {
     } as never);
     await t.run(async (ctx) => {
       await ctx.db.insert("productionRecipeVersions", {
-        instanceId: INSTANCE, recipeId, version: 3, technicalRecipe: serializeTechnicalRecipe({ title: "x" }), schemaVersion: "1", instructions: "i", constraints: [], createdAt: Date.now(),
+        instanceId: INSTANCE, recipeId, version: 3, technicalRecipe: { title: "x" }, schemaVersion: "1", instructions: "i", constraints: [], createdAt: Date.now(),
       });
     });
     await t.action(internal.recipe_validation_node.validateVersion, { recipeId, version: 3 });
@@ -363,7 +350,7 @@ describe("provisioning a Bundled Recipe of a production Mission type", () => {
     await save(owner, recipeId);
     const { recipeId: copy } = await owner.mutation(api.production_recipes.duplicate, { instanceId: INSTANCE, recipeId });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await owner.query(api.production_recipes.get, { instanceId: INSTANCE, recipeId: copy }))?.latest).toMatchObject({ technicalRecipe: serializeTechnicalRecipe(GOOD), usable: true });
+    expect((await owner.query(api.production_recipes.get, { instanceId: INSTANCE, recipeId: copy }))?.latest).toMatchObject({ technicalRecipe: GOOD, usable: true });
     expect(await records(t, copy)).toEqual([expect.objectContaining({ version: 1, status: "accepted" })]);
     expect(await records(t, recipeId)).toHaveLength(1);
   });
@@ -385,7 +372,7 @@ describe("completing the technical part of a legacy recipe (#245)", () => {
     await owner.mutation(api.production_recipes.create, { instanceId: INSTANCE, templateId: TEMPLATE, missionType: "plain_post", name: "Other", description: "", instructions: "i", constraints: [] });
 
     const sources = await owner.query(api.production_recipes.listBundledTechnicalRecipes, { instanceId: INSTANCE, recipeId });
-    expect(sources).toEqual([{ recipeId: bundled._id, name: "Bundled reel", version: 1, technicalRecipe: serializeTechnicalRecipe(GOOD) }]);
+    expect(sources).toEqual([{ recipeId: bundled._id, name: "Bundled reel", version: 1, technicalRecipe: GOOD }]);
     expect(await stranger.query(api.production_recipes.listBundledTechnicalRecipes, { instanceId: INSTANCE, recipeId })).toEqual([]);
 
     // The copy, edited, is validated and saved as version 2; version 1 is untouched and the recipe stays unusable until then.

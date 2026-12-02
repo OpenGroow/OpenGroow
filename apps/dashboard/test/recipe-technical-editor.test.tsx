@@ -46,7 +46,7 @@ vi.mock("@convex/_generated/api", () => ({
 const GOOD = { scenes: [{ layout: "full" }] };
 const LATEST = {
   version: 2,
-  technicalRecipe: JSON.stringify(GOOD),
+  technicalRecipe: GOOD,
   instructions: "Be calm",
   constraints: ["No dialogue"],
   createdAt: Date.UTC(2026, 0, 2),
@@ -106,7 +106,7 @@ describe("Recipe Editor of a production recipe", () => {
     await fill("#recipe-instructions", "Be calmer");
     await submit();
     expect(actions["validation.save"]).toHaveBeenCalledWith({
-      instanceId: "p1", recipeId: "rec-1", technicalRecipe: JSON.stringify({ scenes: [] }), instructions: "Be calmer", constraints: ["No dialogue"],
+      instanceId: "p1", recipeId: "rec-1", technicalRecipe: { scenes: [] }, instructions: "Be calmer", constraints: ["No dialogue"],
     });
     expect(document.body.querySelector("form")).toBeNull();
   });
@@ -133,6 +133,15 @@ describe("Recipe Editor of a production recipe", () => {
     await submit();
     expect(document.body.querySelector('[role="alert"]')!.textContent).toContain("JSON object");
     expect(actions["validation.save"]).not.toHaveBeenCalled();
+  });
+
+  it("refuses a key Convex cannot store with a JSON Pointer, without calling the server (MVP limitation)", async () => {
+    await open();
+    await fill("#recipe-technical", '{"scenes":[{"meta":{"_x":1}}]}');
+    await submit();
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain('technicalRecipe /scenes/0/meta/_x: key "_x" cannot be stored by Convex');
+    expect(actions["validation.save"]).not.toHaveBeenCalled();
+    expect(document.body.querySelector("form")).not.toBeNull();
   });
 
   it("with the MCP unreachable shows the cached schema, read-only, and disables Save", async () => {
@@ -174,7 +183,7 @@ describe("Recipe Editor of a production recipe", () => {
 
   it("copies the Technical Recipe of a Bundled Recipe into the editor of a legacy recipe, then saves the edited copy", async () => {
     recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
-    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: JSON.stringify({ scenes: [{ layout: "split" }] }) }];
+    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: { scenes: [{ layout: "split" }] } }];
     actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, schemaVersion: "1" });
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     await press("Complete the technical part");
@@ -189,12 +198,12 @@ describe("Recipe Editor of a production recipe", () => {
     expect(JSON.parse((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value)).toEqual({ scenes: [{ layout: "split" }] });
     await fill("#recipe-technical", '{"scenes":[{"layout":"split","edited":true}]}');
     await submit();
-    expect(actions["validation.save"]).toHaveBeenCalledWith(expect.objectContaining({ technicalRecipe: JSON.stringify({ scenes: [{ layout: "split", edited: true }] }) }));
+    expect(actions["validation.save"]).toHaveBeenCalledWith(expect.objectContaining({ technicalRecipe: { scenes: [{ layout: "split", edited: true }] } }));
     sources = [];
   });
 
   it("a recipe that already has a Technical Recipe offers no Bundled source", async () => {
-    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: "{}" }];
+    sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: {} }];
     await open();
     expect(document.body.querySelector("#recipe-bundled-source")).toBeNull();
     sources = [];

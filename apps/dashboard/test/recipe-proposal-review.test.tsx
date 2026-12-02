@@ -108,7 +108,7 @@ describe("RecipeProposalReview", () => {
       await submit();
       expect(createFromProposal).toHaveBeenCalledWith({
         instanceId: "p1", proposalRunId: "run-1", templateId: "@example/video-demo", missionType: "make_post", name: "Reaction clip",
-        description: "A reaction", technicalRecipe: JSON.stringify(TECHNICAL), instructions: "Write a hook", constraints: ["short"],
+        description: "A reaction", technicalRecipe: TECHNICAL, instructions: "Write a hook", constraints: ["short"],
       });
       expect(create).not.toHaveBeenCalled();
     });

@@ -1,6 +1,5 @@
 "use client";
 
-import { prettyTechnicalRecipe } from "@/src/lib/technical-recipe-text";
 import * as React from "react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -9,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
 
@@ -19,8 +19,7 @@ import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
 
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
-/** `technicalRecipe` is the stored JSON text. */
-export type EditableVersion = { technicalRecipe?: string; instructions: string; constraints: string[] };
+export type EditableVersion = { technicalRecipe?: Record<string, unknown>; instructions: string; constraints: string[] };
 
 type Connection = "checking" | "online" | "offline";
 
@@ -65,7 +64,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
   // A recipe written before the Technical Recipe existed copies a Bundled Recipe's, to edit it here (#245).
   const legacy = initial !== undefined && initial.technicalRecipe === undefined;
   const sources = useQuery(api.production_recipes.listBundledTechnicalRecipes, open && legacy ? { instanceId, recipeId: recipeId as Id<"productionRecipes"> } : "skip") as
-    | { recipeId: string; name: string; version: number; technicalRecipe: string }[]
+    | { recipeId: string; name: string; version: number; technicalRecipe: Record<string, unknown> }[]
     | undefined;
   const [source, setSource] = React.useState("");
   const [technical, setTechnical] = React.useState("");
@@ -79,7 +78,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
   // Opening the editor refreshes the Recipe Schema; when the MCP cannot be reached the cache is shown and Save is off.
   React.useEffect(() => {
     if (!open) return;
-    setTechnical(prettyTechnicalRecipe(initial?.technicalRecipe ?? "{}"));
+    setTechnical(JSON.stringify(initial?.technicalRecipe ?? {}, null, 2));
     setInstructions(initial?.instructions ?? "");
     setConstraints((initial?.constraints ?? []).join("\n"));
     setMessage(null);
@@ -115,12 +114,18 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
       setMessage("The Technical Recipe must be a JSON object.");
       return;
     }
+    // A key Convex cannot store (MVP limitation of the storage) is refused here, before it crosses a Convex call.
+    const keyProblem = technicalRecipeKeyProblem(parsed);
+    if (keyProblem) {
+      setMessage(keyProblem);
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await saveVersion({
         instanceId,
         recipeId: recipeId as Id<"productionRecipes">,
-        technicalRecipe: JSON.stringify(parsed),
+        technicalRecipe: parsed as Record<string, unknown>,
         instructions: instructions.trim(),
         constraints: lines(constraints),
       });
@@ -183,7 +188,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
                     disabled={source === "" || connection === "offline"}
                     onClick={() => {
                       const chosen = sources.find((s) => s.recipeId === source);
-                      if (chosen) setTechnical(prettyTechnicalRecipe(chosen.technicalRecipe));
+                      if (chosen) setTechnical(JSON.stringify(chosen.technicalRecipe, null, 2));
                     }}
                   >
                     Copy its Technical Recipe
