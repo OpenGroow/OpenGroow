@@ -199,3 +199,23 @@ describe("Template contract v4: a manifest-only package for a standard third-par
     });
   });
 });
+
+describe("Template contract v4: publish.resource on a production Mission type", () => {
+  const PUBLISH = "    publish:\n      kind: image\n";
+  const withResource = (files: PackageFile[]) => editProfile(files, (y) => y.replace(PUBLISH, `${PUBLISH}      resource:\n        tool: get_image\n`));
+
+  it("refuses it, naming the Mission type and the field, identically everywhere", () => {
+    const reason = refusals(withResource(fixture()));
+    expect(reason).toContain('missionTypes["generate_image"].publish.resource');
+    expect(reason).toContain("Artifact Output");
+  });
+
+  it("refuses it on the asynchronous composing package too", () => {
+    const files = editProfile(readClawPackageFixture("generic-async"), (y) => y.replace("    publish:\n      kind: video\n", "    publish:\n      kind: video\n      resource:\n        tool: get_video\n"));
+    expect(refusals(files)).toContain('missionTypes["produce_video"].publish.resource');
+  });
+
+  it("accepts publish with a kind and no resource", () => {
+    expect(validatePackage(fixture()).ok).toBe(true);
+  });
+});
