@@ -22,7 +22,7 @@ import { recipeDeletionMessage, recipeTargetLabel, type RecipeTarget, type Recip
 // One Production Recipe (issue #143, ADR-088): its content, version history, edit
 // (saves a new version), delete, and the Mission type it is written for.
 
-type Validation = { status: "accepted" | "rejected" | "stale"; schemaVersion: string; validatedAt: number; issues?: Issue[] };
+type Validation = { status: "accepted" | "rejected" | "stale"; schemaVersion?: string; fingerprint?: string; validatedAt: number; issues?: Issue[] };
 type Version = RecipeVersionContent & {
   version: number;
   createdAt: number;
@@ -325,7 +325,7 @@ function ValidationCard({ version, validating, note, onValidate }: { version: Ve
   return (
     <ContentCard icon={BadgeCheck} title="Validation">
       <p className="m-0 text-sm text-foreground">
-        {validation ? `${VALIDATION_LABEL[validation.status]} (schema version ${validation.schemaVersion})` : "Not validated yet"}
+        {validation ? `${VALIDATION_LABEL[validation.status]} (${validation.schemaVersion !== undefined ? `schema version ${validation.schemaVersion}` : validation.fingerprint !== undefined ? `tool schema ${validation.fingerprint.slice(0, 15)}` : "native tool schema"})` : "Not validated yet"}
         {validation?.status === "accepted" ? "" : ": this version cannot be used for a production Mission, Schedule or Planned Content."}
       </p>
       {validation?.issues ? <IssueList issues={validation.issues} /> : null}

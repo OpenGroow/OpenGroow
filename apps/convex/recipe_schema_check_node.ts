@@ -1,0 +1,139 @@
+"use node";
+
+import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
+import Ajv2020 from "ajv/dist/2020.js";
+import { findMarkers } from "@opengroow/agent-templates/recipe-markers";
+
+// Ajv validation of a Technical Recipe against an Effective Tool Schema (ADR-094, #282). This file is "use node": Ajv builds
+// its validators with `new Function`, which the Convex default runtime does not allow, so no query or mutation may import it.
+// Only the Node actions of the recipe modules do.
+//
+// Rules (the programme's Ajv decisions): one instance per dialect (Draft-07 and 2020-12, chosen from `$schema`, 2020-12 by
+// default); validation NEVER modifies the data (no coercion, no removed property, no default applied); formats are not
+// asserted (an unknown `format` of a third-party schema must not make a Recipe unusable).
+
+export type RecipeIssue = { path: string; problem: string };
+export type SchemaCheck =
+  | { ok: true }
+  /** The Recipe does not satisfy the schema: every issue names the JSON Pointer of the value. */
+  | { ok: false; kind: "rejected"; issues: RecipeIssue[] }
+  /** The schema itself cannot be used (unsupported dialect, does not compile): nothing is known about the Recipe. */
+  | { ok: false; kind: "error"; message: string };
+
+const OPTIONS = { strict: false, allErrors: true, validateFormats: false, coerceTypes: false, removeAdditional: false, useDefaults: false } as const;
+
+let draft07: Ajv | undefined;
+let draft2020: Ajv | undefined;
+
+function instanceFor(schema: unknown): Ajv | undefined {
+  const dialect = typeof schema === "object" && schema !== null ? (schema as { $schema?: unknown }).$schema : undefined;
+  if (dialect === undefined) return (draft2020 ??= new Ajv2020(OPTIONS) as unknown as Ajv);
+  if (typeof dialect !== "string") return undefined;
+  if (/draft-07\/schema/.test(dialect)) return (draft07 ??= new Ajv(OPTIONS));
+  if (/2020-12\/schema/.test(dialect)) return (draft2020 ??= new Ajv2020(OPTIONS) as unknown as Ajv);
+  return undefined;
+}
+
+const escapeToken = (token: string) => token.replace(/~/g, "~0").replace(/\//g, "~1");
+const COMBINATORS = new Set(["oneOf", "anyOf", "if", "then", "else", "not", "contains"]);
+
+/** The value to put where a marker was, so that the rest of the schema can be checked: steered by what Ajv expects there. */
+function fillerFrom(error: ErrorObject): unknown {
+  const params = error.params as Record<string, unknown>;
+  if (error.keyword === "type") {
+    const type = Array.isArray(params.type) ? params.type[0] : String(params.type).split(",")[0];
+    return ({ string: "x", number: 1, integer: 1, boolean: true, null: null, array: [], object: {} } as Record<string, unknown>)[type as string];
+  }
+  if (error.keyword === "enum" && Array.isArray(params.allowedValues)) return params.allowedValues[0];
+  if (error.keyword === "const") return params.allowedValue;
+  return undefined;
+}
+
+function withFillers(recipe: unknown, fillers: Map<string, unknown>): unknown {
+  const copy = structuredClone(recipe);
+  for (const [pointer, value] of fillers) {
+    const tokens = pointer.slice(1).split("/").map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~"));
+    let parent = copy as Record<string, unknown>;
+    for (const token of tokens.slice(0, -1)) parent = parent[token] as Record<string, unknown>;
+    parent[tokens[tokens.length - 1]!] = value;
+  }
+  return copy;
+}
+
+function describeError(error: ErrorObject): RecipeIssue {
+  const params = error.params as Record<string, unknown>;
+  let path = error.instancePath;
+  if (error.keyword === "required" && typeof params.missingProperty === "string") path += `/${escapeToken(params.missingProperty)}`;
+  if (error.keyword === "additionalProperties" && typeof params.additionalProperty === "string") path += `/${escapeToken(params.additionalProperty)}`;
+  const detail = error.keyword === "enum" && Array.isArray(params.allowedValues) ? ` (allowed: ${params.allowedValues.map(String).join(", ")})` : "";
+  const problem = error.keyword === "required" ? "is required" : error.keyword === "additionalProperties" ? "is not allowed by the schema" : `${error.message ?? "is invalid"}${detail}`;
+  return { path: path === "" ? "/" : path, problem };
+}
+
+/**
+ * Checks `recipe` (the arguments of the produce tool, markers included) against the Effective Tool Schema `schema`.
+ *
+ * A `generate` marker stands for a value that does not exist yet: its location is checked with a stand-in of the type
+ * the schema expects there, never with the marker object, and an error that concerns the marker's own location (or that
+ * only says that no branch of a union matched because of it) is not reported. The fixed part is checked in full. When
+ * the schema offers no way to find a stand-in the check stays on the lenient side: the complete arguments are validated
+ * again by the production action once the generated values exist.
+ *
+ * `injected` are JSON Pointers of arguments OpenGroow adds at submission (the idempotency key): a schema that requires one
+ * does not make the Recipe invalid for not holding it.
+ */
+export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, options: { injected?: readonly string[] } = {}): SchemaCheck {
+  if (typeof schema !== "object" || schema === null) return { ok: false, kind: "error", message: "The Effective Tool Schema is not a JSON Schema object" };
+  const ajv = instanceFor(schema);
+  if (!ajv) return { ok: false, kind: "error", message: `Unsupported JSON Schema dialect "${String((schema as { $schema?: unknown }).$schema)}": only Draft-07 and 2020-12 are supported` };
+  let validate: ValidateFunction;
+  try {
+    validate = ajv.compile(schema);
+  } catch (err) {
+    ajv.removeSchema(schema);
+    return { ok: false, kind: "error", message: `The Effective Tool Schema cannot be compiled: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  try {
+    const markers = findMarkers(recipe).filter((marker) => marker.pointer !== "");
+    const fillers = new Map<string, unknown>(markers.map((marker) => [marker.pointer, null]));
+    const underMarker = (path: string) => markers.some((marker) => path === marker.pointer || path.startsWith(`${marker.pointer}/`));
+    const isAncestor = (path: string) => markers.some((marker) => path === "" || marker.pointer.startsWith(`${path}/`));
+
+    let errors: ErrorObject[] = [];
+    for (let attempt = 0; attempt <= 6; attempt += 1) {
+      // Without a marker the original is validated as it is; with markers, a copy holding the stand-ins.
+      validate(markers.length === 0 ? recipe : withFillers(recipe, fillers));
+      errors = validate.errors ? [...validate.errors] : [];
+      let changed = false;
+      for (const error of errors) {
+        if (!fillers.has(error.instancePath)) continue;
+        const next = fillerFrom(error);
+        if (next !== undefined && JSON.stringify(next) !== JSON.stringify(fillers.get(error.instancePath))) {
+          fillers.set(error.instancePath, next);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+
+    const kept = errors.filter((error) => !underMarker(error.instancePath));
+    const concerned = kept.length !== errors.length;
+    // A union that no branch satisfied because of a marker: its own errors (and those of its branches) are noise.
+    const reported = concerned
+      ? kept.filter((error) => !(COMBINATORS.has(error.keyword) && isAncestor(error.instancePath)) && !/\/(oneOf|anyOf)\/\d+\//.test(error.schemaPath))
+      : kept;
+    const injected = new Set(options.injected ?? []);
+    const issues0 = reported.map((error) => ({ error, issue: describeError(error) })).filter(({ error, issue }) => !(error.keyword === "required" && injected.has(issue.path)));
+    if (issues0.length === 0) return { ok: true };
+    const seen = new Set<string>();
+    const issues = issues0.map(({ issue }) => issue).filter((issue) => {
+      const key = `${issue.path} ${issue.problem}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return { ok: false, kind: "rejected", issues: issues.slice(0, 30) };
+  } finally {
+    ajv.removeSchema(schema);
+  }
+}

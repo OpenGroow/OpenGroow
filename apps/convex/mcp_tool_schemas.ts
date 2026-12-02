@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { canonicalJson } from "./mcp_tools_list.js";
 import type { DiscoveredTool } from "./mcp_schema_overrides.js";
+import { invalidateForToolSchemaChange } from "./recipe_validation.js";
 import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
 
 // The persistent cache of the tools a production server exposes (ADR-094, #273), separate from the version 3 Recipe
@@ -90,6 +91,8 @@ export async function storeNativeTools(ctx: MutationCtx, target: ToolTarget, too
         ...(previous ? { previousFingerprint: previous.fingerprint } : {}),
         recordedAt: fetchedAt,
       });
+      // A schema the Recipes were validated against changed (#282): their verdicts go stale and their Schedules pause.
+      if (previous) await invalidateForToolSchemaChange(ctx, { ...target, tool: tool.name }, fingerprint);
     }
   }
   return changed;

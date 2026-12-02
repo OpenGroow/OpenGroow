@@ -875,8 +875,11 @@ export default defineSchema({
     recipeId: v.id("productionRecipes"),
     version: v.number(),
     status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
-    // The Recipe Schema version the MCP validated against, as the MCP wrote it.
-    schemaVersion: v.string(),
+    // The Recipe Schema version the MCP validated against, as the MCP wrote it. Absent on a version 4 record.
+    schemaVersion: v.optional(v.string()),
+    // Version 4 (ADR-094, #282): the fingerprint of the Effective Tool Schema the Recipe was validated against, in place of
+    // schemaVersion. A discovery that changes it appends a `stale` record.
+    fingerprint: v.optional(v.string()),
     validatedAt: v.number(),
     // The MCP's issues as reported, on a rejection.
     issues: validationIssuesV,
