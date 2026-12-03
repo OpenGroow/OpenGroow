@@ -152,7 +152,11 @@ async function decideFailedJob(
     return { type: "wait" };
   } catch (err) {
     // Nothing started or the answer was lost: the same new key is sent again at the next tick and the server returns the same job.
-    if (classifyMcpFailure(err) === "transient") return timedOut ? final : { type: "wait" };
+    if (classifyMcpFailure(err) === "transient") {
+      const seconds = err instanceof McpToolError ? err.envelope?.retry?.afterSeconds : undefined;
+      if (seconds !== undefined) await ctx.runMutation(internal.runs.deferProductionCall, { runId: run._id, notBefore: Date.now() + boundedRetryDelayMs(seconds) });
+      return timedOut ? final : { type: "wait" };
+    }
     return final;
   }
 }

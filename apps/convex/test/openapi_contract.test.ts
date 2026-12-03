@@ -43,3 +43,18 @@ it('rejects duplicate operation IDs across methods', () => {
   const changed = { ...spec, paths: { '/jobs': { get: { operationId: 'submit' }, post: spec.paths['/jobs/{id}'].post } } };
   expect(() => discoverOpenApiTools(changed)).toThrow('duplicate operationId');
 });
+
+it('preserves boolean references and intersects sibling schema constraints', async () => {
+  const { default: Ajv } = await import('ajv');
+  const changed: any = structuredClone(spec);
+  changed.components.schemas.Input = false;
+  const booleanTool = discoverOpenApiTools(changed)[0];
+  expect(new Ajv().validate(JSON.parse(booleanTool.inputSchemaJson), { path: { id: 'a' }, body: {} })).toBe(false);
+  changed.components.schemas.Input = { type: 'string', minLength: 10 };
+  changed.paths['/jobs/{id}'].post.requestBody.content['application/json'].schema.minLength = 2;
+  changed.paths['/jobs/{id}'].post.requestBody.content['application/json'].schema.type = 'string';
+  const siblingTool = discoverOpenApiTools(changed)[0];
+  const validate = new Ajv().compile(JSON.parse(siblingTool.inputSchemaJson));
+  expect(validate({ path: { id: 'a' }, body: 'abc' })).toBe(false);
+  expect(validate({ path: { id: 'a' }, body: 'abcdefghij' })).toBe(true);
+});

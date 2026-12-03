@@ -101,3 +101,9 @@ it('binds a declared API-key header at execution without exposing it as a Recipe
   await callOpenApiOperation({ url: 'https://configured.example', apiKey: 'secret' }, tool.executionJson, { path: { id: 'a' } });
   expect(new Headers((request.mock.calls[0] as unknown as [string, RequestInit])[1].headers).get('x-api-key')).toBe('secret');
 });
+
+it.each([302, 200])('marks an unreadable POST outcome (%s) uncertain', async (status) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('unusable response', { status, headers: { 'content-type': 'text/html' } })));
+  const error = await callOpenApiOperation({ url: 'https://configured.example' }, contract(), { path: { id: 'a' } }).catch((error) => error);
+  expect(error.envelope.submissionUncertain).toBe(true);
+});
