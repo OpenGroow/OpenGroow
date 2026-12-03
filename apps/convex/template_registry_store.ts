@@ -183,8 +183,8 @@ export type InstallResult = { templateId: string; version: string; digest: strin
  */
 export function assertMcpUrlsAllowed(manifest: AgentManifest): void {
   if (env.IS_SELF_HOST) return;
-  for (const server of manifest.mcpServers) {
-    const urls = { url: server.url, activationUrl: server.activationUrl, publicBaseUrl: server.publicBaseUrl };
+  for (const server of [...manifest.mcpServers, ...(manifest.httpServers ?? [])]) {
+    const urls = { url: server.url, activationUrl: "activationUrl" in server ? server.activationUrl : undefined, publicBaseUrl: server.publicBaseUrl, openapiUrl: "openapiUrl" in server && server.openapiUrl ? new URL(server.openapiUrl, server.url).href : undefined };
     for (const [field, value] of Object.entries(urls)) {
       if (value === undefined) continue;
       const problem = outboundUrlProblem(value);

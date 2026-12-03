@@ -27,6 +27,7 @@
     "./git-archive": "./src/git-archive.ts",
     "./pinned-source": "./src/pinned-source.ts",
     "./schema-version": "./src/schema-version.ts",
+    "./recipe-file-migration": "./src/recipe-file-migration.ts",
     "./technical-recipe-keys": "./src/technical-recipe-keys.ts",
     "./recipe-markers": "./src/recipe-markers.ts",
     "./json-pointer": "./src/json-pointer.ts"

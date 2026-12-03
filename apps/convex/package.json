@@ -25,6 +25,7 @@
     "ajv": "^8.20.0",
     "better-auth": "1.5.3",
     "convex-helpers": "^0.1.119",
+    "swagger-client": "^3.39.0",
     "zod": "^4.4.3"
   }
 }

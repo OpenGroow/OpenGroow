@@ -1,3 +1,4 @@
+import { listOpenApiTools } from "./openapi_discovery.js";
 import { ConvexError } from "convex/values";
 import { markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
 import type { AgentManifest, BundledRecipe } from "@opengroow/agent-templates/types";
@@ -46,11 +47,12 @@ export async function discoverServers(
   const outcomes: ServerOutcome[] = [];
   for (const [serverName, declared] of wanted) {
     const declarationDigest = digests.get(serverName)!;
+    const httpServer = manifest.httpServers?.find((candidate) => candidate.name === serverName);
     const server = manifest.mcpServers.find((candidate) => candidate.name === serverName)!;
     const failed = (state: DiscoveryState, message: string, retryable: boolean) => outcomes.push({ server: serverName, state, message, retryable, declarationDigest });
     let tools: NativeTool[];
     try {
-      tools = await listMcpTools(resolveMcpActivationUrl(server), { ...(server.headers ?? {}), ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}) });
+      tools = httpServer ? await listOpenApiTools(httpServer, files, declared.map((entry) => entry.tool), options.apiKey) : await listMcpTools(resolveMcpActivationUrl(server), { ...(server.headers ?? {}), ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}) });
     } catch (error) {
       if (!(error instanceof McpDiscoveryError)) throw error;
       if (error.authRequired) {

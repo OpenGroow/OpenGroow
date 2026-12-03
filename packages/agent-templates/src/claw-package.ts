@@ -1,3 +1,4 @@
+import { httpServerFilesProblem } from "./http-servers";
 /**
  * Claw package → Agent Template adapter (issue #649, PRD #642).
  *
@@ -347,6 +348,8 @@ export function clawPackageToTemplate(files: ClawPackageFiles): ClawPackageResul
   const recipes = schemaVersion === 1 ? undefined : readBundledRecipes(manifest.missionTypes ?? [], files, schemaVersion);
   if (recipes && !recipes.ok) return fail(`${PROFILE_PATH}: ${recipes.reason}`);
   // Schema Overrides (version 4) stay in the package: they are stored with the version, only checked here (#272).
+  const httpFilesProblem = httpServerFilesProblem(manifest.httpServers ?? [], files);
+  if (httpFilesProblem) return fail(`${PROFILE_PATH}: ${httpFilesProblem}`);
   const overrideProblem = schemaOverrideFilesProblem(manifest.missionTypes ?? [], files);
   if (overrideProblem) return fail(`${PROFILE_PATH}: ${overrideProblem}`);
 

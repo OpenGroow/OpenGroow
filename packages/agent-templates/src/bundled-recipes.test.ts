@@ -83,18 +83,18 @@ describe("Bundled Recipes on production and non-production Mission types", () =>
     expect(reasonOf(files)).toContain("production");
   });
 
-  it("refuses a Bundled Recipe of a production Mission type without a technicalRecipe", () => {
-    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace(/technicalRecipe:\n(  .*\n)+/, ""));
+  it("refuses a Bundled Recipe of a production Mission type without parameters", () => {
+    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace(/parameters:\n(  .*\n)+/, ""));
     expect(reasonOf(files)).toContain("recipes/make_clip/quick.yml");
-    expect(reasonOf(files)).toContain("technicalRecipe");
+    expect(reasonOf(files)).toContain("parameters");
   });
 
   it.each([
-    ["a list", "technicalRecipe: []\n"],
-    ["a string", "technicalRecipe: scenes\n"],
-  ])("refuses a technicalRecipe that is %s", (_label, replacement) => {
-    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace(/technicalRecipe:\n(  .*\n)+/, replacement));
-    expect(reasonOf(files)).toContain("technicalRecipe");
+    ["a list", "parameters: []\n"],
+    ["a string", "parameters: scenes\n"],
+  ])("refuses parameters that is %s", (_label, replacement) => {
+    const files = editFile(production(), "recipes/make_clip/quick.yml", (t) => t.replace(/parameters:\n(  .*\n)+/, replacement));
+    expect(reasonOf(files)).toContain("parameters");
     expect(reasonOf(files)).toContain("object");
   });
 
@@ -103,13 +103,13 @@ describe("Bundled Recipes on production and non-production Mission types", () =>
     const reason = reasonOf(files);
     expect(reason).toContain('missionTypes["make_clip"].recipes["quick"]');
     expect(reason).toContain("recipes/make_clip/quick.yml");
-    expect(reason).toContain('technicalRecipe /meta/_x: key "_x" cannot be stored by Convex (MVP limitation');
+    expect(reason).toContain('parameters /meta/_x: key "_x" cannot be stored by Convex (MVP limitation');
   });
 
-  it("refuses a technicalRecipe on a Mission type without production", () => {
-    const files = editFile(production(), "recipes/write_post/freeform.yml", (t) => `${t}technicalRecipe:\n  scenes: []\n`);
+  it("refuses parameters on a Mission type without production", () => {
+    const files = editFile(production(), "recipes/write_post/freeform.yml", (t) => `${t}parameters:\n  scenes: []\n`);
     const reason = reasonOf(files);
-    expect(reason).toContain("technicalRecipe");
+    expect(reason).toContain("parameters");
     expect(reason).toContain("production");
   });
 

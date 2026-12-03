@@ -1,6 +1,6 @@
 name: Single scene
 description: One vertical scene with a generated headline.
-technicalRecipe:
+parameters:
   canvas:
     aspectRatio: "9:16"
     fps: 30

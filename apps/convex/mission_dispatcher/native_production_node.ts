@@ -7,7 +7,7 @@ import type { MissionTypeProduction } from "@opengroow/agent-templates";
 import type { ReconcileDecision } from "./reconciliation.js";
 import type { ReconcileRun } from "./reconcile_apply_node.js";
 import type { RunParent } from "../run_parent.js";
-import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
+import { productionEndpoint } from "./production_endpoint_node.js";
 import { loadProjectAgentApiKey } from "./awaiting_job.js";
 import { checkRecipeAgainstSchema } from "../recipe_schema_check_node.js";
 import { MISSING_PRODUCTION_FINGERPRINT, productionAttemptKey, productionVersionRefusal } from "./production.js";
@@ -129,7 +129,10 @@ export async function submitProduction(
   if (schemaJson === null) {
     return await fail("production_unavailable", `The schema of tool "${production.produceTool}" of server "${production.server}" is not known: refresh the tools of this Agent, then retry`);
   }
-  const effective = JSON.parse(schemaJson) as { input: unknown; fingerprint: string };
+  const effective = JSON.parse(schemaJson) as { input: unknown; fingerprint: string; executionJson?: string };
+  if (effective.executionJson && effective.fingerprint !== snapshot.fingerprint) {
+    return await fail("contract_changed", "The OpenAPI execution contract changed since this Mission was created. Revalidate the Recipe before submitting.");
+  }
 
   const generated = generateMarkers(snapshot.technicalRecipe).map((marker) => marker.pointer);
   /** The schema refuses something in a fixed part: the contract changed under the Mission, or the Recipe is wrong. No Agent retry. */
@@ -204,7 +207,7 @@ export async function submitProduction(
   if (!claim.claimed) return;
 
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
+  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { deadline: claim.claimedAt + 110_000, ...(effective.executionJson ? { pin: { tool: production.produceTool, fingerprint: effective.fingerprint, executionJson: effective.executionJson } } : {}) });
   // `validateTool` has no side effect: a lost answer is simply asked again, whatever the idempotency of the production.
   if (production.validateTool !== undefined) {
     try {

@@ -1,3 +1,4 @@
+import { httpServersProblem } from "./http-servers";
 import { internalMcpProblem } from "./internal-mcp";
 import type { ActivationBodyNode, AgentManifest, AgentTemplate, McpServerConfig, RequirementField } from "./types";
 import { machineToolInstallProblem } from "./machine-tool";
@@ -483,10 +484,14 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
   if (typeof m.name !== "string" || !m.name) return { ok: false, reason: "missing or invalid 'name'" };
   if (typeof m.description !== "string") return { ok: false, reason: "missing or invalid 'description'" };
   if (typeof m.category !== "string") return { ok: false, reason: "missing or invalid 'category'" };
+  if (m.mcpServers === undefined) m.mcpServers = [];
   if (!Array.isArray(m.mcpServers)) return { ok: false, reason: "'mcpServers' must be an array" };
   if (!(m.mcpServers as unknown[]).every((s) => isValidMcpServerConfig(s))) {
     return { ok: false, reason: "one or more entries in 'mcpServers' have invalid or missing fields (required: name, transport, url)" };
   }
+
+  const httpProblem = httpServersProblem(m.httpServers, (m.mcpServers as McpServerConfig[]).map((server) => server.name));
+  if (httpProblem) return { ok: false, reason: httpProblem };
 
   const internalProblem = internalMcpProblem(m.mcpServers as Record<string, unknown>[]);
   if (internalProblem) return { ok: false, reason: internalProblem };
@@ -586,6 +591,7 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
     if (contractProblem) return { ok: false, reason: contractProblem };
     const productionProblem = productionServerProblem({
       mcpServers: m.mcpServers as McpServerConfig[],
+      httpServers: m.httpServers as Array<{ name: string }> | undefined,
       missionTypes: validatedMissionTypes,
       externalJobsByMissionType: (m as { externalJobsByMissionType?: Record<string, unknown> }).externalJobsByMissionType,
     });

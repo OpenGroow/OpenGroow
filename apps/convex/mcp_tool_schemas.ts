@@ -14,6 +14,7 @@ import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
 
 export const nativeToolV = v.object({
   name: v.string(),
+  executionJson: v.optional(v.string()),
   description: v.optional(v.string()),
   inputSchemaJson: v.string(),
   outputSchemaJson: v.optional(v.string()),
@@ -28,6 +29,7 @@ export type ToolTarget = { instanceId: string; templateId: string; server: strin
 /** The Effective Tool Schema of a tool, parsed, with where each part comes from. */
 export type EffectiveToolSchema = {
   tool: string;
+  executionJson?: string;
   description?: string;
   input: unknown;
   output?: unknown;
@@ -39,8 +41,8 @@ export type EffectiveToolSchema = {
 };
 
 /** `sha256:<hex>` of the canonical effective schemas (input, then output when present). */
-export async function schemaFingerprint(inputSchemaJson: string, outputSchemaJson?: string): Promise<string> {
-  const text = canonicalJson({ input: JSON.parse(inputSchemaJson), ...(outputSchemaJson !== undefined ? { output: JSON.parse(outputSchemaJson) } : {}) });
+export async function schemaFingerprint(inputSchemaJson: string, outputSchemaJson?: string, executionJson?: string): Promise<string> {
+  const text = canonicalJson({ ...(executionJson === undefined ? {} : { execution: JSON.parse(executionJson) }), input: JSON.parse(inputSchemaJson), ...(outputSchemaJson !== undefined ? { output: JSON.parse(outputSchemaJson) } : {}) });
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return `sha256:${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
@@ -59,14 +61,15 @@ export async function storeNativeTools(ctx: MutationCtx, target: ToolTarget, too
   const changed: string[] = [];
   for (const row of existing) if (!listed.has(row.tool)) { await ctx.db.delete(row._id); changed.push(row.tool); }
   for (const tool of tools) {
-    const nativeFingerprint = await schemaFingerprint(tool.inputSchemaJson, tool.outputSchemaJson);
+    const nativeFingerprint = await schemaFingerprint(tool.inputSchemaJson, tool.outputSchemaJson, tool.executionJson);
     // Replaced outright, never merged: an overridden side is the override, the other side stays native.
     const effectiveInput = tool.override?.inputSchemaJson ?? tool.inputSchemaJson;
     const effectiveOutput = tool.override?.outputSchemaJson ?? tool.outputSchemaJson;
-    const fingerprint = tool.override ? await schemaFingerprint(effectiveInput, effectiveOutput) : nativeFingerprint;
+    const fingerprint = tool.override ? await schemaFingerprint(effectiveInput, effectiveOutput, tool.executionJson) : nativeFingerprint;
     const row = {
       ...target,
       tool: tool.name,
+      executionJson: tool.executionJson,
       description: tool.description,
       nativeInputSchemaJson: tool.inputSchemaJson,
       nativeOutputSchemaJson: tool.outputSchemaJson,
@@ -110,6 +113,7 @@ export async function readEffectiveToolSchema(ctx: QueryCtx, target: ToolTarget 
   if (!row) return null;
   return {
     tool: row.tool,
+    ...(row.executionJson === undefined ? {} : { executionJson: row.executionJson }),
     ...(row.description !== undefined ? { description: row.description } : {}),
     input: JSON.parse(row.effectiveInputSchemaJson),
     ...(row.effectiveOutputSchemaJson !== undefined ? { output: JSON.parse(row.effectiveOutputSchemaJson) } : {}),

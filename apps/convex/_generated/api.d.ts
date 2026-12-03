@@ -121,6 +121,7 @@ import type * as mission_dispatcher_native_production from "../mission_dispatche
 import type * as mission_dispatcher_native_production_node from "../mission_dispatcher/native_production_node.js";
 import type * as mission_dispatcher_native_refresh_node from "../mission_dispatcher/native_refresh_node.js";
 import type * as mission_dispatcher_production from "../mission_dispatcher/production.js";
+import type * as mission_dispatcher_production_endpoint_node from "../mission_dispatcher/production_endpoint_node.js";
 import type * as mission_dispatcher_production_node from "../mission_dispatcher/production_node.js";
 import type * as mission_dispatcher_production_submit_failure_node from "../mission_dispatcher/production_submit_failure_node.js";
 import type * as mission_dispatcher_publish_resource from "../mission_dispatcher/publish_resource.js";
@@ -137,6 +138,10 @@ import type * as missions_node from "../missions_node.js";
 import type * as observations_carousel_delegation from "../observations_carousel_delegation.js";
 import type * as observations_ranking from "../observations_ranking.js";
 import type * as observations_scoring_daily from "../observations_scoring_daily.js";
+import type * as openapi_call_node from "../openapi_call_node.js";
+import type * as openapi_contract from "../openapi_contract.js";
+import type * as openapi_discovery from "../openapi_discovery.js";
+import type * as openapi_probe_node from "../openapi_probe_node.js";
 import type * as openclaw_usage from "../openclaw_usage.js";
 import type * as optional_plugins from "../optional_plugins.js";
 import type * as planning_reads from "../planning_reads.js";
@@ -376,6 +381,7 @@ declare const fullApi: ApiFromModules<{
   "mission_dispatcher/native_production_node": typeof mission_dispatcher_native_production_node;
   "mission_dispatcher/native_refresh_node": typeof mission_dispatcher_native_refresh_node;
   "mission_dispatcher/production": typeof mission_dispatcher_production;
+  "mission_dispatcher/production_endpoint_node": typeof mission_dispatcher_production_endpoint_node;
   "mission_dispatcher/production_node": typeof mission_dispatcher_production_node;
   "mission_dispatcher/production_submit_failure_node": typeof mission_dispatcher_production_submit_failure_node;
   "mission_dispatcher/publish_resource": typeof mission_dispatcher_publish_resource;
@@ -392,6 +398,10 @@ declare const fullApi: ApiFromModules<{
   observations_carousel_delegation: typeof observations_carousel_delegation;
   observations_ranking: typeof observations_ranking;
   observations_scoring_daily: typeof observations_scoring_daily;
+  openapi_call_node: typeof openapi_call_node;
+  openapi_contract: typeof openapi_contract;
+  openapi_discovery: typeof openapi_discovery;
+  openapi_probe_node: typeof openapi_probe_node;
   openclaw_usage: typeof openclaw_usage;
   optional_plugins: typeof optional_plugins;
   planning_reads: typeof planning_reads;

@@ -42,12 +42,12 @@ describe("Template contract v4: a Technical Recipe Convex can store", () => {
     const reason = refusals(files);
     expect(reason).toContain(RECIPE);
     expect(reason).toContain('missionTypes["generate_image"].recipes["product-photo"]');
-    expect(reason).toContain(`technicalRecipe /options/nested/0/${key}: key ${JSON.stringify(key)} cannot be stored by Convex (MVP limitation`);
+    expect(reason).toContain(`parameters /options/nested/0/${key}: key ${JSON.stringify(key)} cannot be stored by Convex (MVP limitation`);
   });
 
   it("refuses an empty key and escapes the JSON Pointer", () => {
     const files = edit(fixture(), RECIPE, (t) => t.replace("  style: realistic\n", '  style: realistic\n  "a/b~":\n    "": 1\n'));
-    expect(refusals(files)).toContain('technicalRecipe /a~1b~0/: key "" cannot be stored by Convex');
+    expect(refusals(files)).toContain('parameters /a~1b~0/: key "" cannot be stored by Convex');
   });
 
   it("still accepts the generate marker and keys with an inner underscore", () => {
@@ -159,9 +159,9 @@ describe("Template contract v4: the simple synchronous package", () => {
       expect(reason).toContain('"schemaVersion"');
     });
 
-    it("a recipe file without technicalRecipe", () => {
-      const reason = refusals(edit(fixture(), RECIPE, (y) => y.replace(/technicalRecipe:[\s\S]*instructions:/, "instructions:")));
-      expect(reason).toContain("technicalRecipe");
+    it("a recipe file without parameters", () => {
+      const reason = refusals(edit(fixture(), RECIPE, (y) => y.replace(/parameters:[\s\S]*instructions:/, "instructions:")));
+      expect(reason).toContain("parameters");
     });
 
     it("a server not declared in mcpServers", () => {

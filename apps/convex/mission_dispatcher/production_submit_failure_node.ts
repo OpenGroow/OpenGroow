@@ -4,7 +4,8 @@ import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
 import type { Id } from "../_generated/dataModel.js";
 import type { RunParent } from "../run_parent.js";
-import { classifyMcpFailure } from "../mcp_errors.js";
+import { boundedRetryDelayMs } from "./production.js";
+import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
 import type { ProductionFailureDecision } from "./production.js";
 import { decideNativeSubmitFailure } from "./native_production.js";
 
@@ -27,6 +28,7 @@ export async function handleProductionSubmitFailure(
   if (classifyMcpFailure(err) === "transient" && decision.type !== "retryContent") {
     await ctx.runMutation(internal.runs.recordProductionSubmitFailure, {
       runId, claimedAt: claim.claimedAt,
+      ...(err instanceof McpToolError && err.envelope?.retry?.afterSeconds !== undefined ? { retryNotBefore: Date.now() + boundedRetryDelayMs(err.envelope.retry.afterSeconds) } : {}),
       ...(decision.type === "fail" ? { terminalFailure: { code: decision.code, message: decision.message } } : {}),
     });
     return;
