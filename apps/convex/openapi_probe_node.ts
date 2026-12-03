@@ -1,5 +1,7 @@
 "use node";
 
+/// <reference path="./swagger_client.d.ts" />
+
 import { createServer } from "node:http";
 import { once } from "node:events";
 import Swagger from "swagger-client";

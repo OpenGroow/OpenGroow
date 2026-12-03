@@ -1,5 +1,7 @@
 "use node";
 
+/// <reference path="./swagger_client.d.ts" />
+
 import Swagger from 'swagger-client';
 import type { OpenApiExecution } from './openapi_contract.js';
 import { McpToolError } from './mcp_errors.js';

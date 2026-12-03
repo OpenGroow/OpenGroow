@@ -114,8 +114,8 @@ export function jobIdOf(result: { structuredContent: unknown; content: unknown[]
  * loss, a server error). A refusal the server answered in its error envelope is certain: nothing was started.
  */
 export function isUncertainSubmission(err: unknown): boolean {
-  if (classifyMcpFailure(err) !== "transient") return false;
   if (err instanceof McpToolError && err.envelope?.submissionUncertain === true) return true;
+  if (classifyMcpFailure(err) !== "transient") return false;
   return !(err instanceof McpToolError && err.envelope !== undefined);
 }
 
