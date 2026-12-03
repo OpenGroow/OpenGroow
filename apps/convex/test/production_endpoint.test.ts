@@ -21,3 +21,17 @@ it("limits validate and submit calls to a shared deadline below the submission l
   expect(vi.mocked(callOpenApiOperation).mock.calls[0][0].remainingBudgetMs).toBeLessThanOrEqual(100_000);
   expect(vi.mocked(callOpenApiOperation).mock.calls[0][1]).toBe("pinned descriptor");
 });
+it("refuses a failed-job resubmission when the persisted fingerprint differs from the current route contract", async () => {
+  const ctx = { runQuery: vi.fn(async () => JSON.stringify({ fingerprint: "new", executionJson: "changed route" })) } as unknown as ActionCtx;
+  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { expected: { tool: "submit", fingerprint: "persisted" } });
+  await expect(callNativeProductionTool(endpoint, "submit", {})).rejects.toThrow("changed");
+  expect(callOpenApiOperation).not.toHaveBeenCalled();
+});
+it("uses the verified descriptor for a failed-job resubmission", async () => {
+  const query = vi.fn(async () => JSON.stringify({ fingerprint: "persisted", executionJson: "verified route" }));
+  const ctx = { runQuery: query } as unknown as ActionCtx;
+  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { expected: { tool: "submit", fingerprint: "persisted" } });
+  await callNativeProductionTool(endpoint, "submit", {});
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(callOpenApiOperation).mock.calls[0][1]).toBe("verified route");
+});
