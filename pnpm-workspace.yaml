@@ -5,10 +5,15 @@ packages:
 allowBuilds:
   '@google/genai': false
   '@parcel/watcher': true
+  '@scarf/scarf': false
+  '@tree-sitter-grammars/tree-sitter-yaml': false
+  core-js-pure: false
   esbuild: true
   koffi: false
   msgpackr-extract: true
   openclaw: false
   protobufjs: false
   sharp: true
+  tree-sitter: false
   tree-sitter-bash: false
+  tree-sitter-json: false
