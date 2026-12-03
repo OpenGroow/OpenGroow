@@ -207,7 +207,7 @@ export async function submitProduction(
   if (!claim.claimed) return;
 
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey);
+  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { deadline: claim.claimedAt + 110_000, ...(effective.executionJson ? { pin: { tool: production.produceTool, fingerprint: effective.fingerprint, executionJson: effective.executionJson } } : {}) });
   // `validateTool` has no side effect: a lost answer is simply asked again, whatever the idempotency of the production.
   if (production.validateTool !== undefined) {
     try {
