@@ -181,7 +181,7 @@ A neutral recipe that follows the Mission Brief is a good one to ship, but it is
 
 ### OpenAPI production servers
 
-Version 4 Templates may declare `httpServers` independently of `mcpServers`. Names must be unique across both lists. A production's `server` selects the protocol; `produceTool`, `validateTool`, and the asynchronous tool names identify OpenAPI `operationId` values for an HTTP server.
+Version 4 Templates may declare `httpServers` independently of `mcpServers`. A Template using only HTTP servers may omit `mcpServers`; the reader normalizes the missing list to `[]`. Names must be unique across both lists. A production's `server` selects the protocol; `produceTool`, `validateTool`, and the asynchronous tool names identify OpenAPI `operationId` values for an HTTP server.
 
 ```yaml
 httpServers:

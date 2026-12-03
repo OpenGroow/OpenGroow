@@ -61,3 +61,23 @@ it("requires a packaged specification file to exist and contain JSON", () => {
   const valid = clawPackageToTemplate(packageWithSpec('{"openapi":"3.1.0","info":{"title":"Example","version":"1"},"paths":{}}'));
   expect(valid).toEqual(expect.objectContaining({ ok: true }));
 });
+
+it("accepts a Template with only HTTP servers and normalizes its MCP list", () => {
+  const { mcpServers: _unused, ...httpOnly } = manifest([{ name: "video", url: "https://example.com", openapiUrl: "/openapi.json" }]);
+  const result = validateManifest(httpOnly);
+  expect(result.ok).toBe(true);
+  if (result.ok) expect(result.manifest.mcpServers).toEqual([]);
+});
+
+it("reads HTTP-only package profiles without an explicit empty MCP declaration", () => {
+  const files = packageWithSpec('{"openapi":"3.1.0","info":{"title":"Example","version":"1"},"paths":{}}');
+  files["profiles/opengroow.yml"] = files["profiles/opengroow.yml"].replace("mcpServers: []\n", "");
+  const result = clawPackageToTemplate(files);
+  expect(result.ok).toBe(true);
+  if (result.ok) expect(result.template.manifest.mcpServers).toEqual([]);
+});
+
+it.each([null, {}, "invalid"])("still refuses an explicitly malformed MCP server list: %j", (mcpServers) => {
+  const result = validateManifest({ ...manifest([{ name: "video", url: "https://example.com", openapiUrl: "/openapi.json" }]), mcpServers });
+  expect(result.ok).toBe(false);
+});
