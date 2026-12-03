@@ -12,7 +12,8 @@ import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey 
 import { mergePublishResource } from "./publish_resource.js";
 import { jobIdOf, withIdempotencyKey } from "./native_production.js";
 import {
-  ARTIFACT_KIND_FIELD,
+  artifactOutputProblem,
+  isVisualOutputKind,
   PRODUCTION_CONTRACT_ERROR,
   describeFailure,
   failureInfoOf,
@@ -22,37 +23,97 @@ import {
   type FailureInfo,
   type ToolAnswer,
 } from "./native_poll.js";
+import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import type { PollDecision } from "./external_job_polling.js";
 
 // The Template declares the tools and output pointers. The shared scheduler drives one poll per tick.
 
 const contractError = (message: string): PollDecision => ({ type: "markFailed", code: PRODUCTION_CONTRACT_ERROR, message: `The production service broke its declared contract: ${message}` });
 
-/**
- * The Run is reviewed from its `publishable` when the Mission type declares `publish`: the Artifact Output is written to the
- * Publishable field of its kind, next to the text part the Agent wrote (the Agent's fields win); otherwise it travels as the
- * Artifact's display metadata. Review, Publishing and Analytics are unchanged.
- */
-function completeNativeProduction(template: AgentTemplate, run: JobRun, production: MissionTypeProduction, url: string): PollDecision {
+/** Attach the rendered media to the Publishable used in review. */
+function completeNativeProduction(
+  template: AgentTemplate, run: JobRun, production: MissionTypeProduction,
+  kind: "video" | "image" | "carousel", media: Record<string, unknown>,
+  metadata: Record<string, string>,
+  formatOutputs?: Record<string, unknown>,
+): PollDecision {
   const { mcpJob } = run;
-  const kind = production.artifactOutputs?.[0]?.kind ?? "";
-  const field = ARTIFACT_KIND_FIELD[kind];
-  if (field === undefined) return contractError(`the Artifact Output kind "${kind}" is not supported`);
   const base = { status: "needs_human_review" as const, summary: mcpJob.summary, reviewQuestions: mcpJob.reviewQuestions };
-  const media = { [field]: url };
-  const artifact = { kind: "video" as const, external: { service: mcpJob.serverName, id: mcpJob.jobId }, metadata: media };
+  const artifact = { kind, external: { service: mcpJob.serverName, id: mcpJob.jobId }, metadata };
   const declaration = publishDeclarationFor(template.manifest, run.missionType);
   if (!declaration) return { type: "markCompleted", result: { ...base, artifact } };
   const merged = mergePublishResource({
     missionType: run.missionType,
     declaration: { ...declaration, resource: { tool: production.async?.result?.tool ?? production.async?.poll.tool ?? production.produceTool } },
-    draft: mcpJob.publishableDraft,
+    draft: mcpJob.publishableDraft ?? (isVisualOutputKind(kind) ? { kind, caption: "" } : undefined),
     toolOutput: media,
   });
   if (!merged.ok) {
     return { type: "markFailed", code: "external_job_poll_failed", message: `The Publishable could not be built from the Artifact Output of the job: ${merged.message}` };
   }
-  return { type: "markCompleted", result: { ...base, artifact: { ...artifact, publishable: merged.publishable } } };
+  const publishable = formatOutputs === undefined ? merged.publishable : {
+    ...merged.publishable,
+    metadata: { ...merged.publishable.metadata, outputs: formatOutputs },
+  };
+  return { type: "markCompleted", result: { ...base, artifact: { ...artifact, publishable } } };
+}
+
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+
+/** Native visuals can return default media, platform variants and independent format outputs. */
+function completeVisual(
+  template: AgentTemplate, run: JobRun, production: MissionTypeProduction,
+  kind: "image" | "carousel", value: unknown,
+): PollDecision {
+  const field = kind === "image" ? "imageUrl" : "slideUrls";
+  const url = (input: unknown) => {
+    if (typeof input !== "string" || !input.trim()) throw new Error(`${field} requires a non-empty URL`);
+    const result = productionArtifactUrl(template, production.server, input);
+    const parsed = new URL(result);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw new Error(`${field} requires an HTTP URL`);
+    }
+    return result;
+  };
+  const readMedia = (input: unknown) => {
+    if (kind === "image") return url(input);
+    if (!Array.isArray(input) || input.length === 0) throw new Error(`${field} requires an ordered list of URLs`);
+    return input.map(url);
+  };
+  const body = record(value) ?? { [field]: value };
+  const normalizeEntries = (input: unknown, key: string) => {
+    if (input === undefined) return {};
+    const entries = record(input);
+    if (!entries) throw new Error(`${key} requires an object`);
+    return Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
+      const fields = record(entry);
+      return [name, { ...fields, [field]: readMedia(fields?.[field]) }];
+    }));
+  };
+
+  let media: Record<string, unknown>;
+  let outputs: Record<string, Record<string, unknown>>;
+  try {
+    outputs = normalizeEntries(body.outputs, "outputs");
+    const variants = normalizeEntries(body.variants, "variants");
+    const hasVariants = Object.keys(variants).length > 0;
+    // A platform-specific result must keep its platform restrictions. For a
+    // format-only result, the first returned format supplies the default media.
+    const defaultMedia = body[field] === undefined
+      ? (hasVariants ? undefined : Object.values(outputs)[0]?.[field])
+      : readMedia(body[field]);
+    media = {
+      ...(hasVariants ? { variants } : {}),
+      ...(defaultMedia === undefined ? {} : { [field]: defaultMedia }),
+    };
+  } catch (error) {
+    return contractError(`invalid ${kind} Artifact Output: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (Object.keys(media).length === 0) return contractError(`the ${kind} Artifact Output holds no ${field}, variants or format outputs`);
+  const preview = media[field] ?? Object.values(outputs)[0]?.[field];
+  const metadata: Record<string, string> = typeof preview === "string" ? { imageUrl: preview } : {};
+  return completeNativeProduction(template, run, production, kind, media, metadata, body.outputs === undefined ? undefined : outputs);
 }
 
 /** One poll of a version 4 production Run's job, returning the decision `pollExternalJobRun` applies. */
@@ -63,6 +124,9 @@ export async function pollNativeProductionJob(
   production: MissionTypeProduction,
   opts: { timedOut: boolean; maxMs: number },
 ): Promise<PollDecision> {
+  const outputProblem = artifactOutputProblem(production, run.missionType);
+  if (outputProblem) return contractError(outputProblem);
+  const artifactOutput = production.artifactOutputs![0]!;
   const declared = production.async;
   if (!declared) return contractError(`Mission type "${run.missionType}" declares no asynchronous lifecycle`);
   const timeout: PollDecision = { type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` };
@@ -109,10 +173,16 @@ export async function pollNativeProductionJob(
       return { type: "markFailed", code: "external_job_poll_failed", message: `The result of a completed job could not be retrieved: ${err instanceof Error ? err.message : String(err)}` };
     }
   }
-  const output = readArtifactOutput(holder, production.artifactOutputs![0]!.path, holderTool);
+  if (isVisualOutputKind(artifactOutput.kind)) {
+    const found = resolveJsonPointer(holder, artifactOutput.path);
+    if (!found.found) return contractError(`the answer of "${holderTool}" holds no Artifact Output at ${artifactOutput.path}`);
+    return completeVisual(template, run, production, artifactOutput.kind, found.value);
+  }
+  const output = readArtifactOutput(holder, artifactOutput.path, holderTool);
   if (!output.ok) return contractError(output.message);
   try {
-    return completeNativeProduction(template, run, production, productionArtifactUrl(template, production.server, output.value));
+    const media = { videoUrl: productionArtifactUrl(template, production.server, output.value) };
+    return completeNativeProduction(template, run, production, "video", media, media);
   } catch {
     return contractError("Artifact Output needs an absolute HTTP URL or a configured publicBaseUrl");
   }

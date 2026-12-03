@@ -186,6 +186,13 @@ export function renderPublishableSection(
       "", "```json", JSON.stringify(schema, null, 2), "```", "",
     ].join("\n");
   }
+  if (options.nativeProduction && (kind === "image" || kind === "carousel")) {
+    return [
+      "", "## Publishable", "",
+      "OpenGroow collects the rendered media and any platform captions when production finishes. Supply any captions requested by the Technical Recipe as generated values in `content`. You may omit `publishable` from your RunResult.",
+      "",
+    ].join("\n");
+  }
   if (isMcpOwnedKind(kind)) {
     return [
       "",

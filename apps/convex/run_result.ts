@@ -44,7 +44,7 @@ const artifactZ = z
      * Content kind, matching the Template's review.kind declaration.
      * Used by the generic renderer to pick the right component.
      */
-    kind: z.enum(["markdown", "metadata", "image", "video"]).optional(),
+    kind: z.enum(["markdown", "metadata", "image", "carousel", "video"]).optional(),
     /**
      * External service reference — the service responsible for the deliverable
      * and the deliverable's identifier within that service. OpenGroow resolves
@@ -72,6 +72,7 @@ export const artifactV = v.object({
       v.literal("markdown"),
       v.literal("metadata"),
       v.literal("image"),
+      v.literal("carousel"),
       v.literal("video"),
       // Legacy (removed by issue #537): the retired `enrich_observations`
       // Mission's Artifact kind. Nothing writes it any more, but historical

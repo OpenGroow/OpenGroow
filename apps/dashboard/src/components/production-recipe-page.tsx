@@ -320,10 +320,11 @@ const VALIDATION_LABEL = { accepted: "Validated", rejected: "Failed schema valid
 function ValidationCard({ version, validating, note, onValidate }: { version: Version; validating: boolean; note: string | null; onValidate: () => void }) {
   const validation = version.validation ?? null;
   const hasTechnical = version.technicalRecipe !== undefined;
+  const rejectedBeforeSchema = validation?.status === "rejected" && validation.fingerprint === undefined;
   return (
     <ContentCard icon={BadgeCheck} title="Validation">
       <p className="m-0 text-sm text-foreground">
-        {validation ? `${VALIDATION_LABEL[validation.status]} (${validation.fingerprint !== undefined ? `tool schema ${validation.fingerprint.slice(0, 15)}` : "native tool schema"})` : "Not validated yet"}
+        {rejectedBeforeSchema ? "Validation rejected" : validation ? `${VALIDATION_LABEL[validation.status]} (${validation.fingerprint !== undefined ? `tool schema ${validation.fingerprint.slice(0, 15)}` : "native tool schema"})` : "Not validated yet"}
         {validation?.status === "accepted" ? "" : ": this version cannot be used for a production Mission, Schedule or Planned Content."}
       </p>
       {validation?.issues ? <IssueList issues={validation.issues} /> : null}

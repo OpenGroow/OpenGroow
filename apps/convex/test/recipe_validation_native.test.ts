@@ -147,11 +147,17 @@ describe("saving a Recipe of a version 4 Mission type", () => {
     expect(await versions(t, recipeId)).toHaveLength(1);
   });
 
-  it("refuses with an explicit reason a Mission type whose Artifact Output is not a video", async () => {
-    register("image");
+  it.each(["image", "carousel"])("validates a recipe targeting a native %s", async (kind) => {
+    register(kind);
+    const { owner, recipeId } = await setup();
+    expect(await save(owner, recipeId)).toMatchObject({ ok: true });
+  });
+
+  it("refuses with an explicit reason a Mission type whose Artifact Output is unsupported", async () => {
+    register("audio");
     const { t, owner, recipeId } = await setup();
     const result = await save(owner, recipeId);
-    expect(result).toMatchObject({ ok: false, kind: "rejected", message: expect.stringContaining('kind "image"') });
+    expect(result).toMatchObject({ ok: false, kind: "rejected", message: expect.stringContaining('kind "audio"') });
     expect(await versions(t, recipeId)).toHaveLength(1);
     expect(await records(t, recipeId)).toEqual([]);
   });
