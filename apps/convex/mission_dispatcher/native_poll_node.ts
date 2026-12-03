@@ -76,7 +76,7 @@ export async function pollNativeProductionJob(
   };
   const { jobId } = run.mcpJob;
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey);
+  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { expected: { tool: production.produceTool, fingerprint: run.productionFingerprint } });
   const call = (tool: string, args: unknown) => callNativeProductionTool(endpoint, tool, substituteJobId(args, jobId) as Record<string, unknown>);
 
   let polled: ToolAnswer;
