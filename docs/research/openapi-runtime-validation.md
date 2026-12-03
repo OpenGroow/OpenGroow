@@ -21,3 +21,9 @@ A real direct REST video task completed using a local three-second test material
 The video path returned by this service configuration was relative (`/tasks/<task-id>/final-1.mp4`). Resolving it against the configured service base URL produced a retrievable MP4. A range request returned HTTP 206 with `Content-Type: video/mp4` and an MP4 `ftyp` signature. The internal `openapi_probe_node:readMedia` action independently retrieved these bytes from the Convex Node runtime used for Publisher execution.
 
 A Template therefore needs a configured public base URL when its service returns relative artifact paths. That base URL must be accessible to both the Review browser and the Publisher runtime. The test did not establish browser playback in Review or complete a publication to a standard Publisher destination. Those remain acceptance checks for #295/#299. No real credentials, deployment identifiers, task identifiers or service URLs are stored here.
+
+## Integrated adapter validation
+
+The integrated adapter discovered the real service's full OpenAPI 3.1 document with its create, task-poll and health operations selected. Its actual health operation returned the expected JSON success value through `swagger-client`. The integrated functions deployed successfully to the local development Convex backend after review fixes.
+
+Deterministic HTTP lifecycle tests cover submission, persisted Job identity, polling path/query arguments, Review Artifact creation, approval and publication through the standard Publisher with the same media URL, uncertain POST protection, persisted bounded `Retry-After`, and Recipe validation staleness when only the execution route changes. These tests use controlled endpoints and Publisher fixtures; they do not establish publication to a real destination.
