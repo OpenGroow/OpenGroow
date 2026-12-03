@@ -90,6 +90,7 @@ function externalJobServers(jobs: unknown): string[] {
  */
 export function productionServerProblem(manifest: {
   mcpServers: ReadonlyArray<{ name: string; internal?: unknown }>;
+  httpServers?: ReadonlyArray<{ name: string }>;
   missionTypes?: ReadonlyArray<Record<string, unknown>>;
   externalJobsByMissionType?: Record<string, unknown>;
 }): string | undefined {
@@ -100,6 +101,7 @@ export function productionServerProblem(manifest: {
     if (!isRecord(production) || typeof production.server !== "string") continue;
     const at = `missionTypes[${JSON.stringify(missionType.type)}].production`;
     const server = manifest.mcpServers.find((candidate) => candidate.name === production.server);
+    if (!server && manifest.httpServers?.some((candidate) => candidate.name === production.server)) { productionServers.add(production.server); continue; }
     if (!server) return `${at}.server ${JSON.stringify(production.server)} is not declared in mcpServers`;
     if (server.internal) return `${at}.server ${JSON.stringify(production.server)} is the Internal MCP: production needs an external MCP server`;
     productionServers.add(production.server);
