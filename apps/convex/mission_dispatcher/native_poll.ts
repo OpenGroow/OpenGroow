@@ -13,16 +13,19 @@ export type ToolAnswer = { structuredContent: unknown; content: unknown[]; isErr
 /** The code of a malformed answer or a missing pointer: the declaration and the server disagree. */
 export const PRODUCTION_CONTRACT_ERROR = "production_contract_error";
 
-export function isVisualOutputKind(kind: unknown): kind is "image" | "carousel" {
-  return kind === "image" || kind === "carousel";
+const VISUAL_OUTPUT_KINDS = ["image", "carousel"] as const;
+const SUPPORTED_OUTPUT_KINDS = ["video", ...VISUAL_OUTPUT_KINDS] as const;
+
+export function isVisualOutputKind(kind: unknown): kind is (typeof VISUAL_OUTPUT_KINDS)[number] {
+  return VISUAL_OUTPUT_KINDS.some((supported) => supported === kind);
 }
 
 /** Why the first declared Artifact Output cannot be produced. */
 export function artifactOutputProblem(production: MissionTypeProduction, missionType: string): string | undefined {
   const kind = production.artifactOutputs?.[0]?.kind;
   if (kind === undefined) return `Mission type "${missionType}" declares no Artifact Output: it cannot be produced`;
-  if (kind === "video" || isVisualOutputKind(kind)) return undefined;
-  return `Mission type "${missionType}" produces an Artifact Output of kind "${kind}": supported kinds are video, image and carousel`;
+  if (SUPPORTED_OUTPUT_KINDS.some((supported) => supported === kind)) return undefined;
+  return `Mission type "${missionType}" produces an Artifact Output of kind "${kind}": supported kinds are ${SUPPORTED_OUTPUT_KINDS.join(", ")}`;
 }
 
 /** The declaration's arguments with `{jobId}` replaced, recursively, in every string. No other placeholder exists. */
