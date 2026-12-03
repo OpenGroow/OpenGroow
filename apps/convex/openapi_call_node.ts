@@ -1,6 +1,5 @@
-"use node";
-
 /// <reference path="./swagger_client.d.ts" />
+"use node";
 
 import Swagger from "swagger-client";
 import type { OpenApiExecution } from "./openapi_contract.js";
