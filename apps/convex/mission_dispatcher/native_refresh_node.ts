@@ -3,7 +3,7 @@
 import type { ActionCtx } from "../_generated/server.js";
 import type { Doc } from "../_generated/dataModel.js";
 import type { AgentTemplate } from "@opengroow/agent-templates";
-import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
+import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node.js";
 import { loadProjectAgentApiKey } from "./awaiting_job.js";
 import { callNativeProductionTool } from "./production_node.js";
 import { productionDeclarationFor, productionVersionRefusal } from "./production.js";
@@ -36,12 +36,12 @@ export async function refreshProducedVideo(
   if (!declared) return unavailable("This video link has expired, and the production service declares no way to get a new one.");
   try {
     const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-    const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
+    const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey);
     const answer = await callNativeProductionTool(endpoint, declared.tool, substituteJobId(declared.arguments, job.jobId) as Record<string, unknown>);
     const output = readArtifactOutput(answer, pointer, declared.tool);
     if (!output.ok) return unavailable(`This video link has expired and could not be renewed: ${output.message}.`);
     const expiresAt = readExpiresAt(answer, pointer);
-    return { status: "refreshed", url: output.value, ...(expiresAt !== undefined ? { expiresAt } : {}) };
+    return { status: "refreshed", url: productionArtifactUrl(template, production.server, output.value), ...(expiresAt !== undefined ? { expiresAt } : {}) };
   } catch (err) {
     return unavailable(`This video link has expired and could not be renewed: ${err instanceof Error ? err.message : String(err)}`);
   }

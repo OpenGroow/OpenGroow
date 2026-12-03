@@ -31,7 +31,10 @@ export const run = internalAction({
           "/slow": { get: { operationId: "slow", responses: { "200": { description: "OK" } } } },
         },
       };
-      const client = await Swagger({ spec });
+      const client = await Swagger({ spec }) as {
+        spec: { openapi: string; paths: Record<string, { post: { requestBody: { content: Record<string, { schema: { required: string[] } }> } } }> };
+        execute(options: Record<string, unknown>): Promise<{ body: { url: string; body: { message: string }; apiKey: boolean; bearer: boolean } }>;
+      };
       const resolved = client.spec.paths["/echo/{id}"].post.requestBody.content["application/json"].schema;
       if (resolved.required[0] !== "message") throw new Error("Local ref was not resolved");
       const response = await client.execute({ operationId: "echo", parameters: { id: "job 1", page: 2 }, requestBody: { message: "hello" }, securities: { authorized: { key: "probe-key", bearer: "probe-key" } } });

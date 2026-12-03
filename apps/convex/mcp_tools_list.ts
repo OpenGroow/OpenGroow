@@ -7,6 +7,7 @@ export type NativeTool = {
   description?: string;
   inputSchemaJson: string;
   outputSchemaJson?: string;
+  executionJson?: string;
 };
 
 /**

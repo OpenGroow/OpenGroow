@@ -5,7 +5,7 @@ import { internal } from "../_generated/api.js";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
 import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
-import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
+import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node.js";
 import { loadProjectAgentApiKey, type JobRun } from "./awaiting_job.js";
 import { callNativeProductionTool, type Endpoint } from "./production_node.js";
 import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production.js";
@@ -67,16 +67,23 @@ export async function pollNativeProductionJob(
   if (!declared) return contractError(`Mission type "${run.missionType}" declares no asynchronous lifecycle`);
   const timeout: PollDecision = { type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` };
   const waitOrTimeout = (): PollDecision => (opts.timedOut ? timeout : { type: "wait" });
+  const deferred = await ctx.runQuery(internal.runs.productionCallRetry, { runId: run._id });
+  if (deferred !== null && Date.now() < deferred) return waitOrTimeout();
+  const transient = async (error: unknown): Promise<PollDecision> => {
+    const seconds = error instanceof McpToolError ? error.envelope?.retry?.afterSeconds : undefined;
+    if (seconds !== undefined) await ctx.runMutation(internal.runs.deferProductionCall, { runId: run._id, notBefore: Date.now() + boundedRetryDelayMs(seconds) });
+    return waitOrTimeout();
+  };
   const { jobId } = run.mcpJob;
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = resolveTemplateMcpEndpoint(template, production.server, apiKey);
+  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey);
   const call = (tool: string, args: unknown) => callNativeProductionTool(endpoint, tool, substituteJobId(args, jobId) as Record<string, unknown>);
 
   let polled: ToolAnswer;
   try {
     polled = await call(declared.poll.tool, declared.poll.arguments);
   } catch (err) {
-    if (classifyMcpFailure(err) === "transient") return waitOrTimeout();
+    if (classifyMcpFailure(err) === "transient") return transient(err);
     // An error envelope of the poll tool is a failed job like any other: it says whether it is retryable.
     if (err instanceof McpToolError && err.envelope !== undefined) {
       return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(err), opts.timedOut);
@@ -98,13 +105,17 @@ export async function pollNativeProductionJob(
       holder = await call(declared.result.tool, declared.result.arguments);
     } catch (err) {
       const retryable = err instanceof McpToolError && err.envelope?.isRetryable === true;
-      if (classifyMcpFailure(err) === "transient" || retryable) return waitOrTimeout();
+      if (classifyMcpFailure(err) === "transient" || retryable) return transient(err);
       return { type: "markFailed", code: "external_job_poll_failed", message: `The result of a completed job could not be retrieved: ${err instanceof Error ? err.message : String(err)}` };
     }
   }
   const output = readArtifactOutput(holder, production.artifactOutputs![0]!.path, holderTool);
   if (!output.ok) return contractError(output.message);
-  return completeNativeProduction(template, run, production, output.value);
+  try {
+    return completeNativeProduction(template, run, production, productionArtifactUrl(template, production.server, output.value));
+  } catch {
+    return contractError("Artifact Output needs an absolute HTTP URL or a configured publicBaseUrl");
+  }
 }
 
 /**

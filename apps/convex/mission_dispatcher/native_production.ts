@@ -115,6 +115,7 @@ export function jobIdOf(result: { structuredContent: unknown; content: unknown[]
  */
 export function isUncertainSubmission(err: unknown): boolean {
   if (classifyMcpFailure(err) !== "transient") return false;
+  if (err instanceof McpToolError && err.envelope?.submissionUncertain === true) return true;
   return !(err instanceof McpToolError && err.envelope !== undefined);
 }
 

@@ -252,6 +252,7 @@ export const claimProductionSubmission = internalMutation({
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running" || run.production === undefined) return { claimed: false };
     const now = Date.now();
+    if ((run.production.callRetryNotBefore ?? 0) > now) return { claimed: false };
     const claimedAt = run.production.submitClaimedAt;
     if (claimedAt !== undefined && now - claimedAt < PRODUCTION_SUBMIT_LEASE_MS) return { claimed: false };
     if (run.production.idempotencyKey === undefined && run.production.sendingAt !== undefined) {
@@ -277,6 +278,7 @@ export const recordProductionSubmitFailure = internalMutation({
   args: {
     runId: v.id("runs"), claimedAt: v.number(),
     terminalFailure: v.optional(v.object({ code: v.string(), message: v.string() })),
+    retryNotBefore: v.optional(v.number()),
   },
   handler: async (ctx, args): Promise<number | null> => {
     const run = await ctx.db.get(args.runId);
@@ -285,6 +287,7 @@ export const recordProductionSubmitFailure = internalMutation({
     await ctx.db.patch(args.runId, {
       production: {
         ...run.production, submitAttempts, submitClaimedAt: undefined,
+        callRetryNotBefore: args.retryNotBefore,
         ...(args.terminalFailure ? {} : { sendingAt: undefined }),
       },
       updatedAt: Date.now(),
@@ -780,5 +783,20 @@ export const backfillLegacyMcpJobType = internalMutation({
       }
     }
     return { patched };
+  },
+});
+
+/** A transient HTTP call waits until the next permitted poll, across worker interruptions. */
+export const productionCallRetry = internalQuery({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, { runId }) => (await ctx.db.get(runId))?.production?.callRetryNotBefore ?? null,
+});
+export const deferProductionCall = internalMutation({
+  args: { runId: v.id("runs"), notBefore: v.number() },
+  handler: async (ctx, { runId, notBefore }) => {
+    const run = await ctx.db.get(runId);
+    if (run?.status === "awaiting_job" && run.production) {
+      await ctx.db.patch(runId, { production: { ...run.production, callRetryNotBefore: notBefore } });
+    }
   },
 });

@@ -53,8 +53,8 @@ export async function declarationDigests(manifest: AgentManifest, files: Readonl
     const productions = (manifest.missionTypes ?? [])
       .filter((missionType) => (missionType.production as { server?: string } | undefined)?.server === server)
       .map((missionType) => ({ type: missionType.type, production: missionType.production }));
-    const declaration = manifest.mcpServers.find((candidate) => candidate.name === server) ?? null;
-    digests.set(server, await sha256(canonicalJson({ declaration, productions, overrides: overrides.filter((override) => override.server === server) })));
+    const declaration = manifest.mcpServers.find((candidate) => candidate.name === server) ?? manifest.httpServers?.find((candidate) => candidate.name === server) ?? null;
+    digests.set(server, await sha256(canonicalJson({ declaration, specFile: declaration && "openapiFile" in declaration ? files.find((file) => file.path === declaration.openapiFile)?.content : undefined, productions, overrides: overrides.filter((override) => override.server === server) })));
   }
   return digests;
 }

@@ -157,6 +157,7 @@ const runSharedFields = {
       // may be submitted. Each attempt uses its own idempotency key (`<runId>`, then `<runId>:2`, ...).
       jobAttempts: v.optional(v.number()),
       retryNotBefore: v.optional(v.number()),
+      callRetryNotBefore: v.optional(v.number()),
       // Version 4 (ADR-094, #283): `manifest` holds the complete native arguments, the idempotency key included, exactly as
       // sent. `idempotencyKey` is that key (absent when the Template declares no idempotency), `fingerprint` the Effective
       // Tool Schema the arguments were validated against, and `sendingAt` when a submission without declared idempotency
@@ -906,6 +907,7 @@ export default defineSchema({
     server: v.string(),
     tool: v.string(),
     description: v.optional(v.string()),
+    executionJson: v.optional(v.string()),
     nativeInputSchemaJson: v.string(),
     nativeOutputSchemaJson: v.optional(v.string()),
     effectiveInputSchemaJson: v.string(),
