@@ -63,7 +63,7 @@ let restore = () => {};
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { restore(); vi.unstubAllGlobals(); vi.clearAllTimers(); vi.useRealTimers(); });
 
-async function setup(options: { droppedPost?: boolean; retryAfter?: string } = {}) {
+async function setup(options: { droppedPost?: boolean; retryAfter?: string; jobError?: string } = {}) {
   const t = convexTest(schema, modules);
   restore = installTemplateRegistry([PROJECT], [fixtureTemplate(TEMPLATE, {
     schemaVersion: 4, mcpServers: [], httpServers: [{ name: "http-video", url: "https://video.example.com", openapiUrl: "/openapi.json", publicBaseUrl: "https://media.example.com" }],
@@ -93,6 +93,7 @@ async function setup(options: { droppedPost?: boolean; retryAfter?: string } = {
       return Response.json({ data: { task_id: "job-1" } });
     }
     polls += 1;
+    if (options.jobError) return Response.json({ data: { task_id: "job-1", state: "failed", error: options.jobError } });
     if (options.retryAfter && polls === 1) return Response.json({ message: "Busy" }, { status: 429, headers: { "Retry-After": options.retryAfter } });
     return Response.json({ data: { task_id: "job-1", state: polls === 1 ? "running" : "complete", videos: ["/tasks/job-1/final.mp4"] } });
   });
@@ -130,6 +131,16 @@ describe("native HTTP production lifecycle", () => {
     expect((await t.run((ctx) => ctx.db.get(missionId)))!.status).toBe("to_validate");
     expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
     expect(calls[1]!.url).toBe("https://video.example.com/videos/job-1?detail=true");
+  });
+
+  it("shows the service failure next to the declared nested status instead of a generic message", async () => {
+    const { t, calls, runId } = await setup({ jobError: "Script generation is not configured" });
+    await submit(t, runId);
+    await poll(t);
+    const failed = (await runOf(t, runId))!;
+    expect(failed.status).toBe("failed");
+    expect(failed.errorMessage).toContain("Script generation is not configured");
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
   });
 
   it("does not repeat an uncertain POST without declared idempotency", async () => {

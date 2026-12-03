@@ -94,7 +94,7 @@ export async function pollNativeProductionJob(
   const reading = readPollStatus(polled, declared.poll);
   if (reading.kind === "contract_error") return contractError(reading.message);
   if (reading.kind === "pending") return waitOrTimeout();
-  if (reading.kind === "failure") return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(polled), opts.timedOut);
+  if (reading.kind === "failure") return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(polled, declared.poll.status), opts.timedOut);
 
   // Success: the Artifact Output is in the result tool's answer, or in this terminal poll answer when none is declared.
   let holder = polled;

@@ -49,6 +49,7 @@ export function readPollStatus(answer: ToolAnswer, poll: AsyncProductionDeclarat
 export type FailureInfo = { isRetryable?: boolean; errorCode?: string; message?: string; hint?: string; afterSeconds?: number };
 
 function infoOf(source: unknown): FailureInfo | undefined {
+  if (typeof source === "string" && source.trim()) return { message: source };
   if (typeof source !== "object" || source === null || Array.isArray(source)) return undefined;
   const record = source as Record<string, unknown>;
   const retry = record.retry;
@@ -62,11 +63,20 @@ function infoOf(source: unknown): FailureInfo | undefined {
   };
 }
 
-/** The failure of a poll answer (its top-level `failure`, else `error` object) or of an error envelope. */
-export function failureInfoOf(source: ToolAnswer | McpToolError): FailureInfo {
+/** Read a failure envelope, including failure/error beside the declared poll status in a nested response. */
+export function failureInfoOf(source: ToolAnswer | McpToolError, statusPointer?: string): FailureInfo {
   if (source instanceof McpToolError) return infoOf(source.envelope) ?? { message: source.message };
   const body = typeof source.structuredContent === "object" && source.structuredContent !== null ? (source.structuredContent as Record<string, unknown>) : {};
-  return infoOf(body.failure) ?? infoOf(body.error) ?? {};
+  const direct = infoOf(body.failure) ?? infoOf(body.error);
+  if (direct) return direct;
+  if (statusPointer !== undefined) {
+    const parent = resolveJsonPointer(source, statusPointer.slice(0, statusPointer.lastIndexOf("/")));
+    if (parent.found && typeof parent.value === "object" && parent.value !== null) {
+      const fields = parent.value as Record<string, unknown>;
+      return infoOf(fields.failure) ?? infoOf(fields.error) ?? {};
+    }
+  }
+  return {};
 }
 
 /** A failed job's message for the Run. */
