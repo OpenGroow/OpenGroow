@@ -32,3 +32,7 @@ Convex refuses a field name (an object key or a record key) that is empty, start
 Before rolling out the native engine, check each deployment for current or staged Templates with version 3 production, a Recipe Provider, or the retired internal schema tool. Drain Runs and Schedules pinned to these Templates and update the packages before upgrading. An owner can still read historical Missions, manifests and Publications.
 
 The bootstrap runs `migrations:runAll`. It keeps each former catalogue Recipe and its Versions under the same IDs, preserves the description previously used as creative instructions, invalidates proprietary approvals, and clears the retired schema cache. Active Schedules that depended on an old approval wait for local validation. Previously withdrawn Schedules stay paused for manual resumption. The transitional storage validators let Convex load existing rows before the migrations run. Historical Run and Mission records keep their original data.
+
+### Recipe file property rename
+
+Bundled Recipe files use `parameters`; new packages containing `technicalRecipe` are rejected. The `renameInstalledRecipeParameters` migration renames the property in previously stored `templateFiles`, preserving arguments and recalculating each installed package digest. It runs before Bundled Recipe provisioning during bootstrap. For an already-running deployment, run `migrations:migrateInstalledRecipeParameters` against that deployment before reopening the Dashboard. Internal Recipe Versions and Mission snapshots retain their existing fields.

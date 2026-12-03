@@ -1,3 +1,5 @@
+import { renameStoredRecipeParameters } from "@opengroow/agent-templates/recipe-file-migration";
+import { computePackageDigest } from "./template_registry_store";
 import {
   Migrations,
   runToCompletion,
@@ -487,6 +489,34 @@ export const describeHubPackages = migrations.define({
   },
 });
 
+/** Rename stored package files before the strict reader rebuilds installed Templates. */
+export const renameInstalledRecipeParameters = migrations.define({
+  table: "installedTemplates",
+  migrateOne: async (ctx, template) => {
+    const files = await ctx.db.query("templateFiles").withIndex("by_installed_template", (q) => q.eq("installedTemplateId", template._id)).collect();
+    let changed = false;
+    const updated = [];
+    for (const file of files) {
+      const content = file.path.startsWith("recipes/") && file.path.endsWith(".yml") ? renameStoredRecipeParameters(file.content) : file.content;
+      if (content !== file.content) {
+        await ctx.db.patch(file._id, { content });
+        changed = true;
+      }
+      updated.push({ path: file.path, content });
+    }
+    if (changed) await ctx.db.patch(template._id, { digest: await computePackageDigest(updated) });
+  },
+});
+
+/** Apply only the Recipe file rename to an already-running development deployment. */
+export const migrateInstalledRecipeParameters = internalAction({
+  args: {},
+  handler: async (ctx): Promise<null> => {
+    await runToCompletion(ctx, components.migrations, internal.migrations.renameInstalledRecipeParameters);
+    return null;
+  },
+});
+
 const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.deleteEnrichObservationsMissions,
   internal.migrations.cleanEnrichObservationsSchedules,
@@ -508,6 +538,7 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.stripRecipeGenerationFamily,
   internal.migrations.dropSourceProduction,
   internal.migrations.deleteSourceRoutingJobs,
+  internal.migrations.renameInstalledRecipeParameters,
   internal.migrations.provisionBundledRecipes,
   internal.migrations.retireRecipeVersionTag,
   internal.migrations.retireRecipeCatalogue,
