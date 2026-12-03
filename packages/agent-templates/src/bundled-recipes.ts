@@ -16,7 +16,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const RECIPES_DIR = "recipes/";
 const RECIPE_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const RECIPE_FILE_KEYS = ["name", "description", "prompt", "technicalRecipe", "instructions", "constraints"];
+const RECIPE_FILE_KEYS = ["name", "description", "prompt", "parameters", "instructions", "constraints"];
 /** A `.yml` file inside the package's `recipes/` folder, with no way out of it. */
 function isSafeRecipePath(path: unknown): path is string {
   if (typeof path !== "string" || !path.startsWith(RECIPES_DIR) || !path.endsWith(".yml")) return false;
@@ -137,18 +137,18 @@ function readRecipeFile(
     const value = data[key];
     if (typeof value !== "string" || value.trim().length === 0) return fail(`${at}: ${path} is missing "${key}" (a non-empty string)`);
   }
-  const { technicalRecipe } = data;
+  const parameters = data.parameters;
   if (rules.schemaVersion > 2 && data.prompt !== undefined) {
     return fail(`${at}: ${path} "prompt" is not accepted: use "instructions" for creative guidance`);
   }
-  if (rules.production && !isRecord(technicalRecipe)) {
-    return fail(`${at}: ${path} is missing "technicalRecipe" (an object matching the production tool's input schema)`);
+  if (rules.production && !isRecord(parameters)) {
+    return fail(`${at}: ${path} is missing "parameters" (an object matching the production tool's input schema)`);
   }
-  if (!rules.production && technicalRecipe !== undefined) {
-    return fail(`${at}: ${path} "technicalRecipe" is only for a Mission type that declares production`);
+  if (!rules.production && parameters !== undefined) {
+    return fail(`${at}: ${path} "parameters" is only for a Mission type that declares production`);
   }
-  const keyProblem = isRecord(technicalRecipe) ? technicalRecipeKeyProblem(technicalRecipe) : undefined;
-  if (keyProblem) return fail(`${at}: ${path} ${keyProblem}`);
+  const keyProblem = isRecord(parameters) ? technicalRecipeKeyProblem(parameters) : undefined;
+  if (keyProblem) return fail(`${at}: ${path} ${keyProblem.replace(/^technicalRecipe/, "parameters")}`);
   if (data.prompt !== undefined && (typeof data.prompt !== "string" || data.prompt.trim().length === 0)) {
     return fail(`${at}: ${path} "prompt" must be a non-empty string when present`);
   }
@@ -162,7 +162,7 @@ function readRecipeFile(
       name: data.name as string,
       description: data.description as string,
       ...(typeof data.prompt === "string" ? { prompt: data.prompt } : {}),
-      ...(isRecord(technicalRecipe) ? { technicalRecipe } : {}),
+      ...(isRecord(parameters) ? { technicalRecipe: parameters } : {}),
       instructions: data.instructions as string,
       constraints: constraints as string[],
     },

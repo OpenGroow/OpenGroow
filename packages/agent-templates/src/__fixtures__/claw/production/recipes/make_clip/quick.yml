@@ -1,6 +1,6 @@
 name: Quick clip
 description: One scene, a title and a voice-over.
-technicalRecipe:
+parameters:
   scenes:
     - layout: title-over-footage
       durationSeconds: 8

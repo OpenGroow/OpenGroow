@@ -1,6 +1,6 @@
 name: Product photography
 description: A realistic vertical product photo.
-technicalRecipe:
+parameters:
   width: 1080
   height: 1920
   style: realistic

@@ -1,6 +1,6 @@
 name: Story clip
 description: Three scenes that tell a short story.
-technicalRecipe:
+parameters:
   scenes:
     - layout: title-over-footage
       durationSeconds: 5
