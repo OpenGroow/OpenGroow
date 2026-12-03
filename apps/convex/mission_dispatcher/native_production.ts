@@ -179,6 +179,8 @@ export function renderNativeProductionSection(requests: readonly GeneratedValueR
   const lines = [
     "# Production",
     "",
+    "Use the file tools to read and write the RunResult at the path specified in the run context. Once the write tool confirms success, the file is saved. OpenGroow parses the JSON and validates the result and generated values. Do not use shell commands or scripts to create, inspect or validate result JSON.",
+    "",
     "OpenGroow produces the media of this Mission from the Production Recipe. Do not call any production tool. The fixed values of the Recipe are not yours to change: you write only the generated values listed below, using the Mission Brief, the Recipe instructions and the other sections of this file as your context.",
     "",
   ];
