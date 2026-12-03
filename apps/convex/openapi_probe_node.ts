@@ -1,3 +1,4 @@
+/// <reference path="./swagger_client.d.ts" />
 "use node";
 
 import { createServer } from "node:http";
