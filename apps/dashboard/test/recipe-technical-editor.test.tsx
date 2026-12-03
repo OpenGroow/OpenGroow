@@ -175,6 +175,16 @@ describe("Recipe Editor of a production recipe", () => {
     expect(container.textContent).toContain("/scenes");
   });
 
+  it("shows a pre-schema rejection and its reason", async () => {
+    recipe = {
+      ...RECIPE,
+      latest: { ...LATEST, usable: false, validation: { status: "rejected", validatedAt: 1, issues: [{ path: "/", problem: "This Artifact Output kind is unsupported" }] } },
+    };
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.textContent).toContain("Validation rejected");
+    expect(container.textContent).toContain("This Artifact Output kind is unsupported");
+  });
+
   it("offers to complete the technical part of a legacy recipe", async () => {
     recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));

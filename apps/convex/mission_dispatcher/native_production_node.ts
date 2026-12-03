@@ -24,6 +24,7 @@ import {
   resolveGeneratedValues,
   withIdempotencyKey,
 } from "./native_production.js";
+import { artifactOutputProblem } from "./native_poll.js";
 import { expectedSchemaAt } from "./expected_schema.js";
 
 type ProductionDispatch = { type: "ready"; section: string } | { type: "failed" };
@@ -32,15 +33,8 @@ type Snapshot = { technicalRecipe?: Record<string, unknown>; fingerprint?: strin
 
 /** Why this declaration cannot be run, or undefined. Checked before the Agent runs and again before a submission. */
 function nativeProductionRefusal(production: MissionTypeProduction, missionType: string): { code: string; message: string } | undefined {
-  const kind = production.artifactOutputs?.[0]?.kind;
-  if (kind !== "video") {
-    return {
-      code: "output_kind_unsupported",
-      message: kind === undefined
-        ? `Mission type "${missionType}" declares no Artifact Output: it cannot be produced`
-        : `Mission type "${missionType}" produces an Artifact Output of kind "${kind}": only "video" can be produced for now. Nothing was submitted.`,
-    };
-  }
+  const problem = artifactOutputProblem(production, missionType);
+  if (problem) return { code: "output_kind_unsupported", message: `${problem}. Nothing was submitted.` };
   if (production.async === undefined) {
     return { code: "production_unavailable", message: `Mission type "${missionType}" declares no asynchronous lifecycle (async.jobId): only job-based productions can be run for now. Nothing was submitted.` };
   }

@@ -56,16 +56,16 @@ describe("substituteJobId", () => {
 
 describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("following the job of a version 4 production on %s", (_label, shape) => {
   let restore: () => void;
-  const register = (change: (async: Json) => Json = (a) => a, artifactPath = "/structuredContent/videoUrl", schemaVersion = 4) => {
+  const register = (change: (async: Json) => Json = (a) => a, artifactPath = "/structuredContent/videoUrl", schemaVersion = 4, kind = "video") => {
     restore?.();
-    const production = { ...shape.production, async: change(structuredClone(shape.production.async)), artifactOutputs: [{ path: artifactPath, kind: "video" }] };
+    const production = { ...shape.production, async: change(structuredClone(shape.production.async)), artifactOutputs: [{ path: artifactPath, kind }] };
     restore = installTemplateRegistry(
       [PROJECT],
       [
         fixtureTemplate(shape.templateId, {
           schemaVersion,
           mcpServers: [{ name: shape.server, transport: "streamable-http", url: "https://video.example.com/mcp" }],
-          missionTypes: [{ type: TYPE, kind: "creative", label: "Render a video", payload: "{}", agentsMd: "render_video.md", production: { server: shape.server, ...production }, publish: { kind: "video" } }],
+          missionTypes: [{ type: TYPE, kind: "creative", label: "Render a video", payload: "{}", agentsMd: "render_video.md", production: { server: shape.server, ...production }, publish: { kind } }],
         } as never),
       ],
     );
@@ -77,7 +77,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
   });
 
   /** A Run that submitted its production and awaits the job: the state `markAwaitingJob` leaves. */
-  async function setup(options: NativeMcpOptions = {}) {
+  async function setup(options: NativeMcpOptions = {}, withDraft = true) {
     const t = convexTest(schema, modules);
     const mcp = stubNativeProductionMcp(shape, options);
     const { runId, missionId } = await t.run(async (ctx) => {
@@ -94,7 +94,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
         status: "awaiting_job", dispatchedAt: now, createdAt: now, updatedAt: now,
       });
       await ctx.db.patch(runId, {
-        mcpJob: { serverName: shape.server, jobId: "job-1", summary: "Submitted.", reviewQuestions: [], jobType: shape.production.produceTool, missionType: TYPE, publishableDraft: DRAFT },
+        mcpJob: { serverName: shape.server, jobId: "job-1", summary: "Submitted.", reviewQuestions: [], jobType: shape.production.produceTool, missionType: TYPE, ...(withDraft ? { publishableDraft: DRAFT } : {}) },
         production: { manifest: { ...shape.recipe, [shape.production.idempotency.argument]: runId }, submitAttempts: 0, idempotencyKey: runId, fingerprint: "sha256:x" },
       });
       return { runId, missionId };
@@ -143,6 +143,41 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
       artifact: { kind: "video", external: { service: shape.server, id: "job-1" }, publishable: { ...DRAFT, videoUrl } },
     });
     expect((await t.run(async (ctx) => ctx.db.get(missionId)))?.status).toBe("to_validate");
+  });
+
+  it.each([
+    ["image", { imageUrl: "https://example.com/image.png" }],
+    ["carousel", { slideUrls: ["https://example.com/1.png", "https://example.com/2.png"] }],
+  ])("completes native %s from a structured artifact", async (kind, media) => {
+    register(undefined, "/structuredContent", 4, kind);
+    const variants = { instagram: { ...media, caption: "Platform caption" } };
+    const outputs = { "portrait-4x5": { ...media, width: 1080, height: 1350 } };
+    const { t, runId, missionId } = await setup({ resultAnswer: { runId: "job-1", outputs, variants } }, false);
+    await poll(t);
+    expect(await runOf(t, runId)).toMatchObject({ status: "completed", result: {
+      artifact: { kind, publishable: { kind, variants, metadata: { outputs } } },
+    } });
+    expect(await t.run((ctx) => ctx.db.get(missionId))).toMatchObject({ status: "to_validate" });
+  });
+
+  it("uses a format-only image as default media", async () => {
+    register(undefined, "/structuredContent", 4, "image");
+    const imageUrl = "https://example.com/image.png";
+    const outputs = { "square-1x1": { imageUrl, width: 1080, height: 1080 } };
+    const { t, runId } = await setup({ resultAnswer: { outputs, variants: {} } }, false);
+    await poll(t);
+    expect(await runOf(t, runId)).toMatchObject({
+      status: "completed", result: { artifact: { publishable: { kind: "image", imageUrl } } },
+    });
+  });
+
+  it("rejects malformed visual media from a successful job", async () => {
+    register(undefined, "/structuredContent", 4, "carousel");
+    const { t, runId } = await setup({ resultAnswer: { variants: { instagram: { slideUrls: [] } } } }, false);
+    await poll(t);
+    const run = await runOf(t, runId);
+    expect(code(run)).toBe("production_contract_error");
+    expect(run.errorMessage).toContain("slideUrls");
   });
 
   it("waits while the job runs, and resumes with a persisted job id without submitting again", async () => {

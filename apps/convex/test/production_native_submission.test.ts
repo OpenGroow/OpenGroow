@@ -55,7 +55,7 @@ const templateFor = (shape: NativeShape, options: { kind?: string; idempotent?: 
       {
         type: TYPE, kind: "creative", label: "Render a video", payload: "{}", agentsMd: "render_video.md",
         production: { server: shape.server, ...rest, ...(idempotent ? { idempotency: shape.production.idempotency } : {}), artifactOutputs: [{ path: "/structuredContent/videoUrl", kind }] },
-        publish: { kind: "video" },
+        publish: { kind: kind === "audio" ? "video" : kind },
       },
     ],
   } as never);
@@ -420,8 +420,17 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     });
   });
 
-  it("refuses an Artifact Output kind other than video before the Agent runs and before any call", async () => {
-    register({ kind: "image" });
+  it.each(["image", "carousel"])("dispatches and submits native %s", async (kind) => {
+    register({ kind });
+    const { t, runId, mcp } = await setup();
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    await agentWrites(t, runId, { status: "success", summary: "Ready to render", content: {} });
+    expect(mcp.called(shape.production.produceTool)).toHaveLength(1);
+    expect((await runOf(t, runId)).status).toBe("awaiting_job");
+  });
+
+  it("refuses an Artifact Output kind that is unsupported before the Agent runs and before any call", async () => {
+    register({ kind: "audio" });
     const { t, mcp, runId } = await setup();
     await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
 
@@ -429,7 +438,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     expect(await execCommands(t)).toEqual([]);
     const run = await runOf(t, runId);
     expect(failure(run)).toEqual({ status: "failed", code: "output_kind_unsupported" });
-    expect(run.errorMessage).toContain("image");
+    expect(run.errorMessage).toContain("audio");
   });
 
   it("refuses to run when the tools of the server were not discovered, before the Agent runs", async () => {

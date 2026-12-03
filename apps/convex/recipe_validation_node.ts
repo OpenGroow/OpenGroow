@@ -12,6 +12,8 @@ import { checkRecipeAgainstSchema, type RecipeIssue } from "./recipe_schema_chec
 import { technicalRecipeV } from "./schema.js";
 import { idempotencyPointer } from "./mission_dispatcher/native_production.js";
 
+import { artifactOutputProblem } from "./mission_dispatcher/native_poll.js";
+
 export type ValidationOutcome =
   | { ok: true; version: number; fingerprint: string }
   | { ok: false; kind: "rejected"; message: string; issues: RecipeIssue[]; fingerprint?: string }
@@ -30,17 +32,8 @@ export async function validateForTarget(
   const template = await getTemplateRegistry(ctx).resolve(target.instanceId, target.templateId);
   const production = template && isNativeProduction(template.manifest) && productionOf(template.manifest, target.missionType);
   if (!production) return { ok: false, kind: "error", message: `Mission type "${target.missionType}" has no native production declaration` };
-  const kind = production.artifactOutputs?.[0]?.kind;
-  if (kind !== "video") {
-    return {
-      ok: false,
-      kind: "rejected",
-      message: kind === undefined
-        ? `Mission type "${target.missionType}" declares no Artifact Output: it cannot be produced`
-        : `Mission type "${target.missionType}" produces an Artifact Output of kind "${kind}": only "video" can be produced for now, so no Recipe can be used for it`,
-      issues: [],
-    };
-  }
+  const outputProblem = artifactOutputProblem(production, target.missionType);
+  if (outputProblem) return { ok: false, kind: "rejected", message: outputProblem, issues: [{ path: "/", problem: outputProblem }] };
   const json: string | null = await ctx.runQuery(internal.mcp_tool_schemas.effectiveToolSchemaJson, {
     instanceId: target.instanceId, templateId: target.templateId, server: production.server, tool: production.produceTool,
   });
