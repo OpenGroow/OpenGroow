@@ -36,6 +36,7 @@ import type {
   MachineExternalPrerequisite,
   MachinePrerequisite,
   McpServerConfig,
+  HttpServerConfig,
   MissionPayloadField,
   MissionType,
   OpenClawProfile,
@@ -66,6 +67,7 @@ const keySetOf = <T>(names: Record<KeysOf<T>, true>): Set<string> => new Set(Obj
 const MCP_SERVER = keySetOf<McpServerConfig>({
   name: true, transport: true, url: true, activationUrl: true, publicBaseUrl: true, headers: true, callTimeout: true, internal: true,
 });
+const HTTP_SERVER = keySetOf<HttpServerConfig>({ name: true, url: true, openapiUrl: true, openapiFile: true, callTimeout: true, headers: true, publicBaseUrl: true });
 const SELECT_OPTION = keySetOf<SelectRequirementOption>({ value: true, label: true });
 const LEAF_REQUIREMENT = keySetOf<LeafRequirementField>({
   key: true, type: true, label: true, required: true, placeholder: true, defaultValue: true, immutable: true, deliveredToInstance: true, options: true,
@@ -126,7 +128,7 @@ const MACHINE_TOOL_VERSION_CHECK = keySetOf<MachineToolVersionCheck>({ run: true
 const RUN_CONTEXT = keySetOf<RunContextDeclaration>({ heading: true, lines: true });
 const BUNDLED_RECIPE = keySetOf<BundledRecipeDeclaration>({ id: true, path: true, default: true });
 const MANIFEST = keySetOf<AgentManifest>({
-  schemaVersion: true, id: true, name: true, description: true, category: true, mcpServers: true, contextProviders: true,
+  schemaVersion: true, id: true, name: true, description: true, category: true, mcpServers: true, httpServers: true, contextProviders: true,
   requirements: true, skills: true, openclawProfile: true, machinePrerequisites: true, runContext: true, visibility: true, missionTypes: true, exclusiveResources: true, externalJobsByMissionType: true,
   sources: true, jobTypes: true, externalJobsBySource: true, generativeMcpCall: true, activation: true,
   reconfiguration: true, reconfigurable: true, statusCheck: true,
@@ -284,6 +286,7 @@ export function findUnknownManifestKey(manifest: unknown): string | undefined {
   if (!isObj(manifest)) return undefined;
   return firstOf(
     () => unknownKeyIn(manifest, MANIFEST, ""),
+    () => eachItem(manifest.httpServers, "httpServers", (server, at) => unknownKeyIn(server, HTTP_SERVER, at)),
     () => eachItem(manifest.mcpServers, "mcpServers", (server, at) => unknownKeyIn(server, MCP_SERVER, at)),
     () => eachItem(manifest.requirements, "requirements", checkRequirement),
     () => eachItem(manifest.skills, "skills", (skill, at) => unknownKeyIn(skill, SKILL, at)),

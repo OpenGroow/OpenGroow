@@ -1,3 +1,4 @@
+import { httpServersProblem } from "./http-servers";
 import { internalMcpProblem } from "./internal-mcp";
 import type { ActivationBodyNode, AgentManifest, AgentTemplate, McpServerConfig, RequirementField } from "./types";
 import { machineToolInstallProblem } from "./machine-tool";
@@ -488,6 +489,9 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
     return { ok: false, reason: "one or more entries in 'mcpServers' have invalid or missing fields (required: name, transport, url)" };
   }
 
+  const httpProblem = httpServersProblem(m.httpServers, (m.mcpServers as McpServerConfig[]).map((server) => server.name));
+  if (httpProblem) return { ok: false, reason: httpProblem };
+
   const internalProblem = internalMcpProblem(m.mcpServers as Record<string, unknown>[]);
   if (internalProblem) return { ok: false, reason: internalProblem };
   // The Template holds no URL for the Internal MCP: normalise so `url` stays a string.
@@ -586,6 +590,7 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
     if (contractProblem) return { ok: false, reason: contractProblem };
     const productionProblem = productionServerProblem({
       mcpServers: m.mcpServers as McpServerConfig[],
+      httpServers: m.httpServers as Array<{ name: string }> | undefined,
       missionTypes: validatedMissionTypes,
       externalJobsByMissionType: (m as { externalJobsByMissionType?: Record<string, unknown> }).externalJobsByMissionType,
     });

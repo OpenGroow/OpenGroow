@@ -2,6 +2,17 @@ import type { MachineToolInstall } from "./machine-tool";
 import type { PublishDeclaration } from "./publish-declaration";
 import type { AnalyticsDeclaration } from "./analytics-declaration";
 import type { DefaultScheduleDeclaration } from "./default-schedule";
+/** HTTP servers are used exclusively by native production. Timeout is in seconds. */
+export type HttpServerConfig = {
+  name: string;
+  url: string;
+  openapiUrl?: string;
+  openapiFile?: string;
+  callTimeout?: number;
+  headers?: Record<string, string>;
+  publicBaseUrl?: string;
+};
+
 export type McpServerConfig = {
   name: string;
   transport: string;
@@ -397,7 +408,7 @@ export type BundledRecipe = {
 
 /** Declares that a creative Mission type is produced by OpenGroow through the server's production tool (ADR-094). */
 export type MissionTypeProduction = {
-  /** MCP server name from `mcpServers`. Convex-only for the whole Template: never exposed to the Agent. */
+  /** Server name from `mcpServers` or `httpServers`. Convex-only for the whole Template: never exposed to the Agent. */
   server: string;
   /** The tool that takes the Production Manifest and an idempotency key. */
   produceTool: string;
@@ -697,6 +708,7 @@ export type AgentManifest = {
   description: string;
   category: string;
   mcpServers: McpServerConfig[];
+  httpServers?: HttpServerConfig[];
   /**
    * Declarative context providers every Mission type of this Template opts
    * into. Each name maps to a registered provider that renders an extra
