@@ -179,6 +179,29 @@ A neutral recipe that follows the Mission Brief is a good one to ship, but it is
 
 `pnpm template:validate <folder>` (and the `groowhub-cli` in a hub's CI) refuses, with the Mission type and recipe named: a missing or invalid `kind`, a creative type with no `recipes`, no or two defaults, a duplicate id, a missing or unsafe recipe file (outside `recipes/`, `..`, absolute, another extension) or an invalid one, and a `recipes` declaration on an operational type. Fixtures: `packages/agent-templates/src/__fixtures__/claw/studio-v2` (a valid v2 package, still readable), `studio` (non-production) and `production` (v4) and `legacy` (a stored v1).
 
+### OpenAPI production servers
+
+Version 4 Templates may declare `httpServers` independently of `mcpServers`. Names must be unique across both lists. A production's `server` selects the protocol; `produceTool`, `validateTool`, and the asynchronous tool names identify OpenAPI `operationId` values for an HTTP server.
+
+```yaml
+httpServers:
+  - name: video-api
+    url: https://api.example.com
+    openapiFile: schemas/openapi.json
+    callTimeout: 30                  # seconds; bounded by the action and submission lease
+    publicBaseUrl: https://media.example.com
+```
+
+Declare exactly one of `openapiFile` (a JSON file inside the Template package) or `openapiUrl` (absolute or relative to `url`, on the same origin). The configured `url` controls execution; OpenAPI `servers` cannot redirect calls. V1 supports OpenAPI 3.1, GET/POST, local references and JSON bodies/responses. Operations used by production must have unique explicit IDs and supported shapes; unrelated upload or DELETE operations are not exposed as production tools.
+
+Recipes group arguments by location: `{ body: { subject: "Example" } }` for a JSON POST, or `{ path: { task_id: "..." }, query: { page: 1 } }` for path/query parameters. Only groups used by the operation are generated. MCP Recipes retain their existing argument shape. A poll can declare `arguments: { path: { task_id: "{jobId}" } }`. Result pointers address the normalized answer, for example `/structuredContent/data/task_id` for the submitted Job and `/structuredContent/data/videos/0` for an Artifact Output.
+
+Use the Agent's secure `apiKey` for header API-key or bearer authentication. An ordinary declared `x-api-key` header is also recognized. Authentication headers are injected at execution and excluded from Recipe schemas. `headers` is for non-secret technical configuration; never put credential values in a Template. No credential is stored in the execution descriptor or Production Manifest.
+
+Calls default to 30 seconds. Transient errors use the native engine's bounded retry policy and honor `Retry-After`. Declare `production.idempotency.argument` only when the service guarantees idempotence; a JSON Pointer such as `/body/requestId` selects a grouped argument. An uncertain POST without declared idempotency is not sent again automatically. Schema and execution descriptor changes invalidate Recipe validation; revalidate before a new submission.
+
+An Artifact Output must be an HTTP(S) URL. When the API returns a relative web path, configure `publicBaseUrl` so the URL resolves to media reachable from both the Review browser and Publisher runtime.
+
 ### Isolation of the production server (ADR-094)
 
 A server named by `production` is not in the Agent's runtime: it is left out of `mcp.servers` in `openclaw.json` and carries no `Authorization` header, so the Agent can neither call it nor read its credential. On a Template update and on Project reconciliation every active Agent is resynchronised: a recorded key for a production server is removed with `runtime.mcp.servers.remove` (the whole entry goes, header included). The runtime's servers are one list for the Project: a key another active Agent still records stays. The Agent's recorded `mcpServerKeys` change only once the removal is confirmed. A production Run is refused (`isolation_pending`) while the Agent still records the server; when a removal fails the Agent keeps it, the Agent's page shows the error, and the next reconciliation retries. The credential then exists only in the Agent's configuration in Convex.
