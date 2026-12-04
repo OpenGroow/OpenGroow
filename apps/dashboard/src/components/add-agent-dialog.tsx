@@ -19,14 +19,6 @@ type CatalogueEntry = FunctionReturnType<typeof api.project_templates.catalogue>
 type HubCatalogue = FunctionReturnType<typeof api.project_templates_node.hubCatalogue>;
 type HubEntry = HubCatalogue["entries"][number];
 
-const ORIGIN_LABELS: Record<CatalogueEntry["origin"], string> = {
-  // A copy from a folder on the operator's machine, added once or kept linked: one label.
-  local_folder: "Local",
-  linked_folder: "Local",
-  git: "Git",
-  hub: "Hub",
-};
-
 /** An installed Template is trusted as the hub rates it, when the hub lists it. */
 function trustOf(entry: CatalogueEntry, hubEntries: readonly HubEntry[]): Verification | null {
   const listed = hubEntries.find((hubEntry) => hubEntry.templateId === entry.templateId);
@@ -79,7 +71,8 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
     };
   }, [open]);
 
-  const chosen = catalogue?.find((entry) => entry.templateId === chosenId);
+  const available = (catalogue ?? []).filter((entry) => entry.origin === "hub" && !entry.added);
+  const chosen = available.find((entry) => entry.templateId === chosenId);
 
   function close(next: boolean) {
     if (!next) {
@@ -137,8 +130,9 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
   }
 
   const hubEntries = hub?.entries ?? [];
-  const available = (catalogue ?? []).filter((entry) => !entry.added);
-  const knownIds = new Set((catalogue ?? []).map((entry) => entry.templateId));
+  const knownIds = new Set((catalogue ?? [])
+    .filter((entry) => entry.added || entry.origin === "hub")
+    .map((entry) => entry.templateId));
   const hubAvailable = hubEntries.filter((entry) => !knownIds.has(entry.templateId));
   const nothingToAdd = available.length === 0 && hubAvailable.length === 0;
 
@@ -147,7 +141,7 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add Agent</DialogTitle>
-          <DialogDescription>Choose an agent template to add to this Project.</DialogDescription>
+          <DialogDescription>Choose a GroowHub template to add to this Project.</DialogDescription>
         </DialogHeader>
         {selfHost ? (
           <AddFromFolderButton
@@ -169,7 +163,7 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
             {previewError}
           </p>
         ) : null}
-        {catalogue === undefined ? (
+        {catalogue === undefined || (hub === undefined && available.length === 0) ? (
           <p className="m-0 text-sm text-muted-foreground">Loading catalogue…</p>
         ) : nothingToAdd && hub?.error ? (
           <p className="m-0 text-sm text-muted-foreground">
@@ -189,7 +183,7 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
                   key={entry.templateId}
                   name={entry.manifest.name}
                   description={entry.manifest.description}
-                  meta={`${ORIGIN_LABELS[entry.origin]} · v${entry.version}`}
+                  meta={`Hub · v${entry.version}`}
                   trust={trust}
                   onChoose={() => setChosenId(entry.templateId)}
                 />
@@ -200,7 +194,7 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
                 key={entry.templateId}
                 name={entry.name}
                 description={entry.description}
-                meta={`${ORIGIN_LABELS.hub} · ${entry.category} · ${entry.tag}`}
+                meta={`Hub · ${entry.category} · ${entry.tag}`}
                 trust={entry.verification}
                 busy={previewing === entry.templateId}
                 actionLabel="Install"

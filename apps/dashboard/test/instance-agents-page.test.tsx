@@ -705,7 +705,7 @@ describe("Add Agent catalogue (#655)", () => {
     templateId: "@opengroow/seo",
     manifest: { ...manifestFixture("seo"), name: "SEO Agent", description: "Search engine optimisation" },
     version: "1.2.0",
-    origin: "local_folder",
+    origin: "hub",
     added: false,
     plan: {
       mcpHosts: ["seo.example.com"],
@@ -718,7 +718,7 @@ describe("Add Agent catalogue (#655)", () => {
     templateId: "@opengroow/hello",
     manifest: { ...manifestFixture("hello"), name: "Hello Agent", description: "Says hello" },
     version: "0.0.1",
-    origin: "local_folder",
+    origin: "hub",
     added: false,
     plan: { mcpHosts: [], secrets: [], skills: [], prerequisites: [] },
   };
@@ -766,13 +766,13 @@ describe("Add Agent catalogue (#655)", () => {
     expect(document.body.textContent).toContain("Add Agent");
   });
 
-  it("lists the catalogue with each Template's version and origin", async () => {
+  it("lists installed hub Templates with their version and origin", async () => {
     await renderPage();
     await click(getRequiredButton("Add Agent"));
 
     const dialog = getRequiredDialog();
     expect(dialog.textContent).toContain("SEO Agent");
-    expect(dialog.textContent).toContain("Local");
+    expect(dialog.textContent).toContain("Hub");
     expect(dialog.textContent).toContain("1.2.0");
     expect(dialog.textContent).toContain("Hello Agent");
   });
@@ -895,11 +895,12 @@ describe("Add Agent hub entries and trust badges (#668)", () => {
     expect(items.find((text) => text.includes("Video"))).toContain("Official");
     expect(items.find((text) => text.includes("Shop Helper"))).toContain("Verified");
     expect(items.find((text) => text.includes("Alice SEO"))).toContain("Community");
-    expect(items.find((text) => text.includes("Hello Agent"))).not.toContain("Official");
+    expect(items.find((text) => text.includes("Hello Agent"))).toBeUndefined();
   });
 
-  it("still lists the Project's own Templates when the hub cannot be read, and says so", async () => {
+  it("still lists installed hub Templates when the hub cannot be read, and says so", async () => {
     hubCatalogueMock.mockResolvedValue({ entries: [], error: "Failed to download the hub index: HTTP 404" });
+    serveCatalogue([{ ...localEntry, origin: "hub" }]);
     await openCatalogue();
 
     expect(getRequiredDialog().textContent).toContain("Hello Agent");
