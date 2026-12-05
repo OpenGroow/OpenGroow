@@ -15,9 +15,10 @@ import { Input } from "@/components/ui/input";
 const previewMock = vi.fn();
 const installMock = vi.fn();
 const hubCatalogueMock = vi.fn();
+const catalogueMock = vi.fn();
 
 vi.mock("convex/react", () => ({
-  useQuery: () => [],
+  useQuery: () => catalogueMock(),
   useAction: (action: string) => {
     if (action === "project_templates_node.hubCatalogue") return hubCatalogueMock;
     if (action === "project_templates_node.previewLocalFolder") return previewMock;
@@ -54,8 +55,9 @@ describe("Add Agent from a local folder (#707)", () => {
   const onAdd = vi.fn();
 
   beforeEach(() => {
-    for (const mock of [previewMock, installMock, hubCatalogueMock, onAdd]) mock.mockReset();
+    for (const mock of [previewMock, installMock, hubCatalogueMock, catalogueMock, onAdd]) mock.mockReset();
     hubCatalogueMock.mockResolvedValue({ entries: [] });
+    catalogueMock.mockReturnValue([]);
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -99,6 +101,28 @@ describe("Add Agent from a local folder (#707)", () => {
     await renderDialog(false);
     expect(buttonLabels()).not.toContain("Add from a local folder");
     expect(document.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it("only lists hub templates, even when the Project has other templates installed", async () => {
+    catalogueMock.mockReturnValue([
+      { templateId: manifest.id, manifest, version: "1.0.0", origin: "linked_folder", plan: PLAN, added: false },
+      { templateId: "@example/local", manifest: { ...manifest, name: "Local only" }, version: "1.0.0", origin: "local_folder", plan: PLAN, added: false },
+      { templateId: "@example/installed", manifest: { ...manifest, name: "Installed from hub" }, version: "1.0.0", origin: "hub", plan: PLAN, added: false },
+      { templateId: "@example/added", manifest, version: "1.0.0", origin: "linked_folder", plan: PLAN, added: true },
+    ]);
+    hubCatalogueMock.mockResolvedValue({ entries: [
+      { templateId: manifest.id, name: "Published SEO", category: "marketing", tag: "seo@1.0.0", verification: "official" },
+      { templateId: "@example/added", name: "Already added", category: "marketing", tag: "added@1.0.0", verification: "official" },
+    ] });
+
+    await renderDialog(true);
+
+    expect(document.body.textContent).toContain("Published SEO");
+    expect(document.body.textContent).toContain("Installed from hub");
+    expect(document.body.textContent).not.toContain("Acme SEO");
+    expect(document.body.textContent).not.toContain("Local only");
+    expect(document.body.textContent).not.toContain("Already added");
+    expect(buttonLabels()).toContain("Add from a local folder");
   });
 
   it("sends the picked folder's files to the preview and shows the installation plan, installing nothing", async () => {
