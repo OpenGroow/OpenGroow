@@ -7,8 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecipesContent } from "../src/components/recipes-page";
 import { ProductionRecipeContent } from "../src/components/production-recipe-page";
 
-globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
-
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {
@@ -123,14 +121,13 @@ describe("Production Recipes UI", () => {
     await act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
   };
 
-  it("lists the recipes of the Project with a link to each", async () => {
+  it("lists the Project’s Recipes under their Template with a link to each", async () => {
     recipes = [{ _id: "rec-1", templateId: "@example/video-demo", missionType: "create_letter_video", name: "Reaction clip", description: "A reaction", latestVersion: 2 }];
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
     expect(container.textContent).toContain("Reaction clip");
-    expect(container.textContent).toContain("v2");
-    expect(container.textContent).toContain("Video Demo");
-    expect(container.textContent).toContain("Letter video");
-    expect(container.querySelector("a")?.getAttribute("href")).toBe("/projects/p1/recipes/rec-1");
+    const family = container.querySelector('[aria-label="Recipes for Video Demo"]');
+    expect(family?.querySelector("h3")?.textContent).toBe("Video Demo");
+    expect(family?.querySelector("a")?.getAttribute("href")).toBe("/projects/p1/recipes/rec-1");
   });
 
   const REC = (over: Record<string, unknown>) => ({ _id: "rec-1", createdAt: 1, templateId: "@example/video-demo", missionType: "create_letter_video", name: "Reaction clip", description: "A reaction", latestVersion: 1, ...over });
@@ -143,16 +140,12 @@ describe("Production Recipes UI", () => {
     });
   };
 
-  it("shows each recipe on a card with a default cover, its Mission type and its published posts", async () => {
-    recipes = [REC({}), REC({ _id: "rec-2", name: "Other", templateId: "@example/video-demo", missionType: "other_video" })];
-    summary = { groupBy: "recipe", recipes: [{ recipeId: "rec-1", publications: 19 }] };
+  it("shows covers and keeps different Mission types together under the same Template", async () => {
+    recipes = [REC({}), REC({ _id: "rec-2", name: "Other", missionType: "other_video" })];
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
     expect(container.querySelectorAll('[data-testid="recipe-cover"]')).toHaveLength(2);
-    const text = container.textContent!;
-    expect(text).toContain("19 posts");
-    expect(text).toContain("0 posts");
-    expect(text).toContain("Letter video");
-    expect(text).toContain("Build a new Recipe");
+    expect(container.querySelector('[aria-label="Recipes for Video Demo"]')?.textContent).toContain("2 recipes");
+    expect(container.textContent).toContain("Build a new Recipe");
     expect(container.querySelector('[aria-label="Production Recipes"] h2')?.textContent).toContain("2");
   });
 
@@ -180,49 +173,32 @@ describe("Production Recipes UI", () => {
     expect(names()).toEqual(["Charlie"]);
   });
 
-  it("shows Bundled or Custom on each recipe, and no Default", async () => {
+  it("limits each Template group to six Recipes until it is expanded", async () => {
+    targets = [
+      ...TARGETS,
+      { templateId: "@example/other", templateName: "Other", missionType: "create_letter_video", label: "Letter video" },
+    ];
     recipes = [
-      REC({ _id: "rec-1", name: "Freeform", origin: "bundled" }),
-      REC({ _id: "rec-2", name: "Punchy", origin: "bundled" }),
-      REC({ _id: "rec-3", name: "Mine", origin: "custom" }),
+      ...Array.from({ length: 7 }, (_, index) => REC({ _id: `rec-${index}`, name: `Video recipe ${index}`, createdAt: index })),
+      REC({ _id: "rec-other", templateId: "@example/other", name: "Other recipe" }),
     ];
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    const card = (name: string) => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li')).find((li) => li.querySelector("a")?.textContent === name)!;
-    expect(card("Freeform").textContent).toContain("Bundled");
-    expect(container.textContent).not.toContain("Default");
-    expect(card("Punchy").textContent).toContain("Bundled");
-    expect(card("Punchy").textContent).not.toContain("Default");
-    expect(card("Mine").textContent).toContain("Custom");
-    expect(card("Mine").textContent).not.toContain("Bundled");
-  });
+    const video = container.querySelector('[aria-label="Recipes for Video Demo"]');
+    const other = container.querySelector('[aria-label="Recipes for Other"]');
 
-  const openMenu = async (name: string) => {
-    const trigger = container.querySelector(`button[aria-label="Actions for ${name}"]`) as HTMLElement;
-    await act(async () => {
-      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-      trigger.click();
-    });
-    return Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent?.trim());
-  };
+    expect(video?.querySelectorAll("li")).toHaveLength(6);
+    expect(video?.textContent).toContain("7 recipes");
+    expect(other?.querySelectorAll("li")).toHaveLength(1);
+    expect(other?.querySelector("button")).toBeNull();
 
-  it("offers Duplicate on a Bundled Recipe and hides Delete, and offers both on a Custom Recipe", async () => {
-    recipes = [REC({ _id: "rec-1", name: "Freeform", origin: "bundled" })];
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    expect(await openMenu("Freeform")).toEqual(["Open", "Duplicate"]);
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    recipes = [REC({ _id: "rec-3", name: "Mine", origin: "custom" })];
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    expect(await openMenu("Mine")).toEqual(["Open", "Duplicate", "Delete"]);
-  });
+    await press("View all recipes");
+    expect(video?.querySelectorAll("li")).toHaveLength(7);
+    expect(video?.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
+    expect(other?.querySelectorAll("li")).toHaveLength(1);
 
-  it("duplicates a recipe from its card", async () => {
-    recipes = [REC({ _id: "rec-1", name: "Freeform", origin: "bundled" })];
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await openMenu("Freeform");
-    const item = Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent?.trim() === "Duplicate") as HTMLElement;
-    await act(async () => item.click());
-    expect(mutations["recipes.duplicate"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1" });
+    await press("Show fewer");
+    expect(video?.querySelectorAll("li")).toHaveLength(6);
+    expect(video?.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("opens the creation form from the Build a new Recipe panel", async () => {
