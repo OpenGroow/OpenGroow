@@ -377,8 +377,8 @@ export const dispatchPendingRuns = internalAction({
       if (!claimed) return;
 
       if (claimed.parent.kind === "standalone") {
-        if (await ctx.runQuery(internal.manual_source_intake.isManualSourceIntakeRun, { runId: claimed.runId })) {
-          const inputs = await ctx.runQuery(internal.manual_source_intake.loadDispatchInputs, { runId: claimed.runId });
+        if (await ctx.runQuery(internal.manual_source_runs.isManualSourceIntakeRun, { runId: claimed.runId })) {
+          const inputs = await ctx.runQuery(internal.manual_source_runs.loadDispatchInputs, { runId: claimed.runId });
           if (!(await dispatchJobRun(ctx, claimed.runId, claimed.parent, inputs, (loaded) => loaded.runFile))) {
             await ctx.runMutation(internal.runs.markFailed, { runId: claimed.runId, code: "dispatch_inputs_missing", message: "The declared Source Agent is no longer active or its Source declaration is no longer installed." });
           }

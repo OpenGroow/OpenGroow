@@ -15,7 +15,7 @@ import { exclusiveResourcesOf } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import type { RetryFeedback } from "./source_jobs/retry_feedback.js";
 import { ownerOfInstance } from "./projects.js";
-import { cleanupManualSourceFiles, failManualSource, settleManualSourceResult, validateManualHandoff } from "./manual_source_intake.js";
+import { cleanupManualSourceFiles, failManualSource, settleManualSourceResult, validateManualHandoff } from "./manual_source_runs.js";
 
 // The Mission a Run belongs to, or null for a Job's Run (or a deleted Mission).
 export async function getRunMission(

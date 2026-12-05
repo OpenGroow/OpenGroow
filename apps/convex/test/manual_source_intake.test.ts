@@ -4,7 +4,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -14,11 +14,14 @@ const modules = {
   "../instances.ts": () => import("../instances.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../sources.ts": () => import("../sources.js"),
+  "../jobs.ts": () => import("../jobs.js"),
   "../manual_source_intake.ts": () => import("../manual_source_intake.js"),
+  "../manual_source_runs.ts": () => import("../manual_source_runs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
   "../runs.ts": () => import("../runs.js"),
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
   "../score_jobs.ts": () => import("../score_jobs.js"),
+  "../source_scoring.ts": () => import("../source_scoring.js"),
 };
 
 const INSTANCE = "project-manual-source";
@@ -96,7 +99,7 @@ describe("manual Source URL intake", () => {
     expect(await t.run((ctx) => ctx.db.query("missions").take(10))).toEqual([]);
     const runs = await t.run((ctx) => ctx.db.query("runs").collect());
     expect(runs.filter((row) => "jobId" in row)).toHaveLength(0);
-    const dispatch = await t.query(internal.manual_source_intake.loadDispatchInputs, { runId });
+    const dispatch = await t.query(internal.manual_source_runs.loadDispatchInputs, { runId });
     expect(dispatch?.runFile).toContain(URL);
     expect(dispatch?.runFile).toContain("Instruction file: sources/post.md");
     expect(dispatch?.runFile).toContain('"const": "post"');
@@ -111,6 +114,61 @@ describe("manual Source URL intake", () => {
     await expect(owner.mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: "https://example.com/post/1" })).rejects.toThrow(/supported publication URL/i);
     await expect(owner.mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: "https://instagram.com/example-profile/" })).rejects.toThrow(/supported publication URL/i);
     expect(await allSources(t)).toHaveLength(0);
+  });
+
+  it("recognizes a TikTok video URL declared by a Project Agent", async () => {
+    const t = convexTest(schema, modulesForTest);
+    const base = loadFixtureTemplate(TEMPLATE);
+    const tiktok = {
+      ...base,
+      manifest: {
+        ...base.manifest,
+        sources: base.manifest.sources?.map((row) => row.type === "post" ? {
+          ...row,
+          platform: { name: "TikTok", pageHosts: ["tiktok.com"], originPattern: "^tiktok\\.com/@[A-Za-z0-9._-]+/video/([0-9]+)$" },
+        } : row),
+      },
+    } as typeof base;
+    restoreRegistry();
+    restoreRegistry = installTemplateRegistry([INSTANCE], [tiktok]);
+    await seedInstance(t);
+    await activate(t);
+
+    const submitted = await t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, {
+      instanceId: INSTANCE,
+      url: "https://www.tiktok.com/@example/video/1234567890",
+    });
+
+    expect(submitted.duplicate).toBe(false);
+    expect(await t.run((ctx) => ctx.db.get(submitted.sourceId))).toMatchObject({
+      status: "processing",
+      manualIntake: true,
+      origin: "https://www.tiktok.com/@example/video/1234567890",
+      originKey: "tiktok/1234567890",
+    });
+  });
+
+  it("makes an inactive matching Agent submission Failed and retryable", async () => {
+    const t = convexTest(schema, modulesForTest);
+    await seedInstance(t);
+    await t.mutation(internal.project_agents.upsert, {
+      instanceId: INSTANCE,
+      templateId: TEMPLATE,
+      status: "inactive",
+      workspaceKey: "workspace-example",
+      openclawAgentName: "agent-example",
+    });
+
+    const submitted = await t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: URL });
+    expect(await t.run((ctx) => ctx.db.get(submitted.sourceId))).toMatchObject({
+      status: "failed",
+      manualIntake: true,
+      ingestionError: "This Source needs an active Agent with a connected workspace before it can be processed.",
+    });
+
+    await activate(t);
+    await t.withIdentity(OWNER).mutation(api.manual_source_intake.retry, { sourceId: submitted.sourceId });
+    expect(await t.run((ctx) => ctx.db.get(submitted.sourceId))).toMatchObject({ status: "processing", manualIntake: true });
   });
 
   it("deduplicates across the Project, including a Source written by another Agent", async () => {
@@ -171,6 +229,39 @@ describe("manual Source URL intake", () => {
     });
     const ready = await t.run((ctx) => ctx.db.get(submitted.sourceId));
     expect(ready).toMatchObject({ status: "ready", marketing: { summary: "A useful example" }, analysis: { hook: "A clear opening" } });
+  });
+
+  it("includes a Ready manual Source in the existing Project scoring Job", async () => {
+    const t = convexTest(schema, modulesForTest);
+    restoreRegistry();
+    restoreRegistry = installTemplateRegistry([INSTANCE], [loadFixtureTemplate(TEMPLATE), repoPackageTemplate("source")]);
+    await seedInstance(t);
+    await activate(t);
+    const submitted = await t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: URL });
+    const source = (await allSources(t))[0]!;
+    await t.run((ctx) => ctx.db.patch(source.runId!, { status: "running" }));
+    await t.mutation(internal.runs.markCompleted, {
+      runId: source.runId!,
+      result: { status: "success", summary: "Publication analyzed" },
+      sources: [{
+        id: submitted.sourceId,
+        templateId: TEMPLATE,
+        sourceId: "post",
+        common: { origin: URL, capturedAt: NOW, marketing: { summary: "A useful example" } },
+        analysis: { hook: "A clear opening" },
+      }],
+    });
+    await activate(t, "@opengroow/source");
+
+    const job = await t.run(async (ctx) => (await ctx.db.query("jobs").collect()).find((row) => row.type === "source_scoring") ?? null);
+    expect(job).not.toBeNull();
+    await t.withIdentity(OWNER).mutation(api.score_jobs.runNow, { jobId: job!._id });
+    const scored = await t.run(async (ctx) => ({
+      run: (await ctx.db.query("runs").collect()).find((row) => "jobId" in row && row.jobId === job!._id),
+      job: await ctx.db.get(job!._id),
+    }));
+    expect(scored.run && "jobId" in scored.run && scored.run.jobId).toBe(job!._id);
+    expect((scored.job?.runtime as { inFlightBatch?: { sourceIds: Id<"sources">[] } }).inFlightBatch?.sourceIds).toEqual([submitted.sourceId]);
   });
 
   it("makes an inaccessible publication visibly Failed with the Agent's reason", async () => {
@@ -239,7 +330,7 @@ describe("manual Source URL intake", () => {
     const runs = await t.run((ctx) => ctx.db.query("runs").collect());
     const resumed = runs.find((row) => row.resumedFromRunId === firstRunId)!;
     expect(resumed).toMatchObject({ status: "pending", manualSourceIntake: { sourceId: submitted.sourceId, declarationId: "reel", enrichmentResumes: 1 } });
-    const inputs = await t.query(internal.manual_source_intake.loadDispatchInputs, { runId: resumed._id });
+    const inputs = await t.query(internal.manual_source_runs.loadDispatchInputs, { runId: resumed._id });
     expect(inputs?.runFile).toContain("A useful transcript");
     expect(inputs?.runFile).toContain(submitted.sourceId);
   });

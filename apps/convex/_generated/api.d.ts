@@ -135,6 +135,7 @@ import type * as mission_summary_http from "../mission_summary_http.js";
 import type * as mission_validation from "../mission_validation.js";
 import type * as missions from "../missions.js";
 import type * as manual_source_intake from "../manual_source_intake.js";
+import type * as manual_source_runs from "../manual_source_runs.js";
 import type * as missions_node from "../missions_node.js";
 import type * as observations_carousel_delegation from "../observations_carousel_delegation.js";
 import type * as observations_ranking from "../observations_ranking.js";
@@ -398,6 +399,7 @@ declare const fullApi: ApiFromModules<{
   mission_validation: typeof mission_validation;
   missions: typeof missions;
   manual_source_intake: typeof manual_source_intake;
+  manual_source_runs: typeof manual_source_runs;
   missions_node: typeof missions_node;
   observations_carousel_delegation: typeof observations_carousel_delegation;
   observations_ranking: typeof observations_ranking;

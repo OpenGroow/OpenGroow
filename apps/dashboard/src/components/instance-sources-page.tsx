@@ -8,6 +8,7 @@ import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -289,7 +290,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
           </DialogHeader>
           <div className="grid gap-2 py-4">
             <label htmlFor="manual-source-url" className="text-sm font-medium">Publication URL</label>
-            <input
+            <Input
               id="manual-source-url"
               type="url"
               required
@@ -298,7 +299,6 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://…"
               aria-invalid={Boolean(error)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             />
             {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
             {existingSourceId ? <p role="status" className="m-0 text-sm">This publication is already in your Project. <Link className="underline" href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(existingSourceId)}`}>View existing Source</Link>.</p> : null}
