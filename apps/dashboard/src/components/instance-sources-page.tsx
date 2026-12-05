@@ -253,19 +253,25 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
 }
 
 function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const submitManualUrl = useMutation(api.sources.submitManualUrl);
+  const submitManualUrl = useMutation(api.manual_source_intake.submitManualUrl);
   const [url, setUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [existingSourceId, setExistingSourceId] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      await submitManualUrl({ instanceId, url: url.trim() });
+      const submission = await submitManualUrl({ instanceId, url: url.trim() });
+      if (submission.duplicate) {
+        setExistingSourceId(submission.sourceId);
+        return;
+      }
       onOpenChange(false);
       setUrl("");
+      setExistingSourceId(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not add this Source.");
     } finally {
@@ -274,7 +280,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setError(null); }}>
+    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) { setError(null); setExistingSourceId(null); } }}>
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader>
@@ -295,6 +301,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             />
             {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
+            {existingSourceId ? <p role="status" className="m-0 text-sm">This publication is already in your Project. <Link className="underline" href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(existingSourceId)}`}>View existing Source</Link>.</p> : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

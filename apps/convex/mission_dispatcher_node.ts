@@ -130,10 +130,13 @@ export const pollExternalJobs = internalAction({
       if (r.status !== "awaiting_job") continue;
       const maxMs = await computeRunMaxMs(registry, r.instanceId, r.templateId, r.missionType, r.missionPayload);
       const opts = { timedOut: isTimedOut(r.dispatchedAt, maxMs), maxMs };
-      // A Source ingestion Job execution's handoff is an enrichment of a Source (#533):
-      // same polling engine, different meaning for a terminal state.
-      // A Recipe Generation never hands off to an External Job.
-      if (r.parent.kind === "standalone") continue;
+      // Manual Source intake is standalone but shares the Source enrichment lifecycle.
+      if (r.parent.kind === "standalone") {
+        if (await ctx.runQuery(internal.source_jobs.isSourceIngestionRun, { runId: r._id })) {
+          await pollSourceEnrichmentRun(ctx, r, opts);
+        }
+        continue;
+      }
       const isSourceIngestion = r.parent.kind === "job"
         && await ctx.runQuery(internal.source_jobs.isSourceIngestionRun, { runId: r._id });
       if (isSourceIngestion) await pollSourceEnrichmentRun(ctx, r, opts);
@@ -228,6 +231,7 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       strategicReview: state.strategicReview === true,
       contentPlanning: state.contentPlanning === true,
       recipeGeneration: state.recipeGeneration === true,
+      manualSourceIntake: state.manualSourceIntake === true,
       runId: state.runId,
       missionType: state.missionType,
       blockerCodes: await resolveMissionTypeBlockerCodes(
@@ -373,7 +377,14 @@ export const dispatchPendingRuns = internalAction({
       if (!claimed) return;
 
       if (claimed.parent.kind === "standalone") {
-        await dispatchRecipeGenerationRun(ctx, claimed.runId, claimed.parent);
+        if (await ctx.runQuery(internal.manual_source_intake.isManualSourceIntakeRun, { runId: claimed.runId })) {
+          const inputs = await ctx.runQuery(internal.manual_source_intake.loadDispatchInputs, { runId: claimed.runId });
+          if (!(await dispatchJobRun(ctx, claimed.runId, claimed.parent, inputs, (loaded) => loaded.runFile))) {
+            await ctx.runMutation(internal.runs.markFailed, { runId: claimed.runId, code: "dispatch_inputs_missing", message: "The declared Source Agent is no longer active or its Source declaration is no longer installed." });
+          }
+        } else {
+          await dispatchRecipeGenerationRun(ctx, claimed.runId, claimed.parent);
+        }
         continue;
       }
 

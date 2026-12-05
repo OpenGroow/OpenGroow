@@ -91,6 +91,11 @@ describe("SourceDetailContent", () => {
     expect(chips).toEqual(["running", "shoes"]);
   });
 
+  it("shows the Source processing failure reason", async () => {
+    await render({ source: makeSource({ status: "failed", ingestionError: "The publication is private or deleted." }), analysisSchema: null });
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("The publication is private or deleted.");
+  });
+
   it("renders scoring only when OpenGroow computed some", async () => {
     await render({ source: makeSource(), analysisSchema: null });
     expect(text()).not.toContain("Scoring");

@@ -15,6 +15,7 @@ import { exclusiveResourcesOf } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import type { RetryFeedback } from "./source_jobs/retry_feedback.js";
 import { ownerOfInstance } from "./projects.js";
+import { cleanupManualSourceFiles, failManualSource, settleManualSourceResult, validateManualHandoff } from "./manual_source_intake.js";
 
 // The Mission a Run belongs to, or null for a Job's Run (or a deleted Mission).
 export async function getRunMission(
@@ -323,6 +324,21 @@ export const markAwaitingJob = internalMutation({
     let sourceRef = job.sourceRef;
     let intermediateResult: { feedback: RetryFeedback } | undefined;
     const parent = runParent(run);
+    if ("manualSourceIntake" in run && run.manualSourceIntake) {
+      if (run.status === "cancelled") return;
+      const error = await validateManualHandoff(ctx, args.runId, { serverName: job.serverName, jobType: job.jobType, sourceRef, sourcePosition });
+      if (error) {
+        const now = Date.now();
+        const source = await ctx.db.get(run.manualSourceIntake.sourceId);
+        if (source?.status === "processing") await ctx.db.patch(source._id, { status: "failed", ingestionError: error });
+        await ctx.db.patch(args.runId, { status: "failed", errorMessage: error, completedAt: now, updatedAt: now });
+        await cleanupManualSourceFiles(ctx, run);
+        return;
+      }
+      if (run.status !== "running") throw new Error(`illegal transition: markAwaitingJob from status ${run.status}`);
+      await ctx.db.patch(args.runId, { status: "awaiting_job", mcpJob: { ...job, sourceRef: run.manualSourceIntake.sourceId }, updatedAt: Date.now() });
+      return;
+    }
     const sourceIngestion = parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === "source_ingestion";
     if (sourceIngestion) {
       // A cancelled Run hands off nothing: the operator's Stop wins.
@@ -371,7 +387,7 @@ export const markCompleted = internalMutation({
     // recorded.
     if (run.status === "cancelled") return { applied: false };
     // A Content Planning completion repeated for a Run already settled changes nothing.
-    if ((run.status === "completed" || run.status === "failed") && (run.contentPlanning !== undefined || "recipeGeneration" in run)) return { applied: false };
+    if ((run.status === "completed" || run.status === "failed") && (run.contentPlanning !== undefined || "recipeGeneration" in run || "manualSourceIntake" in run)) return { applied: false };
     if (run.status !== "running" && run.status !== "awaiting_job") {
       throw new Error(`illegal transition: markCompleted from status ${run.status}`);
     }
@@ -380,6 +396,20 @@ export const markCompleted = internalMutation({
 
     // A Recipe Generation's result is validated and stored as a Recipe Proposal (or no opportunity).
     if (parent.kind === "standalone") {
+      if ("manualSourceIntake" in run && run.manualSourceIntake) {
+        const sourceResult = args.result.status === "failed"
+          ? { status: "failed" as const, summary: args.result.summary, error: args.result.error }
+          : { status: "success" as const, summary: args.result.summary, sources: args.sources ?? [] };
+        const outcome = await settleManualSourceResult(ctx, run._id, sourceResult);
+        await ctx.db.patch(args.runId, {
+          status: "completed",
+          result: outcome.status === "ready" ? args.result : { status: "failed", summary: outcome.error ?? "Source intake failed", error: { code: "manual_source_failed", message: outcome.error ?? "Source intake failed" } },
+          completedAt: now,
+          updatedAt: now,
+        });
+        await cleanupManualSourceFiles(ctx, run);
+        return { applied: true };
+      }
       await settleRecipeGenerationRun(ctx, run, args.result, args.recipeProposalEnvelope, args.recipeValidation);
       return { applied: true };
     }
@@ -553,6 +583,11 @@ export const markFailed = internalMutation({
     });
     const parent = runParent(run);
     if (parent.kind === "standalone") {
+      if ("manualSourceIntake" in run && run.manualSourceIntake) {
+        await failManualSource(ctx, run, errorMessage);
+        await cleanupManualSourceFiles(ctx, run);
+        return { applied: true };
+      }
       await failRecipeGenerationRun(ctx, run, args.retryWithFeedback ? [args.message] : undefined);
       return { applied: true };
     }

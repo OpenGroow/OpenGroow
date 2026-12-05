@@ -20,12 +20,13 @@ vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation"
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   usePaginatedQuery: (...args: unknown[]) => usePaginatedQueryMock(...args),
-  useMutation: (reference: string) => reference === "sources.submitManualUrl" ? submitManualSourceMock : removeManyMock,
+  useMutation: (reference: string) => reference === "manual_source_intake.submitManualUrl" ? submitManualSourceMock : removeManyMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    sources: { listByInstance: "sources.listByInstance", listFamilies: "sources.listFamilies", removeMany: "sources.removeMany", counts: "sources.counts", submitManualUrl: "sources.submitManualUrl" },
+    manual_source_intake: { submitManualUrl: "manual_source_intake.submitManualUrl" },
+    sources: { listByInstance: "sources.listByInstance", listFamilies: "sources.listFamilies", removeMany: "sources.removeMany", counts: "sources.counts", submitManualUrl: "manual_source_intake.submitManualUrl" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
   },
@@ -121,6 +122,24 @@ describe("InstanceSourcesContent", () => {
     await act(async () => { submit.click(); });
     expect(submitManualSourceMock).toHaveBeenCalledWith({ instanceId: "instance-1", url: "https://www.instagram.com/reel/ExamplePost123/" });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("links to the existing Source when the submitted publication is a duplicate", async () => {
+    submitManualSourceMock.mockResolvedValue({ sourceId: "src-existing", duplicate: true });
+    await render([]);
+    const addButton = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => { addButton.click(); });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const input = dialog.querySelector("input[type=url]") as HTMLInputElement;
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => { submit.click(); });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("already in your Project");
+    expect(document.querySelector('[role="dialog"] a')?.getAttribute("href")).toBe("/projects/instance-1/sources/src-existing");
   });
 
   it("lists title, origin label, family, observed date and status with a detail link", async () => {

@@ -624,6 +624,12 @@ export default defineSchema({
         sourceJobId: v.optional(v.null()),
         ...runSharedFields,
       }),
+      v.object({
+        manualSourceIntake: v.object({ sourceId: v.id("sources"), declarationId: v.string(), url: v.string(), capturedAt: v.number(), enrichmentResumes: v.optional(v.number()) }),
+        missionId: v.optional(v.null()),
+        sourceJobId: v.optional(v.null()),
+        ...runSharedFields,
+      }),
     ),
   )
     .index("by_mission", ["missionId"])
@@ -1012,6 +1018,8 @@ export default defineSchema({
     runId: v.optional(v.id("runs")),
     // Provenance: the generic Job that ingested this Source.
     sourceJobId: v.optional(v.id("jobs")),
+    manualIntake: v.optional(v.boolean()),
+    ingestionError: v.optional(v.string()),
     // Set by `sources.retry`: the Source joins the next SourceJob batch
     // regardless of the cursor; cleared when that batch succeeds.
     retryRequested: v.optional(v.boolean()),
@@ -1083,5 +1091,6 @@ export default defineSchema({
     // #535): the `capturedAt` bound is applied inside the index scan.
     .index("by_instance_status_capturedAt", ["instanceId", "status", "capturedAt"])
     // The ingestion's "is this post already here" lookup.
-    .index("by_instance_template_originKey", ["instanceId", "templateId", "originKey"]),
+    .index("by_instance_template_originKey", ["instanceId", "templateId", "originKey"])
+    .index("by_instance_originKey", ["instanceId", "originKey"]),
 });

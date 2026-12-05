@@ -134,6 +134,8 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
         </p>
       </header>
 
+      {source.ingestionError ? <p role="alert" className="m-0 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{source.ingestionError}</p> : null}
+
       <SourcePipelineStepper state={pipeline} />
 
       <Section id="teaches" title="What this teaches">

@@ -534,11 +534,54 @@ export const resumeAfterEnrichment = internalMutation({
     const run = await ctx.db.get(args.runId);
     // A Stop or a timeout may have ended the Run since it was polled.
     if (!run) return null;
+    const { outcome } = args;
+    if ("manualSourceIntake" in run && run.manualSourceIntake) {
+      if (run.status !== "awaiting_job" || args.sourceRef !== run.manualSourceIntake.sourceId) return null;
+      const source = await ctx.db.get(args.sourceRef);
+      if (!source || source.status !== "processing") return null;
+      const now = Date.now();
+      await ctx.db.patch(run._id, {
+        status: "resumed",
+        completedAt: now,
+        updatedAt: now,
+        intermediateResult: outcome.kind === "completed"
+          ? { sourceRef: args.sourceRef, jobType: args.jobType, output: outcome.output }
+          : { sourceRef: args.sourceRef, jobType: args.jobType, error: outcome.message, sourceStatus: outcome.sourceStatus },
+      });
+      if (outcome.kind === "failed") {
+        await ctx.db.patch(source._id, { status: outcome.sourceStatus, ingestionError: outcome.message });
+        return null;
+      }
+      const resumes = (run.manualSourceIntake.enrichmentResumes ?? 0) + 1;
+      if (resumes > MAX_ENRICHMENT_RESUMES) {
+        const message = `Stopped after ${MAX_ENRICHMENT_RESUMES} enrichment handoffs in one manual intake.`;
+        await ctx.db.patch(source._id, { status: "failed", ingestionError: message });
+        return null;
+      }
+      const block = await newRunBlock(ctx, run.instanceId, run.templateId);
+      if (block) {
+        await ctx.db.patch(source._id, { status: "failed", ingestionError: block });
+        return null;
+      }
+      const resumedRunId = await ctx.db.insert("runs", {
+        ownerId: run.ownerId,
+        instanceId: run.instanceId,
+        templateId: run.templateId,
+        agentName: run.agentName,
+        sessionKey: "",
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+        resumedFromRunId: run._id,
+        manualSourceIntake: { ...run.manualSourceIntake, enrichmentResumes: resumes },
+      });
+      await ctx.db.patch(resumedRunId, { sessionKey: `mega-run-${resumedRunId}` });
+      await ctx.db.patch(source._id, { runId: resumedRunId });
+      return { resumedRunId };
+    }
     const jobRun = run as typeof run & { jobId?: Id<"jobs"> };
     if (run.status !== "awaiting_job" || !jobRun.jobId) return null;
     const now = Date.now();
-    const { outcome } = args;
-
     // What the handoff stored (accepted entries, Sources left over the cap, #568)
     // must survive into the resumed execution.
     const carried = feedbackOf(run.intermediateResult);
@@ -691,6 +734,7 @@ export const isSourceIngestionRun = internalQuery({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run) return false;
+    if ("manualSourceIntake" in run && run.manualSourceIntake) return true;
     const jobRun = run as typeof run & { jobId?: Id<"jobs"> };
     if (!jobRun.jobId) return false;
     return (await ctx.db.get(jobRun.jobId))?.type === "source_ingestion";

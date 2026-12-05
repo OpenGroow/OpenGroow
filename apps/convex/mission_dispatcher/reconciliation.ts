@@ -278,6 +278,7 @@ export function decideReconciliation(
     strategicReview?: boolean;
     contentPlanning?: boolean;
     recipeGeneration?: boolean;
+    manualSourceIntake?: boolean;
     runId: Id<"runs">;
     missionType: string;
     blockerCodes?: readonly string[];
@@ -442,7 +443,7 @@ export function decideReconciliation(
   if (ctx.recipeGeneration === true) return { type: "persistRecipeProposal", envelope: parsed };
 
   // A Source ingestion Job's result has its own type.
-  if (ctx.sourceIngestion === true) {
+  if (ctx.sourceIngestion === true || ctx.manualSourceIntake === true) {
     const sourceResult = sourceRunResultSchema.safeParse(parsed);
     if (!sourceResult.success) {
       return decideInvalidOutput(formatRunResultIssues(sourceResult.error, parsed), ctx);
