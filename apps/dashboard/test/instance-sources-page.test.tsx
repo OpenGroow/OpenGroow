@@ -14,17 +14,18 @@ if (!("PointerEvent" in window)) Object.defineProperty(window, "PointerEvent", {
 const useQueryMock = vi.fn();
 const usePaginatedQueryMock = vi.fn();
 const removeManyMock = vi.fn();
+const submitManualSourceMock = vi.fn();
 
 vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   usePaginatedQuery: (...args: unknown[]) => usePaginatedQueryMock(...args),
-  useMutation: () => removeManyMock,
+  useMutation: (reference: string) => reference === "sources.submitManualUrl" ? submitManualSourceMock : removeManyMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    sources: { listByInstance: "sources.listByInstance", listFamilies: "sources.listFamilies", removeMany: "sources.removeMany", counts: "sources.counts" },
+    sources: { listByInstance: "sources.listByInstance", listFamilies: "sources.listFamilies", removeMany: "sources.removeMany", counts: "sources.counts", submitManualUrl: "sources.submitManualUrl" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
   },
@@ -67,6 +68,7 @@ describe("InstanceSourcesContent", () => {
     usePaginatedQueryMock.mockReset();
     loadMore.mockReset();
     removeManyMock.mockReset().mockResolvedValue({ removed: 0 });
+    submitManualSourceMock.mockReset().mockResolvedValue({ sourceId: "src-new", duplicate: false });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -99,6 +101,26 @@ describe("InstanceSourcesContent", () => {
     expect(document.body.textContent).toContain("Loading");
     await render([]);
     expect(document.body.textContent).toContain("No Sources yet");
+  });
+
+  it("opens the Add source modal and submits one publication URL", async () => {
+    await render([]);
+    const addButton = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    expect(addButton).toBeTruthy();
+    await act(async () => { addButton.click(); });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const input = dialog.querySelector("input[type=url]") as HTMLInputElement;
+    expect(input.required).toBe(true);
+    expect(dialog.textContent).toContain("Publication URL");
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => { submit.click(); });
+    expect(submitManualSourceMock).toHaveBeenCalledWith({ instanceId: "instance-1", url: "https://www.instagram.com/reel/ExamplePost123/" });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("lists title, origin label, family, observed date and status with a detail link", async () => {

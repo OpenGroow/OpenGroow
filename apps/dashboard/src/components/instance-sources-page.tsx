@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
-import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, LoaderCircle, Trash2 } from "lucide-react";
+import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -85,6 +85,7 @@ function stageOf(source: SourceRow): string {
 }
 
 export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
+  const [addSourceOpen, setAddSourceOpen] = useState(false);
   const [stage, setStage] = useState("all");
   const [agent, setAgent] = useState("all");
   const [search, setSearch] = useState("");
@@ -135,7 +136,11 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
 
   return (
     <div className="grid gap-8">
-      <PageHeader title="Sources" description="What your agents spotted out there: social posts, keywords and other signals, scored for inspiration." />
+      <PageHeader
+        title="Sources"
+        description="What your agents spotted out there: social posts, keywords and other signals, scored for inspiration."
+        action={<Button type="button" onClick={() => setAddSourceOpen(true)}><Plus className="size-4" />Add source</Button>}
+      />
 
       {status === "LoadingFirstPage" ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
@@ -242,7 +247,62 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
       )}
 
       <DeleteSourcesDialog selection={selection} />
+      <AddSourceDialog instanceId={instanceId} open={addSourceOpen} onOpenChange={setAddSourceOpen} />
     </div>
+  );
+}
+
+function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const submitManualUrl = useMutation(api.sources.submitManualUrl);
+  const [url, setUrl] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await submitManualUrl({ instanceId, url: url.trim() });
+      onOpenChange(false);
+      setUrl("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not add this Source.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setError(null); }}>
+      <DialogContent>
+        <form onSubmit={submit}>
+          <DialogHeader>
+            <DialogTitle>Add source</DialogTitle>
+            <DialogDescription>Paste the URL of an Instagram Reel or TikTok publication.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2 py-4">
+            <label htmlFor="manual-source-url" className="text-sm font-medium">Publication URL</label>
+            <input
+              id="manual-source-url"
+              type="url"
+              required
+              autoFocus
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="https://…"
+              aria-invalid={Boolean(error)}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            />
+            {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? "Adding…" : "Add source"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
