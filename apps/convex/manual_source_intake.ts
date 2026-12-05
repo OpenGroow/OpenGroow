@@ -154,6 +154,65 @@ export const submitManualUrl = mutation({
   },
 });
 
+/** Restart a failed manual Source on its existing row with a new Standalone Run. */
+export const retry = mutation({
+  args: { sourceId: v.id("sources") },
+  handler: async (ctx, args): Promise<void> => {
+    const source = await ctx.db.get(args.sourceId);
+    if (!source) throw new Error("Source not found");
+    const ownerId = await ownerIdFor(ctx, source.instanceId);
+    if (ownerId !== source.ownerId) throw new Error("Source not found");
+    if (!source.manualIntake) throw new Error("Only a manually submitted Source can use immediate retry");
+    if (source.status !== "failed") throw new Error("Only a failed manual Source can be retried");
+
+    const agent = await ctx.db.query("projectAgents")
+      .withIndex("by_instance_template", (q) => q.eq("instanceId", source.instanceId).eq("templateId", source.templateId))
+      .unique();
+    if (!agent || agent.status !== "active" || !agent.workspaceKey) {
+      throw new Error("This Source needs an active Agent with a connected workspace before it can be retried.");
+    }
+    await assertNewRunAllowed(ctx, source.instanceId, source.templateId);
+    if (await runInFlight(ctx, source.instanceId, source.templateId)) {
+      throw new Error("The matching Agent is busy. Try again when its current Run finishes.");
+    }
+
+    const template = await getTemplateRegistry(ctx).resolve(source.instanceId, source.templateId);
+    const declaration = template?.manifest.sources?.find((row) => row.type === source.sourceId);
+    if (!declaration?.platform || !isHttpsOn(source.origin, declaration.platform.pageHosts)) {
+      throw new Error("The declared Source platform is no longer available for this publication.");
+    }
+    const expectedKey = originKeyOf(source.origin, declaration.platform);
+    if (!expectedKey || source.originKey !== expectedKey) {
+      throw new Error("The Source no longer matches its declared publication URL.");
+    }
+
+    const now = Date.now();
+    const runId = await ctx.db.insert("runs", {
+      ownerId,
+      instanceId: source.instanceId,
+      templateId: source.templateId,
+      agentName: agent.openclawAgentName ?? source.templateId,
+      sessionKey: "",
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+      manualSourceIntake: {
+        sourceId: source._id,
+        declarationId: declaration.type,
+        url: source.origin,
+        capturedAt: source.capturedAt,
+      },
+    });
+    await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}` });
+    await ctx.db.patch(source._id, {
+      status: "processing",
+      runId,
+      ingestionError: undefined,
+      retryRequested: undefined,
+    });
+  },
+});
+
 /** Whether this Run is the dedicated manual URL workflow. */
 export const isManualSourceIntakeRun = internalQuery({
   args: { runId: v.id("runs") },

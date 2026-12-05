@@ -34,6 +34,7 @@ export function SourceDetailPage({ params }: Props) {
 export function SourceDetailContent({ instanceId, sourceId }: { instanceId: string; sourceId: string }) {
   const result = useQuery(api.sources.get, { sourceId: sourceId as Id<"sources"> });
   const retry = useMutation(api.sources.retry);
+  const retryManual = useMutation(api.manual_source_intake.retry);
   const visual = result ? { ...result.source, thumbnailUrl: result.thumbnailUrl } : undefined;
   useThumbnailRequests(instanceId, visual ? [visual] : []);
   const platformFor = useSourcePlatforms(instanceId);
@@ -52,7 +53,11 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 
   async function handleRetry(): Promise<void> {
     try {
-      await retry({ sourceId: sourceId as Id<"sources"> });
+      if (source.manualIntake) {
+        await retryManual({ sourceId: sourceId as Id<"sources"> });
+      } else {
+        await retry({ sourceId: sourceId as Id<"sources"> });
+      }
     } catch (error: unknown) {
       window.alert(extractConvexErrorMessage(error, "Failed to retry the Source."));
     }

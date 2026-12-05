@@ -187,6 +187,34 @@ describe("manual Source URL intake", () => {
     expect(await t.run((ctx) => ctx.db.get(submitted.sourceId))).toMatchObject({ status: "failed", ingestionError: "publication_unavailable: The publication is private or deleted." });
   });
 
+  it("retries a failed manual Source immediately on the same row", async () => {
+    const t = convexTest(schema, modulesForTest);
+    await seedInstance(t);
+    await activate(t);
+    const owner = t.withIdentity(OWNER);
+    const submitted = await owner.mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: URL });
+    const original = (await allSources(t))[0]!;
+    const originalRunId = original.runId!;
+    await t.run((ctx) => ctx.db.patch(originalRunId, { status: "running" }));
+    await t.mutation(internal.runs.markCompleted, {
+      runId: originalRunId,
+      result: { status: "failed", summary: "Publication is inaccessible", error: { code: "publication_unavailable", message: "The publication is private or deleted." } },
+    });
+
+    await owner.mutation(api.manual_source_intake.retry, { sourceId: submitted.sourceId });
+
+    const [retried] = await allSources(t);
+    expect(await allSources(t)).toHaveLength(1);
+    expect(retried).toMatchObject({ _id: submitted.sourceId, status: "processing", manualIntake: true, origin: URL });
+    expect(retried.ingestionError).toBeUndefined();
+    expect(retried.runId).not.toBe(originalRunId);
+    expect(await t.run((ctx) => ctx.db.get(retried.runId!))).toMatchObject({
+      status: "pending",
+      manualSourceIntake: { sourceId: submitted.sourceId, declarationId: "post", url: URL, capturedAt: NOW },
+    });
+    expect(await t.run((ctx) => ctx.db.query("missions").take(10))).toEqual([]);
+  });
+
   it("resumes the same Source through the declared asynchronous enrichment", async () => {
     const t = convexTest(schema, { ...modulesForTest, "../manual_source_intake.ts": () => import("../manual_source_intake.js") });
     restoreRegistry();

@@ -10,17 +10,19 @@ import { deriveSourcePipelineState, SourceDetailContent } from "../src/component
 
 const useQueryMock = vi.fn();
 const retryMock = vi.fn();
+const manualRetryMock = vi.fn();
 const requestThumbnailsMock = vi.fn();
 
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   useMutation: (ref: string) =>
-    ({ "source_thumbnails.request": requestThumbnailsMock })[ref] ?? retryMock,
+    ({ "source_thumbnails.request": requestThumbnailsMock, "manual_source_intake.retry": manualRetryMock })[ref] ?? retryMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
     sources: { get: "sources.get", retry: "sources.retry" },
+    manual_source_intake: { retry: "manual_source_intake.retry" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
   },
@@ -50,6 +52,7 @@ describe("SourceDetailContent", () => {
   beforeEach(() => {
     useQueryMock.mockReset();
     retryMock.mockReset();
+    manualRetryMock.mockReset();
     requestThumbnailsMock.mockReset().mockResolvedValue(undefined);
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -251,6 +254,17 @@ describe("SourceDetailContent", () => {
       button!.click();
     });
     expect(retryMock).toHaveBeenCalledWith({ sourceId: "src-1" });
+  });
+
+  it("retries a failed manual Source through its immediate intake path", async () => {
+    manualRetryMock.mockResolvedValue(undefined);
+    await render({ source: makeSource({ status: "failed", manualIntake: true }), analysisSchema: null });
+    const button = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Retry");
+    await act(async () => {
+      button!.click();
+    });
+    expect(manualRetryMock).toHaveBeenCalledWith({ sourceId: "src-1" });
+    expect(retryMock).not.toHaveBeenCalled();
   });
 
   describe("no production", () => {
