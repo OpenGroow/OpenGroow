@@ -1,8 +1,8 @@
 import { paginationOptsValidator } from "convex/server";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import { v, type ObjectType } from "convex/values";
-import { resolveSource } from "./source_enrichment.js";
-import { isEnrichable, retryEnrichment } from "./source_enrichment_jobs.js";
+import { isSharedSource, resolveSource } from "./source_enrichment.js";
+import { retryEnrichment } from "./source_enrichment_jobs.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
@@ -274,7 +274,7 @@ export const retry = mutation({
     if (!source) throw new Error("Source not found");
     await requireOwnedRow(ctx, source);
     if (source.status !== "failed") throw new Error("Only a failed Source can be retried");
-    if (await isEnrichable(ctx, source)) {
+    if (await isSharedSource(ctx, source.instanceId, source.sourceId)) {
       await retryEnrichment(ctx, source);
       return;
     }

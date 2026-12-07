@@ -19,6 +19,11 @@ export async function sharedSourcesOf(ctx: RegistryCtx, projectId: string): Prom
   return (await getTemplateRegistry(ctx).resolve(projectId, SOURCE_TEMPLATE_ID))?.manifest.sources ?? [];
 }
 
+/** Whether the type is a shared one: the Enrichment Agent analyses it, never the Template that wrote it (ADR-095). */
+export async function isSharedSource(ctx: RegistryCtx, projectId: string, sourceId: string): Promise<boolean> {
+  return (await sharedSourcesOf(ctx, projectId)).some((s) => s.type === sourceId);
+}
+
 /** Why a shared Source type cannot be used while the installed Source Agent does not declare it. */
 export function undeclaredSharedSource(sourceId: string): string {
   return `The Source Agent of this Project does not declare Source "${sourceId}". Update the Source Agent in this Project's Templates.`;
@@ -29,9 +34,10 @@ function resolved(template: AgentTemplate | undefined, shared: SourceDeclaration
   const borrowed = shared.find((s) => s.type === sourceId);
   const declaration = own ?? borrowed;
   if (!declaration) return null;
+  const isShared = borrowed !== undefined;
   // An enrichment declared for this Source means the write is only the first
-  // phase. A borrowed type is always analysed afterwards (ADR-095).
-  return { declaration, shared: borrowed !== undefined, hasEnrichment: own ? templateHasEnrichment(template, sourceId) : true };
+  // phase. A shared type is always analysed afterwards (ADR-095).
+  return { declaration, shared: isShared, hasEnrichment: isShared || templateHasEnrichment(template, sourceId) };
 }
 
 /**
@@ -92,6 +98,7 @@ export async function writableSourcesOf(
 // issues #529, #533): one place answers "does this Source have an enrichment,
 // and what is its polling contract", for the write route (status of a first
 // write), the SourceJob (which Sources still await a handoff) and the poller.
+// The SourceJob only has one for types that are not shared.
 
 /** Whether an already-resolved Template declares an enrichment for the Source. */
 export function templateHasEnrichment(template: AgentTemplate | undefined, sourceId: string): boolean {

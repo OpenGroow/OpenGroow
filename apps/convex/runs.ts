@@ -355,6 +355,13 @@ export const markAwaitingJob = internalMutation({
           await settleSourceJobRun(ctx, run, handoff.outcome);
           return;
         }
+        // The execution is over: nothing to poll, the Enrichment Agent takes over.
+        if (handoff.ignored) {
+          const now = Date.now();
+          await ctx.db.patch(args.runId, { status: "completed", result: { status: "success", summary: job.summary }, completedAt: now, updatedAt: now });
+          await settleSourceJobRun(ctx, run, { ok: true, keepCursor: handoff.surplus });
+          return;
+        }
         sourceRef = handoff.sourceRef;
         // What the chain must remember once the enrichment resumes it.
         intermediateResult = { feedback: { errors: [], accepted: handoff.accepted, surplus: handoff.surplus } };

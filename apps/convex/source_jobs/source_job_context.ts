@@ -29,6 +29,8 @@ export type SourceJobContextInput = {
   /** The Template of the Agent running the job: the only `templateId` its Sources may carry. */
   templateId?: string;
   declarations: SourceDeclaration[];
+  /** Types the Enrichment Agent analyses (ADR-095): written here, never handed off nor completed. */
+  sharedTypes?: string[];
   /** Runs of the Agent's Missions completed after the cursor, up to the bound. */
   batchRunIds: string[];
   /**
@@ -101,6 +103,9 @@ function enrichmentSection(enrichment: EnrichmentResumption): string[] {
  * enrichment, the result to normalize — and the valid result shapes.
  */
 export function buildSourceJobRunFile(input: SourceJobContextInput): string {
+  const shared = new Set(input.sharedTypes);
+  // Only shared types declared: there is nothing this execution could hand off.
+  const handsOff = input.declarations.length === 0 || input.declarations.some((d) => !shared.has(d.type));
   const lines: string[] = [
     "# SourceJob run",
     "",
@@ -146,15 +151,19 @@ export function buildSourceJobRunFile(input: SourceJobContextInput): string {
       "",
     );
   }
+  if (handsOff) {
+    lines.push(
+      "## Sources awaiting enrichment",
+      "",
+      "Written and `processing`: each one still needs its external job handed off (see its instruction file). Hand off one per session.",
+      "",
+      ...(input.awaitingEnrichment && input.awaitingEnrichment.length > 0
+        ? input.awaitingEnrichment.map((s) => `- ${s.id} (Source "${s.sourceId}") — origin: ${s.origin}`)
+        : ["(none)"]),
+      "",
+    );
+  }
   lines.push(
-    "## Sources awaiting enrichment",
-    "",
-    "Written and `processing`: each one still needs its external job handed off (see its instruction file). Hand off one per session.",
-    "",
-    ...(input.awaitingEnrichment && input.awaitingEnrichment.length > 0
-      ? input.awaitingEnrichment.map((s) => `- ${s.id} (Source "${s.sourceId}") — origin: ${s.origin}`)
-      : ["(none)"]),
-    "",
     "## Declared Sources",
     "",
     ...(input.templateId
@@ -169,6 +178,12 @@ export function buildSourceJobRunFile(input: SourceJobContextInput): string {
       "",
       `Instruction file: ${declaration.agentsMd}`,
       "",
+      ...(shared.has(declaration.type)
+        ? [
+            "This Source is analysed by the Enrichment Agent, not by you: write it with what you already have and stop there. Never hand off an analysis for it nor complete it, even if its instruction file says to.",
+            "",
+          ]
+        : []),
       "```json",
       JSON.stringify(buildSourceJsonSchema(declaration, input.templateId), null, 2),
       "```",
@@ -181,14 +196,18 @@ export function buildSourceJobRunFile(input: SourceJobContextInput): string {
     "Follow the instruction file of each declared Source.",
     "On completion, write the RunResult to the outputs file you were given: one JSON object with exactly the fields shown, nothing else (extra fields make the file invalid).",
     "",
-    `- Everything went as expected (\`sources\` is empty when there was nothing to write; at most ${MAX_SOURCES_PER_RESULT} Sources per result, the rest is left to the next execution). Each entry of \`sources\` has exactly \`templateId\`, \`sourceId\`, \`common\`, \`analysis\` (and \`id\` only to complete a \`processing\` Source), as in the schemas above; owner, label, family, status and provenance are set by OpenGroow and rejected if you write them:`,
+    `- Everything went as expected (\`sources\` is empty when there was nothing to write; at most ${MAX_SOURCES_PER_RESULT} Sources per result, the rest is left to the next execution). Each entry of \`sources\` has exactly \`templateId\`, \`sourceId\`, \`common\`, \`analysis\` ${handsOff ? " (and \`id\` only to complete a \`processing\` Source)" : ""}, as in the schemas above; owner, label, family, status and provenance are set by OpenGroow and rejected if you write them:`,
     `  \`{ "status": "success", "summary": "<what you did>", "sources": [ { "templateId": "${input.templateId ?? "<your Template id>"}", "sourceId": "...", "common": {}, "analysis": {} } ] }\``,
     "- You could not do the work (a tool is unavailable):",
     '  `{ "status": "failed", "summary": "<what happened>", "error": { "code": "<short_code>", "message": "<why>" } }`',
     "",
-    "- Handing a Source off to enrichment (one per session; all your Sources are stored, the enriched one stays `processing`). `job.sourcePosition` is the position in `sources` of the Source being enriched; for a Source already stored, write `job.sourceRef` (its id) instead, exactly one of the two:",
-    `  \`{ "status": "in_progress", "summary": "<what you did>", "sources": [ { "templateId": "${input.templateId ?? "<your Template id>"}", "sourceId": "...", "common": {}, "analysis": {} } ], "job": { "mcpServer": "<server>", "jobId": "<id>", "jobType": "<tool>", "sourcePosition": 0 } }\``,
-    "",
+    ...(handsOff
+      ? [
+          "- Handing a Source off to enrichment (one per session; all your Sources are stored, the enriched one stays `processing`). `job.sourcePosition` is the position in `sources` of the Source being enriched; for a Source already stored, write `job.sourceRef` (its id) instead, exactly one of the two:",
+          `  \`{ "status": "in_progress", "summary": "<what you did>", "sources": [ { "templateId": "${input.templateId ?? "<your Template id>"}", "sourceId": "...", "common": {}, "analysis": {} } ], "job": { "mcpServer": "<server>", "jobId": "<id>", "jobType": "<tool>", "sourcePosition": 0 } }\``,
+          "",
+        ]
+      : []),
     "No other `status` exists: `blocked` or `partial` are rejected. Report counts and blockers inside `summary`.",
     "",
   );

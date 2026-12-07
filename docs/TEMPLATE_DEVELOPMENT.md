@@ -110,7 +110,8 @@ jobTypes:
 - A type is listed in `sources` or in `sharedSources`, never both. `agentsMd` is required and unique in the Template.
 - Label, family, analysis schema and platform come from the Source Agent installed in the Project. Of the analysis, only what that schema requires is mandatory (the publication URL). If the installed version does not declare the type, the SourceJob fails and says to update the Source Agent.
 - The Source keeps the writer's Template id, is written `processing` (its analysis comes later), and one publication is one Source across the Project.
-- A Template that declares such a type itself in `sources` keeps its own declaration for its Sources.
+- A SourceJob only writes these publications; the Enrichment Agent analyses them. Declare no analysis server, key or `externalJobsBySource` for them, and no analysis step in the instruction file. Without an Enrichment Agent they wait in `processing`.
+- A Template that declares such a type itself in `sources` keeps its own declaration (label, schema, platform) for its Sources, but not its analysis: its Sources are written `processing` too, and OpenGroow ignores a handoff or a completion by `id` that it sends for them.
 
 For the Source Agent Template: declare each type with `agentsMd`, an `analysisSchema` that requires only the publication URL, and a `platform` with `pageHosts`, `originPattern`, `icon`, `thumbnail` and `imageHosts`. A manual submission recognises URLs from these platforms. See `fixtures/packages/source`.
 

@@ -2,7 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import type { RunResult } from "../run_result.js";
 import { validateSourceWrite } from "../source_schema.js";
-import { resolveWritableSource } from "../source_enrichment.js";
+import { isSharedSource, resolveWritableSource } from "../source_enrichment.js";
 import { completeSource, insertSource } from "../sources.js";
 import { originKeyOf } from "../source_origin.js";
 import type { SourceJobOutcome } from "../source_jobs.js";
@@ -82,6 +82,13 @@ export async function ingestSources(
     const key = acceptedKey({ ...(id !== undefined ? { id } : {}), sourceId, origin: common.origin });
     // An entry an earlier try of this execution chain already stored, resent.
     if (alreadyAccepted.has(key)) continue;
+
+    // A shared type is completed by the Enrichment Agent only (ADR-095): a
+    // writer still sending its own analysis back changes nothing.
+    if (id !== undefined && resolved.shared) {
+      accepted.push(key);
+      continue;
+    }
 
     if (id !== undefined) {
       // Enrichment phase (#533): complete the `processing` Source instead of appending.
@@ -233,6 +240,24 @@ export async function ingestAndDecideOutcome(
   return { result, outcome: { ok: true, keepCursor: surplus > 0 || previous?.surplus === true } };
 }
 
+/** Whether the Source a handoff names, by position or by id, is of a shared type. */
+async function namesSharedSource(
+  ctx: MutationCtx,
+  instanceId: string,
+  sources: unknown[],
+  job: { sourcePosition?: number; sourceRef?: string },
+): Promise<boolean> {
+  let sourceId: unknown;
+  if (job.sourcePosition !== undefined) {
+    sourceId = (sources[job.sourcePosition] as { sourceId?: unknown } | null | undefined)?.sourceId;
+  } else {
+    const id = job.sourceRef ? ctx.db.normalizeId("sources", job.sourceRef) : null;
+    const stored = id ? await ctx.db.get(id) : null;
+    sourceId = stored?.instanceId === instanceId ? stored.sourceId : undefined;
+  }
+  return typeof sourceId === "string" && (await isSharedSource(ctx, instanceId, sourceId));
+}
+
 /**
  * An enrichment handoff (#568): the Sources of the result are ingested, and the
  * external job's `sourcePosition` is resolved to the id of the Source inserted
@@ -240,6 +265,9 @@ export async function ingestAndDecideOutcome(
  * polling engine links the job to, and `accepted`/`surplus` are what the
  * execution chain must remember. Otherwise the result is rejected like any
  * invalid one, the valid Sources being kept.
+ *
+ * A handoff naming a Source of a shared type is `ignored` (ADR-095): the
+ * Enrichment Agent analyses it, whatever the writer's Template still asks for.
  */
 export async function ingestHandoff(
   ctx: MutationCtx,
@@ -248,7 +276,7 @@ export async function ingestHandoff(
   sources: unknown[],
   job: { sourcePosition?: number; sourceRef?: string },
 ): Promise<
-  | { ok: true; sourceRef: string | undefined; accepted: string[]; surplus: boolean }
+  | { ok: true; ignored: boolean; sourceRef: string | undefined; accepted: string[]; surplus: boolean }
   | { ok: false; result: RunResult; outcome: SourceJobOutcome }
 > {
   const previous = await previousFeedback(ctx, run);
@@ -257,7 +285,8 @@ export async function ingestHandoff(
 
   let sourceRef = job.sourceRef;
   const position = job.sourcePosition;
-  if (position !== undefined) {
+  const ignored = await namesSharedSource(ctx, run.instanceId, sources, job);
+  if (position !== undefined && !ignored) {
     const linked = ids.get(position);
     if (linked) sourceRef = linked;
     else if (position >= sources.length) {
@@ -280,6 +309,7 @@ export async function ingestHandoff(
   if (errors.length > 0) return { ok: false, ...rejectSources(summary, ingestion) };
   return {
     ok: true,
+    ignored,
     sourceRef,
     accepted: ingestion.accepted,
     surplus: ingestion.surplus > 0 || previous?.surplus === true,

@@ -356,3 +356,125 @@ describe("the source_enrichment Job", () => {
     expect(await t.query(internal.source_enrichment_jobs.isSourceEnrichmentRun, { runId })).toBe(true);
   });
 });
+
+// A producing Template published before ADR-095: it declares the publication type itself, with its own analysis (#344).
+const PRODUCER = "older-producer-fixture";
+const olderProducer = (): AgentTemplate => {
+  const base = loadFixtureTemplate("shared-writer-fixture");
+  const { sharedSources: _shared, ...manifest } = base.manifest;
+  const analysis = loadFixtureTemplate(ENRICHER).manifest;
+  return {
+    ...base,
+    manifest: {
+      ...manifest,
+      id: PRODUCER,
+      mcpServers: analysis.mcpServers,
+      jobTypes: [{ type: "source_ingestion", sourceTypes: ["instagram-reel"] }],
+      sources: [{
+        type: "instagram-reel", label: "Reel", family: "social-video", agentsMd: "sources/reel-ingest.md",
+        analysisSchema: { type: "object", properties: { postUrl: { type: "string" }, decision: { type: "string" }, hook: { type: "string" } }, required: ["postUrl", "decision"], additionalProperties: false },
+      }],
+      externalJobsBySource: analysis.externalJobsBySource,
+    },
+  };
+};
+
+const published = (url: string, overrides: Record<string, unknown> = {}) => ({
+  templateId: PRODUCER,
+  sourceId: "instagram-reel",
+  common: { origin: url, capturedAt: NOW - 1000, marketing: { topics: ["video"] } },
+  analysis: { postUrl: url, decision: "kept" },
+  ...overrides,
+});
+
+/** Starts the producer's SourceJob and returns its execution, `running`. */
+async function startProducer(t: Harness) {
+  await setAgent(t, PRODUCER);
+  const row = await t.run(async (ctx) => (await ctx.db.query("jobs").collect()).find((j) => j.type === "source_ingestion")!);
+  await t.run((ctx) => ctx.db.patch(row._id, { nextRunAt: Date.now() - 1 }));
+  await t.mutation(internal.source_jobs.tick, {});
+  const runId = (await pendingRuns(t)).find((run) => run.templateId === PRODUCER)!._id;
+  await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
+  return runId;
+}
+
+const producerJob = (t: Harness) => t.run(async (ctx) => (await ctx.db.query("jobs").collect()).find((j) => j.type === "source_ingestion")!);
+
+const complete = (t: Harness, runId: Id<"runs">, written: unknown[]) =>
+  t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "Collected" }, sources: written });
+
+describe("publications a SourceJob brings", () => {
+  beforeEach(() => install(repoPackageTemplate("source"), loadFixtureTemplate(ENRICHER), olderProducer()));
+
+  it("are written Processing and completed by the daily enrichment Job, those already waiting included", async () => {
+    const t = await harness({ enricher: false });
+    await complete(t, await startProducer(t), [published(REEL("Collected1"))]);
+    const [written] = await sources(t);
+    expect(written).toMatchObject({ templateId: PRODUCER, status: "processing" });
+
+    await setAgent(t);
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("jobs").collect()).find((j) => j.type === "source_enrichment")!;
+      await ctx.db.patch(row._id, { nextRunAt: Date.now() - 1 });
+    });
+    await t.mutation(internal.source_enrichment_jobs.tick, {});
+    await analyse(t, REEL("Collected1"));
+
+    expect(await sourceOf(t, written!._id)).toMatchObject({ status: "ready", analysis: { decision: "kept", hook: "A clear opening" } });
+  });
+
+  const job1 = { serverName: "analysis-mcp", jobId: "job-own", jobType: "analyze", summary: "Analysing", reviewQuestions: [] };
+
+  it.each([
+    ["by its position in the result", false],
+    ["by the id of a Source another Template brought", true],
+  ])("ignore the producer's own analysis handoff %s", async (_, byId) => {
+    const t = await harness({ enricher: false });
+    const url = REEL("Handoff1");
+    const stored = byId
+      ? await t.run((ctx) => ctx.db.insert("sources", {
+          instanceId: INSTANCE, ownerId: OWNER.subject, templateId: "@opengroow/source", sourceId: "instagram-reel", label: "Instagram Reel",
+          family: "social-video", status: "processing", origin: url, originKey: "instagram/Handoff1", capturedAt: NOW, createdAt: NOW, marketing: {}, analysis: {},
+        }))
+      : undefined;
+    const runId = await startProducer(t);
+
+    await t.mutation(internal.runs.markAwaitingJob, {
+      runId,
+      job: { ...job1, ...(stored ? { sourceRef: stored } : { sourcePosition: 0 }) },
+      sources: stored ? [] : [published(url)],
+    });
+
+    expect(await runs(t)).toMatchObject([{ status: "completed", result: { status: "success" } }]);
+    expect(await producerJob(t)).toMatchObject({ lastOutcome: "succeeded" });
+    expect(await sources(t)).toMatchObject([{ status: "processing" }]);
+  });
+
+  it("leave their completion to the Enrichment Agent when the producer writes one back by id", async () => {
+    const t = await harness({ enricher: false });
+    await complete(t, await startProducer(t), [published(REEL("Back1"))]);
+    const [written] = await sources(t);
+    const runId = await startProducer(t);
+
+    await complete(t, runId, [published(REEL("Back1"), { id: written!._id, analysis: { postUrl: REEL("Back1"), decision: "kept", hook: "Own analysis" } })]);
+
+    expect(await sourceOf(t, written!._id)).toMatchObject({ status: "processing", analysis: { postUrl: REEL("Back1"), decision: "kept" } });
+    expect((await sourceOf(t, written!._id)).analysis).not.toHaveProperty("hook");
+    expect(await producerJob(t)).toMatchObject({ lastOutcome: "succeeded" });
+  });
+
+  it("are not failed by a producer's analysis that was already running", async () => {
+    const t = await harness({ enricher: false });
+    const runId = await startProducer(t);
+    const sourceRef = await t.run((ctx) => ctx.db.insert("sources", {
+      instanceId: INSTANCE, ownerId: OWNER.subject, templateId: PRODUCER, sourceId: "instagram-reel", label: "Reel", family: "social-video",
+      status: "processing", origin: REEL("Flight1"), capturedAt: NOW, createdAt: NOW, marketing: {}, analysis: { postUrl: REEL("Flight1"), decision: "kept" },
+    }));
+    await t.run((ctx) => ctx.db.patch(runId, { status: "awaiting_job", mcpJob: { ...job1, sourceRef } }));
+
+    await t.mutation(internal.source_jobs.resumeAfterEnrichment, { runId, sourceRef, outcome: { kind: "failed", sourceStatus: "unavailable", message: "gone" } });
+
+    expect(await sourceOf(t, sourceRef)).toMatchObject({ status: "processing" });
+    expect(await producerJob(t)).toMatchObject({ lastOutcome: "succeeded" });
+  });
+});

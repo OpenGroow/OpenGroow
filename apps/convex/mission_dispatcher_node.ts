@@ -32,7 +32,7 @@ import {
   runMaxMsFromSessionBudget,
 } from "./mission_dispatcher/session_budget.js";
 import { errorMessage } from "./mission_dispatcher/error_message.js";
-import { writableSourcesOf } from "./source_enrichment.js";
+import { sharedSourcesOf, writableSourcesOf } from "./source_enrichment.js";
 import { jobRunFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
 import { buildSourceJobRunFile } from "./source_jobs/source_job_context.js";
 import { pollEnrichmentJobRun, pollSourceEnrichmentRun } from "./source_jobs/enrichment_poll_node.js";
@@ -683,6 +683,7 @@ async function dispatchSourceJobRun(
     const runMd = buildSourceJobRunFile({
       templateId: inputs.templateId,
       declarations,
+      sharedTypes: (await sharedSourcesOf(ctx, inputs.instanceId)).map((s) => s.type),
       batchRunIds: inputs.batch.runIds,
       batchRunMissionIds: inputs.batch.runMissionIds,
       retrySources: inputs.batch.retrySources,

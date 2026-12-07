@@ -15,7 +15,7 @@ import { syncJobsWithAgentStatus } from "./jobs.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import type { RunResult } from "./run_result.js";
 import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
-import { declaredEnrichment, resolveSource, templateHasEnrichment } from "./source_enrichment.js";
+import { declaredEnrichment, isSharedSource, resolveSource, templateHasEnrichment } from "./source_enrichment.js";
 import { buildEnrichmentRunFile } from "./source_jobs/enrichment_run_file.js";
 import { jobResultFilePath, jobRunFilePath } from "./source_jobs/job_files.js";
 import { analysisEntrySchema, validateSourceWrite } from "./source_schema.js";
@@ -53,17 +53,6 @@ function canAnalyse(template: AgentTemplate, sourceId: string): boolean {
 }
 
 /**
- * Whether a Source is a publication the Enrichment Agent completes: a shared type
- * (ADR-095), unless its writer still hands off the analysis itself.
- */
-export async function isEnrichable(ctx: QueryCtx, source: Doc<"sources">): Promise<boolean> {
-  const resolved = await resolveSource(ctx, source.instanceId, source.templateId, source.sourceId);
-  if (!resolved?.shared) return false;
-  const writer = await getTemplateRegistry(ctx).resolve(source.instanceId, source.templateId);
-  return !templateHasEnrichment(writer, source.sourceId);
-}
-
-/**
  * The Project's Enrichment Agent able to analyse this publication type now, or a
  * refusal shown to the user as is.
  */
@@ -95,7 +84,7 @@ async function nextWaiting(ctx: MutationCtx, instanceId: string, template: Agent
   for await (const source of ctx.db
     .query("sources")
     .withIndex("by_instance_status_capturedAt", (q) => q.eq("instanceId", instanceId).eq("status", "processing"))) {
-    if (canAnalyse(template, source.sourceId) && (await isEnrichable(ctx, source))) return source;
+    if (canAnalyse(template, source.sourceId) && (await isSharedSource(ctx, instanceId, source.sourceId))) return source;
   }
   return null;
 }

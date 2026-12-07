@@ -221,8 +221,8 @@ describe("manual submission of a publication of a shared type", () => {
 });
 
 describe("a SourceJob of a Template writing shared types", () => {
-  async function dispatch(t: Harness) {
-    await seed(t);
+  async function dispatch(t: Harness, seeded = true) {
+    if (seeded) await seed(t);
     await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: WRITER, status: "active", workspaceKey: "ws-writer", openclawAgentName: WRITER });
     await t.run(async (ctx) => {
       const job = (await ctx.db.query("jobs").collect()).find((row) => row.type === "source_ingestion")!;
@@ -238,6 +238,35 @@ describe("a SourceJob of a Template writing shared types", () => {
     expect(run.contextMdSnapshot).toContain('### "instagram-reel" — Instagram Reel');
     expect(run.contextMdSnapshot).toContain("Instruction file: sources/reel-ingest.md");
     expect(run.contextMdSnapshot).toContain('"postUrl"');
+  });
+
+  it("is told the Enrichment Agent analyses them, and offered no handoff", async () => {
+    const run = await dispatch(convexTest(schema, modules));
+    expect(run.contextMdSnapshot).toContain("analysed by the Enrichment Agent");
+    expect(run.contextMdSnapshot).not.toContain('"in_progress"');
+    expect(run.contextMdSnapshot).not.toContain("## Sources awaiting enrichment");
+  });
+
+  it("keeps the handoff for the Template's other Sources, and no longer retries a shared one", async () => {
+    const base = loadFixtureTemplate(WRITER);
+    install(repoPackageTemplate("source"), {
+      ...base,
+      manifest: {
+        ...base.manifest,
+        sources: [{ type: "keyword", label: "Keyword", family: "search", agentsMd: "sources/keyword.md", analysisSchema: { type: "object", properties: {} } }],
+      },
+    });
+    const t = convexTest(schema, modules);
+    await seed(t);
+    const flagged = await t.run((ctx) => ctx.db.insert("sources", {
+      instanceId: INSTANCE, ownerId: OWNER.subject, templateId: WRITER, sourceId: "instagram-reel", label: "Reel", family: "social-video",
+      status: "processing", retryRequested: true, origin: REEL_URL, capturedAt: NOW, createdAt: NOW, marketing: {}, analysis: { postUrl: REEL_URL },
+    }));
+    const run = await dispatch(t, false);
+
+    expect(run.contextMdSnapshot).toContain('"in_progress"');
+    expect(run.contextMdSnapshot).toContain("analysed by the Enrichment Agent");
+    expect(run.contextMdSnapshot).not.toContain(flagged);
   });
 
   it("fails with what to update when the installed Source Agent declares no publication type", async () => {
