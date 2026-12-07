@@ -21,12 +21,13 @@ vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation"
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   usePaginatedQuery: (...args: unknown[]) => usePaginatedQueryMock(...args),
-  useMutation: (reference: string) => reference === "manual_source_intake.submitManualUrl" ? submitManualSourceMock : removeManyMock,
+  useAction: () => submitManualSourceMock,
+  useMutation: () => removeManyMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    manual_source_intake: { submitManualUrl: "manual_source_intake.submitManualUrl" },
+    manual_source_link_node: { submitLink: "manual_source_link_node.submitLink" },
     sources: { listByInstance: "sources.listByInstance", listFamilies: "sources.listFamilies", removeMany: "sources.removeMany", counts: "sources.counts", submitManualUrl: "manual_source_intake.submitManualUrl" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },

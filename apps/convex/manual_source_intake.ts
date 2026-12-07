@@ -1,7 +1,7 @@
 import type { SourceDeclaration, SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel.js";
-import { mutation, type MutationCtx } from "./_generated/server.js";
+import { internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { capturedPostOf, isHttpsOn } from "./source_platform.js";
 import { originKeyOf } from "./source_origin.js";
@@ -37,6 +37,15 @@ async function targetFor(ctx: MutationCtx, instanceId: string, url: URL): Promis
     : " The Source Agent of this Project declares no publication type. Update the Source Agent in this Project's Templates.";
   throw new ConvexError(`This URL is not a supported publication URL declared in this Project.${outdated}`);
 }
+
+/** The platforms a pasted link may belong to, for an owner of the Project. */
+export const platformsFor = internalQuery({
+  args: { instanceId: v.string() },
+  handler: async (ctx, args): Promise<SourcePlatformDeclaration[]> => {
+    await ownerIdFor(ctx, args.instanceId);
+    return (await sharedSourcesOf(ctx, args.instanceId)).flatMap((s) => (s.platform ? [s.platform] : []));
+  },
+});
 
 /** Add one publication as a `processing` Source and start its enrichment: no Mission, no producing Agent. */
 export const submitManualUrl = mutation({

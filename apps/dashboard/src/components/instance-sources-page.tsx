@@ -4,7 +4,7 @@ import { useUrlTab } from "@/src/lib/use-url-tab";
 import { use, useState } from "react";
 import Link from "next/link";
 import { refusalMessage } from "@/src/lib/convex-error";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, LoaderCircle, Plus, Trash2 } from "lucide-react";
@@ -256,7 +256,7 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
 }
 
 function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const submitManualUrl = useMutation(api.manual_source_intake.submitManualUrl);
+  const submitLink = useAction(api.manual_source_link_node.submitLink);
   const [url, setUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -267,7 +267,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
     setError(null);
     setSubmitting(true);
     try {
-      const submission = await submitManualUrl({ instanceId, url: url.trim() });
+      const submission = await submitLink({ instanceId, url: url.trim() });
       if (submission.duplicate) {
         setExistingSourceId(submission.sourceId);
         return;
