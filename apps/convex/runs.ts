@@ -20,8 +20,8 @@ import {
   completeEnrichmentRun,
   enrichmentHandoffProblem,
   failEnrichmentRun,
-} from "./source_enrichment_jobs.js";
-import { SOURCE_ENRICHMENT_JOB_TYPE } from "./enrichment_agent.js";
+} from "./source_enrichment_jobs/run_outcomes.js";
+import { enrichmentJobOf } from "./source_enrichment_jobs/chain.js";
 
 // The Mission a Run belongs to, or null for a Job's Run (or a deleted Mission).
 export async function getRunMission(
@@ -330,7 +330,7 @@ export const markAwaitingJob = internalMutation({
     let sourceRef = job.sourceRef;
     let intermediateResult: { feedback: RetryFeedback } | undefined;
     const parent = runParent(run);
-    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
+    if (await enrichmentJobOf(ctx, run)) {
       if (run.status === "cancelled") return;
       if (run.status !== "running") throw new Error(`illegal transition: markAwaitingJob from status ${run.status}`);
       const problem = await enrichmentHandoffProblem(ctx, run, { serverName: job.serverName, jobType: job.jobType, sourceRef });
@@ -432,7 +432,7 @@ export const markCompleted = internalMutation({
       return { applied: true };
     }
 
-    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
+    if (await enrichmentJobOf(ctx, run)) {
       await ctx.db.patch(args.runId, { status: "completed", result: args.result, completedAt: now, updatedAt: now });
       await completeEnrichmentRun(ctx, run, args.result, args.sources ?? []);
       return { applied: true };
@@ -589,7 +589,7 @@ export const markFailed = internalMutation({
       await failRecipeGenerationRun(ctx, run, args.retryWithFeedback ? [args.message] : undefined);
       return { applied: true };
     }
-    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
+    if (await enrichmentJobOf(ctx, run)) {
       await failEnrichmentRun(ctx, run, errorMessage);
       return { applied: true };
     }
@@ -674,7 +674,7 @@ export const markCancelled = internalMutation({
       await failRecipeGenerationRun(ctx, run);
       return;
     }
-    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
+    if (await enrichmentJobOf(ctx, run)) {
       await cancelEnrichmentRun(ctx, run);
       return;
     }

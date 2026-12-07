@@ -102,7 +102,7 @@ export async function ingestSources(
         marketing: common.marketing,
         raw: common.raw,
         analysis,
-      }, resolved.declaration.platform);
+      }, resolved.originPlatform);
       if (completed.ok) {
         accepted.push(key);
         ids.set(index, completed.id);
@@ -137,7 +137,7 @@ export async function ingestSources(
     // shared type is one Source for the whole Project, whoever brought it
     // (ADR-095). An origin that is not a web page (a search keyword) has no
     // key: it is matched as written.
-    const originKey = originKeyOf(common.origin, resolved.declaration.platform);
+    const originKey = originKeyOf(common.origin, resolved.originPlatform);
     const samePost =
       originKey === undefined
         ? await ctx.db
@@ -178,7 +178,7 @@ export async function ingestSources(
       marketing: common.marketing,
       raw: common.raw,
       analysis,
-    }, resolved.declaration.platform);
+    }, resolved.originPlatform);
     accepted.push(key);
     ids.set(index, insertedId);
   }

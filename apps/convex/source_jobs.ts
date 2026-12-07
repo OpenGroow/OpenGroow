@@ -7,7 +7,7 @@ import { frequencyV } from "./validators.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
 import { listMissionRunsCompletedBetween } from "./runs.js";
-import { isSharedSource, sharedSourcesOf, templateHasEnrichment } from "./source_enrichment.js";
+import { isSharedSource, sharedTypesOf, templateHasEnrichment } from "./source_enrichment.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
@@ -242,23 +242,24 @@ async function insertExecutionRun(
  */
 async function listAwaitingEnrichment(ctx: QueryCtx, instanceId: string, templateId: string) {
   const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
-  const shared = new Set((await sharedSourcesOf(ctx, instanceId)).map((s) => s.type));
+  const shared = await sharedTypesOf(ctx, instanceId);
   const own = new Set(
     Object.keys(template?.manifest.externalJobsBySource ?? {}).filter(
       (sourceId) => !shared.has(sourceId) && templateHasEnrichment(template, sourceId),
     ),
   );
-  const awaiting: Doc<"sources">[] = [];
-  if (own.size === 0) return awaiting;
-  for await (const source of ctx.db
-    .query("sources")
-    .withIndex("by_instance_template_status", (q) =>
-      q.eq("instanceId", instanceId).eq("templateId", templateId).eq("status", "processing"),
-    )) {
-    if (own.has(source.sourceId)) awaiting.push(source);
-    if (awaiting.length === AWAITING_ENRICHMENT_LIMIT) break;
-  }
-  return awaiting;
+  // Read per type, so the rows of other types never hide one.
+  const awaiting = await Promise.all(
+    [...own].map((sourceId) =>
+      ctx.db
+        .query("sources")
+        .withIndex("by_instance_template_status_type", (q) =>
+          q.eq("instanceId", instanceId).eq("templateId", templateId).eq("status", "processing").eq("sourceId", sourceId),
+        )
+        .take(AWAITING_ENRICHMENT_LIMIT),
+    ),
+  );
+  return awaiting.flat().sort((a, b) => a._creationTime - b._creationTime).slice(0, AWAITING_ENRICHMENT_LIMIT);
 }
 
 /**
@@ -624,7 +625,7 @@ export const loadDispatchInputs = internalQuery({
     if (!agent?.workspaceKey) return null;
 
     // A Source flagged before its type became shared is the Enrichment Agent's now.
-    const shared = new Set((await sharedSourcesOf(ctx, run.instanceId)).map((s) => s.type));
+    const shared = await sharedTypesOf(ctx, run.instanceId);
     const retrySources = (
       await Promise.all(
         job.inFlightBatch.retrySourceIds.map(async (id) => {

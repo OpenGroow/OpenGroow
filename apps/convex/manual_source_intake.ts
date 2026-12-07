@@ -1,5 +1,5 @@
 import type { SourceDeclaration, SourcePlatformDeclaration } from "@opengroow/agent-templates";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel.js";
 import { mutation, type MutationCtx } from "./_generated/server.js";
 import { ownerIdFor } from "./instance_ownership.js";
@@ -12,16 +12,18 @@ import { insertSource } from "./sources.js";
 
 type Target = { declaration: SourceDeclaration; platform: SourcePlatformDeclaration };
 
-/** Resolve a URL only when a publication type of the Source Agent recognizes it (ADR-095). */
-async function targetFor(ctx: MutationCtx, instanceId: string, rawUrl: string): Promise<Target> {
-  let url: URL;
+function publicationUrl(rawUrl: string): URL {
   try {
-    url = new URL(rawUrl.trim());
+    return new URL(rawUrl.trim());
   } catch {
-    throw new Error("Enter a complete publication URL.");
+    throw new ConvexError("Enter a complete publication URL.");
   }
+}
+
+/** Resolve a URL only when a publication type of the Source Agent recognizes it (ADR-095). */
+async function targetFor(ctx: MutationCtx, instanceId: string, url: URL): Promise<Target> {
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) {
-    throw new Error("Use an HTTPS publication URL without credentials, a custom port, or a fragment.");
+    throw new ConvexError("Use an HTTPS publication URL without credentials, a custom port, or a fragment.");
   }
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
   const hostAndPath = `${host}${url.pathname}`;
@@ -33,15 +35,7 @@ async function targetFor(ctx: MutationCtx, instanceId: string, rawUrl: string): 
   const outdated = shared.some((declaration) => declaration.platform)
     ? ""
     : " The Source Agent of this Project declares no publication type. Update the Source Agent in this Project's Templates.";
-  throw new Error(`This URL is not a supported publication URL declared in this Project.${outdated}`);
-}
-
-function normalizedUrl(rawUrl: string): string {
-  try {
-    return new URL(rawUrl.trim()).href;
-  } catch {
-    throw new Error("Enter a complete publication URL.");
-  }
+  throw new ConvexError(`This URL is not a supported publication URL declared in this Project.${outdated}`);
 }
 
 /** Add one publication as a `processing` Source and start its enrichment: no Mission, no producing Agent. */
@@ -49,10 +43,11 @@ export const submitManualUrl = mutation({
   args: { instanceId: v.string(), url: v.string() },
   handler: async (ctx, args): Promise<{ sourceId: Id<"sources">; duplicate: boolean }> => {
     const ownerId = await ownerIdFor(ctx, args.instanceId);
-    const url = normalizedUrl(args.url);
-    const { declaration, platform } = await targetFor(ctx, args.instanceId, url);
+    const parsed = publicationUrl(args.url);
+    const { declaration, platform } = await targetFor(ctx, args.instanceId, parsed);
+    const url = parsed.href;
     const originKey = originKeyOf(url, platform);
-    if (!originKey) throw new Error("The URL does not identify a publication on its declared platform.");
+    if (!originKey) throw new ConvexError("The URL does not identify a publication on its declared platform.");
     const existing = await ctx.db.query("sources")
       .withIndex("by_instance_originKey", (q) => q.eq("instanceId", args.instanceId).eq("originKey", originKey))
       .first();

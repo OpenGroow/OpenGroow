@@ -8,6 +8,8 @@ export type ResolvedSource = {
   hasEnrichment: boolean;
   /** The Source Agent declares this type: any Template may write it (ADR-095). */
   shared: boolean;
+  /** What identifies a publication of the type, the same for every writer of a shared one. */
+  originPlatform: SourceDeclaration["platform"];
 };
 
 /**
@@ -19,9 +21,13 @@ export async function sharedSourcesOf(ctx: RegistryCtx, projectId: string): Prom
   return (await getTemplateRegistry(ctx).resolve(projectId, SOURCE_TEMPLATE_ID))?.manifest.sources ?? [];
 }
 
+export async function sharedTypesOf(ctx: RegistryCtx, projectId: string): Promise<Set<string>> {
+  return new Set((await sharedSourcesOf(ctx, projectId)).map((s) => s.type));
+}
+
 /** Whether the type is a shared one: the Enrichment Agent analyses it, never the Template that wrote it (ADR-095). */
 export async function isSharedSource(ctx: RegistryCtx, projectId: string, sourceId: string): Promise<boolean> {
-  return (await sharedSourcesOf(ctx, projectId)).some((s) => s.type === sourceId);
+  return (await sharedTypesOf(ctx, projectId)).has(sourceId);
 }
 
 /** Why a shared Source type cannot be used while the installed Source Agent does not declare it. */
@@ -37,7 +43,12 @@ function resolved(template: AgentTemplate | undefined, shared: SourceDeclaration
   const isShared = borrowed !== undefined;
   // An enrichment declared for this Source means the write is only the first
   // phase. A shared type is always analysed afterwards (ADR-095).
-  return { declaration, shared: isShared, hasEnrichment: isShared || templateHasEnrichment(template, sourceId) };
+  return {
+    declaration,
+    shared: isShared,
+    hasEnrichment: isShared || templateHasEnrichment(template, sourceId),
+    originPlatform: (borrowed ?? declaration).platform,
+  };
 }
 
 /**

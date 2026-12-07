@@ -122,11 +122,11 @@ export type ReconcileDecision =
  */
 function decideInvalidOutput(
   message: string,
-  ctx: { retryableFailureCount: number; parent: RunParent; sourceIngestion?: boolean; sourceScoring?: boolean; strategicReview?: boolean; contentPlanning?: boolean; recipeGeneration?: boolean },
+  ctx: { retryableFailureCount: number; parent: RunParent; sourceIngestion?: boolean; sourceScoring?: boolean; sourceEnrichment?: boolean; strategicReview?: boolean; contentPlanning?: boolean; recipeGeneration?: boolean },
 ): ReconcileDecision {
   // A Job has no Mission to resume: the failure is settled on the Job,
   // which resumes its own execution with the error (bounded, #567).
-  if (ctx.sourceIngestion === true || ctx.sourceScoring === true || ctx.strategicReview === true || ctx.contentPlanning === true || ctx.recipeGeneration === true) {
+  if (ctx.sourceIngestion === true || ctx.sourceScoring === true || ctx.sourceEnrichment === true || ctx.strategicReview === true || ctx.contentPlanning === true || ctx.recipeGeneration === true) {
     return { type: "markFailed", code: "file_invalid", message, retryWithFeedback: true };
   }
   const decision = decideBoundedRetry(

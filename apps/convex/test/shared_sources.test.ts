@@ -144,6 +144,34 @@ describe("writing a Source type the Source Agent declares", () => {
     expect(run.result).toMatchObject({ status: "success" });
     expect((await allSources(t)).map((s) => s.templateId)).toEqual([WRITER]);
   });
+
+  it.each([
+    ["no platform", undefined],
+    ["a platform under another name", { name: "Own platform", pageHosts: ["instagram.com"], originPattern: "^instagram\\.com/(?:reel|p)/([^/]+)" }],
+  ])("identifies the publication by the Source Agent's platform for a writer declaring the type with %s", async (_, platform) => {
+    const writer = loadFixtureTemplate(WRITER);
+    const { sharedSources: _shared, ...manifest } = writer.manifest;
+    const legacy: AgentTemplate = {
+      ...writer,
+      manifest: {
+        ...manifest,
+        id: "legacy-writer",
+        jobTypes: [{ type: "source_ingestion", sourceTypes: ["instagram-reel"] }],
+        sources: [{
+          type: "instagram-reel", label: "Reel", family: "social-video", agentsMd: "sources/reel-ingest.md",
+          analysisSchema: { type: "object", properties: { postUrl: { type: "string" } } },
+          ...(platform ? { platform } : {}),
+        }],
+      },
+    };
+    install(repoPackageTemplate("source"), writer, legacy);
+    const t = convexTest(schema, modules);
+    await seed(t);
+    await ingest(t, [reel({ templateId: "legacy-writer" })], "legacy-writer");
+    await ingest(t, [reel({}, "https://instagram.com/p/SharedPost123/?share=x")]);
+
+    expect(await allSources(t)).toMatchObject([{ templateId: "legacy-writer", originKey: "instagram/SharedPost123" }]);
+  });
 });
 
 describe("reading Sources", () => {

@@ -117,7 +117,7 @@ For the Source Agent Template: declare each type with `agentsMd`, an `analysisSc
 
 ## Writing an Enrichment Agent (ADR-095)
 
-A Template that declares the `source_enrichment` Job is an **Enrichment Agent**: it completes the publications waiting in `processing`, those added with **Add source** and those written through `sharedSources`. OpenGroow recognises it by this declaration only, so any package may declare it, and a Project has at most one active. The user installs and activates it, since its analysis server needs a key.
+A Template that declares the `source_enrichment` Job is an **Enrichment Agent**: it completes the publications waiting in `processing`, those added with **Add source** and those written through `sharedSources`. OpenGroow recognises it by this declaration only, so any package may declare it, and a Project has at most one active (a version that would turn an active Agent into a second one is refused). The user installs and activates it, since its analysis server needs a key.
 
 ```yaml
 mcpServers:

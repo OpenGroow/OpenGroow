@@ -278,6 +278,32 @@ describe("the source_enrichment Job", () => {
     expect((await dispatch(t)).runFile).toContain("unknownField");
   });
 
+  it("takes the waiting publications with the fewest attempts first", async () => {
+    const t = await harness();
+    const failing = await add(t, REEL("Order1"));
+    vi.setSystemTime(NOW + 1);
+    const waiting = await add(t, REEL("Order2"));
+    const run = await handOff(t);
+    await endAnalysis(t, run.runId, { kind: "failed", sourceStatus: "failed", message: "Provider unavailable" });
+
+    expect((await analyse(t, REEL("Order2"))).sourceId).toBe(waiting.sourceId);
+    expect((await dispatch(t)).sourceId).toBe(failing.sourceId);
+  });
+
+  it("is not held back by older publications it cannot analyse", async () => {
+    const t = await harness();
+    await t.run(async (ctx) => {
+      for (let index = 0; index < 5; index += 1) {
+        await ctx.db.insert("sources", {
+          instanceId: INSTANCE, ownerId: OWNER.subject, templateId: "@opengroow/source", sourceId: "tiktok-post", label: "TikTok post",
+          family: "social-video", status: "processing", origin: `${TIKTOK}${index}`, capturedAt: NOW - 1000, createdAt: NOW, marketing: {}, analysis: {},
+        });
+      }
+    });
+    const { sourceId } = await add(t, REEL("Behind1"));
+    expect((await dispatch(t)).sourceId).toBe(sourceId);
+  });
+
   it("makes a publication the analysis reports unavailable Unavailable at once", async () => {
     const t = await harness();
     const { sourceId } = await add(t, REEL("Private1"));

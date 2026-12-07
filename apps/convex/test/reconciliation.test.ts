@@ -616,3 +616,20 @@ describe("validateDeclaredBlockerCode", () => {
     expect(validateDeclaredBlockerCode(blocked, { missionType: "create_single", blockerCodes: ["SINGLES_NOT_CONFIGURED"] })).toBeUndefined();
   });
 });
+
+describe("an unreadable result of a source_enrichment Job Run", () => {
+  const read = (content: string) => ({
+    ...BASE_SNAPSHOT,
+    execResult: { ok: true },
+    resultReadCommandId: READ_COMMAND_ID,
+    readResult: { ok: true, data: { content } },
+  });
+  const ctx = { ...CTX, parent: SOURCE_JOB_PARENT, sourceEnrichment: true, missionType: "" };
+
+  it.each([
+    ["not JSON", "not json"],
+    ["outside the result schema", JSON.stringify({ status: "unheard-of" })],
+  ])("fails the Run when it is %s, so the Job counts the attempt", (_, content) => {
+    expect(decideReconciliation(read(content), ctx)).toMatchObject({ type: "markFailed", code: "file_invalid" });
+  });
+});

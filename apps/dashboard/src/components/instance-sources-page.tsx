@@ -10,6 +10,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -287,10 +288,10 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>Add source</DialogTitle>
-            <DialogDescription>Paste the URL of an Instagram Reel or TikTok publication.</DialogDescription>
+            <DialogDescription>Paste the URL of a publication.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2 py-4">
-            <label htmlFor="manual-source-url" className="text-sm font-medium">Publication URL</label>
+            <Label htmlFor="manual-source-url">Publication URL</Label>
             <Input
               id="manual-source-url"
               type="url"
@@ -306,7 +307,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={submitting}>{submitting ? "Adding…" : "Add source"}</Button>
+            <Button type="submit" loading={submitting}>Add source</Button>
           </DialogFooter>
         </form>
       </DialogContent>

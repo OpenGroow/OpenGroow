@@ -9,16 +9,16 @@ Users need to add a specific social publication as a Source by pasting its URL. 
 ## Decision
 
 - **Ingesting and analysing are two responsibilities.** Whatever brings a publication (a manual submission, a SourceJob) writes the Source in `processing`. An **Enrichment Agent** completes it.
-- An Enrichment Agent is any Agent Template that declares the `source_enrichment` Job. OpenGroow recognises it by that declaration, never by its name; a Project has at most one active. The analysis server, its address and its key belong to that Template and its configuration, so another user can bring another one.
+- An Enrichment Agent is any Agent Template that declares the `source_enrichment` Job. OpenGroow recognises it by that declaration, never by its name; a Project has at most one active: activating a second one is refused, as is a Template version that would turn an active Agent into a second one. The analysis server, its address and its key belong to that Template and its configuration, so another user can bring another one.
 - It is a system Template installed and activated by the user, since it needs a key.
 - The Job runs on a daily recurrence, and immediately on a manual submission. A Run analyses one publication at a time and chains until nothing is waiting.
-- A transient failure is retried up to three times; after that the Source is `failed`, with its reason, and can be retried from its detail.
+- A transient failure is retried up to three times, without delay, the publications with the fewest attempts going first; after that the Source is `failed`, with its reason, and can be retried from its detail.
 - The social publication Source types are declared by the Source Agent Template, present in every Project (ADR-057). Another Template can write Sources of those types: it names them in `sharedSources` with its own ingestion instructions. The Source keeps its writer, resolves its declaration from the writer first and the Source Agent second, and a publication of these types is one Source across the Project.
 - A SourceJob only writes publications of these types. A Template published earlier, which declares such a type with its own analysis, keeps its declaration but not its analysis: its handoff or completion is ignored, and its Sources, including those already waiting, go to the Enrichment Agent.
 - A manual submission asks only for the URL, creates no Mission (ADR-089), and deduplicates by publication across the Project.
 - Without an active Enrichment Agent, **Add source** says what to activate, and Sources brought by SourceJobs wait in `processing`. It also refuses a publication type the Enrichment Agent has no analysis contract for.
 - The Enrichment Agent's Template declares one external job contract (`externalJobsBySource`) per publication type, without declaring the type. Its result only adds to the stored Source: the writer, URL and capture time stay.
-- Pausing the Job stops its daily recurrence only: a submission or a retry still starts it. Stopping a Run ends the chain.
+- Pausing the Job stops its daily recurrence only: a submission or a retry still starts it. A cancelled Run ends the chain and counts no attempt; the dashboard offers no control to stop a Job Run.
 - The `source_enrichment` Job is not reserved to the `@opengroow` scope. The contract a Template follows is in [TEMPLATE_DEVELOPMENT.md](../TEMPLATE_DEVELOPMENT.md).
 
 ## Considered options

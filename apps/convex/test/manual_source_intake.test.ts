@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
+import { ConvexError } from "convex/values";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
+import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -74,6 +75,24 @@ describe("manual Source URL intake", () => {
     await expect(owner.mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: "https://example.com/post/1" })).rejects.toThrow(/supported publication URL/i);
     await expect(owner.mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: "https://instagram.com/example-profile/" })).rejects.toThrow(/supported publication URL/i);
     expect(await allSources(t)).toHaveLength(0);
+  });
+
+  // Only a `ConvexError` reaches the user in production: other messages are redacted.
+  it("refuses with a message the user receives", async () => {
+    const t = convexTest(schema, modulesForTest);
+    await seedInstance(t);
+    await activate(t);
+    const refusal = (url: string) =>
+      t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url }).then(
+        () => "accepted",
+        (error: unknown) => (error instanceof ConvexError ? String(error.data) : "redacted"),
+      );
+    expect(await refusal("not a URL")).toMatch(/complete publication URL/);
+    expect(await refusal("http://instagram.com/reel/ManualPost123/")).toMatch(/HTTPS/);
+    expect(await refusal("https://example.com/post/1")).toMatch(/supported publication URL/);
+    restoreRegistry();
+    restoreRegistry = installTemplateRegistry([INSTANCE], [loadFixtureTemplate(TEMPLATE), fixtureTemplate("@opengroow/source")]);
+    expect(await refusal(URL)).toMatch(/Update the Source Agent/);
   });
 
   it("deduplicates across the Project, including a Source written by another Agent", async () => {
