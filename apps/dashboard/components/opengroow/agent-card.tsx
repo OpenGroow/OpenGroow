@@ -17,7 +17,7 @@ type AgentCardProps = {
 };
 
 /**
- * Lightweight Agent card (DESIGN.md): name, short function and state. Run
+ * Agent card (DESIGN.md): a square cover, name, short function and state. Run
  * counts and settings live on the Agent's own page.
  */
 export function AgentCard({ card, image, instanceId, runtimeError, onActivate }: AgentCardProps) {
@@ -36,61 +36,55 @@ export function AgentCard({ card, image, instanceId, runtimeError, onActivate }:
     <Card
       data-slot="agent-card"
       className={cn(
-        "glow-hover relative min-h-40 gap-4 py-5",
+        "glow-hover group relative gap-0 overflow-hidden py-0",
         // The whole card is the link of an active Agent (see the title).
         status === "active" &&
           "cursor-pointer transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
       )}
     >
-      <div className="flex flex-1 items-stretch gap-4 px-5 sm:gap-5">
-        <AgentImage src={image} name={manifest.name} category={manifest.category} className="self-start" />
-        {/* Name | badge on the first row, description | action on the second:
-            the action sits at the card's bottom-right, and every card keeps
-            the same height whatever the Agent's state. */}
-        <div className="grid min-w-0 flex-1 content-start gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_1fr]">
-          <h3 className="m-0 min-w-0 max-w-full text-lg leading-7 font-semibold break-words text-foreground sm:truncate">
-            {status === "active" ? (
-              <Link
-                href={agentHref}
-                className="outline-none after:absolute after:inset-0 after:content-['']"
-              >
-                {manifest.name}
-              </Link>
-            ) : (
-              manifest.name
-            )}
-          </h3>
-          <StatusBadge tone={indicator.tone} label={indicator.label} className="sm:self-center sm:justify-self-end" />
-          <p className="m-0 line-clamp-2 min-w-0 text-base leading-6 text-muted-foreground sm:min-h-12">
-            {shortDescription ?? manifest.description}
-          </p>
+      {/* The square cover is the card's main element: the Template's image, or its initials. */}
+      <div className="relative aspect-square w-full overflow-hidden">
+        <AgentImage
+          src={image}
+          name={manifest.name}
+          category={manifest.category}
+          className="size-full rounded-none text-5xl sm:size-full sm:rounded-none sm:text-6xl"
+        />
+        {/* A solid backing keeps the badge readable on any image. */}
+        <span className="absolute top-3 right-3 rounded-full bg-background/80 backdrop-blur-sm">
+          <StatusBadge tone={indicator.tone} label={indicator.label} />
+        </span>
+      </div>
 
-          {(status === "inactive" || status === "error") && (
-            <Button
-              variant="outline"
-              type="button"
-              onClick={onActivate}
-              className="min-w-24 sm:self-end sm:justify-self-end"
-            >
-              {status === "error" ? "Retry" : "Activate"}
-            </Button>
+      <div className="flex flex-1 flex-col gap-1.5 border-t border-border px-4 py-4">
+        <h3 className="m-0 truncate text-lg leading-7 font-semibold text-foreground">
+          {status === "active" ? (
+            <Link href={agentHref} className="outline-none after:absolute after:inset-0 after:content-['']">
+              {manifest.name}
+            </Link>
+          ) : (
+            manifest.name
           )}
+        </h3>
+        <p className="m-0 line-clamp-2 text-sm leading-6 text-muted-foreground">
+          {shortDescription ?? manifest.description}
+        </p>
 
-          {status === "activating" && (
-            <Button
-              variant="outline"
-              type="button"
-              loading
-              className="min-w-24 sm:self-end sm:justify-self-end"
-            >
-              Activating…
-            </Button>
-          )}
-        </div>
+        {(status === "inactive" || status === "error") && (
+          <Button variant="outline" type="button" onClick={onActivate} className="mt-auto w-full">
+            {status === "error" ? "Retry" : "Activate"}
+          </Button>
+        )}
+
+        {status === "activating" && (
+          <Button variant="outline" type="button" loading className="mt-auto w-full">
+            Activating…
+          </Button>
+        )}
       </div>
 
       {displayedError && (
-        <p className="m-0 mx-5 rounded-lg bg-destructive/10 px-4 py-3 text-sm leading-6 text-destructive">
+        <p className="m-0 mx-4 mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm leading-6 text-destructive">
           {displayedError}
           {displayedErrorLink && (
             <>
@@ -99,7 +93,7 @@ export function AgentCard({ card, image, instanceId, runtimeError, onActivate }:
                 href={displayedErrorLink}
                 target="_blank"
                 rel="noreferrer"
-                className="font-semibold underline underline-offset-2"
+                className="relative font-semibold underline underline-offset-2"
               >
                 Open dashboard
               </a>

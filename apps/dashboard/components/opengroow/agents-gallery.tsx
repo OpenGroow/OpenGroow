@@ -119,7 +119,7 @@ export function AgentsGallery({
               No agents match your filters.
             </p>
           ) : (
-            <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {visibleCards.map((card) => (
                 <AgentCard
                   key={card.templateId}
