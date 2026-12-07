@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { GenericId } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server.js";
 import type { TableNames } from "./_generated/dataModel.js";
+import { imageDocsOf } from "./template_image_store.js";
 
 /** Documents deleted per call: each mutation stays well under Convex's write and read limits. */
 const BATCH = 64;
@@ -84,6 +85,11 @@ export const purgeBatch = internalMutation({
       .withIndex("by_project_template", (q) => q.eq("projectId", instanceId).eq("templateId", templateId))
       .take(budget);
     for (const version of versions) {
+      for (const image of await imageDocsOf(ctx, version._id)) {
+        if (budget <= 0) return { done: false };
+        await ctx.storage.delete(image.storageId);
+        await remove(image._id);
+      }
       if (!(await removeChildren(ctx, "templateFiles", "by_installed_template", "installedTemplateId", version._id, () => budget, remove))) {
         return { done: false };
       }

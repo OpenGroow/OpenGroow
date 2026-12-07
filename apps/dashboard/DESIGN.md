@@ -93,8 +93,8 @@ These are inspirations, not copied proprietary assets or brand identities.
 ### Cards
 
 - `Card` is the only panel: `rounded-2xl`, neutral surface, a 1px neutral ring, no shadow and no coloured border. Panels, list rows and sections use it; do not rebuild `rounded border bg-*` containers by hand. Avoid cards nested three levels deep.
-- **Agent card** (reference: Agents page): initials avatar, name and a small `StatusBadge` on the first row; a short description on 2 lines at most; the action at the bottom right. All cards in a grid keep the same height whatever the state. An active Agent's whole card is the link to its page (the name is a stretched link), so it has no Open button; inactive Agents keep `Activate` / `Retry`.
-- **Avatar**: no per-agent icon. Show 1-2 initials in upper case on a tone chosen by the Template category (marketing -> violet, social -> green, system -> cyan, anything else -> slate). Do not assign unique decorative icons or random colours to individual agents or jobs.
+- **Agent card** (reference: Agents page): a square cover across the card (the Template's Presentation image, otherwise its initials) with a small `StatusBadge` over its top right corner when the Agent is not active (active is the normal state and shows none); below, the name, a short description on 2 lines at most, and the full-width action at the bottom. All cards in a grid keep the same height whatever the state. An active Agent's whole card is the link to its page (the name is a stretched link), so it has no Open button; inactive Agents keep `Activate` / `Retry`.
+- **Avatar**: a Template's Presentation image (ADR-096, `src/components/agent-image.tsx`) on the Agents cards, the Agent page and in the Add Agent dialog. Without one: no per-agent icon. Show 1-2 initials in upper case on a tone chosen by the Template category (marketing -> violet, social -> green, system -> cyan, anything else -> slate). Do not assign unique decorative icons or random colours to individual agents or jobs.
 - **Category** appears as a filter, not as a tag on each card. Catalogue cards use a short description; detail pages keep the full one.
 - Aggregates use `StatTile` and only when backed by real data.
 
@@ -116,7 +116,7 @@ These are inspirations, not copied proprietary assets or brand identities.
 
 ### Status vocabulary
 
-Every status is a `StatusBadge`: a small tinted pill (border and dot carry the colour, the label stays light). Tones:
+Every status is a `StatusBadge`: a small tinted pill (border and dot carry the colour, the label stays light). On Agent cards, Job rows and Schedule rows the normal state, Active, shows no badge. Tones:
 - `active`: green. Active agent, ready or completed work, published.
 - `progress`: cyan, with a pulsing dot. A process is running (Mission in progress, Run running, Source processing).
 - `info`: blue. A stage that is neither good nor bad (Source ready/scored/routed).
@@ -137,7 +137,7 @@ A restrained operational overview, not another Missions page.
 
 ### Agents
 
-- `PageHeader` with the single glowing `Add Agent` action, two stat tiles (active and installed agents), filter chips (All, Active, then the categories present) with a search field, then a 2-column (3 on very wide screens) grid of agent cards.
+- `PageHeader` with the single glowing `Add Agent` action, two stat tiles (active and installed agents), filter chips (All, Active, then the categories present) with a search field, then a dense grid of agent cards (2 to 4 columns, 6 on very wide screens).
 - Agent details and metrics appear after navigation into that agent, not in every card.
 
 ### Sources

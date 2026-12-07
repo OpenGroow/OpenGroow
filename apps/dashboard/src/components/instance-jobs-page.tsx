@@ -299,7 +299,8 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
             <div className="grid min-w-0 gap-2">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="m-0 text-xl font-semibold text-foreground">{job.agentName}</h2>
-                <StatusBadge tone={badge.tone} label={badge.label} />
+                {/* Active is the normal state and says nothing. */}
+                {statusOf(job) !== "active" && <StatusBadge tone={badge.tone} label={badge.label} />}
               </div>
               <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">

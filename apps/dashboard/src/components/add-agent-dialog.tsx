@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useAction, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
-import type { AgentManifest, InstallationPlan } from "@convex/template_manifest_contract";
+import type { Id } from "@convex/_generated/dataModel";
+import { RAW_IMAGE_UPLOAD_TYPE, type AgentManifest, type InstallationPlan, type PackageImage } from "@convex/template_manifest_contract";
 import { AddFromFolderButton, type LocalFolderChoice } from "@/src/components/add-from-folder-button";
 import { CatalogueItem, PlanActivationDialog, type Verification } from "@/src/components/add-agent-parts";
 import {
@@ -25,7 +26,7 @@ function trustOf(entry: CatalogueEntry, hubEntries: readonly HubEntry[]): Verifi
   return listed ? listed.verification : null;
 }
 
-type HubChoice = { templateId: string; manifest: AgentManifest; plan: InstallationPlan };
+type HubChoice = { templateId: string; manifest: AgentManifest; plan: InstallationPlan; image?: string };
 
 type AddAgentDialogProps = {
   projectId: string;
@@ -45,6 +46,11 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
   const previewHubTemplate = useAction(api.project_templates_node.previewHubTemplate);
   const installHubTemplate = useAction(api.project_templates_node.installHubTemplate);
   const installLocalFolder = useAction(api.project_templates_node.installLocalFolder);
+
+  const agentImages = useQuery(api.template_images.agentImages, open ? { projectId } : "skip");
+  const imageUploadUrl = useMutation(api.template_images.uploadUrl);
+  const claimImage = useAction(api.template_images.claim);
+  const discardImages = useMutation(api.template_images.discard);
 
   const [chosenId, setChosenId] = React.useState<string | null>(null);
   const [hub, setHub] = React.useState<HubCatalogue | undefined>(undefined);
@@ -94,7 +100,7 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
     try {
       const preview = await previewHubTemplate({ instanceId, templateId });
       if (preview.status === "error") setPreviewError(preview.errorMessage);
-      else setHubChoice({ templateId, manifest: preview.manifest, plan: preview.plan });
+      else setHubChoice({ templateId, manifest: preview.manifest, plan: preview.plan, image: preview.image });
     } catch (error) {
       setPreviewError(error instanceof Error ? error.message : "Could not read the package");
     } finally {
@@ -110,15 +116,35 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
     await onAdd(choice.templateId, userConfig);
   }
 
+  /** Sends each image ahead of the install, which only carries its reference (ADR-096). */
+  async function uploadImages(runtimeId: string, images: readonly PackageImage[]) {
+    const refs = [];
+    try {
+      for (const { path, bytes } of images) {
+        const url = await imageUploadUrl({ instanceId: runtimeId });
+        const response = await fetch(url, { method: "POST", headers: { "Content-Type": RAW_IMAGE_UPLOAD_TYPE }, body: new Uint8Array(bytes) });
+        if (!response.ok) throw new Error(`Could not upload ${path}`);
+        const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
+        refs.push(await claimImage({ instanceId: runtimeId, path, storageId }));
+      }
+    } catch (error) {
+      // The folder is refused: nothing will take the earlier uploads.
+      if (refs.length > 0) await discardImages({ instanceId: runtimeId, storageIds: refs.map((r) => r.storageId) });
+      throw error;
+    }
+    return refs;
+  }
+
   async function addFolder(choice: LocalFolderChoice, userConfig: Record<string, string>) {
     if (!instanceId) throw new Error("This Project's runtime is not ready yet.");
-    const installed = await installLocalFolder({ instanceId, files: choice.files });
+    const images = await uploadImages(instanceId, choice.images);
+    const installed = await installLocalFolder({ instanceId, files: choice.files, ...(images.length > 0 ? { images } : {}) });
     if (installed.status === "error") throw new Error(installed.errorMessage);
     await onAdd(choice.manifest.id, userConfig);
   }
 
   if (open && chosen) {
-    return <PlanActivationDialog choice={chosen} onOpenChange={close} onSubmit={(userConfig) => onAdd(chosen.templateId, userConfig)} />;
+    return <PlanActivationDialog choice={{ ...chosen, image: agentImages?.[chosen.templateId] }} onOpenChange={close} onSubmit={(userConfig) => onAdd(chosen.templateId, userConfig)} />;
   }
 
   if (open && folderChoice) {
@@ -181,6 +207,8 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
               return (
                 <CatalogueItem
                   key={entry.templateId}
+                  image={agentImages?.[entry.templateId]}
+                  category={entry.manifest.category}
                   name={entry.manifest.name}
                   description={entry.manifest.description}
                   meta={`Hub · v${entry.version}`}
@@ -192,6 +220,7 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
             {hubAvailable.map((entry) => (
               <CatalogueItem
                 key={entry.templateId}
+                category={entry.category}
                 name={entry.name}
                 description={entry.description}
                 meta={`Hub · ${entry.category} · ${entry.tag}`}

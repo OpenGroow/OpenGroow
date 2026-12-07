@@ -12,6 +12,7 @@ import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_reci
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { latestValidation, productionOf } from "./recipe_validation_reads.js";
 import type { RecipeOrigin } from "./recipe_origin.js";
+import { recipeImageReader } from "./template_image_store.js";
 
 // Production Recipes (issue #137, ADR-088): a first-class entity of the Project, independent of any Creative
 // Family. A recipe is an identity; each save appends an immutable Recipe Version. Every read and write resolves
@@ -323,8 +324,9 @@ export const list = query({
       .query("productionRecipes")
       .withIndex("by_instance_target", (q) => q.eq("instanceId", args.instanceId))
       .take(RECIPE_LIST_CAP);
+    const imageOf = recipeImageReader(ctx, args.instanceId);
     return await Promise.all(
-      recipes.map(async (recipe) => ({ ...recipeView(recipe), latestVersion: (await latestVersion(ctx, recipe._id))?.version ?? 0 })),
+      recipes.map(async (recipe) => ({ ...recipeView(recipe), ...(await imageOf(recipe)), latestVersion: (await latestVersion(ctx, recipe._id))?.version ?? 0 })),
     );
   },
 });
@@ -374,6 +376,7 @@ export const get = query({
     const production = template ? productionOf(template.manifest, recipe.missionType) !== undefined : false;
     return {
       ...recipeView(recipe),
+      ...(await recipeImageReader(ctx, args.instanceId)(recipe)),
       // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
       production,
       selectable: !!template && isTemplateVersionRunnable(template.manifest) && await selectableOf(ctx, recipe, latest, production),

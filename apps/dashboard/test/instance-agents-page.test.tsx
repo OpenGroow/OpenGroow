@@ -37,6 +37,7 @@ vi.mock("convex/react", () => ({
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
+    template_images: { agentImages: "template_images.agentImages", uploadUrl: "template_images.uploadUrl", claim: "template_images.claim", discard: "template_images.discard" },
     project_templates: {
       listForProject: "project_templates.listForProject",
       getForProject: "project_templates.getForProject",
@@ -433,7 +434,7 @@ describe("InstanceAgentsContent", () => {
       },
     ]);
     useMutationMock.mockImplementation((mutation: string) => {
-      if (mutation === "project_templates.applyUpdate") return vi.fn();
+      if (mutation === "project_templates.applyUpdate" || mutation.startsWith("template_images.")) return vi.fn();
       throw new Error(`Unexpected mutation: ${mutation}`);
     });
     useActionMock.mockImplementation((action: string) => {
@@ -442,7 +443,7 @@ describe("InstanceAgentsContent", () => {
       if (action === "project_agents_node.deactivateProjectAgent") return deactivateMock;
       if (action === "project_agents_node.reconfigureProjectAgent") return updateConfigMock;
       if (action === "project_agents_node.retryProjectAgentStatusCheck") return retryStatusCheckMock;
-      if (action.startsWith("project_templates_node.")) return vi.fn();
+      if (action.startsWith("project_templates_node.") || action === "template_images.claim") return vi.fn();
       throw new Error(`Unexpected action: ${action}`);
     });
 
@@ -481,6 +482,19 @@ describe("InstanceAgentsContent", () => {
       templateId: "@opengroow/hello",
       timezone: expect.any(String),
     });
+  });
+
+  it("shows the Template's Presentation image on its card", async () => {
+    const helloManifest = manifestFixture("hello")!;
+    useQueryMock.mockImplementation((query: string) =>
+      query === "template_images.agentImages"
+        ? { "@opengroow/hello": "https://files.example.com/hello" }
+        : [{ templateId: "@opengroow/hello", status: "active", workspaceKey: "ws-hello", mcpServerKeys: [] }],
+    );
+
+    await renderPage([helloManifest]);
+
+    expect(document.querySelector<HTMLImageElement>('[data-slot="agent-card"] [data-slot="agent-image"]')?.src).toBe("https://files.example.com/hello");
   });
 
   it("makes an active Agent's whole card a link to its page, with no Open button", async () => {
@@ -526,7 +540,7 @@ describe("InstanceAgentsContent", () => {
     }
   });
 
-  it("shows a status badge and no category tag on the card", async () => {
+  it("shows no category tag, and no status badge on an active Agent", async () => {
     const helloManifest = manifestFixture("hello");
     if (!helloManifest) throw new Error("Hello template not found");
     useQueryMock.mockReturnValue([
@@ -537,7 +551,15 @@ describe("InstanceAgentsContent", () => {
 
     const card = document.querySelector('[data-slot="agent-card"]');
     expect(card?.textContent).not.toContain("Zzz-category");
-    expect(card?.querySelector('[data-slot="status-badge"]')?.textContent).toContain("Active");
+    expect(card?.querySelector('[data-slot="status-badge"]')).toBeNull();
+  });
+
+  it("shows the status badge of an Agent that is not active", async () => {
+    useQueryMock.mockReturnValue([{ templateId: "@opengroow/hello", status: "inactive", mcpServerKeys: [] }]);
+
+    await renderPage([manifestFixture("hello")!]);
+
+    expect(document.querySelector('[data-slot="agent-card"] [data-slot="status-badge"]')?.textContent).toContain("Inactive");
   });
 
   it("filters the cards by status", async () => {

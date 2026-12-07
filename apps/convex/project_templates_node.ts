@@ -4,6 +4,7 @@ import { action } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { v } from "convex/values";
 import { clawPackageToTemplate } from "@opengroow/agent-templates";
+import { presentationImagesProblem, imageDataUrl, type PackageImage } from "@opengroow/agent-templates/presentation-image";
 import type { AgentManifest } from "@opengroow/agent-templates/types";
 import { buildInstallationPlan, type InstallationPlan } from "@opengroow/agent-templates/installation-plan";
 import { assetField, fetchGitPackage, type GitOrigin } from "@opengroow/agent-templates/git-archive";
@@ -13,6 +14,8 @@ import { messageOf } from "./error_message.js";
 import { env } from "./env.js";
 import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents/auth.js";
 import { assertLocalFolderInstallAllowed } from "./local_folder_gate.js";
+import { discardingUploads, withStagedImages } from "./template_images.js";
+import { imageRefsV } from "./template_image_store.js";
 import { packageFilesV, toClawFiles, validatePackage, type PackageFile } from "./template_registry_store.js";
 
 /**
@@ -62,13 +65,13 @@ export const hubCatalogue = action({
   },
 });
 
-type HubDownload = { files: PackageFile[]; gitOrigin: GitOrigin; manifest: AgentManifest };
+type HubDownload = { files: PackageFile[]; images: PackageImage[]; gitOrigin: GitOrigin; manifest: AgentManifest; imagePath?: string };
 
 /** Downloads the entry's release, verified against the index's digest, and checks it is the Template the entry names. */
 async function downloadHubTemplate(templateId: string, index?: HubIndex): Promise<HubDownload> {
   const entry = (index ?? (await loadHubIndex())).packages.find((candidate) => candidate.id === templateId);
   if (!entry) throw new Error(`Template ${templateId} is not listed in the hub`);
-  const { files, gitOrigin } = await fetchGitPackage({
+  const { files, images, gitOrigin } = await fetchGitPackage({
     repository: entry.repository,
     tag: entry.tag,
     ...assetField(entry.asset),
@@ -81,7 +84,9 @@ async function downloadHubTemplate(templateId: string, index?: HubIndex): Promis
   if (manifest.id !== entry.id) {
     throw new Error(`The hub lists ${entry.id} but the package declares ${manifest.id}. Installation refused`);
   }
-  return { files, gitOrigin, manifest };
+  const problem = presentationImagesProblem(converted.template, images.map((i) => i.path));
+  if (problem) throw new Error(problem);
+  return { files, images, gitOrigin, manifest, imagePath: converted.template.image };
 }
 
 type OwnedResult = { ok: true } | { ok: false; errorMessage: string };
@@ -89,6 +94,12 @@ type OwnedResult = { ok: true } | { ok: false; errorMessage: string };
 async function requireOwner(ctx: Parameters<typeof requireAuthenticatedUser>[0], instanceId: string): Promise<OwnedResult> {
   const user = await requireAuthenticatedUser(ctx);
   return await requireInstanceOwner(ctx, instanceId, user);
+}
+
+/** The Agent's image of a verified download, inline: nothing is stored by a preview. */
+function agentImageDataUrl(images: readonly PackageImage[], path: string | undefined): string | undefined {
+  const image = images.find((candidate) => candidate.path === path);
+  return image && imageDataUrl(image);
 }
 
 /**
@@ -100,12 +111,13 @@ export const previewHubTemplate = action({
   handler: async (
     ctx,
     { instanceId, templateId },
-  ): Promise<{ status: "ok"; manifest: AgentManifest; plan: InstallationPlan } | { status: "error"; errorMessage: string }> => {
+  ): Promise<{ status: "ok"; manifest: AgentManifest; plan: InstallationPlan; image?: string } | { status: "error"; errorMessage: string }> => {
     const owner = await requireOwner(ctx, instanceId);
     if (!owner.ok) return { status: "error", errorMessage: owner.errorMessage };
     try {
-      const { manifest } = await downloadHubTemplate(templateId);
-      return { status: "ok", manifest, plan: buildInstallationPlan(manifest) };
+      const { manifest, images, imagePath } = await downloadHubTemplate(templateId);
+      const image = agentImageDataUrl(images, imagePath);
+      return { status: "ok", manifest, plan: buildInstallationPlan(manifest), ...(image ? { image } : {}) };
     } catch (error) {
       return { status: "error", errorMessage: messageOf(error) };
     }
@@ -122,12 +134,10 @@ export const installHubTemplate = action({
     const owner = await requireOwner(ctx, instanceId);
     if (!owner.ok) return { status: "error", errorMessage: owner.errorMessage };
     try {
-      const { files, gitOrigin } = await downloadHubTemplate(templateId);
-      const installed = await ctx.runAction(internal.template_install_local.addFromHub, {
-        projectId: instanceId,
-        files,
-        gitOrigin,
-      });
+      const { files, images, gitOrigin } = await downloadHubTemplate(templateId);
+      const installed = await withStagedImages(ctx, instanceId, images, (refs) =>
+        ctx.runAction(internal.template_install_local.addFromHub, { projectId: instanceId, files, images: refs, gitOrigin }),
+      );
       return { status: "installed", templateId: installed.templateId, version: installed.version };
     } catch (error) {
       return { status: "error", errorMessage: messageOf(error) };
@@ -166,8 +176,10 @@ export const checkHubUpdates = action({
     });
     const settled = await Promise.allSettled(
       outdated.map(async (install) => {
-        const { files, gitOrigin } = await downloadHubTemplate(install.templateId, index);
-        const result = await ctx.runMutation(internal.template_install_local.offerHubUpdate, { projectId: instanceId, files, gitOrigin });
+        const { files, images, gitOrigin } = await downloadHubTemplate(install.templateId, index);
+        const result = await withStagedImages(ctx, instanceId, images, (refs) =>
+          ctx.runMutation(internal.template_install_local.offerHubUpdate, { projectId: instanceId, files, images: refs, gitOrigin }),
+        );
         return { templateId: install.templateId, version: result.version };
       }),
     );
@@ -188,16 +200,17 @@ export const checkHubUpdates = action({
  * the installation plan; nothing is stored.
  */
 export const previewLocalFolder = action({
-  args: { instanceId: v.string(), files: packageFilesV },
+  args: { instanceId: v.string(), files: packageFilesV, imagePaths: v.optional(v.array(v.string())) },
   handler: async (
     ctx,
-    { instanceId, files },
+    { instanceId, files, imagePaths = [] },
   ): Promise<{ status: "ok"; manifest: AgentManifest; plan: InstallationPlan } | { status: "error"; errorMessage: string }> => {
     const owner = await requireOwner(ctx, instanceId);
     if (!owner.ok) return { status: "error", errorMessage: owner.errorMessage };
     try {
       assertLocalFolderInstallAllowed();
-      const { manifest } = await validatePackage(files);
+      // The browser checked the bytes and shows them itself; nothing is uploaded before the owner confirms.
+      const { manifest } = await validatePackage(files, imagePaths.map((path) => ({ path, sha256: "" })));
       return { status: "ok", manifest, plan: buildInstallationPlan(manifest) };
     } catch (error) {
       return { status: "error", errorMessage: messageOf(error) };
@@ -207,16 +220,18 @@ export const previewLocalFolder = action({
 
 /** Installs the folder's package into the Project's registry (origin `local_folder`) and reconciles the Instance. Activation is a separate step (`addProjectAgent`). */
 export const installLocalFolder = action({
-  args: { instanceId: v.string(), files: packageFilesV },
+  args: { instanceId: v.string(), files: packageFilesV, images: imageRefsV },
   handler: async (
     ctx,
-    { instanceId, files },
+    { instanceId, files, images = [] },
   ): Promise<{ status: "installed"; templateId: string; version: string } | { status: "error"; errorMessage: string }> => {
     const owner = await requireOwner(ctx, instanceId);
     if (!owner.ok) return { status: "error", errorMessage: owner.errorMessage };
     try {
       assertLocalFolderInstallAllowed();
-      const installed = await ctx.runAction(internal.template_install_local.addFromFolder, { projectId: instanceId, files });
+      const installed = await discardingUploads(ctx, instanceId, images, () =>
+        ctx.runAction(internal.template_install_local.addFromFolder, { projectId: instanceId, files, images }),
+      );
       return { status: "installed", templateId: installed.templateId, version: installed.version };
     } catch (error) {
       return { status: "error", errorMessage: messageOf(error) };

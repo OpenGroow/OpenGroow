@@ -150,7 +150,7 @@ describe("project_templates.catalogue (#655)", () => {
   it("shows the machine prerequisites of an installed package, with their instructions link", async () => {
     const t = await seed();
     const folder = join(import.meta.dirname, "..", "..", "..", "fixtures", "packages", "engagement");
-    const base = withFile(readPackageFolder(folder), "package.json", JSON.stringify({ name: "@acme/engagement", version: "0.0.1", openclaw: { claw: "CLAW.md" } }));
+    const base = withFile(readPackageFolder(folder).files, "package.json", JSON.stringify({ name: "@acme/engagement", version: "0.0.1", openclaw: { claw: "CLAW.md" } }));
     const profile = base.find((f) => f.path === "profiles/opengroow.yml")!.content;
     const files = withFile(
       base,

@@ -86,7 +86,7 @@ const PACKAGE_DIR = join(import.meta.dirname, "..", "..", "..", "fixtures", "pac
 
 /** The external package as the hosted deployment accepts it: a public MCP host instead of the development one. */
 function engagementPackage() {
-  const files = readPackageFolder(PACKAGE_DIR);
+  const files = readPackageFolder(PACKAGE_DIR).files;
   const profile = files
     .find((f) => f.path === "profiles/opengroow.yml")!
     .content.replace(/^(\s+)url: http:\/\/host\.docker\.internal:\d+\/mcp$/m, "$1url: https://feed.example.com/mcp")

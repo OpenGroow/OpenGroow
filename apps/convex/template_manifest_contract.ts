@@ -26,3 +26,4 @@ export {
 export { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
 export { templateSupportsAutoPublish } from "@opengroow/agent-templates/review-contract";
 export { filesFromFolder, type FolderEntry } from "@opengroow/agent-templates/folder-files";
+export { RAW_IMAGE_UPLOAD_TYPE, imageDataUrl, resolveImagePath, type PackageImage } from "@opengroow/agent-templates/presentation-image";

@@ -2,6 +2,7 @@ import type { ProjectId } from "@opengroow/agent-templates/registry";
 import type { MutationCtx } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
 import { provisionCurrentTemplate } from "./bundled_recipes.js";
+import type { PackageImageRef } from "./template_image_store.js";
 import {
   findCurrentVersion,
   promoteStagedVersion,
@@ -19,6 +20,7 @@ export async function installTemplatePackage(
   args: {
     projectId: ProjectId;
     files: readonly PackageFile[];
+    images?: readonly PackageImageRef[];
     origin: Doc<"installedTemplates">["origin"];
     gitOrigin?: Doc<"installedTemplates">["gitOrigin"];
     installedBy?: string;

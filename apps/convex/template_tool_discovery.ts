@@ -9,7 +9,7 @@ import { declarationDigests, requiredToolsByServer } from "./mcp_declaration.js"
 import { SETTLED_STATES, type DiscoveryState, type ServerState } from "./mcp_discovery_state.js";
 import { applyOverrides, collectOverrides, type DiscoveredServerTools } from "./mcp_schema_overrides.js";
 import { listMcpTools, McpDiscoveryError, type NativeTool } from "./mcp_tools_list.js";
-import { assertMcpUrlsAllowed, validatePackage, type PackageFile } from "./template_registry_store.js";
+import { assertMcpUrlsAllowed, validatePackage, type PackageImageDigest, type PackageFile } from "./template_registry_store.js";
 
 // Native tool discovery (ADR-094, #273, #268): one policy for every install path and for the refresh. A server is asked
 // for its tools; the answer is a state (`ready`, `credentials_required`, ...) and, when ready, the tools. No mutation can
@@ -133,8 +133,8 @@ const refusal = (outcome: ServerOutcome) =>
  * Template and records the state. A server that is down or answers garbage, or a declared tool it lacks, refuses the
  * install before anything is written, unless `skipUnchanged` and the declaration is unchanged since the last record: saving never fails on that.
  */
-export async function discoverPackageTools(ctx: ActionCtx, projectId: string, files: readonly PackageFile[], options: { skipUnchanged?: boolean } = {}): Promise<PackageDiscovery> {
-  const { manifest, templateId, recipes } = await validatePackage(files);
+export async function discoverPackageTools(ctx: ActionCtx, projectId: string, files: readonly PackageFile[], options: { skipUnchanged?: boolean; images?: readonly PackageImageDigest[] } = {}): Promise<PackageDiscovery> {
+  const { manifest, templateId, recipes } = await validatePackage(files, options.images);
   const digests = await declarationDigests(manifest, files);
   if (digests.size === 0) return { discovered: [], states: [] };
   const known = await ctx.runQuery(internal.mcp_discovery_state.discoveryContext, { instanceId: projectId, templateId });

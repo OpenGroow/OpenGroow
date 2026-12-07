@@ -37,7 +37,7 @@ export function parseMachineToolArgs(argv: readonly string[]): MachineToolArgs {
 
 async function main(args: MachineToolArgs): Promise<number> {
   const folder = resolve(process.env.INIT_CWD ?? process.cwd(), args.folder);
-  const files = Object.fromEntries(readPackageFolder(folder).map((f) => [f.path, f.content]));
+  const files = Object.fromEntries(readPackageFolder(folder).files.map((f) => [f.path, f.content]));
   const converted = clawPackageToTemplate(files);
   if (!converted.ok) {
     console.error(`ERROR ${converted.reason}`);

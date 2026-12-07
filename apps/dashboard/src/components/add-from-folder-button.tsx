@@ -4,14 +4,32 @@ import * as React from "react";
 import { useAction } from "convex/react";
 import { FolderOpen } from "lucide-react";
 import { api } from "@convex/_generated/api";
-import { filesFromFolder, type AgentManifest, type FolderEntry, type InstallationPlan } from "@convex/template_manifest_contract";
+import {
+  filesFromFolder,
+  imageDataUrl,
+  resolveImagePath,
+  type AgentManifest,
+  type FolderEntry,
+  type InstallationPlan,
+  type PackageImage,
+} from "@convex/template_manifest_contract";
 import { Button } from "@/components/ui/button";
 
 export type LocalFolderChoice = {
   manifest: AgentManifest;
   plan: InstallationPlan;
   files: { path: string; content: string }[];
+  /** The package's images, uploaded only once the owner confirms. */
+  images: PackageImage[];
+  /** The Agent's image, inline, for the confirm step. */
+  image?: string;
 };
+
+function agentImageOf(manifest: AgentManifest, images: readonly PackageImage[]): string | undefined {
+  const declared = manifest.image === undefined ? undefined : resolveImagePath("profiles/opengroow.yml", manifest.image);
+  const found = declared?.ok ? images.find((image) => image.path === declared.path) : undefined;
+  return found && imageDataUrl(found);
+}
 
 type AddFromFolderButtonProps = {
   /** The Project's runtime (Instance) id. */
@@ -45,10 +63,10 @@ export function AddFromFolderButton({ instanceId, onChosen, onError }: AddFromFo
         size: file.size,
         arrayBuffer: () => file.arrayBuffer(),
       }));
-      const files = await filesFromFolder(entries);
-      const preview = await previewLocalFolder({ instanceId, files });
+      const { files, images } = await filesFromFolder(entries);
+      const preview = await previewLocalFolder({ instanceId, files, ...(images.length > 0 ? { imagePaths: images.map((i) => i.path) } : {}) });
       if (preview.status === "error") onError(preview.errorMessage);
-      else onChosen({ manifest: preview.manifest, plan: preview.plan, files });
+      else onChosen({ manifest: preview.manifest, plan: preview.plan, files, images, image: agentImageOf(preview.manifest, images) });
     } catch (error) {
       onError(error instanceof Error ? error.message : "Could not read the folder");
     } finally {

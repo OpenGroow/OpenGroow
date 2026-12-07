@@ -14,6 +14,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchGitPackage, type FetchLike, type GitOrigin } from "../src/git-archive.js";
 import type { PackageFile } from "../src/package-folder.js";
+import type { PackageImage } from "../src/presentation-image.js";
+import { runConvex, uploadPackageImages, type ImageRef } from "./upload-images.js";
 
 export const ADD_GIT_ACTION = "template_install_local:addFromGit";
 const USAGE =
@@ -54,23 +56,33 @@ export function buildConvexRunGitArgs(
   files: readonly PackageFile[],
   gitOrigin: GitOrigin,
   convexArgs: readonly string[],
+  images: readonly ImageRef[] = [],
 ): string[] {
-  return ["convex", "run", ADD_GIT_ACTION, JSON.stringify({ projectId, files, gitOrigin }), ...convexArgs];
+  return ["convex", "run", ADD_GIT_ACTION, JSON.stringify({ projectId, files, ...(images.length > 0 ? { images } : {}), gitOrigin }), ...convexArgs];
 }
 
 /** Downloads and verifies the release, then hands it to `run`. Nothing is run when the digest does not match. */
 export async function installFromGit(
   args: TemplateAddGitArgs,
-  deps: { fetch: FetchLike; run: (npxArgs: string[]) => number },
+  deps: {
+    fetch: FetchLike;
+    run: (npxArgs: string[]) => number;
+    /** Sends the package's images ahead of the install; only called when it has some. */
+    upload?: (images: readonly PackageImage[]) => Promise<ImageRef[]>;
+  },
 ): Promise<number> {
-  const { files, gitOrigin } = await fetchGitPackage({ ...args, fetch: deps.fetch });
-  return deps.run(buildConvexRunGitArgs(args.projectId, files, gitOrigin, args.convexArgs));
+  const { files, images, gitOrigin } = await fetchGitPackage({ ...args, fetch: deps.fetch });
+  if (images.length > 0 && !deps.upload) throw new Error("This package has images and no way to upload them was given");
+  const refs = images.length > 0 ? await deps.upload!(images) : [];
+  return deps.run(buildConvexRunGitArgs(args.projectId, files, gitOrigin, args.convexArgs, refs));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../..");
-  installFromGit(parseTemplateAddGitArgs(process.argv.slice(2)), {
+  const parsed = parseTemplateAddGitArgs(process.argv.slice(2));
+  installFromGit(parsed, {
     fetch: (url) => fetch(url),
+    upload: (images) => uploadPackageImages(images, parsed.projectId, parsed.convexArgs, { run: (args) => runConvex(args, repoRoot), fetch }),
     run: (npxArgs) => {
       const result = spawnSync("npx", npxArgs, { cwd: repoRoot, stdio: "inherit" });
       if (result.error) console.error(`Failed to run npx: ${result.error.message}`);

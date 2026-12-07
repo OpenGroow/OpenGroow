@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseArgs, run } from "./cli.js";
+import { addImagesToFolder } from "../../agent-templates/src/__fixtures__/with-images.js";
 
 function runCli(argv: string[], cwd = process.cwd()) {
   const out: string[] = [];
@@ -72,7 +73,7 @@ describe("run", () => {
       cpSync(fixture, dir, { recursive: true });
       const profile = ["schemaVersion: 3", "category: marketing", "mcpServers:", "  - name: opengroow", "    transport: streamable-http", "    internal:", "      tools:", ...tools.map((t) => `        - ${t}`)];
       writeFileSync(join(dir, "profiles/opengroow.yml"), `${profile.join("\n")}\n`);
-      return dir;
+      return addImagesToFolder(dir);
     };
 
     it("accepts the Recipe Generation tools", () => {
@@ -94,6 +95,7 @@ describe("run", () => {
     const generic = () => {
       const dir = join(mkdtempSync(join(tmpdir(), "validator-")), "template");
       cpSync(join(__dirname, "../../agent-templates/src/__fixtures__/claw/generic-sync"), dir, { recursive: true });
+      addImagesToFolder(dir);
       return dir;
     };
 
@@ -115,6 +117,7 @@ describe("run", () => {
     const composing = () => {
       const dir = join(mkdtempSync(join(tmpdir(), "validator-")), "template");
       cpSync(join(__dirname, "../../agent-templates/src/__fixtures__/claw/generic-async"), dir, { recursive: true });
+      addImagesToFolder(dir);
       return dir;
     };
 
@@ -136,6 +139,7 @@ describe("run", () => {
     const overrides = () => {
       const dir = join(mkdtempSync(join(tmpdir(), "validator-")), "template");
       cpSync(join(__dirname, "../../agent-templates/src/__fixtures__/claw/generic-overrides"), dir, { recursive: true });
+      addImagesToFolder(dir);
       return dir;
     };
 

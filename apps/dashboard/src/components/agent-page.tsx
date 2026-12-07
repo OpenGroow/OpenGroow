@@ -25,7 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AgentAvatar } from "@/components/opengroow/agent-avatar";
+import { AgentImage } from "@/src/components/agent-image";
 import { PanelIcon } from "@/components/opengroow/settings-panel";
 import { Card, CardContent } from "@/components/ui/card";
 import { AGENT_STATUS } from "@/components/opengroow/agent-presentation";
@@ -171,6 +171,7 @@ function AgentPageFrame({
 }) {
   const pathname = usePathname();
   const { card } = useAgentCard(instanceId, manifest);
+  const image = useQuery(api.template_images.agentImages, { projectId: instanceId })?.[manifest.id];
   const base = `/projects/${encodeURIComponent(instanceId)}/agents/${encodeURIComponent(manifest.id)}`;
   // Files and Logs read the Agent's workspace, which only an active Agent has.
   const hasWorkspace = card?.status === "active" && card.workspaceKey !== undefined;
@@ -186,7 +187,7 @@ function AgentPageFrame({
       <header className="grid gap-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
-            <AgentAvatar name={manifest.name} category={manifest.category} />
+            <AgentImage src={image} name={manifest.name} category={manifest.category} />
             <div className="grid min-w-0 gap-1">
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="m-0 text-3xl font-bold tracking-tight break-words text-foreground sm:text-4xl">

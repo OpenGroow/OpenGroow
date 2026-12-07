@@ -1,5 +1,6 @@
 import { renameStoredRecipeParameters } from "@opengroow/agent-templates/recipe-file-migration";
 import { computePackageDigest } from "./template_registry_store";
+import { imageDocsOf } from "./template_image_store.js";
 import {
   Migrations,
   runToCompletion,
@@ -504,7 +505,7 @@ export const renameInstalledRecipeParameters = migrations.define({
       }
       updated.push({ path: file.path, content });
     }
-    if (changed) await ctx.db.patch(template._id, { digest: await computePackageDigest(updated) });
+    if (changed) await ctx.db.patch(template._id, { digest: await computePackageDigest(updated, await imageDocsOf(ctx, template._id)) });
   },
 });
 

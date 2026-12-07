@@ -47,7 +47,9 @@ let offers: Array<Record<string, unknown>> = [];
 const checkHubUpdatesMock = vi.fn();
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) =>
-    args[0] === "project_templates.origins"
+    args[0] === "template_images.agentImages"
+      ? {}
+      : args[0] === "project_templates.origins"
       ? installs
       : args[0] === "project_templates.updates"
         ? offers
@@ -65,6 +67,7 @@ vi.mock("@convex/_generated/api", () => ({
       applyUpdate: "project_templates.applyUpdate",
     },
     project_templates_node: { checkHubUpdates: "project_templates_node.checkHubUpdates" },
+    template_images: { agentImages: "template_images.agentImages" },
     template_mcp_overrides: {
       listForTemplate: "template_mcp_overrides.listForTemplate",
       set: "template_mcp_overrides.set",

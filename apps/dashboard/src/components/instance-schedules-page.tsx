@@ -680,13 +680,13 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
                                   {formatSlot(schedule)}
                                 </span>
 
-                                <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-                                  <span
-                                    aria-hidden="true"
-                                    className={cn("size-1.5 rounded-full", paused ? "bg-status-paused" : "bg-tone-green")}
-                                  />
-                                  {paused ? "Paused" : "Active"}
-                                </span>
+                                {/* Active is the normal state and says nothing. */}
+                                {paused ? (
+                                  <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                                    <span aria-hidden="true" className="size-1.5 rounded-full bg-status-paused" />
+                                    Paused
+                                  </span>
+                                ) : null}
                                 {templateOutdated ? (
                                   <StatusBadge tone="warning" label={OUTDATED_SCHEDULE_LABEL} />
                                 ) : null}

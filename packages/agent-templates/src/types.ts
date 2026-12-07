@@ -404,6 +404,8 @@ export type BundledRecipe = {
   technicalRecipe?: Record<string, unknown>;
   instructions: string;
   constraints: string[];
+  /** Package path of the recipe's Presentation image (ADR-096); no part of a Recipe Version. */
+  image?: string;
 };
 
 /** Declares that a creative Mission type is produced by OpenGroow through the server's production tool (ADR-094). */
@@ -720,6 +722,8 @@ export type AgentManifest = {
    * providers (e.g. Strategy's single Mission type).
    */
   contextProviders?: string[];
+  /** The Template's Presentation image (ADR-096), as written: a path relative to `profiles/`. */
+  image?: string;
   requirements?: RequirementField[];
   /**
    * OpenClaw Agent Skills required by this Template. OpenGroow installs each
@@ -965,6 +969,8 @@ export type AgentTemplate = {
    * the Agent workspace: the Agent reads only the recipe chosen for a Mission.
    */
   recipes?: BundledRecipe[];
+  /** Package path of the Template's Presentation image, resolved from `manifest.image` (ADR-096). */
+  image?: string;
   /**
    * Per-mission instruction files, keyed by mission type. Populated by
    * codegen from `missionTypes[].agentsMd` entries in the manifest.

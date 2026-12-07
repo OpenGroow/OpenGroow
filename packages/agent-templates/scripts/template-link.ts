@@ -10,12 +10,12 @@
  * development only, like `template:add` (it runs an internal Convex action
  * with the deployment's admin credentials). Stop with Ctrl-C.
  */
-import { spawn } from "node:child_process";
 import { watch } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPackageFolder } from "../src/package-folder.js";
 import { buildConvexRunArgs, parseTemplateAddArgs } from "./template-add.js";
+import { runConvex, uploadPackageImages } from "./upload-images.js";
 
 export const LINK_ACTION = "template_install_local:linkFromFolder";
 export const LINK_USAGE = "Usage: template:link <folder> --project <projectId> [-- <convex run flags>]";
@@ -92,21 +92,6 @@ function templateIdOf(stdout: string): string | undefined {
   }
 }
 
-function runConvex(args: string[], cwd: string): Promise<{ status: number; stdout: string; output: string }> {
-  return new Promise((resolvePromise) => {
-    const child = spawn("npx", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
-    let stdout = "";
-    let output = "";
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-      output += chunk;
-    });
-    child.stderr.on("data", (chunk) => (output += chunk));
-    child.on("error", (error) => resolvePromise({ status: 1, stdout, output: `Failed to run npx: ${error.message}` }));
-    child.on("close", (status) => resolvePromise({ status: status ?? 1, stdout, output }));
-  });
-}
-
 function main(): void {
   const { folder, projectId, convexArgs } = parseTemplateAddArgs(process.argv.slice(2), LINK_USAGE);
   const root = resolve(process.env.INIT_CWD ?? process.cwd(), folder);
@@ -116,11 +101,9 @@ function main(): void {
   const loop = createSyncLoop(async () => {
     const stamp = new Date().toLocaleTimeString();
     try {
-      const files = readPackageFolder(root);
-      const { status, stdout, output } = await runConvex(
-        buildConvexRunArgs(projectId, files, convexArgs, LINK_ACTION),
-        repoRoot,
-      );
+      const { files, images } = readPackageFolder(root);
+      const refs = await uploadPackageImages(images, projectId, convexArgs, { run: (args) => runConvex(args, repoRoot), fetch });
+      const { status, stdout, output } = await runConvex(buildConvexRunArgs(projectId, files, convexArgs, LINK_ACTION, refs), repoRoot);
       if (status === 0) {
         console.log(`[${stamp}] linked ${root}\n${output.trim()}`);
         const warning = linkWarning(stdout, linkedTemplateId);

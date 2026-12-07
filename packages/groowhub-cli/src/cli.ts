@@ -1,5 +1,6 @@
 /**
  * `groowhub validate template <folder> [--tag <name>@<version>]`
+ * `groowhub describe <archive.tgz>`
  * `groowhub validate index <index.json> [--kind publisher]`
  * `groowhub validate publisher <folder>` / `validate analytics <folder>`
  * `groowhub pack publisher <folder> --out <dir> [--index <publishers.json>]` / `pack analytics` (`analytics.json`)
@@ -17,9 +18,11 @@ import { parseHubIndex, parseHubPackageIndex } from "../../agent-templates/src/h
 import { validatePackageFolder } from "../../agent-templates/src/validate-package.js";
 import { checkPublisherFolder, packPublisher } from "./publisher.js";
 import { checkAnalyticsFolder, packAnalytics } from "./analytics.js";
+import { describeArchive } from "./describe.js";
 
 const USAGE = `Usage:
   groowhub validate template <folder> [--tag <name>@<version>]
+  groowhub describe <archive.tgz>
   groowhub validate index <index.json> [--kind publisher|analytics]
   groowhub validate publisher <folder>
   groowhub validate analytics <folder>
@@ -28,6 +31,7 @@ const USAGE = `Usage:
 
 export type Command =
   | { command: "validate-template"; folder: string; tag?: string }
+  | { command: "describe"; file: string }
   | { command: "validate-index"; file: string; kind: "template" | "publisher" | "analytics" }
   | { command: "validate-publisher"; folder: string }
   | { command: "validate-analytics"; folder: string }
@@ -51,6 +55,11 @@ function flags(rest: readonly string[], names: readonly string[]): { positional:
 
 export function parseArgs(argv: readonly string[]): Command {
   const [verb, noun, ...rest] = argv;
+  if (verb === "describe") {
+    const { positional } = flags(argv.slice(1), []);
+    if (!positional[0]) throw new Error(`${USAGE}\n\nmissing <archive.tgz>`);
+    return { command: "describe", file: positional[0] };
+  }
   if (verb === "validate" && noun === "template") {
     const { positional, values } = flags(rest, ["--tag"]);
     if (!positional[0]) throw new Error(`${USAGE}\n\nmissing <folder>`);
@@ -95,9 +104,23 @@ export function run(
     return 1;
   }
 
+  if (parsed.command === "describe") {
+    try {
+      io.log(JSON.stringify(describeArchive(resolve(io.cwd, parsed.file)), null, 2));
+      return 0;
+    } catch (error) {
+      io.error(`ERROR ${parsed.file}: ${error instanceof Error ? error.message : error}`);
+      return 1;
+    }
+  }
+
   if (parsed.command === "validate-template") {
-    const result = validatePackageFolder(resolve(io.cwd, parsed.folder), parsed.tag ? { tag: parsed.tag } : {});
-    if (result.ok) io.log(`OK ${result.id}@${result.version}`);
+    const { tag } = parsed;
+    const result = validatePackageFolder(resolve(io.cwd, parsed.folder), tag ? { tag } : {});
+    if (result.ok) {
+      for (const warning of result.warnings ?? []) io.error(`WARNING ${parsed.folder}: ${warning}`);
+      io.log(`OK ${result.id}@${result.version}`);
+    }
     else for (const error of result.errors) io.error(`ERROR ${parsed.folder}: ${error}`);
     return result.ok ? 0 : 1;
   }
