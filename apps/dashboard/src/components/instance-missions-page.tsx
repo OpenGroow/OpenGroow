@@ -50,6 +50,7 @@ export function InstanceMissionsPage({ params }: Props) {
 export function InstanceMissionsContent({ instanceId }: { instanceId: string }) {
   const { manifests, loading: manifestsLoading } = useProjectManifests(instanceId);
   const agents = useQuery(api.project_agents.listByInstance, { instanceId });
+  const agentImages = useQuery(api.template_images.agentImages, { projectId: instanceId });
   const missions = useQuery(api.missions.listActiveByInstance, { instanceId });
   const {
     results: doneMissions,
@@ -138,6 +139,17 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
     setSelected((prev) => {
       const next = new Set(prev);
       if (!next.delete(missionId)) next.add(missionId);
+      return next;
+    });
+  }
+
+  function selectMany(missionIds: string[], checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of missionIds) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
       return next;
     });
   }
@@ -446,13 +458,14 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
         ) : (
           <MissionKanbanBoard
             missions={missions}
+            agents={new Map(manifests.map((m) => [m.id, { name: m.name, category: m.category, image: agentImages?.[m.id] }]))}
             projectId={instanceId}
             doneMissions={doneMissions}
             doneStatus={doneStatus}
             onLoadMoreDone={() => loadMoreDone(DONE_PAGE_SIZE)}
             query={query}
             sort={sort}
-            selection={selecting ? { selected, onToggle: toggleSelected } : undefined}
+            selection={selecting ? { selected, onToggle: toggleSelected, onSelectMany: selectMany } : undefined}
           />
         )}
       </section>

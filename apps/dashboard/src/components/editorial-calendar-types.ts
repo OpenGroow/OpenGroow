@@ -14,7 +14,11 @@ export type CalendarItem = {
   publishTargets: string[];
   targets?: CalendarTarget[];
   plan: { periodStart: string; periodEnd: string } | null;
+  templateId?: string;
 };
+
+/** How a calendar entry identifies the Agent producing its content. */
+export type CalendarAgent = { name: string; category?: string; image?: string };
 
 export type MonthKey = { year: number; month: number }; // month: 0-11
 

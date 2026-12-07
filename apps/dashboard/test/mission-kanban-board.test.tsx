@@ -19,6 +19,7 @@ vi.mock("next/link", () => ({
 
 type Mission = {
   _id: string;
+  templateId: string;
   type: string;
   status: "todo" | "doing" | "blocked" | "to_validate" | "approved" | "done" | "failed" | "cancelled";
   updatedAt: number;
@@ -52,6 +53,7 @@ function makeMission(overrides: Partial<Mission> = {}): Mission {
     type: "create_article",
     status: "todo",
     updatedAt: Date.now(),
+    templateId: "@example/images",
     ...overrides,
   };
 }
@@ -81,14 +83,25 @@ describe("MissionKanbanBoard", () => {
   }
 
   describe("selection mode", () => {
-    async function renderSelecting(missions: Mission[], onToggle = vi.fn()) {
+    async function renderSelecting(missions: Mission[], onToggle = vi.fn(), onSelectMany = vi.fn()) {
       await act(async () => {
         root.render(
-          <MissionKanbanBoard missions={missions} projectId="proj-1" selection={{ selected: new Set(["m-todo"]), onToggle }} />,
+          <MissionKanbanBoard missions={missions} projectId="proj-1" selection={{ selected: new Set(["m-todo"]), onToggle, onSelectMany }} />,
         );
       });
       return onToggle;
     }
+
+    it("selects a whole column from its header, including Missions behind Load more", async () => {
+      const onSelectMany = vi.fn();
+      const ids = Array.from({ length: 7 }, (_, i) => `m-${i}`);
+      await renderSelecting(ids.map((_id) => makeMission({ _id, status: "todo" })), vi.fn(), onSelectMany);
+      vi.stubGlobal("PointerEvent", MouseEvent); // jsdom has none; the checkbox dispatches one on click
+      await act(async () => document.body.querySelector<HTMLElement>('[aria-label="Select all To do missions"]')!.click());
+      vi.unstubAllGlobals();
+      expect(onSelectMany.mock.calls[0]![0]).toHaveLength(7);
+      expect(onSelectMany.mock.calls[0]![1]).toBe(true);
+    });
 
     it("shows no checkbox outside selection mode", async () => {
       await render([makeMission({ _id: "m-todo", status: "todo" })]);
@@ -97,7 +110,7 @@ describe("MissionKanbanBoard", () => {
 
     it("shows a checkbox per card, checked for the selected ones", async () => {
       await renderSelecting([makeMission({ _id: "m-todo", status: "todo" }), makeMission({ _id: "m-other", status: "todo" })]);
-      const boxes = [...document.body.querySelectorAll('[role="checkbox"]')];
+      const boxes = [...document.body.querySelectorAll('[data-mission] [role="checkbox"]')];
       expect(boxes.map((b) => b.getAttribute("aria-checked"))).toEqual(["true", "false"]);
     });
 
@@ -112,7 +125,7 @@ describe("MissionKanbanBoard", () => {
 
     it("does not let a Mission with a Run in flight be selected", async () => {
       const onToggle = await renderSelecting([makeMission({ _id: "m-run", status: "doing" })]);
-      expect(document.body.querySelector('[role="checkbox"]')?.hasAttribute("data-disabled")).toBe(true);
+      expect(document.body.querySelector('[data-mission] [role="checkbox"]')?.hasAttribute("data-disabled")).toBe(true);
       await act(async () => {
         document.body.querySelector<HTMLAnchorElement>('a[href*="/missions/m-run"]')!.click();
       });
@@ -120,15 +133,36 @@ describe("MissionKanbanBoard", () => {
     });
   });
 
-  it("renders all 6 column headers", async () => {
+  it("identifies the Mission's Agent by its image, and shows none for an unknown Agent", async () => {
+    await act(async () => {
+      root.render(
+        <MissionKanbanBoard
+          projectId="proj-1"
+          missions={[makeMission({ _id: "m-known" }), makeMission({ _id: "m-unknown", templateId: "@example/gone" })]}
+          agents={new Map([["@example/images", { name: "Image Agent", image: "https://example.test/agent.webp" }]])}
+        />,
+      );
+    });
+    const known = document.querySelector('[data-mission="m-known"] [data-mission-agent]');
+    expect(known?.getAttribute("title")).toBe("Image Agent");
+    expect(known?.querySelector("img")?.getAttribute("src")).toBe("https://example.test/agent.webp");
+    expect(document.querySelector('[data-mission="m-unknown"] [data-mission-agent]')).toBeNull();
+  });
+
+  it("renders every column header, except Blocked while no Mission is blocked", async () => {
     await render([]);
     const text = document.body.textContent ?? "";
     expect(text).toContain("To do");
     expect(text).toContain("In progress");
-    expect(text).toContain("Blocked");
+    expect(text).not.toContain("Blocked");
     expect(text).toContain("To validate");
     expect(text).toContain("To publish");
     expect(text).toContain("Done");
+  });
+
+  it("shows the Blocked column once a Mission is blocked", async () => {
+    await render([makeMission({ status: "blocked" })]);
+    expect(document.querySelector("[data-column='blocked']")).not.toBeNull();
   });
 
   it("places a todo mission in the 'To do' column", async () => {
@@ -269,7 +303,7 @@ describe("MissionKanbanBoard", () => {
   it("renders empty-state text for columns with no missions", async () => {
     await render([]);
     const cols = document.body.querySelectorAll("[data-column]");
-    expect(cols.length).toBe(6);
+    expect(cols.length).toBe(5);
   });
 
   it.each([
