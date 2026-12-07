@@ -540,7 +540,7 @@ describe("InstanceAgentsContent", () => {
     }
   });
 
-  it("shows a status badge and no category tag on the card", async () => {
+  it("shows no category tag, and no status badge on an active Agent", async () => {
     const helloManifest = manifestFixture("hello");
     if (!helloManifest) throw new Error("Hello template not found");
     useQueryMock.mockReturnValue([
@@ -551,7 +551,15 @@ describe("InstanceAgentsContent", () => {
 
     const card = document.querySelector('[data-slot="agent-card"]');
     expect(card?.textContent).not.toContain("Zzz-category");
-    expect(card?.querySelector('[data-slot="status-badge"]')?.textContent).toContain("Active");
+    expect(card?.querySelector('[data-slot="status-badge"]')).toBeNull();
+  });
+
+  it("shows the status badge of an Agent that is not active", async () => {
+    useQueryMock.mockReturnValue([{ templateId: "@opengroow/hello", status: "inactive", mcpServerKeys: [] }]);
+
+    await renderPage([manifestFixture("hello")!]);
+
+    expect(document.querySelector('[data-slot="agent-card"] [data-slot="status-badge"]')?.textContent).toContain("Inactive");
   });
 
   it("filters the cards by status", async () => {

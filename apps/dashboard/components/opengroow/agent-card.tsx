@@ -50,10 +50,12 @@ export function AgentCard({ card, image, instanceId, runtimeError, onActivate }:
           category={manifest.category}
           className="size-full rounded-none text-3xl sm:size-full sm:rounded-none sm:text-4xl"
         />
-        {/* A solid backing keeps the badge readable on any image. */}
-        <span className="absolute top-2 right-2 rounded-full bg-background/80 backdrop-blur-sm">
-          <StatusBadge tone={indicator.tone} label={indicator.label} />
-        </span>
+        {/* Active is the normal state and says nothing; a solid backing keeps any other badge readable on an image. */}
+        {status !== "active" && (
+          <span className="absolute top-2 right-2 rounded-full bg-background/80 backdrop-blur-sm">
+            <StatusBadge tone={indicator.tone} label={indicator.label} />
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-1 border-t border-border p-3">
