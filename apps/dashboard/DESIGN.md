@@ -94,7 +94,7 @@ These are inspirations, not copied proprietary assets or brand identities.
 
 - `Card` is the only panel: `rounded-2xl`, neutral surface, a 1px neutral ring, no shadow and no coloured border. Panels, list rows and sections use it; do not rebuild `rounded border bg-*` containers by hand. Avoid cards nested three levels deep.
 - **Agent card** (reference: Agents page): initials avatar, name and a small `StatusBadge` on the first row; a short description on 2 lines at most; the action at the bottom right. All cards in a grid keep the same height whatever the state. An active Agent's whole card is the link to its page (the name is a stretched link), so it has no Open button; inactive Agents keep `Activate` / `Retry`.
-- **Avatar**: no per-agent icon. Show 1-2 initials in upper case on a tone chosen by the Template category (marketing -> violet, social -> green, system -> cyan, anything else -> slate). Do not assign unique decorative icons or random colours to individual agents or jobs.
+- **Avatar**: a Template's Presentation image (ADR-096, `src/components/agent-image.tsx`) on the Agent page and in the Add Agent dialog. Without one: no per-agent icon. Show 1-2 initials in upper case on a tone chosen by the Template category (marketing -> violet, social -> green, system -> cyan, anything else -> slate). Do not assign unique decorative icons or random colours to individual agents or jobs.
 - **Category** appears as a filter, not as a tag on each card. Catalogue cards use a short description; detail pages keep the full one.
 - Aggregates use `StatTile` and only when backed by real data.
 

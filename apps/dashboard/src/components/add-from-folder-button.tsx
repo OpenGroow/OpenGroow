@@ -6,7 +6,7 @@ import { FolderOpen } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import {
   filesFromFolder,
-  readImage,
+  imageDataUrl,
   resolveImagePath,
   type AgentManifest,
   type FolderEntry,
@@ -25,17 +25,10 @@ export type LocalFolderChoice = {
   image?: string;
 };
 
-function dataUrlOf({ path, bytes }: PackageImage): string | undefined {
-  const read = readImage(path, bytes);
-  if (!read.ok) return undefined;
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
-  return `data:image/${read.image.format};base64,${btoa(binary)}`;
-}
-
 function agentImageOf(manifest: AgentManifest, images: readonly PackageImage[]): string | undefined {
   const declared = manifest.image === undefined ? undefined : resolveImagePath("profiles/opengroow.yml", manifest.image);
   const found = declared?.ok ? images.find((image) => image.path === declared.path) : undefined;
-  return found && dataUrlOf(found);
+  return found && imageDataUrl(found);
 }
 
 type AddFromFolderButtonProps = {

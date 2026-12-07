@@ -37,7 +37,7 @@ vi.mock("convex/react", () => ({
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    template_images: { agentImages: "template_images.agentImages", uploadUrl: "template_images.uploadUrl", claim: "template_images.claim" },
+    template_images: { agentImages: "template_images.agentImages", uploadUrl: "template_images.uploadUrl", claim: "template_images.claim", discard: "template_images.discard" },
     project_templates: {
       listForProject: "project_templates.listForProject",
       getForProject: "project_templates.getForProject",
@@ -434,7 +434,7 @@ describe("InstanceAgentsContent", () => {
       },
     ]);
     useMutationMock.mockImplementation((mutation: string) => {
-      if (mutation === "project_templates.applyUpdate" || mutation === "template_images.uploadUrl") return vi.fn();
+      if (mutation === "project_templates.applyUpdate" || mutation.startsWith("template_images.")) return vi.fn();
       throw new Error(`Unexpected mutation: ${mutation}`);
     });
     useActionMock.mockImplementation((action: string) => {

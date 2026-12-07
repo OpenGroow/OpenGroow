@@ -8,6 +8,7 @@ import { BookOpen } from "lucide-react";
 import { SearchField } from "@/components/opengroow/filter-bar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { RecipeTarget } from "@/src/lib/production-recipe-form";
 import { recipeOriginLabel, type RecipeOrigin } from "@/src/lib/recipe-origin";
@@ -36,7 +37,7 @@ const hueOf = (id: string): number => [...id].reduce((hash, char) => (hash * 31 
 export function RecipeCover({ recipeId, imageUrl, className }: { recipeId: string; imageUrl?: string; className?: string }) {
   const [failed, setFailed] = React.useState<string | null>(null);
   if (imageUrl && failed !== imageUrl) {
-    return <img data-testid="recipe-image" src={imageUrl} alt="" onError={() => setFailed(imageUrl)} className={`object-cover ${className ?? ""}`} />;
+    return <img data-testid="recipe-image" src={imageUrl} alt="" onError={() => setFailed(imageUrl)} className={cn("object-cover", className)} />;
   }
   const hue = hueOf(recipeId);
   return (

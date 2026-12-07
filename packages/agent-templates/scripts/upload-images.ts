@@ -33,17 +33,24 @@ export async function uploadPackageImages(
   deps: UploadDeps,
 ): Promise<ImageRef[]> {
   const refs: ImageRef[] = [];
+  const convexRun = (name: string, args: object) => deps.run(["convex", "run", name, JSON.stringify(args), ...convexArgs]);
   for (const { path, bytes } of images) {
     const call = async <R>(name: string, args: object): Promise<R> => {
-      const { status, stdout, output } = await deps.run(["convex", "run", name, JSON.stringify(args), ...convexArgs]);
+      const { status, stdout, output } = await convexRun(name, args);
       if (status !== 0) throw new Error(`Could not upload ${path}: ${output.trim()}`);
       return JSON.parse(stdout) as R;
     };
-    const url = await call<string>("template_images:scriptUploadUrl", {});
-    const response = await deps.fetch(url, { method: "POST", headers: { "Content-Type": RAW_IMAGE_UPLOAD_TYPE }, body: new Uint8Array(bytes) });
-    if (!response.ok) throw new Error(`Could not upload ${path}: HTTP ${response.status}`);
-    const { storageId } = (await response.json()) as { storageId: string };
-    refs.push(await call<ImageRef>("template_images:scriptClaim", { projectId, path, storageId }));
+    try {
+      const url = await call<string>("template_images:scriptUploadUrl", {});
+      const response = await deps.fetch(url, { method: "POST", headers: { "Content-Type": RAW_IMAGE_UPLOAD_TYPE }, body: new Uint8Array(bytes) });
+      if (!response.ok) throw new Error(`Could not upload ${path}: HTTP ${response.status}`);
+      const { storageId } = (await response.json()) as { storageId: string };
+      refs.push(await call<ImageRef>("template_images:scriptClaim", { projectId, path, storageId }));
+    } catch (error) {
+      // The package is refused: nothing will take the earlier uploads.
+      if (refs.length > 0) await convexRun("template_images:discardUploads", { projectId, storageIds: refs.map((r) => r.storageId) });
+      throw error;
+    }
   }
   return refs;
 }

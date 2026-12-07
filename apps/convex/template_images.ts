@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { AGENT_IMAGE_OWNER, RAW_IMAGE_UPLOAD_TYPE, readImage, type PackageImage } from "@opengroow/agent-templates/presentation-image";
-import { action, internalAction, internalMutation, mutation, query, type ActionCtx } from "./_generated/server.js";
+import { action, internalAction, internalMutation, mutation, query, type ActionCtx, type MutationCtx } from "./_generated/server.js";
 import type { Id } from "./_generated/dataModel.js";
 import { internal } from "./_generated/api.js";
 import { canReadInstance } from "./project_agents.js";
@@ -30,7 +30,13 @@ async function stageImage(ctx: ActionCtx, projectId: string, { path, bytes }: Pa
   const copy = new Uint8Array(bytes).buffer;
   const sha256 = hex(await crypto.subtle.digest("SHA-256", copy));
   const storageId = await ctx.storage.store(new Blob([copy], { type: `image/${read.image.format}` }));
-  await ctx.runMutation(internal.template_images.recordUpload, { projectId, storageId, sha256 });
+  try {
+    await ctx.runMutation(internal.template_images.recordUpload, { projectId, storageId, sha256 });
+  } catch (error) {
+    // Without its pending row nothing would ever delete the blob.
+    await ctx.storage.delete(storageId);
+    throw error;
+  }
   return { path, storageId, sha256 };
 }
 
@@ -70,15 +76,27 @@ export const recordUpload = internalMutation({
   },
 });
 
+async function discardPending(ctx: MutationCtx, projectId: string, storageIds: readonly Id<"_storage">[]): Promise<void> {
+  for (const storageId of storageIds) {
+    const pending = await pendingUpload(ctx, storageId);
+    if (!pending || pending.projectId !== projectId) continue;
+    await ctx.db.delete(pending._id);
+    await ctx.storage.delete(storageId);
+  }
+}
+
 export const discardUploads = internalMutation({
   args: { projectId: v.string(), storageIds: v.array(v.id("_storage")) },
-  handler: async (ctx, { projectId, storageIds }) => {
-    for (const storageId of storageIds) {
-      const pending = await pendingUpload(ctx, storageId);
-      if (!pending || pending.projectId !== projectId) continue;
-      await ctx.db.delete(pending._id);
-      await ctx.storage.delete(storageId);
-    }
+  handler: (ctx, { projectId, storageIds }) => discardPending(ctx, projectId, storageIds),
+});
+
+/** For the dashboard, when a later image of the same folder is refused. */
+export const discard = mutation({
+  args: { instanceId: v.string(), storageIds: v.array(v.id("_storage")) },
+  handler: async (ctx, { instanceId, storageIds }) => {
+    assertLocalFolderInstallAllowed();
+    if (!(await canReadInstance(ctx, instanceId))) throw new Error("Project not found or not accessible");
+    await discardPending(ctx, instanceId, storageIds);
   },
 });
 
@@ -151,8 +169,6 @@ export const agentImages = query({
 // ─── Cleanup of interrupted installations ──────────────────────────────────
 
 const SWEEP_BATCH = 100;
-/** How far back the sweep looks for raw uploads: past this, every earlier run has seen them. */
-const RAW_UPLOAD_WINDOW_MS = 7 * ABANDONED_AFTER_MS;
 
 export const isAbandonedRawUpload = (file: { contentType?: string; _creationTime: number }, now: number) =>
   file.contentType === RAW_IMAGE_UPLOAD_TYPE && file._creationTime < now - ABANDONED_AFTER_MS;
@@ -171,7 +187,7 @@ export const sweep = internalMutation({
     // Uploaded and never claimed.
     const page = await ctx.db.system
       .query("_storage")
-      .withIndex("by_creation_time", (q) => q.gt("_creationTime", now - RAW_UPLOAD_WINDOW_MS).lt("_creationTime", cutoff))
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
       .paginate({ numItems: SWEEP_BATCH, cursor: args.cursor ?? null });
     for (const file of page.page) if (isAbandonedRawUpload(file, now)) await ctx.storage.delete(file._id);
     if (!page.isDone || pending.length === SWEEP_BATCH) {

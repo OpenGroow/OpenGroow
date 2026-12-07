@@ -20,7 +20,7 @@ export type PresentationImage = { path: string; owners: string[] };
 export const AGENT_IMAGE_OWNER = "agent";
 export const recipeImageOwner = (missionType: string, recipeId: string) => `recipe:${missionType}/${recipeId}`;
 
-/** Where an image may not live: both folders are copied into the Instance. */
+/** Where an image may not live: both folders are copied to the Agent. */
 const COPIED_FOLDERS = ["workspace/", "plugins/"];
 /** An image path never names one of the package's text documents. */
 const TEXT_EXTENSIONS = /\.(ya?ml|json|md)$/i;
@@ -42,7 +42,7 @@ export function resolveImagePath(declaringPath: string, image: unknown): { ok: t
   const path = segments.join("/");
   if (path === "" || TEXT_EXTENSIONS.test(path)) return refuse(`${shown} does not name an image file`);
   const copied = COPIED_FOLDERS.find((folder) => path.startsWith(folder));
-  if (copied !== undefined) return refuse(`${shown} may not be in ${copied}, which is copied into the Agent's Instance`);
+  if (copied !== undefined) return refuse(`${shown} may not be in ${copied}, which is copied to the Agent`);
   return { ok: true, path };
 }
 
@@ -119,4 +119,12 @@ export function presentationImagesProblem(template: Pick<AgentTemplate, "image" 
   }
   const [extra] = given;
   return extra === undefined ? undefined : `${extra} is a binary file no "image" declares`;
+}
+
+/** The image inline, for a preview of a package that is not installed; undefined when the bytes are not an accepted image. */
+export function imageDataUrl({ path, bytes }: PackageImage): string | undefined {
+  const read = readImage(path, bytes);
+  if (!read.ok) return undefined;
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+  return `data:image/${read.image.format};base64,${btoa(binary)}`;
 }

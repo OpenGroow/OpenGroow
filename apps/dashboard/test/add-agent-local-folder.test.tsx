@@ -36,7 +36,7 @@ vi.mock("convex/react", () => ({
 vi.mock("@convex/_generated/api", () => ({
   api: {
     project_templates: { catalogue: "project_templates.catalogue" },
-    template_images: { agentImages: "template_images.agentImages", uploadUrl: "template_images.uploadUrl", claim: "template_images.claim" },
+    template_images: { agentImages: "template_images.agentImages", uploadUrl: "template_images.uploadUrl", claim: "template_images.claim", discard: "template_images.discard" },
     project_templates_node: {
       hubCatalogue: "project_templates_node.hubCatalogue",
       previewHubTemplate: "project_templates_node.previewHubTemplate",

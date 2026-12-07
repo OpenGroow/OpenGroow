@@ -4,7 +4,7 @@ import { action } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { v } from "convex/values";
 import { clawPackageToTemplate } from "@opengroow/agent-templates";
-import { presentationImagesProblem, readImage, type PackageImage } from "@opengroow/agent-templates/presentation-image";
+import { presentationImagesProblem, imageDataUrl, type PackageImage } from "@opengroow/agent-templates/presentation-image";
 import type { AgentManifest } from "@opengroow/agent-templates/types";
 import { buildInstallationPlan, type InstallationPlan } from "@opengroow/agent-templates/installation-plan";
 import { assetField, fetchGitPackage, type GitOrigin } from "@opengroow/agent-templates/git-archive";
@@ -99,9 +99,7 @@ async function requireOwner(ctx: Parameters<typeof requireAuthenticatedUser>[0],
 /** The Agent's image of a verified download, inline: nothing is stored by a preview. */
 function agentImageDataUrl(images: readonly PackageImage[], path: string | undefined): string | undefined {
   const image = images.find((candidate) => candidate.path === path);
-  if (!image) return undefined;
-  const read = readImage(image.path, image.bytes);
-  return read.ok ? `data:image/${read.image.format};base64,${Buffer.from(image.bytes).toString("base64")}` : undefined;
+  return image && imageDataUrl(image);
 }
 
 /**

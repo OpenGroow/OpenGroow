@@ -1,6 +1,6 @@
 # ADR-096: Presentation images are package binaries, kept in file storage
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

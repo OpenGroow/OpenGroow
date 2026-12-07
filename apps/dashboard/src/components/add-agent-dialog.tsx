@@ -50,6 +50,7 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
   const agentImages = useQuery(api.template_images.agentImages, open ? { projectId } : "skip");
   const imageUploadUrl = useMutation(api.template_images.uploadUrl);
   const claimImage = useAction(api.template_images.claim);
+  const discardImages = useMutation(api.template_images.discard);
 
   const [chosenId, setChosenId] = React.useState<string | null>(null);
   const [hub, setHub] = React.useState<HubCatalogue | undefined>(undefined);
@@ -118,12 +119,18 @@ export function AddAgentDialog({ projectId, instanceId, selfHost = false, open, 
   /** Sends each image ahead of the install, which only carries its reference (ADR-096). */
   async function uploadImages(runtimeId: string, images: readonly PackageImage[]) {
     const refs = [];
-    for (const { path, bytes } of images) {
-      const url = await imageUploadUrl({ instanceId: runtimeId });
-      const response = await fetch(url, { method: "POST", headers: { "Content-Type": RAW_IMAGE_UPLOAD_TYPE }, body: new Uint8Array(bytes) });
-      if (!response.ok) throw new Error(`Could not upload ${path}`);
-      const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
-      refs.push(await claimImage({ instanceId: runtimeId, path, storageId }));
+    try {
+      for (const { path, bytes } of images) {
+        const url = await imageUploadUrl({ instanceId: runtimeId });
+        const response = await fetch(url, { method: "POST", headers: { "Content-Type": RAW_IMAGE_UPLOAD_TYPE }, body: new Uint8Array(bytes) });
+        if (!response.ok) throw new Error(`Could not upload ${path}`);
+        const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
+        refs.push(await claimImage({ instanceId: runtimeId, path, storageId }));
+      }
+    } catch (error) {
+      // The folder is refused: nothing will take the earlier uploads.
+      if (refs.length > 0) await discardImages({ instanceId: runtimeId, storageIds: refs.map((r) => r.storageId) });
+      throw error;
     }
     return refs;
   }
