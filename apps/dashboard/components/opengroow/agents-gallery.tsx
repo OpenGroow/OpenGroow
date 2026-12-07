@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
 import { Bot, CheckCircle2, Loader2, Plus } from "lucide-react";
 
 import { AgentCard } from "@/components/opengroow/agent-card";
@@ -36,6 +38,7 @@ export function AgentsGallery({
   headerActions,
   notice,
 }: AgentsGalleryProps) {
+  const images = useQuery(api.template_images.agentImages, { projectId: instanceId });
   // UI-only filtering of the cards already on the page.
   const [filter, setFilter] = React.useState<string>("all");
   const [query, setQuery] = React.useState("");
@@ -121,6 +124,7 @@ export function AgentsGallery({
                 <AgentCard
                   key={card.templateId}
                   card={card}
+                  image={images?.[card.templateId]}
                   instanceId={instanceId}
                   runtimeError={runtimeErrors[card.templateId]}
                   onActivate={() => onActivate(card)}

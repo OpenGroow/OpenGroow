@@ -484,6 +484,19 @@ describe("InstanceAgentsContent", () => {
     });
   });
 
+  it("shows the Template's Presentation image on its card", async () => {
+    const helloManifest = manifestFixture("hello")!;
+    useQueryMock.mockImplementation((query: string) =>
+      query === "template_images.agentImages"
+        ? { "@opengroow/hello": "https://files.example.com/hello" }
+        : [{ templateId: "@opengroow/hello", status: "active", workspaceKey: "ws-hello", mcpServerKeys: [] }],
+    );
+
+    await renderPage([helloManifest]);
+
+    expect(document.querySelector<HTMLImageElement>('[data-slot="agent-card"] [data-slot="agent-image"]')?.src).toBe("https://files.example.com/hello");
+  });
+
   it("makes an active Agent's whole card a link to its page, with no Open button", async () => {
     const helloManifest = manifestFixture("hello");
     if (!helloManifest) throw new Error("Hello template not found");

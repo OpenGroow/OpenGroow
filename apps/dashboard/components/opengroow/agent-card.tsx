@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { AgentAvatar } from "@/components/opengroow/agent-avatar";
+import { AgentImage } from "@/src/components/agent-image";
 import { AGENT_STATUS, agentShortDescription } from "@/components/opengroow/agent-presentation";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,8 @@ import type { AgentCardState } from "@/src/utils/merge-agent-states";
 
 type AgentCardProps = {
   card: AgentCardState;
+  /** The Template's Presentation image (ADR-096), when it has one. */
+  image?: string;
   instanceId: string;
   runtimeError: string | undefined;
   onActivate: () => void;
@@ -18,7 +20,7 @@ type AgentCardProps = {
  * Lightweight Agent card (DESIGN.md): name, short function and state. Run
  * counts and settings live on the Agent's own page.
  */
-export function AgentCard({ card, instanceId, runtimeError, onActivate }: AgentCardProps) {
+export function AgentCard({ card, image, instanceId, runtimeError, onActivate }: AgentCardProps) {
   const { manifest, status, errorMessage, errorLink } = card;
   const displayedError = runtimeError ?? (status === "error" ? errorMessage : undefined);
   // errorLink (Config Completeness, issue #320) only makes sense alongside
@@ -41,7 +43,7 @@ export function AgentCard({ card, instanceId, runtimeError, onActivate }: AgentC
       )}
     >
       <div className="flex flex-1 items-stretch gap-4 px-5 sm:gap-5">
-        <AgentAvatar name={manifest.name} category={manifest.category} className="self-start" />
+        <AgentImage src={image} name={manifest.name} category={manifest.category} className="self-start" />
         {/* Name | badge on the first row, description | action on the second:
             the action sits at the card's bottom-right, and every card keeps
             the same height whatever the Agent's state. */}
