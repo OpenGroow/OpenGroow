@@ -1,28 +1,31 @@
-# ADR-095: A manual Source submission starts URL ingestion without a Social Engagement Mission
+# ADR-095: A manual Source submission starts URL ingestion, and an Enrichment Agent analyses publications
 
 **Status:** Accepted
 
 ## Context
 
-Users need to add a specific social publication as a Source by pasting its URL. The existing SourceJob starts from completed Mission Runs of an Agent, then normalizes the Agent's observations and may hand a Source off to an asynchronous enrichment. Requiring a Social Engagement Agent would couple a user-submitted URL to an Agent and its `engage` Mission, even though the user is only asking OpenGroow to analyze the publication.
+Users need to add a specific social publication as a Source by pasting its URL. Until now a Source is written by a SourceJob from an Agent's own material, and the same SourceJob hands off the long-running analysis of a publication (ADR-051). A URL submitted by a user has no such material, and must not require an Agent that engages on social networks. The Source Agent only scores Sources. ADR-065 forbids the engine from depending on a particular private analysis service.
 
 ## Decision
 
-- The Sources page has one primary **Add source** action at the upper right. It opens a modal that accepts one publication URL; the URL is the only user-provided input.
-- A dedicated manual intake starts processing from that URL. It does not require the user to select a Social Engagement Agent and does not create or run an `engage` Mission.
-- The URL is resolved against declared Source Platforms; only recognized publication URLs are processed. The processor fetches and normalizes the available content into the existing common marketing representation and origin-specific Source Analysis.
-- A new Source appears immediately with status `processing`. If its declaration requires asynchronous enrichment, the existing enrichment handoff and completion behavior applies. Once it is `ready`, the existing Source scoring Job handles it.
-- A publication that cannot be accessed fails with a visible reason. A failed manual submission can be retried immediately from the Source detail.
-- Manual submissions deduplicate by publication across the Project. Submitting a URL already represented in that Project does not create another Source.
-- The Source remains inspiration only; submission never creates a Mission from it (ADR-089).
+- **Ingesting and analysing are two responsibilities.** Whatever brings a publication (a manual submission, a SourceJob) writes the Source in `processing`. An **Enrichment Agent** completes it.
+- An Enrichment Agent is any Agent Template that declares the `source_enrichment` Job. OpenGroow recognises it by that declaration, never by its name; a Project has at most one active. The analysis server, its address and its key belong to that Template and its configuration, so another user can bring another one.
+- It is a system Template installed and activated by the user, since it needs a key.
+- The Job runs on a daily recurrence, and immediately on a manual submission. A Run analyses one publication at a time and chains until nothing is waiting.
+- A transient failure is retried up to three times; after that the Source is `failed`, with its reason, and can be retried from its detail.
+- The social publication Source types are declared by the Source Agent Template, present in every Project (ADR-057). Another Template can write Sources of those types.
+- A manual submission asks only for the URL, creates no Mission (ADR-089), and deduplicates by publication across the Project.
+- Without an active Enrichment Agent, **Add source** says what to activate, and Sources brought by SourceJobs wait in `processing`.
 
 ## Considered options
 
-- **Reuse the Social Engagement Agent's SourceJob as the entry point.** Rejected: the existing SourceJob consumes completed Mission Runs and would require an Agent even though URL submission is not an `engage` task.
-- **Create a Mission for each pasted URL.** Rejected: Source ingestion is background processing, not reviewable work requested of an Agent, and no Mission should be created from a Source.
+- **Process the submission with the Agent that declares the platform.** Rejected: it makes a manual submission depend on a social engagement Agent and its configuration.
+- **Let OpenGroow call the analysis server itself.** Rejected: the engine would carry one service's tools and result shape, and a second place for server settings.
+- **Add the analysis to the Source Agent.** Rejected: it needs no configuration today and activates by itself; a required key would end that.
+- **Keep enrichment as the second phase of each SourceJob.** Rejected: every producing Template would repeat the same analysis, server and key.
 
 ## Consequences
 
-- The existing Source schema, enrichment lifecycle, status display and scoring remain the domain pipeline for manually submitted URLs.
-- OpenGroow gains a user-triggered intake path alongside the scheduled SourceJob path. The manual path must preserve ownership, Source validation and declared-platform URL restrictions.
-- Project-level deduplication prevents a post submitted manually from being duplicated by a later SourceJob run.
+- Amends ADR-051: enrichment is no longer the second phase of the SourceJob that wrote the Source.
+- A Template that produces social publications no longer needs an analysis server or key.
+- Each analysis costs an Agent session.
