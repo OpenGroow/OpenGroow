@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { act } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deriveSourcePipelineState, SourceDetailContent } from "../src/components/source-detail-page";
@@ -10,19 +11,17 @@ import { deriveSourcePipelineState, SourceDetailContent } from "../src/component
 
 const useQueryMock = vi.fn();
 const retryMock = vi.fn();
-const manualRetryMock = vi.fn();
 const requestThumbnailsMock = vi.fn();
 
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   useMutation: (ref: string) =>
-    ({ "source_thumbnails.request": requestThumbnailsMock, "manual_source_intake.retry": manualRetryMock })[ref] ?? retryMock,
+    ({ "source_thumbnails.request": requestThumbnailsMock })[ref] ?? retryMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
     sources: { get: "sources.get", retry: "sources.retry" },
-    manual_source_intake: { retry: "manual_source_intake.retry" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
   },
@@ -52,7 +51,6 @@ describe("SourceDetailContent", () => {
   beforeEach(() => {
     useQueryMock.mockReset();
     retryMock.mockReset();
-    manualRetryMock.mockReset();
     requestThumbnailsMock.mockReset().mockResolvedValue(undefined);
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -256,15 +254,17 @@ describe("SourceDetailContent", () => {
     expect(retryMock).toHaveBeenCalledWith({ sourceId: "src-1" });
   });
 
-  it("retries a failed manual Source through its immediate intake path", async () => {
-    manualRetryMock.mockResolvedValue(undefined);
-    await render({ source: makeSource({ status: "failed", manualIntake: true }), analysisSchema: null });
+  it("says why a retry is refused", async () => {
+    retryMock.mockRejectedValue(new ConvexError("Activate an Enrichment Agent first."));
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    await render({ source: makeSource({ status: "failed", ingestionError: "Provider unavailable" }), analysisSchema: null });
+    expect(document.querySelector("[role='alert']")?.textContent).toBe("Provider unavailable");
     const button = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Retry");
     await act(async () => {
       button!.click();
     });
-    expect(manualRetryMock).toHaveBeenCalledWith({ sourceId: "src-1" });
-    expect(retryMock).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith("Activate an Enrichment Agent first.");
+    alert.mockRestore();
   });
 
   describe("no production", () => {

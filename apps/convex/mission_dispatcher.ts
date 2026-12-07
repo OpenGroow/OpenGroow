@@ -114,7 +114,8 @@ export const listRunsToReconcile = internalQuery({
           strategicReview: r.strategicReview !== undefined,
           contentPlanning: r.contentPlanning !== undefined,
           recipeGeneration: "recipeGeneration" in r && r.recipeGeneration !== undefined,
-          manualSourceIntake: "manualSourceIntake" in r && r.manualSourceIntake !== undefined,
+          sourceEnrichment: ((r as typeof r & { jobId?: Id<"jobs"> }).jobId !== undefined)
+            && (await ctx.db.get((r as typeof r & { jobId?: Id<"jobs"> }).jobId!))?.type === "source_enrichment",
           ownerId: r.ownerId,
           dispatchedAt: r.dispatchedAt,
           dispatchCommandId: r.dispatchCommandId,
@@ -219,7 +220,8 @@ export const loadReconcileState = internalQuery({
       strategicReview: run.strategicReview !== undefined,
       contentPlanning: run.contentPlanning !== undefined,
       recipeGeneration: "recipeGeneration" in run && run.recipeGeneration !== undefined,
-      manualSourceIntake: "manualSourceIntake" in run && run.manualSourceIntake !== undefined,
+      sourceEnrichment: ((run as typeof run & { jobId?: Id<"jobs"> }).jobId !== undefined)
+        && (await ctx.db.get((run as typeof run & { jobId?: Id<"jobs"> }).jobId!))?.type === "source_enrichment",
       instanceId: run.instanceId,
       missionType: mission?.type ?? "",
       workspaceKey,

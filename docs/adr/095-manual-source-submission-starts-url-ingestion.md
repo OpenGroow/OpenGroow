@@ -15,7 +15,10 @@ Users need to add a specific social publication as a Source by pasting its URL. 
 - A transient failure is retried up to three times; after that the Source is `failed`, with its reason, and can be retried from its detail.
 - The social publication Source types are declared by the Source Agent Template, present in every Project (ADR-057). Another Template can write Sources of those types: it names them in `sharedSources` with its own ingestion instructions. The Source keeps its writer, resolves its declaration from the writer first and the Source Agent second, and a publication of these types is one Source across the Project.
 - A manual submission asks only for the URL, creates no Mission (ADR-089), and deduplicates by publication across the Project.
-- Without an active Enrichment Agent, **Add source** says what to activate, and Sources brought by SourceJobs wait in `processing`.
+- Without an active Enrichment Agent, **Add source** says what to activate, and Sources brought by SourceJobs wait in `processing`. It also refuses a publication type the Enrichment Agent has no analysis contract for.
+- The Enrichment Agent's Template declares one external job contract (`externalJobsBySource`) per publication type, without declaring the type. Its result only adds to the stored Source: the writer, URL and capture time stay.
+- Pausing the Job stops its daily recurrence only: a submission or a retry still starts it. Stopping a Run ends the chain.
+- The `source_enrichment` Job is not reserved to the `@opengroow` scope. The contract a Template follows is in [TEMPLATE_DEVELOPMENT.md](../TEMPLATE_DEVELOPMENT.md).
 
 ## Considered options
 

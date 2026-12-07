@@ -17,7 +17,6 @@ export type RunParentRecord = {
   missionId?: unknown;
   jobId?: unknown;
   recipeGeneration?: unknown;
-  manualSourceIntake?: unknown;
 };
 
 /** The Mission id of a Mission's Run; undefined for a Job's Run. */
@@ -35,7 +34,7 @@ export function runParent(
   if (missionId && jobId) {
     throw new Error(`Run ${run._id} is attached to both a Mission and a Job`);
   }
-  if (run.recipeGeneration || run.manualSourceIntake) {
+  if (run.recipeGeneration) {
     if (missionId || jobId) {
       throw new Error(`Run ${run._id} is a Standalone Run but is attached to both a Mission or a Job and a pin`);
     }

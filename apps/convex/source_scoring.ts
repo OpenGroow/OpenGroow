@@ -155,11 +155,16 @@ export function scoringRuntime(job: Doc<"jobs">): ScoringRuntime {
   return job.runtime as ScoringRuntime;
 }
 
+/** A Source with nothing in its marketing representation is never scored. */
+export function hasUsableMarketing(marketing: Doc<"sources">["marketing"]): boolean {
+  return Object.values(marketing).some((value) =>
+    Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0,
+  );
+}
+
 export function isUnscored(source: Doc<"sources">): boolean {
   return source.status === "ready"
     && source.excluded !== true
     && source.scoring === undefined
-    && Object.values(source.marketing).some((value) =>
-      Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0,
-    );
+    && hasUsableMarketing(source.marketing);
 }

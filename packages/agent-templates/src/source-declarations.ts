@@ -220,8 +220,11 @@ export function validateSourceDeclarations(
     if (!isPlainObject(manifest.externalJobsBySource)) {
       return "externalJobsBySource must be an object mapping Source types to a map of job type to polling contract";
     }
+    // An Enrichment Agent analyses types it does not declare: the Source Agent does (ADR-095).
+    const enriches = Array.isArray(manifest.jobTypes)
+      && manifest.jobTypes.some((job) => isPlainObject(job) && job.type === "source_enrichment");
     for (const [sourceId, jobs] of Object.entries(manifest.externalJobsBySource)) {
-      if (!sourceIds.has(sourceId)) {
+      if (!enriches && !sourceIds.has(sourceId)) {
         return `externalJobsBySource references unknown Source "${sourceId}" — declare it in sources`;
       }
       if (!isPlainObject(jobs)) {

@@ -33,6 +33,13 @@ crons.interval(
   internal.score_jobs.tick,
 );
 
+// Source enrichment Job (ADR-095): the daily pass over the publications waiting in `processing`.
+crons.interval(
+  "source-enrichment-job-tick",
+  { minutes: 1 },
+  internal.source_enrichment_jobs.tick,
+);
+
 // Strategic Review Job (ADR-085): pins the period and the base Review, then
 // queues the Run for the Strategy Agent.
 crons.interval(

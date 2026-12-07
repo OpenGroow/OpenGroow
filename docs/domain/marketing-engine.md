@@ -31,6 +31,8 @@ See ADR-052 (its routing half was removed by ADR-089).
 
 An Agent Template that declares the `source_enrichment` Job (ADR-095): it analyses the publication of each Source waiting in `processing` and completes it. A Project has at most one active. It never ingests or scores a Source.
 
+- **Enrichment Job**: runs daily and at once on a manual submission or a retry, one publication per Run, chaining until none is waiting. A failed attempt is retried three times, then the Source is `failed` with its reason; a publication the analysis reports unavailable is `unavailable` at once.
+
 ### SourceJob
 
 The unit of work that fills the database with a **Source**: fetch the content (an Agent's raw session report, an MCP such as a keyword provider), normalize it into the common schema, and write it — one and the same behavior whatever the origin (`engage`, SEO…). It executes an Agent, but it is **not a Mission**: a Mission is work a **human** triggers and that may be reviewed; a SourceJob ingests data and involves neither. Trackable and retryable from a dedicated Jobs page.

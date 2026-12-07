@@ -15,7 +15,13 @@ import { exclusiveResourcesOf } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import type { RetryFeedback } from "./source_jobs/retry_feedback.js";
 import { ownerOfInstance } from "./projects.js";
-import { cleanupManualSourceFiles, failManualSource, settleManualSourceResult, validateManualHandoff } from "./manual_source_runs.js";
+import {
+  cancelEnrichmentRun,
+  completeEnrichmentRun,
+  enrichmentHandoffProblem,
+  failEnrichmentRun,
+} from "./source_enrichment_jobs.js";
+import { SOURCE_ENRICHMENT_JOB_TYPE } from "./enrichment_agent.js";
 
 // The Mission a Run belongs to, or null for a Job's Run (or a deleted Mission).
 export async function getRunMission(
@@ -324,19 +330,17 @@ export const markAwaitingJob = internalMutation({
     let sourceRef = job.sourceRef;
     let intermediateResult: { feedback: RetryFeedback } | undefined;
     const parent = runParent(run);
-    if ("manualSourceIntake" in run && run.manualSourceIntake) {
+    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
       if (run.status === "cancelled") return;
-      const error = await validateManualHandoff(ctx, args.runId, { serverName: job.serverName, jobType: job.jobType, sourceRef, sourcePosition });
-      if (error) {
-        const now = Date.now();
-        const source = await ctx.db.get(run.manualSourceIntake.sourceId);
-        if (source?.status === "processing") await ctx.db.patch(source._id, { status: "failed", ingestionError: error });
-        await ctx.db.patch(args.runId, { status: "failed", errorMessage: error, completedAt: now, updatedAt: now });
-        await cleanupManualSourceFiles(ctx, run);
+      if (run.status !== "running") throw new Error(`illegal transition: markAwaitingJob from status ${run.status}`);
+      const problem = await enrichmentHandoffProblem(ctx, run, { serverName: job.serverName, jobType: job.jobType, sourceRef });
+      const now = Date.now();
+      if (problem) {
+        await ctx.db.patch(args.runId, { status: "failed", errorMessage: problem, completedAt: now, updatedAt: now });
+        await failEnrichmentRun(ctx, run, problem);
         return;
       }
-      if (run.status !== "running") throw new Error(`illegal transition: markAwaitingJob from status ${run.status}`);
-      await ctx.db.patch(args.runId, { status: "awaiting_job", mcpJob: { ...job, sourceRef: run.manualSourceIntake.sourceId }, updatedAt: Date.now() });
+      await ctx.db.patch(args.runId, { status: "awaiting_job", mcpJob: { ...job, sourceRef }, updatedAt: now });
       return;
     }
     const sourceIngestion = parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === "source_ingestion";
@@ -387,7 +391,7 @@ export const markCompleted = internalMutation({
     // recorded.
     if (run.status === "cancelled") return { applied: false };
     // A Content Planning completion repeated for a Run already settled changes nothing.
-    if ((run.status === "completed" || run.status === "failed") && (run.contentPlanning !== undefined || "recipeGeneration" in run || "manualSourceIntake" in run)) return { applied: false };
+    if ((run.status === "completed" || run.status === "failed") && (run.contentPlanning !== undefined || "recipeGeneration" in run)) return { applied: false };
     if (run.status !== "running" && run.status !== "awaiting_job") {
       throw new Error(`illegal transition: markCompleted from status ${run.status}`);
     }
@@ -396,20 +400,6 @@ export const markCompleted = internalMutation({
 
     // A Recipe Generation's result is validated and stored as a Recipe Proposal (or no opportunity).
     if (parent.kind === "standalone") {
-      if ("manualSourceIntake" in run && run.manualSourceIntake) {
-        const sourceResult = args.result.status === "failed"
-          ? { status: "failed" as const, summary: args.result.summary, error: args.result.error }
-          : { status: "success" as const, summary: args.result.summary, sources: args.sources ?? [] };
-        const outcome = await settleManualSourceResult(ctx, run._id, sourceResult);
-        await ctx.db.patch(args.runId, {
-          status: "completed",
-          result: outcome.status === "ready" ? args.result : { status: "failed", summary: outcome.error ?? "Source intake failed", error: { code: "manual_source_failed", message: outcome.error ?? "Source intake failed" } },
-          completedAt: now,
-          updatedAt: now,
-        });
-        await cleanupManualSourceFiles(ctx, run);
-        return { applied: true };
-      }
       await settleRecipeGenerationRun(ctx, run, args.result, args.recipeProposalEnvelope, args.recipeValidation);
       return { applied: true };
     }
@@ -432,6 +422,12 @@ export const markCompleted = internalMutation({
       const { result, outcome } = await ingestAndDecideOutcome(ctx, run, args.result, args.sources);
       await ctx.db.patch(args.runId, { status: "completed", result, completedAt: now, updatedAt: now });
       await settleSourceJobRun(ctx, run, outcome);
+      return { applied: true };
+    }
+
+    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
+      await ctx.db.patch(args.runId, { status: "completed", result: args.result, completedAt: now, updatedAt: now });
+      await completeEnrichmentRun(ctx, run, args.result, args.sources ?? []);
       return { applied: true };
     }
 
@@ -583,12 +579,11 @@ export const markFailed = internalMutation({
     });
     const parent = runParent(run);
     if (parent.kind === "standalone") {
-      if ("manualSourceIntake" in run && run.manualSourceIntake) {
-        await failManualSource(ctx, run, errorMessage);
-        await cleanupManualSourceFiles(ctx, run);
-        return { applied: true };
-      }
       await failRecipeGenerationRun(ctx, run, args.retryWithFeedback ? [args.message] : undefined);
+      return { applied: true };
+    }
+    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
+      await failEnrichmentRun(ctx, run, errorMessage);
       return { applied: true };
     }
     if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === "source_scoring") {
@@ -670,6 +665,10 @@ export const markCancelled = internalMutation({
     // A cancelled Recipe Generation creates nothing and is never retried.
     if (parent.kind === "standalone") {
       await failRecipeGenerationRun(ctx, run);
+      return;
+    }
+    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === SOURCE_ENRICHMENT_JOB_TYPE) {
+      await cancelEnrichmentRun(ctx, run);
       return;
     }
     if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === "source_scoring") {

@@ -1,3 +1,4 @@
+// Reserved to the `@opengroow` scope. `source_enrichment` is not: anyone may publish an Enrichment Agent (ADR-095).
 const JOB_TYPE_NAMES = ["source_ingestion", "source_scoring", "strategic_review", "content_planning"] as const;
 type JobTypeName = string;
 

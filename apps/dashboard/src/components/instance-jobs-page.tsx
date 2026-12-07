@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
+  Sparkles,
   CalendarDays,
   CircleCheck,
   CircleX,
@@ -214,6 +215,7 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
 const JOB_ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
   source_ingestion: { icon: Download, tone: "bg-tone-violet-soft text-tone-violet" },
   source_scoring: { icon: ChartColumn, tone: "bg-tone-blue-soft text-tone-blue" },
+  source_enrichment: { icon: Sparkles, tone: "bg-tone-violet-soft text-tone-violet" },
 };
 const FALLBACK_ICON = { icon: Workflow, tone: "bg-tone-slate-soft text-tone-slate" };
 

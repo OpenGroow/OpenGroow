@@ -2,6 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import { v, type ObjectType } from "convex/values";
 import { resolveSource } from "./source_enrichment.js";
+import { isEnrichable, retryEnrichment } from "./source_enrichment_jobs.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
@@ -260,9 +261,11 @@ export const get = query({
  * `unavailable` (the Source is structurally unanalyzable) nor to any other
  * status.
  *
- * It also flags the Source (`retryRequested`) so it joins the Agent's next
- * SourceJob batch regardless of the cursor; the flag is cleared when a batch
- * containing it succeeds (`source_jobs.settleSourceJobRun`).
+ * A publication the Enrichment Agent completes gets its attempts back and starts
+ * the enrichment Job at once, whoever wrote it (ADR-095). Any other Source is
+ * flagged (`retryRequested`) so it joins its Agent's next SourceJob batch
+ * regardless of the cursor; the flag is cleared when a batch containing it
+ * succeeds (`source_jobs.settleSourceJobRun`).
  */
 export const retry = mutation({
   args: { sourceId: v.id("sources") },
@@ -271,6 +274,10 @@ export const retry = mutation({
     if (!source) throw new Error("Source not found");
     await requireOwnedRow(ctx, source);
     if (source.status !== "failed") throw new Error("Only a failed Source can be retried");
+    if (await isEnrichable(ctx, source)) {
+      await retryEnrichment(ctx, source);
+      return;
+    }
     await ctx.db.patch(args.sourceId, { status: "processing", retryRequested: true });
   },
 });

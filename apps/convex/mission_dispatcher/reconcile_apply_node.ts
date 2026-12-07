@@ -13,7 +13,7 @@ export type ReconcileRun = {
   strategicReview?: boolean;
   contentPlanning?: boolean;
   recipeGeneration?: boolean;
-  manualSourceIntake?: boolean;
+  sourceEnrichment?: boolean;
   ownerId: string;
   missionType: string;
   missionPayload?: unknown;

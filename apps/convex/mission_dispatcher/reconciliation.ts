@@ -278,7 +278,7 @@ export function decideReconciliation(
     strategicReview?: boolean;
     contentPlanning?: boolean;
     recipeGeneration?: boolean;
-    manualSourceIntake?: boolean;
+    sourceEnrichment?: boolean;
     runId: Id<"runs">;
     missionType: string;
     blockerCodes?: readonly string[];
@@ -442,8 +442,8 @@ export function decideReconciliation(
   // A Recipe Generation's result is the envelope itself; Convex validates it where it stores it.
   if (ctx.recipeGeneration === true) return { type: "persistRecipeProposal", envelope: parsed };
 
-  // A Source ingestion Job's result has its own type.
-  if (ctx.sourceIngestion === true || ctx.manualSourceIntake === true) {
+  // A Source ingestion or enrichment Job's result has its own type.
+  if (ctx.sourceIngestion === true || ctx.sourceEnrichment === true) {
     const sourceResult = sourceRunResultSchema.safeParse(parsed);
     if (!sourceResult.success) {
       return decideInvalidOutput(formatRunResultIssues(sourceResult.error, parsed), ctx);

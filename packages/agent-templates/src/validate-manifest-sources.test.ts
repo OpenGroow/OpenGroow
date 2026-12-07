@@ -241,3 +241,24 @@ describe("validateManifest — sharedSources", () => {
     expect(reasonOf({ ...BASE, ...overrides })).toContain(reason);
   });
 });
+
+describe("validateManifest — an Enrichment Agent's analysis contracts (ADR-095)", () => {
+  const ENRICHMENT = {
+    ...BASE,
+    jobTypes: [{ type: "source_enrichment", agentsMd: "jobs/source-enrichment.md" }],
+    externalJobsBySource: { "social-publication": { analyze: POLLING_CORE } },
+  };
+
+  it("accepts contracts for Source types the Template does not declare", () => {
+    expect(validateManifest(ENRICHMENT).ok).toBe(true);
+  });
+
+  it("still requires a declared Source without the source_enrichment Job", () => {
+    expect(reasonOf({ ...ENRICHMENT, jobTypes: undefined })).toMatch(/unknown Source "social-publication"/);
+  });
+
+  it("still validates those contracts", () => {
+    const externalJobsBySource = { "social-publication": { analyze: { ...POLLING_CORE, server: "other-mcp" } } };
+    expect(reasonOf({ ...ENRICHMENT, externalJobsBySource })).toMatch(/not declared in this Agent Template's mcpServers/);
+  });
+});

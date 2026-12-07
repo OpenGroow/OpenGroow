@@ -3,6 +3,7 @@
 import { useUrlTab } from "@/src/lib/use-url-tab";
 import { use, useState } from "react";
 import Link from "next/link";
+import { refusalMessage } from "@/src/lib/convex-error";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
@@ -274,7 +275,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
       setUrl("");
       setExistingSourceId(null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not add this Source.");
+      setError(refusalMessage(reason, "Could not add this Source."));
     } finally {
       setSubmitting(false);
     }

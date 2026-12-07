@@ -624,12 +624,6 @@ export default defineSchema({
         sourceJobId: v.optional(v.null()),
         ...runSharedFields,
       }),
-      v.object({
-        manualSourceIntake: v.object({ sourceId: v.id("sources"), declarationId: v.string(), url: v.string(), capturedAt: v.number(), enrichmentResumes: v.optional(v.number()) }),
-        missionId: v.optional(v.null()),
-        sourceJobId: v.optional(v.null()),
-        ...runSharedFields,
-      }),
     ),
   )
     .index("by_mission", ["missionId"])
@@ -1018,8 +1012,12 @@ export default defineSchema({
     runId: v.optional(v.id("runs")),
     // Provenance: the generic Job that ingested this Source.
     sourceJobId: v.optional(v.id("jobs")),
+    // Submitted by a user through Add source (ADR-095).
     manualIntake: v.optional(v.boolean()),
+    // Why the Source is `failed` or `unavailable`.
     ingestionError: v.optional(v.string()),
+    // The failed attempts of the Enrichment Agent on this publication so far.
+    enrichment: v.optional(v.object({ attempts: v.number(), lastError: v.string() })),
     // Set by `sources.retry`: the Source joins the next SourceJob batch
     // regardless of the cursor; cleared when that batch succeeds.
     retryRequested: v.optional(v.boolean()),

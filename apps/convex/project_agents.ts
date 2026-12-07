@@ -1,5 +1,6 @@
+import { secondEnrichmentAgentProblem } from "./enrichment_agent.js";
 import { query, internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { projectAgentSkillV, projectAgentStatusV } from "./validators.js";
 import { upsertSkillEntry } from "@opengroow/agent-templates/skills";
 import { syncJobsWithAgentStatus } from "./jobs.js";
@@ -69,6 +70,11 @@ export const upsert = internalMutation({
       )
       .unique();
 
+    // Only a new activation is checked: an Agent already running stays configurable.
+    if ((args.status === "activating" || args.status === "active") && existing?.status !== "activating" && existing?.status !== "active") {
+      await assertSingleEnrichmentAgent(ctx, args.instanceId, args.templateId);
+    }
+
     if (existing) {
       await ctx.db.patch(existing._id, {
         status: args.status,
@@ -101,6 +107,18 @@ export const upsert = internalMutation({
     await syncJobsWithAgentStatus(ctx, args);
     return projectAgentId;
   },
+});
+
+/** A Project has at most one Enrichment Agent active (ADR-095). */
+async function assertSingleEnrichmentAgent(ctx: QueryCtx, instanceId: string, templateId: string): Promise<void> {
+  const problem = await secondEnrichmentAgentProblem(ctx, instanceId, templateId);
+  if (problem) throw new ConvexError(problem);
+}
+
+/** Why this Agent cannot be activated beside the Project's Enrichment Agent, asked before anything is provisioned. */
+export const enrichmentConflict = internalQuery({
+  args: { instanceId: v.string(), templateId: v.string() },
+  handler: async (ctx, args): Promise<string | null> => await secondEnrichmentAgentProblem(ctx, args.instanceId, args.templateId),
 });
 
 /**
@@ -146,6 +164,7 @@ export const claimNew = internalMutation({
       )
       .unique();
     if (existing) return false;
+    await assertSingleEnrichmentAgent(ctx, args.instanceId, args.templateId);
     const now = Date.now();
     await ctx.db.insert("projectAgents", {
       instanceId: args.instanceId,

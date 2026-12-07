@@ -8,7 +8,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { CalendarDays, Link2, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { refusalMessage } from "@/src/lib/convex-error";
 import { sourceScore } from "@/src/lib/source-score";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
@@ -34,7 +34,6 @@ export function SourceDetailPage({ params }: Props) {
 export function SourceDetailContent({ instanceId, sourceId }: { instanceId: string; sourceId: string }) {
   const result = useQuery(api.sources.get, { sourceId: sourceId as Id<"sources"> });
   const retry = useMutation(api.sources.retry);
-  const retryManual = useMutation(api.manual_source_intake.retry);
   const visual = result ? { ...result.source, thumbnailUrl: result.thumbnailUrl } : undefined;
   useThumbnailRequests(instanceId, visual ? [visual] : []);
   const platformFor = useSourcePlatforms(instanceId);
@@ -53,13 +52,9 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 
   async function handleRetry(): Promise<void> {
     try {
-      if (source.manualIntake) {
-        await retryManual({ sourceId: sourceId as Id<"sources"> });
-      } else {
-        await retry({ sourceId: sourceId as Id<"sources"> });
-      }
+      await retry({ sourceId: sourceId as Id<"sources"> });
     } catch (error: unknown) {
-      window.alert(extractConvexErrorMessage(error, "Failed to retry the Source."));
+      window.alert(refusalMessage(error, "Failed to retry the Source."));
     }
   }
 

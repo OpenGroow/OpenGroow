@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { act } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstanceSourcesContent } from "../src/components/instance-sources-page";
@@ -103,6 +104,23 @@ describe("InstanceSourcesContent", () => {
     expect(document.body.textContent).toContain("Loading");
     await render([]);
     expect(document.body.textContent).toContain("No Sources yet");
+  });
+
+  it("says what to activate when no Enrichment Agent is active, and keeps the URL", async () => {
+    submitManualSourceMock.mockRejectedValue(new ConvexError("Activate an Enrichment Agent first: in this Project's Templates."));
+    await render([]);
+    const addButton = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => addButton.click());
+    const dialog = document.querySelector("[role='dialog']")!;
+    const input = dialog.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => submit.click());
+    expect(dialog.querySelector("[role='alert']")?.textContent).toBe("Activate an Enrichment Agent first: in this Project's Templates.");
+    expect(input.value).toBe("https://www.instagram.com/reel/ExamplePost123/");
   });
 
   it("opens the Add source modal and submits one publication URL", async () => {

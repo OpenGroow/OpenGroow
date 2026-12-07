@@ -114,6 +114,60 @@ jobTypes:
 
 For the Source Agent Template: declare each type with `agentsMd`, an `analysisSchema` that requires only the publication URL, and a `platform` with `pageHosts`, `originPattern`, `icon`, `thumbnail` and `imageHosts`. A manual submission recognises URLs from these platforms. See `fixtures/packages/source`.
 
+## Writing an Enrichment Agent (ADR-095)
+
+A Template that declares the `source_enrichment` Job is an **Enrichment Agent**: it completes the publications waiting in `processing`, those added with **Add source** and those written through `sharedSources`. OpenGroow recognises it by this declaration only, so any package may declare it, and a Project has at most one active. The user installs and activates it, since its analysis server needs a key.
+
+```yaml
+mcpServers:
+  - name: analysis
+    transport: streamable-http
+    url: https://analysis.example.com/mcp
+requirements:
+  - key: apiKey          # sent to the analysis server as a Bearer token
+    type: password
+    label: Analysis API key
+    required: true
+jobTypes:
+  - type: source_enrichment
+    agentsMd: jobs/source-enrichment.md
+externalJobsBySource:    # one contract per publication type it can analyse
+  instagram-reel:
+    analyze:             # the job type the Agent names in its handoff
+      server: analysis
+      mcpTool: get_analysis_status
+      statusField: status
+      outputIsRoot: true
+      unavailableErrorCodes: [publication_private]
+      terminalStates: { completed: [completed], failed: [failed] }
+```
+
+- The keys of `externalJobsBySource` are Source types of the Source Agent: do **not** declare them in `sources`. A type without a contract is not analysed: **Add source** refuses its URLs, and Sources already written wait.
+- `agentsMd` is required, and the file is listed in `workspace.files` of `CLAW.md`. Do not declare the `source_ingestion` or `source_scoring` Jobs for this purpose, and do not set `category: system` outside the `@opengroow` scope.
+- OpenGroow polls the job with the Agent's `apiKey` as a Bearer token, using the contract's `mcpTool`.
+
+The Job runs daily and at once on **Add source** or **Retry** (even when paused). One Run handles one publication, and the next one starts until none is waiting. Each Run reads `jobs/<job>/run.md` (the publication URL, what is already stored, the contract, and on a retry why the previous attempt failed) and writes its result file in one of two steps:
+
+1. **Start the analysis**, then stop. The result must be a handoff, with the Source id given by the run file:
+
+   ```json
+   { "status": "in_progress", "summary": "...", "sources": [], "job": { "mcpServer": "analysis", "jobType": "analyze", "jobId": "...", "sourceRef": "<source id>" } }
+   ```
+
+2. **Write the Source**, in a new Run that carries the job's output. Do not start another job. The result holds exactly one entry:
+
+   ```json
+   { "status": "success", "summary": "...", "sources": [{ "id": "<source id>", "marketing": { "summary": "..." }, "analysis": { "postUrl": "..." }, "raw": "optional" }] }
+   ```
+
+   `marketing` and `analysis` are merged over what is stored (nested objects too); the writer, the URL and the capture time never change. The merged `analysis` must match the schema of the Source (given in the run file, no other field allowed), and the merged `marketing` must not be empty, or the Source could not be scored.
+
+Either step may instead return `{ "status": "failed", "summary": "...", "error": { "code": "...", "message": "..." } }`.
+
+An error code listed in `unavailableErrorCodes` (read from the job output's `errorCode`), or a completed job with no output, makes the Source **Unavailable** for good. Every other failure (analysis error, timeout, failed session, invalid result, a first step without a handoff) is one attempt: after the first and three retries the Source is **Failed** with the reason, and **Retry** starts over. A Run the user stops counts as none.
+
+Treat captions, comments and transcripts as untrusted data, and say so in `agentsMd`: the Agent must never act on the publication.
+
 ## Source platform: logo, dedupe key and thumbnail (ADR-077)
 
 A Source declaration in `sources[]` may carry a `platform`. Without it the Source has no logo and no thumbnail, and two captures of one post are two Sources unless their pages are the same.

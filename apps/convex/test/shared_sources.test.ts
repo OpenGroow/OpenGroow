@@ -20,6 +20,8 @@ const modules = {
   "../runs.ts": () => import("../runs.js"),
   "../sources.ts": () => import("../sources.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
+  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs.js"),
+  "../jobs.ts": () => import("../jobs.js"),
   "../source_platforms.ts": () => import("../source_platforms.js"),
   "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
   "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
@@ -191,19 +193,22 @@ describe("manual submission of a publication of a shared type", () => {
   it.each([
     ["instagram-reel", REEL_URL, "instagram/SharedPost123"],
     ["tiktok-post", "https://www.tiktok.com/@example/video/7300000000000000000", "tiktok/7300000000000000000"],
-  ])("recognizes a %s URL with no other Agent installed and leaves it waiting", async (sourceId, url, originKey) => {
-    install(repoPackageTemplate("source"));
+  ])("recognizes a %s URL with no producing Agent installed", async (sourceId, url, originKey) => {
+    const base = loadFixtureTemplate("enrichment-fixture");
+    const enricher = { ...base, manifest: { ...base.manifest, externalJobsBySource: { [sourceId]: base.manifest.externalJobsBySource!["instagram-reel"]! } } };
+    install(repoPackageTemplate("source"), enricher);
     const t = convexTest(schema, modules);
     await seed(t);
     // The Source Agent is activated in every Project: it never runs the intake itself.
     await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: SOURCE_AGENT, status: "active", workspaceKey: "ws-source", openclawAgentName: "source" });
+    await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: "enrichment-fixture", status: "active", workspaceKey: "ws-enricher", openclawAgentName: "enricher" });
 
     const first = await submit(t, url);
     const again = await submit(t, url);
 
     expect(again).toEqual({ sourceId: first.sourceId, duplicate: true });
     expect(await allSources(t)).toMatchObject([{ templateId: SOURCE_AGENT, sourceId, originKey, status: "processing", manualIntake: true }]);
-    expect(await t.run((ctx) => ctx.db.query("runs").collect())).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("runs").collect())).toMatchObject([{ templateId: "enrichment-fixture" }]);
   });
 
   it("says to update the Source Agent when the installed one declares no publication type", async () => {

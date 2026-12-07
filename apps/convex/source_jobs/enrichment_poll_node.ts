@@ -65,17 +65,27 @@ export async function pollSourceEnrichmentRun(
       outcome,
     });
 
+  const outcome = await pollAnalysis(ctx, run, { sourceId: source.sourceId, jobType, jobId }, opts);
+  if (outcome) await resume(outcome);
+}
+
+/**
+ * One poll of the analysis job of a Source, under the contract the polling
+ * Run's Template declares for the Source type. `undefined` while it runs.
+ */
+async function pollAnalysis(
+  ctx: ActionCtx,
+  run: AwaitingJobRun,
+  { sourceId, jobType, jobId }: { sourceId: string; jobType: string | undefined; jobId: string },
+  opts: { timedOut: boolean; maxMs: number },
+): Promise<EnrichmentOutcome | undefined> {
+  const failed = (message: string): EnrichmentOutcome => ({ kind: "failed", sourceStatus: "failed", message });
   // One resolution through the registry (installed Template first): the
   // polling contract and the MCP endpoint polled come from the same Template.
   const template = await getTemplateRegistry(ctx).resolve(run.instanceId, run.templateId);
-  const contract = jobType !== undefined ? declaredEnrichment(template, source.sourceId)[jobType] : undefined;
+  const contract = jobType !== undefined ? declaredEnrichment(template, sourceId)[jobType] : undefined;
   if (!template || !contract) {
-    await resume({
-      kind: "failed",
-      sourceStatus: "failed",
-      message: `Template "${run.templateId}" does not declare an enrichment "${jobType}" for Source "${source.sourceId}"`,
-    });
-    return;
+    return failed(`Template "${run.templateId}" does not declare an enrichment "${jobType}" for Source "${sourceId}"`);
   }
 
   let job: ExternalJobPollResult;
@@ -89,24 +99,32 @@ export async function pollSourceEnrichmentRun(
   } catch (err) {
     if (err instanceof TransientExternalJobPollError) {
       // Unreachable service: leave the Run awaiting; the timeout is the safety net.
-      if (opts.timedOut) {
-        await resume({ kind: "failed", sourceStatus: "failed", message: `Enrichment exceeded ${opts.maxMs} ms` });
-      }
-      return;
+      return opts.timedOut ? failed(`Enrichment exceeded ${opts.maxMs} ms`) : undefined;
     }
-    await resume({
-      kind: "failed",
-      sourceStatus: "failed",
-      message: `External job status poll failed: ${errorMessage(err)}`,
-    });
-    return;
+    return failed(`External job status poll failed: ${errorMessage(err)}`);
   }
 
   const decision = decideSourceEnrichmentPoll(job, contract, { maxMs: opts.maxMs }, opts.timedOut);
-  if (decision.type === "wait") return;
+  if (decision.type === "wait") return undefined;
   if (decision.type === "failed") {
-    await resume({ kind: "failed", sourceStatus: decision.sourceStatus, message: decision.message });
+    return { kind: "failed", sourceStatus: decision.sourceStatus, message: decision.message };
+  }
+  return { kind: "completed", output: decision.output };
+}
+
+/** The same poll for an execution of the `source_enrichment` Job (ADR-095). */
+export async function pollEnrichmentJobRun(
+  ctx: ActionCtx,
+  run: AwaitingJobRun,
+  opts: { timedOut: boolean; maxMs: number },
+): Promise<void> {
+  const source = await ctx.runQuery(internal.source_enrichment_jobs.pinnedSource, { runId: run._id });
+  const jobId = run.mcpJob?.jobId;
+  // A Source deleted meanwhile has nothing left to poll: ending the Run moves the Job on.
+  if (!source || jobId === undefined) {
+    await ctx.runMutation(internal.runs.markFailed, { runId: run._id, code: "external_job_poll_failed", message: "The Source or its External Job pointer is gone" });
     return;
   }
-  await resume({ kind: "completed", output: decision.output });
+  const outcome = await pollAnalysis(ctx, run, { sourceId: source.sourceId, jobType: run.mcpJob?.jobType, jobId }, opts);
+  if (outcome) await ctx.runMutation(internal.source_enrichment_jobs.resumeAfterAnalysis, { runId: run._id, outcome });
 }

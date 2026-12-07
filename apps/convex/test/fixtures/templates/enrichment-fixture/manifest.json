@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 3,
+  "id": "enrichment-fixture",
+  "name": "Enrichment fixture",
+  "description": "Test fixture: an Enrichment Agent that analyses Instagram Reels only.",
+  "category": "test",
+  "visibility": "development",
+  "mcpServers": [
+    {
+      "name": "analysis-mcp",
+      "transport": "streamable-http",
+      "url": "http://host.docker.internal:4000/mcp",
+      "activationUrl": "http://localhost:4000/mcp"
+    }
+  ],
+  "missionTypes": [],
+  "jobTypes": [{ "type": "source_enrichment", "agentsMd": "jobs/source-enrichment.md" }],
+  "externalJobsBySource": {
+    "instagram-reel": {
+      "analyze": {
+        "server": "analysis-mcp",
+        "mcpTool": "get_analysis_status",
+        "statusField": "status",
+        "outputIsRoot": true,
+        "unavailableErrorCodes": ["publication_private"],
+        "terminalStates": { "completed": ["completed"], "failed": ["failed"] }
+      }
+    }
+  }
+}
