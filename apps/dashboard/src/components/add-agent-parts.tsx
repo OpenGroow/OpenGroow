@@ -4,6 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
 import type { AgentManifest, InstallationPlan } from "@convex/template_manifest_contract";
 import { ActivationDialog } from "@/src/components/activation-dialog";
+import { AgentImage } from "@/src/components/agent-image";
 import { MachinePrerequisiteList } from "@/src/components/machine-prerequisites";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,8 @@ export function TrustBadge({ verification }: { verification: Verification }) {
 }
 
 export function CatalogueItem({
+  image,
+  category,
   name,
   description,
   meta,
@@ -36,6 +39,9 @@ export function CatalogueItem({
   actionLabel = "Choose",
   onChoose,
 }: {
+  /** Absent for a Template that has none, and for a hub entry not installed yet. */
+  image?: string;
+  category?: string;
   name: string;
   description: string;
   meta: string;
@@ -49,7 +55,8 @@ export function CatalogueItem({
     <li>
       <Card className="gap-2 p-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="grid gap-1">
+        <AgentImage src={image} name={name} category={category} className="size-12 text-base sm:size-12 sm:rounded-xl sm:text-base" />
+        <div className="grid min-w-0 flex-1 gap-1">
           <span className="flex items-center gap-2 font-semibold text-foreground">
             {name}
             {trust ? <TrustBadge verification={trust} /> : null}
@@ -113,7 +120,7 @@ export function PlanActivationDialog({
   onOpenChange,
   onSubmit,
 }: {
-  choice: { manifest: AgentManifest; plan: InstallationPlan };
+  choice: { manifest: AgentManifest; plan: InstallationPlan; image?: string };
   onOpenChange: (open: boolean) => void;
   onSubmit: (userConfig: Record<string, string>) => Promise<void>;
 }) {
@@ -124,7 +131,12 @@ export function PlanActivationDialog({
       title={`Add ${choice.manifest.name}`}
       description="Review what this agent will do in your Project, then confirm to install and activate it."
       submitLabel="Install and activate"
-      preface={<PlanSummary plan={choice.plan} />}
+      preface={
+        <div className="grid gap-4">
+          <AgentImage src={choice.image} name={choice.manifest.name} category={choice.manifest.category} className="size-32 justify-self-center sm:size-32" />
+          <PlanSummary plan={choice.plan} />
+        </div>
+      }
       onOpenChange={onOpenChange}
       onSubmit={onSubmit}
     />

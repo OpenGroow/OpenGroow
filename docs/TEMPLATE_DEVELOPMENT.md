@@ -23,13 +23,33 @@ Edit the package folder (in a hub repository checkout) and run `pnpm template:li
 2. The browser reads the folder (the dashboard server never needs to see your disk, so it works in the full Docker stack) and the server returns the installation plan: MCP hosts, secrets, skills, machine prerequisites. An invalid package is refused here with its message, before anything is stored.
 3. **Install and activate** stores the package with origin `local_folder`, reconciles the Instance and activates the Agent.
 
-Limits, applied before anything is sent: text files only (UTF-8), 512 KiB per file, 500 files, 8 MiB in total; `.git`, `node_modules` and `.DS_Store` are skipped. The same conversion lives in `packages/agent-templates/src/folder-files.ts`.
+Limits, applied before anything is sent: text files only (UTF-8) apart from the declared images (see Presentation images), 512 KiB per file, 500 files, 8 MiB in total; `.git`, `node_modules` and `.DS_Store` are skipped. The same conversion lives in `packages/agent-templates/src/folder-files.ts`.
 
 The server enforces the self-host restriction: `previewLocalFolder` and `installLocalFolder` (`project_templates_node.ts`) and the public `project_templates.install` mutation refuse when `IS_SELF_HOST` is not set. On the hosted deployment the hub is the only way to install a Template.
 
 ### Updating
 
 A Template installed from a folder has no upstream. Pick the folder again with a new `version` in `package.json` (it is offered as an update, #669) or use `template:link` for live sync. Existing Missions stay pinned to the version they were created with (#651).
+
+## Presentation images (ADR-096)
+
+An Agent Template and each Bundled Recipe may declare one image, with the `image` key: in `profiles/opengroow.yml` for the Agent, in the recipe's YAML file for a Recipe. The path is **relative to the file that declares it**, and may be shared by several of them.
+
+```yaml
+# profiles/opengroow.yml
+image: agent.png # profiles/agent.png
+```
+
+```yaml
+# recipes/create_article/how-to.yml
+image: ../../images/how-to.webp # images/how-to.webp
+```
+
+- PNG, JPEG or WebP (animated ones included), recognised from the bytes; at most 512 KiB each, counted in the 8 MiB of the package.
+- Square. A hub that requires images (`groowhub validate template <folder> --require-images`) refuses a missing image, for the Agent and for each Bundled Recipe, and a non-square Agent image; a non-square Recipe image is only a warning. OpenGroow itself never requires one.
+- No URL, no absolute path, nothing outside the package, under `workspace/` or `plugins/`, and no `.yml`, `.json` or `.md` file.
+- Any other binary file is refused, as before. The Agent never receives the images.
+- A deployment older than this feature refuses a package that declares `image`.
 
 ## Installable machine tools (#726)
 

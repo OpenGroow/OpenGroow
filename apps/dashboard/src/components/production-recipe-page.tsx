@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { RecipeOriginBadge } from "@/src/components/recipe-list";
+import { RecipeCover, RecipeOriginBadge } from "@/src/components/recipe-list";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
 import { isReadOnlyRecipe, type RecipeOrigin } from "@/src/lib/recipe-origin";
@@ -43,6 +43,8 @@ type RecipeDetail = {
   production?: boolean;
   /** Bundled Recipes are read-only. */
   origin?: RecipeOrigin;
+  /** The Bundled Recipe's Presentation image (ADR-096). */
+  imageUrl?: string;
 };
 
 type Props = { params: Promise<{ projectId: string; recipeId: string }> };
@@ -161,6 +163,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
           }
         />
         {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
+        <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="aspect-square w-48 rounded-xl" />
       </div>
 
       <ContentCard icon={Play} title="Mission type">

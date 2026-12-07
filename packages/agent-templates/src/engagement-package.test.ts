@@ -10,7 +10,7 @@ const PACKAGE_DIR = join(import.meta.dirname, "..", "..", "..", "fixtures", "pac
 const asRecord = (files: Array<{ path: string; content: string }>) => Object.fromEntries(files.map((f) => [f.path, f.content]));
 
 describe("@opengroow/engagement generic fixture package (#663)", () => {
-  const folder = asRecord(readPackageFolder(PACKAGE_DIR));
+  const folder = asRecord(readPackageFolder(PACKAGE_DIR).files);
 
   it("has the Claw layout with both profiles", () => {
     expect(Object.keys(folder)).toEqual(

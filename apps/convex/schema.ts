@@ -431,6 +431,24 @@ export default defineSchema({
     path: v.string(),
     content: v.string(),
   }).index("by_installed_template", ["installedTemplateId"]),
+  // Presentation images of an installed version (ADR-096): the bytes are in file storage, one blob per row.
+  templateImages: defineTable({
+    installedTemplateId: v.id("installedTemplates"),
+    path: v.string(),
+    storageId: v.id("_storage"),
+    sha256: v.string(),
+    // Who declares the file: "agent", "recipe:<missionType>/<recipeId>".
+    owners: v.array(v.string()),
+  }).index("by_installed_template", ["installedTemplateId"]),
+  // Images uploaded for an installation that has not taken them yet.
+  packageImageUploads: defineTable({
+    projectId: v.string(),
+    storageId: v.id("_storage"),
+    sha256: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_storage", ["storageId"])
+    .index("by_created_at", ["createdAt"]),
   brandCores: defineTable({
     instanceId: v.string(),
     audience: v.optional(v.string()),

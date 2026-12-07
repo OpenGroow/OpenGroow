@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPackageFolder, type PackageFile } from "../src/package-folder.js";
+import { runConvex, uploadPackageImages, type ImageRef } from "./upload-images.js";
 
 export const ADD_ACTION = "template_install_local:addFromFolder";
 
@@ -40,30 +41,30 @@ export function parseTemplateAddArgs(argv: readonly string[], usage: string = US
   return { folder, projectId, convexArgs };
 }
 
-/** `npx` arguments running the install action; the package travels as the JSON argument. */
+/** `npx` arguments running the install action; the files travel as the JSON argument, the images as references. */
 export function buildConvexRunArgs(
   projectId: string,
   files: readonly PackageFile[],
   convexArgs: readonly string[],
   action: string = ADD_ACTION,
+  images: readonly ImageRef[] = [],
 ): string[] {
-  return ["convex", "run", action, JSON.stringify({ projectId, files }), ...convexArgs];
+  return ["convex", "run", action, JSON.stringify({ projectId, files, ...(images.length > 0 ? { images } : {}) }), ...convexArgs];
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { folder, projectId, convexArgs } = parseTemplateAddArgs(process.argv.slice(2));
-  const files = readPackageFolder(resolve(process.env.INIT_CWD ?? process.cwd(), folder));
+  const { files, images } = readPackageFolder(resolve(process.env.INIT_CWD ?? process.cwd(), folder));
   const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../..");
-  const result = spawnSync("npx", buildConvexRunArgs(projectId, files, convexArgs), { cwd: repoRoot, stdio: "inherit" });
+  const refs = await uploadPackageImages(images, projectId, convexArgs, { run: (args) => runConvex(args, repoRoot), fetch });
+  const result = spawnSync("npx", buildConvexRunArgs(projectId, files, convexArgs, ADD_ACTION, refs), { cwd: repoRoot, stdio: "inherit" });
   if (result.error) console.error(`Failed to run npx: ${result.error.message}`);
   process.exit(result.status ?? 1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
-  }
+  });
 }

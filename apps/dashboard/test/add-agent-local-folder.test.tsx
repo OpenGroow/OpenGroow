@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { manifestFixture } from "./fixtures/manifests";
 import { AddAgentDialog } from "../src/components/add-agent-dialog";
 import { Input } from "@/components/ui/input";
+import { png } from "../../../packages/agent-templates/src/__fixtures__/images";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,10 +17,15 @@ const previewMock = vi.fn();
 const installMock = vi.fn();
 const hubCatalogueMock = vi.fn();
 const catalogueMock = vi.fn();
+const agentImagesMock = vi.fn();
+const uploadUrlMock = vi.fn();
+const claimMock = vi.fn();
 
 vi.mock("convex/react", () => ({
-  useQuery: () => catalogueMock(),
+  useQuery: (query: string) => (query === "template_images.agentImages" ? agentImagesMock() : catalogueMock()),
+  useMutation: () => uploadUrlMock,
   useAction: (action: string) => {
+    if (action === "template_images.claim") return claimMock;
     if (action === "project_templates_node.hubCatalogue") return hubCatalogueMock;
     if (action === "project_templates_node.previewLocalFolder") return previewMock;
     if (action === "project_templates_node.installLocalFolder") return installMock;
@@ -30,6 +36,7 @@ vi.mock("convex/react", () => ({
 vi.mock("@convex/_generated/api", () => ({
   api: {
     project_templates: { catalogue: "project_templates.catalogue" },
+    template_images: { agentImages: "template_images.agentImages", uploadUrl: "template_images.uploadUrl", claim: "template_images.claim" },
     project_templates_node: {
       hubCatalogue: "project_templates_node.hubCatalogue",
       previewHubTemplate: "project_templates_node.previewHubTemplate",
@@ -55,7 +62,7 @@ describe("Add Agent from a local folder (#707)", () => {
   const onAdd = vi.fn();
 
   beforeEach(() => {
-    for (const mock of [previewMock, installMock, hubCatalogueMock, catalogueMock, onAdd]) mock.mockReset();
+    for (const mock of [previewMock, installMock, hubCatalogueMock, catalogueMock, agentImagesMock, uploadUrlMock, claimMock, onAdd]) mock.mockReset();
     hubCatalogueMock.mockResolvedValue({ entries: [] });
     catalogueMock.mockReturnValue([]);
     container = document.createElement("div");
@@ -169,6 +176,44 @@ describe("Add Agent from a local folder (#707)", () => {
       ],
     });
     expect(onAdd).toHaveBeenCalledWith("@acme/seo", expect.any(Object));
+  });
+
+  it("shows the Agent's image on the confirm step and uploads the images only on confirmation", async () => {
+    const image = png(8, 8);
+    previewMock.mockResolvedValue({ status: "ok", manifest: { ...manifest, image: "agent.png", requirements: [] }, plan: PLAN });
+    uploadUrlMock.mockResolvedValue("https://upload.example.com");
+    claimMock.mockResolvedValue({ path: "profiles/agent.png", storageId: "stored-1", sha256: "abc" });
+    installMock.mockResolvedValue({ status: "installed", templateId: "@acme/seo", version: "1.0.0" });
+    onAdd.mockResolvedValue(undefined);
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ storageId: "raw-1" })));
+    vi.stubGlobal("fetch", fetchMock);
+    await renderDialog(true);
+    await pickFolder([...GOOD_FOLDER, pickedFile("acme-seo/profiles/opengroow.yml", "image: agent.png"), pickedFile("acme-seo/profiles/agent.png", image)]);
+
+    expect(previewMock.mock.calls[0]![0]).toMatchObject({ imagePaths: ["profiles/agent.png"] });
+    expect(document.querySelector<HTMLImageElement>("[data-slot=agent-image]")?.src).toBe(`data:image/png;base64,${Buffer.from(image).toString("base64")}`);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const confirm = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.includes("Install and activate"))!;
+    await act(async () => {
+      confirm.click();
+    });
+
+    expect([...(fetchMock.mock.calls[0]![1].body as Uint8Array)]).toEqual([...image]);
+    expect(claimMock).toHaveBeenCalledWith({ instanceId: "instance-1", path: "profiles/agent.png", storageId: "raw-1" });
+    expect(installMock.mock.calls[0]![0]).toMatchObject({ images: [{ path: "profiles/agent.png", storageId: "stored-1", sha256: "abc" }] });
+    vi.unstubAllGlobals();
+  });
+
+  it("shows an installed Template's image in the catalogue, and the avatar of one without", async () => {
+    catalogueMock.mockReturnValue(
+      ["with", "without"].map((name) => ({ templateId: `@acme/${name}`, origin: "hub", added: false, version: "1.0.0", manifest: { ...manifest, id: `@acme/${name}`, name }, plan: PLAN })),
+    );
+    agentImagesMock.mockReturnValue({ "@acme/with": "https://files.example.com/with" });
+    await renderDialog(false);
+
+    expect(Array.from(document.querySelectorAll<HTMLImageElement>("[data-slot=agent-image]"), (img) => img.src)).toEqual(["https://files.example.com/with"]);
+    expect(document.querySelectorAll("[data-slot=agent-avatar]")).toHaveLength(1);
   });
 
   it("shows the validation error of the server and installs nothing", async () => {

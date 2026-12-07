@@ -10,7 +10,7 @@ import { validatePackage, validatePackageFolder } from "./validate-package.js";
 
 // The `hello` fixture package of the repository, at the given version.
 const filesOf = (version = "1.2.3") =>
-  readPackageFolder(join(REPO_PACKAGE_FIXTURES_DIR, "hello")).map((file) =>
+  readPackageFolder(join(REPO_PACKAGE_FIXTURES_DIR, "hello")).files.map((file) =>
     file.path === "package.json"
       ? { ...file, content: file.content.replace(/"version": "[^"]*"/, `"version": "${version}"`) }
       : file,

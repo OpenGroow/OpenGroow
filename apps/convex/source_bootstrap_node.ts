@@ -7,6 +7,7 @@ import { PINNED_SOURCE_RELEASE, PINNED_SOURCE_TEMPLATE_ID } from "@opengroow/age
 import { internal } from "./_generated/api.js";
 import { internalAction, type ActionCtx } from "./_generated/server.js";
 import { messageOf } from "./error_message.js";
+import { withStagedImages } from "./template_images.js";
 import { toClawFiles } from "./template_registry_store.js";
 
 /**
@@ -35,7 +36,7 @@ async function installPinnedSource(ctx: ActionCtx, projectId: string): Promise<B
     if (await ctx.runQuery(internal.source_bootstrap.isInstalled, { projectId, templateId: PINNED_SOURCE_TEMPLATE_ID })) {
       return { status: "already_installed" };
     }
-    const { files, gitOrigin } = await fetchGitPackage({
+    const { files, images, gitOrigin } = await fetchGitPackage({
       repository: PINNED_SOURCE_RELEASE.repository,
       tag: PINNED_SOURCE_RELEASE.tag,
       ...assetField(PINNED_SOURCE_RELEASE.asset),
@@ -50,7 +51,9 @@ async function installPinnedSource(ctx: ActionCtx, projectId: string): Promise<B
         errorMessage: `The pinned release declares ${converted.template.manifest.id}, expected ${PINNED_SOURCE_TEMPLATE_ID}. Installation refused`,
       };
     }
-    const installed = await ctx.runAction(internal.template_install_local.addFromHub, { projectId, files, gitOrigin });
+    const installed = await withStagedImages(ctx, projectId, images, (refs) =>
+      ctx.runAction(internal.template_install_local.addFromHub, { projectId, files, images: refs, gitOrigin }),
+    );
     return { status: "installed", version: installed.version };
   } catch (error) {
     return { status: "error", errorMessage: messageOf(error) };

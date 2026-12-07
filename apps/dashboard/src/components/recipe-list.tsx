@@ -23,6 +23,8 @@ type RecipeRow = {
   description: string;
   /** Bundled Recipes are read-only. */
   origin?: RecipeOrigin;
+  /** The Bundled Recipe's Presentation image (ADR-096). */
+  imageUrl?: string;
 };
 type RecipeStats = { recipeId: string; publications: number };
 type Sort = "recent" | "name" | "posts";
@@ -30,8 +32,12 @@ type Sort = "recent" | "name" | "posts";
 /** A stable hue per recipe, so the default covers differ from one card to the next. */
 const hueOf = (id: string): number => [...id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 360, 7);
 
-/** The recipe's image: recipes carry none, so each one gets a default cover (a gradient and a book). */
-export function RecipeCover({ recipeId, className }: { recipeId: string; className?: string }) {
+/** The recipe's image; without one (or when it cannot load), a default cover (a gradient and a book). */
+export function RecipeCover({ recipeId, imageUrl, className }: { recipeId: string; imageUrl?: string; className?: string }) {
+  const [failed, setFailed] = React.useState<string | null>(null);
+  if (imageUrl && failed !== imageUrl) {
+    return <img data-testid="recipe-image" src={imageUrl} alt="" onError={() => setFailed(imageUrl)} className={`object-cover ${className ?? ""}`} />;
+  }
   const hue = hueOf(recipeId);
   return (
     <div
@@ -55,7 +61,7 @@ function RecipeCard({ recipe, instanceId }: { recipe: RecipeRow; instanceId: str
   return (
     <li className="min-w-0">
       <Card className="relative flex h-full min-w-0 flex-col overflow-hidden p-0 transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
-        <RecipeCover recipeId={recipe._id} className="aspect-[4/3] w-full shrink-0 rounded-none" />
+        <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="aspect-square w-full shrink-0 rounded-none" />
         <div className="grid min-w-0 flex-1 content-start gap-2 p-3">
           <div className="flex min-w-0 items-start gap-2">
             <Link href={href} className="min-w-0 flex-1 truncate text-lg font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-['']">

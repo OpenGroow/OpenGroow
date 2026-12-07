@@ -20,6 +20,7 @@ import {
   validatePackage,
 } from "./template_registry_store.js";
 import { markDiscoveryPending } from "./mcp_discovery_state.js";
+import { imageRefsV } from "./template_image_store.js";
 
 /**
  * What the dashboard reads about a Project's Templates: manifests only (the
@@ -130,8 +131,8 @@ export const catalogue = query({
  * and a caller-chosen origin could claim `hub` (reserved to the official hub).
  */
 export const install = mutation({
-  args: { projectId: v.string(), files: packageFilesV },
-  handler: async (ctx, { projectId, files }) => {
+  args: { projectId: v.string(), files: packageFilesV, images: imageRefsV },
+  handler: async (ctx, { projectId, files, images }) => {
     // Self-host only (#707): nothing in the hosted product calls this (the
     // dashboard installs through the hub), and a folder has no digest to trust.
     assertLocalFolderInstallAllowed();
@@ -142,12 +143,13 @@ export const install = mutation({
     const installed = await installTemplatePackage(ctx, {
       projectId,
       files,
+      images,
       origin: "local_folder",
       installedBy: identity?.subject,
     });
     // A mutation cannot call an MCP: a version 4 Template's production servers are recorded as pending and the shared
     // discovery (the one activation and the manual refresh run) is scheduled to conclude them (#268).
-    const { manifest } = await validatePackage(files);
+    const { manifest } = await validatePackage(files, images);
     if (await markDiscoveryPending(ctx, { instanceId: projectId, templateId: installed.templateId }, manifest, files)) {
       await ctx.scheduler.runAfter(0, internal.mcp_tool_refresh.refreshTemplateTools, { instanceId: projectId, templateId: installed.templateId });
     }

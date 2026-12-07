@@ -13,7 +13,7 @@ const asRecord = (files: Array<{ path: string; content: string }>) =>
   Object.fromEntries(files.map((file) => [file.path, file.content]));
 
 function load(dir: string, name: string): AgentTemplate {
-  const result = clawPackageToTemplate(asRecord(readPackageFolder(join(dir, name))));
+  const result = clawPackageToTemplate(asRecord(readPackageFolder(join(dir, name)).files));
   if (!result.ok) throw new Error(`Template fixture "${name}" is invalid: ${result.reason}`);
   return result.template;
 }

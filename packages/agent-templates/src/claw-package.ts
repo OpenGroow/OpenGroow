@@ -46,6 +46,7 @@ import { httpServerFilesProblem } from "./http-servers";
 
 import { type Document, isAlias, isMap, isNode, isScalar, parse, parseDocument, visit } from "yaml";
 import { readBundledRecipes } from "./bundled-recipes";
+import { resolveImagePath } from "./presentation-image";
 import { schemaOverrideFilesProblem } from "./schema-overrides";
 import { SUPPORTED_PROFILE_SCHEMA_VERSIONS, describeSupportedVersions } from "./schema-version";
 import { expandManifestSource, type ManifestSource } from "./expand-manifest-source";
@@ -353,6 +354,9 @@ export function clawPackageToTemplate(files: ClawPackageFiles): ClawPackageResul
   const overrideProblem = schemaOverrideFilesProblem(manifest.missionTypes ?? [], files);
   if (overrideProblem) return fail(`${PROFILE_PATH}: ${overrideProblem}`);
 
+  const image = manifest.image === undefined ? undefined : resolveImagePath(PROFILE_PATH, manifest.image);
+  if (image && !image.ok) return fail(image.reason);
+
   const agentsMd = files[AGENTS_PATH];
   if (agentsMd === undefined) return fail(`${AGENTS_PATH} is missing`);
 
@@ -372,6 +376,7 @@ export function clawPackageToTemplate(files: ClawPackageFiles): ClawPackageResul
     template: {
       manifest,
       agentsMd,
+      ...(image ? { image: image.path } : {}),
       ...(plugins.plugins.length > 0 ? { plugins: plugins.plugins } : {}),
       ...(recipes && recipes.value.length > 0 ? { recipes: recipes.value } : {}),
       ...(missionAgentsMd.value ? { missionAgentsMd: missionAgentsMd.value } : {}),

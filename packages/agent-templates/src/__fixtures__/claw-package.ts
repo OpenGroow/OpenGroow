@@ -7,7 +7,7 @@ export type { PackageFile };
 
 /** Files of a Claw package fixture of the agent-templates package. */
 export function readClawPackageFixture(name: string): PackageFile[] {
-  return readPackageFolder(join(CLAW_FIXTURES_DIR, name));
+  return readPackageFolder(join(CLAW_FIXTURES_DIR, name)).files;
 }
 
 /**

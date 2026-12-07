@@ -74,4 +74,12 @@ crons.interval(
   internal.analytics_node.collectDue,
 );
 
+// Presentation images left behind by an interrupted installation (ADR-096).
+crons.interval(
+  "package-image-sweep",
+  { hours: 6 },
+  internal.template_images.sweep,
+  {},
+);
+
 export default crons;

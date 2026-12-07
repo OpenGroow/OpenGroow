@@ -13,7 +13,7 @@ const BASE = [entry("my-agent/package.json", "{}"), entry("my-agent/CLAW.md", "#
 
 describe("filesFromFolder", () => {
   it("returns the package files with paths relative to the picked folder, sorted", async () => {
-    const files = await filesFromFolder([...BASE].reverse());
+    const { files } = await filesFromFolder([...BASE].reverse());
     expect(files).toEqual([
       { path: "CLAW.md", content: "# c" },
       { path: "package.json", content: "{}" },
@@ -22,7 +22,7 @@ describe("filesFromFolder", () => {
   });
 
   it("skips VCS metadata, dependencies and OS noise at any depth", async () => {
-    const files = await filesFromFolder([
+    const { files } = await filesFromFolder([
       ...BASE,
       entry("my-agent/.git/HEAD"),
       entry("my-agent/node_modules/x/index.js"),

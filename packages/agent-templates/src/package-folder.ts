@@ -5,12 +5,13 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { IGNORED, type PackageFile } from "./folder-files.js";
+import { IGNORED } from "./folder-files.js";
+import { readPackageEntries, type PackageContents, type PackageEntry, type PackageFile } from "./package-entries.js";
 
-export { IGNORED, type PackageFile };
+export { IGNORED, type PackageContents, type PackageFile };
 
-/** Every file of the package, with paths relative to the folder (forward slashes). */
-export function readPackageFolder(root: string): PackageFile[] {
+/** The package's text files and images, with paths relative to the folder (forward slashes). */
+export function readPackageFolder(root: string): PackageContents {
   let isFolder = false;
   try {
     isFolder = statSync(root).isDirectory();
@@ -19,7 +20,7 @@ export function readPackageFolder(root: string): PackageFile[] {
   }
   if (!isFolder) throw new Error(`${root} is not a folder`);
 
-  const files: PackageFile[] = [];
+  const entries: PackageEntry[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir).sort()) {
       if (IGNORED.has(entry)) continue;
@@ -28,9 +29,9 @@ export function readPackageFolder(root: string): PackageFile[] {
       // A symlink could pull a file from outside the package into the payload.
       if (stat.isSymbolicLink()) throw new Error(`Refusing symlink in package folder: ${relative(root, path)}`);
       if (stat.isDirectory()) walk(path);
-      else files.push({ path: relative(root, path).split("\\").join("/"), content: readFileSync(path, "utf-8") });
+      else entries.push({ path: relative(root, path).split("\\").join("/"), bytes: readFileSync(path) });
     }
   };
   walk(root);
-  return files;
+  return readPackageEntries(entries);
 }

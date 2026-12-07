@@ -8,7 +8,8 @@
  */
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { IGNORED, type PackageFile } from "./package-folder.js";
+import { IGNORED } from "./folder-files.js";
+import { readPackageEntries, type PackageContents, type PackageEntry } from "./package-entries.js";
 
 export type GitOrigin = {
   repository: string;
@@ -88,20 +89,9 @@ function paxPath(body: Buffer): string | undefined {
   return path;
 }
 
-const UTF8 = new TextDecoder("utf-8", { fatal: true });
-
-/** Package files are text: a binary entry would be silently corrupted by a lossy decode, so it is refused. */
-function decodeText(name: string, body: Buffer): string {
-  try {
-    return UTF8.decode(body);
-  } catch {
-    throw new Error(`Refusing archive entry "${name}": only UTF-8 text files are supported`);
-  }
-}
-
 /** Regular files of a ustar archive, paths as stored. Links, devices and escaping paths are refused. */
-function readTar(tar: Buffer): PackageFile[] {
-  const files: PackageFile[] = [];
+function readTar(tar: Buffer): PackageEntry[] {
+  const files: PackageEntry[] = [];
   let offset = 0;
   let longName: string | undefined;
   while (offset + 512 <= tar.length) {
@@ -126,21 +116,35 @@ function readTar(tar: Buffer): PackageFile[] {
     }
     if (type !== "0") throw new Error(`Refusing archive entry "${name}": only regular files are allowed`);
     if (name.startsWith("/") || name.split("/").includes("..")) throw new Error(`Refusing archive entry with unsafe path "${name}"`);
-    files.push({ path: name, content: decodeText(name, body) });
+    files.push({ path: name, bytes: body });
   }
   return files;
 }
 
 /** The package root is the archive's single top-level folder (`<repo>-<tag>/` for a tag archive, `package/` for an npm-pack tarball). */
-function stripTopLevel(files: PackageFile[]): PackageFile[] {
+function stripTopLevel(files: PackageEntry[]): PackageEntry[] {
   const roots = new Set(files.map((f) => f.path.split("/")[0]));
   if (roots.size !== 1 || files.some((f) => !f.path.includes("/"))) {
     throw new Error("Refusing archive: expected a single top-level folder");
   }
   return files
-    .map((f) => ({ path: f.path.slice(f.path.indexOf("/") + 1), content: f.content }))
+    .map((f) => ({ path: f.path.slice(f.path.indexOf("/") + 1), bytes: f.bytes }))
     .filter((f) => !f.path.split("/").some((segment) => IGNORED.has(segment)))
     .sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
+/** The package inside a release archive (`.tar.gz`), read as installation reads it. Verifies no digest: the caller does. */
+export function readPackageArchive(archive: Buffer, maxUnpackedBytes?: number): PackageContents {
+  let tar: Buffer;
+  try {
+    tar = gunzipSync(archive, maxUnpackedBytes === undefined ? {} : { maxOutputLength: maxUnpackedBytes });
+  } catch (error) {
+    if (maxUnpackedBytes !== undefined && (error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") {
+      throw new Error(`The archive unpacks to more than ${maxUnpackedBytes} bytes`);
+    }
+    throw error;
+  }
+  return readPackageEntries(stripTopLevel(readTar(tar)));
 }
 
 export async function fetchGitPackage(args: {
@@ -157,7 +161,7 @@ export async function fetchGitPackage(args: {
   maxArchiveBytes?: number;
   /** Refuse an archive that unpacks to more than this many bytes (a decompression bomb). */
   maxUnpackedBytes?: number;
-}): Promise<{ files: PackageFile[]; gitOrigin: GitOrigin }> {
+}): Promise<PackageContents & { gitOrigin: GitOrigin }> {
   if (!DIGEST.test(args.digest)) throw new Error("The expected digest must look like sha256:<64 hex characters>");
   const repository = canonicalRepository(args.repository, args.tag);
   if (args.baseUrl !== undefined && args.asset === undefined) {
@@ -186,15 +190,6 @@ export async function fetchGitPackage(args: {
     throw new Error(`Digest mismatch for ${args.repository}@${args.tag}: expected ${args.digest}, got ${actual}. Installation refused`);
   }
 
-  let tar: Buffer;
-  try {
-    tar = gunzipSync(archive, args.maxUnpackedBytes === undefined ? {} : { maxOutputLength: args.maxUnpackedBytes });
-  } catch (error) {
-    if (args.maxUnpackedBytes !== undefined && (error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") {
-      throw new Error(`The archive unpacks to more than ${args.maxUnpackedBytes} bytes`);
-    }
-    throw error;
-  }
-  const files = stripTopLevel(readTar(tar));
-  return { files, gitOrigin: { repository, tag: args.tag, ...assetField(args.asset), archiveDigest: actual } };
+  const contents = readPackageArchive(archive, args.maxUnpackedBytes);
+  return { ...contents, gitOrigin: { repository, tag: args.tag, ...assetField(args.asset), archiveDigest: actual } };
 }

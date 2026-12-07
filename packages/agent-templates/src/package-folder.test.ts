@@ -17,7 +17,7 @@ function folder(files: Record<string, string>): string {
 describe("readPackageFolder", () => {
   it("returns every file of the package with forward-slash relative paths", () => {
     const root = folder({ "package.json": "{}", "CLAW.md": "# c", "workspace/AGENTS.md": "# a" });
-    const files = readPackageFolder(root);
+    const { files } = readPackageFolder(root);
     expect(files.map((f) => f.path).sort()).toEqual(["CLAW.md", "package.json", "workspace/AGENTS.md"]);
     expect(files.find((f) => f.path === "workspace/AGENTS.md")?.content).toBe("# a");
   });
@@ -29,7 +29,7 @@ describe("readPackageFolder", () => {
       "node_modules/x/index.js": "x",
       ".DS_Store": "junk",
     });
-    expect(readPackageFolder(root).map((f) => f.path)).toEqual(["package.json"]);
+    expect(readPackageFolder(root).files.map((f) => f.path)).toEqual(["package.json"]);
   });
 
   it("fails when the folder does not exist", () => {

@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { presentationImagesProblem, templatePresentationImages, type PresentationImage } from "@opengroow/agent-templates/presentation-image";
 import { clawPackageToTemplate, outboundUrlProblem, scopeReservationProblem, type ClawPackageFiles } from "@opengroow/agent-templates";
 import type { ProjectId } from "@opengroow/agent-templates/registry";
 import {
@@ -13,6 +14,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
 import type { McpUrlOverrides } from "./mcp_url_override.js";
 import { env } from "./env.js";
+import { attachImages, deleteImagesOf, type PackageImageRef } from "./template_image_store.js";
 
 /** The version legacy Missions were pinned to when Templates were compiled in (#674); never a real installed version. */
 
@@ -126,11 +128,21 @@ export async function listMcpUrlOverrides(
   return Object.fromEntries(docs.map((doc) => [doc.serverName, doc.url]));
 }
 
-/** `sha256:<hex>` over the package's files, independent of their order. */
-export async function computePackageDigest(files: readonly PackageFile[]): Promise<string> {
-  const canonical = JSON.stringify(
-    [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((f) => [f.path, f.content]),
-  );
+/** An image of a package as installation sees it: where it is and what its bytes hash to. */
+export type PackageImageDigest = { path: string; sha256: string };
+
+const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/**
+ * `sha256:<hex>` over the package's files and the hashes of its images,
+ * independent of their order. A package without images hashes its files only
+ * (ADR-096), so its digest is what it was before images existed.
+ */
+export async function computePackageDigest(files: readonly PackageFile[], images: readonly PackageImageDigest[] = []): Promise<string> {
+  const canonical = JSON.stringify([
+    ...[...files].sort(byPath).map((f) => [f.path, f.content]),
+    ...[...images].sort(byPath).map((i) => [i.path, "sha256", i.sha256]),
+  ]);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `sha256:${hex}`;
@@ -155,11 +167,11 @@ function readPackageVersion(files: ClawPackageFiles): string {
   return version;
 }
 
-type ValidatedPackage = { version: string; manifest: AgentManifest; templateId: string; digest: string; recipes: BundledRecipe[] };
+type ValidatedPackage = { version: string; manifest: AgentManifest; templateId: string; digest: string; recipes: BundledRecipe[]; images: PresentationImage[] };
 
-export async function validatePackage(files: readonly PackageFile[]): Promise<ValidatedPackage> {
-  const paths = new Set(files.map((f) => f.path));
-  if (paths.size !== files.length) throw new ConvexError("Package contains duplicate file paths");
+export async function validatePackage(files: readonly PackageFile[], images: readonly PackageImageDigest[] = []): Promise<ValidatedPackage> {
+  const paths = new Set([...files, ...images].map((f) => f.path));
+  if (paths.size !== files.length + images.length) throw new ConvexError("Package contains duplicate file paths");
 
   const clawFiles = toClawFiles(files);
   const converted = clawPackageToTemplate(clawFiles);
@@ -171,7 +183,16 @@ export async function validatePackage(files: readonly PackageFile[]): Promise<Va
       `${manifest.id} declares profile schemaVersion ${profileSchemaVersionOf(manifest)}, which is outdated: update it to schemaVersion ${CURRENT_PROFILE_SCHEMA_VERSION} ("schemaVersion: ${CURRENT_PROFILE_SCHEMA_VERSION}" in profiles/opengroow.yml, a kind on every Mission type and the recipes of each creative one) and install it again`,
     );
   }
-  return { version: readPackageVersion(clawFiles), manifest, templateId: manifest.id, digest: await computePackageDigest(files), recipes: converted.template.recipes ?? [] };
+  const imageProblem = presentationImagesProblem(converted.template, images.map((i) => i.path));
+  if (imageProblem) throw new ConvexError(imageProblem);
+  return {
+    version: readPackageVersion(clawFiles),
+    manifest,
+    templateId: manifest.id,
+    digest: await computePackageDigest(files, images),
+    recipes: converted.template.recipes ?? [],
+    images: templatePresentationImages(converted.template),
+  };
 }
 
 export type InstallResult = { templateId: string; version: string; digest: string };
@@ -220,12 +241,14 @@ export async function storeInstalledPackage(
   args: {
     projectId: ProjectId;
     files: readonly PackageFile[];
+    images?: readonly PackageImageRef[];
     origin: Doc<"installedTemplates">["origin"];
     gitOrigin?: Doc<"installedTemplates">["gitOrigin"];
     installedBy?: string;
   },
 ): Promise<InstallResult> {
-  const { version, manifest, templateId, digest } = await validatePackage(args.files);
+  const refs = args.images ?? [];
+  const { version, manifest, templateId, digest, images } = await validatePackage(args.files, refs);
 
   assertMcpUrlsAllowed(manifest);
   assertScopeReservation(manifest, args.origin);
@@ -264,8 +287,10 @@ export async function storeInstalledPackage(
       if (stale.length === 0) break;
       for (const file of stale) await ctx.db.delete(file._id);
     }
+    await deleteImagesOf(ctx, sameVersion._id);
     await ctx.db.patch(sameVersion._id, { digest, manifest, current: true, installedAt: Date.now() });
     await insertFiles(ctx, sameVersion._id, args.files);
+    await attachImages(ctx, { projectId: args.projectId, installedTemplateId: sameVersion._id, refs, declared: images });
     return { templateId, version, digest };
   }
   await demoteCurrentExcept(ctx, existing);
@@ -283,6 +308,7 @@ export async function storeInstalledPackage(
     ...(args.installedBy !== undefined ? { installedBy: args.installedBy } : {}),
   });
   await insertFiles(ctx, installedTemplateId, args.files);
+  await attachImages(ctx, { projectId: args.projectId, installedTemplateId, refs, declared: images });
   return { templateId, version, digest };
 }
 
@@ -389,6 +415,7 @@ async function stagedDocs(ctx: RegistryDbCtx, projectId: ProjectId, templateId: 
 
 async function deleteStaged(ctx: MutationCtx, projectId: ProjectId, templateId: string): Promise<void> {
   for (const doc of await stagedDocs(ctx, projectId, templateId)) {
+    await deleteImagesOf(ctx, doc._id);
     await deleteFilesOf(ctx, doc._id);
     await ctx.db.delete(doc._id);
   }
@@ -406,11 +433,13 @@ export async function offerTemplateUpdate(
   args: {
     projectId: ProjectId;
     files: readonly PackageFile[];
+    images?: readonly PackageImageRef[];
     origin: Doc<"installedTemplates">["origin"];
     gitOrigin?: Doc<"installedTemplates">["gitOrigin"];
   },
 ): Promise<InstallResult> {
-  const { version, manifest, templateId, digest } = await validatePackage(args.files);
+  const refs = args.images ?? [];
+  const { version, manifest, templateId, digest, images } = await validatePackage(args.files, refs);
   assertMcpUrlsAllowed(manifest);
   assertScopeReservation(manifest, args.origin);
   const current = await ctx.db
@@ -446,6 +475,7 @@ export async function offerTemplateUpdate(
     installedAt: Date.now(),
   });
   await insertFiles(ctx, installedTemplateId, args.files);
+  await attachImages(ctx, { projectId: args.projectId, installedTemplateId, refs, declared: images });
   return { templateId, version, digest };
 }
 

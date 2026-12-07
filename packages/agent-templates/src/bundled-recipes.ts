@@ -7,6 +7,7 @@
  * - `readBundledRecipes` reads the declared files out of the package.
  */
 import { parseDocument } from "yaml";
+import { resolveImagePath } from "./presentation-image";
 import { productionDeclarationProblem, productionVersionProblem } from "./production-contract";
 import { technicalRecipeKeyProblem } from "./technical-recipe-keys";
 import type { BundledRecipe } from "./types";
@@ -16,7 +17,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const RECIPES_DIR = "recipes/";
 const RECIPE_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const RECIPE_FILE_KEYS = ["name", "description", "prompt", "parameters", "instructions", "constraints"];
+const RECIPE_FILE_KEYS = ["name", "description", "prompt", "parameters", "instructions", "constraints", "image"];
 /** A `.yml` file inside the package's `recipes/` folder, with no way out of it. */
 function isSafeRecipePath(path: unknown): path is string {
   if (typeof path !== "string" || !path.startsWith(RECIPES_DIR) || !path.endsWith(".yml")) return false;
@@ -156,9 +157,12 @@ function readRecipeFile(
   if (!Array.isArray(constraints) || !constraints.every((c) => typeof c === "string" && c.trim().length > 0)) {
     return fail(`${at}: ${path} is missing "constraints" (a list of non-empty strings, possibly empty)`);
   }
+  const image = data.image === undefined ? undefined : resolveImagePath(path, data.image);
+  if (image && !image.ok) return fail(`${at}: ${image.reason}`);
   return {
     ok: true,
     value: {
+      ...(image ? { image: image.path } : {}),
       name: data.name as string,
       description: data.description as string,
       ...(typeof data.prompt === "string" ? { prompt: data.prompt } : {}),
