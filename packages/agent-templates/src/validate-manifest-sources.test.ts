@@ -220,3 +220,24 @@ describe("validateManifest — sources", () => {
     expect(reason).toMatch(/mission type/i);
   });
 });
+
+describe("validateManifest — sharedSources", () => {
+  const shared = { type: "shared_post", agentsMd: "sources/shared_post.md" };
+
+  it("accepts a Template writing a Source type it does not declare, listed by its SourceJob", () => {
+    const manifest = { ...BASE, sharedSources: [shared], jobTypes: [{ type: "source_ingestion", sourceTypes: ["shared_post"] }] };
+    expect(validateManifest(manifest)).toMatchObject({ ok: true, manifest: { sharedSources: [shared] } });
+  });
+
+  it.each([
+    ["not a list", { sharedSources: shared }, "'sharedSources' must be an array"],
+    ["without a type", { sharedSources: [{ agentsMd: "sources/a.md" }] }, "sharedSources[0] is missing a non-empty 'type'"],
+    ["with an unsafe path", { sharedSources: [{ ...shared, agentsMd: "../a.md" }] }, "agentsMd must be a safe relative .md path"],
+    ["listed twice", { sharedSources: [shared, { ...shared, agentsMd: "sources/b.md" }] }, "duplicate Source type"],
+    ["also declared in sources", { sources: [source()], sharedSources: [{ ...shared, type: "keyword_analysis" }] }, "already declared in sources"],
+    ["reusing an instruction file", { sources: [source()], sharedSources: [{ ...shared, agentsMd: "sources/keyword_analysis.md" }] }, "every agentsMd of the Template must be unique"],
+    ["with a schema of its own", { sharedSources: [{ ...shared, analysisSchema: { type: "object" } }] }, "analysisSchema"],
+  ])("rejects a shared Source %s", (_case, overrides, reason) => {
+    expect(reasonOf({ ...BASE, ...overrides })).toContain(reason);
+  });
+});

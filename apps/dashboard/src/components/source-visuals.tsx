@@ -73,12 +73,15 @@ export function useThumbnailRequests(instanceId: string, rows: VisualSource[]): 
 type MediaKind = "video" | "image" | "carousel";
 
 /** What a Source's Template declares about its platform (ADR-077). */
-export type SourcePlatform = { templateId: string; sourceId: string; name: string; icon?: string; mediaLabels?: Partial<Record<MediaKind, string>> };
+export type SourcePlatform = { templateId: string; sourceId: string; name: string; icon?: string; mediaLabels?: Partial<Record<MediaKind, string>>; shared?: boolean };
 
-// The platforms the Instance's Templates declare, found by the Source they belong to.
+// The platforms the Instance's Templates declare, found by the Source they belong
+// to: the writer's own declaration first, then the shared type's (ADR-095).
 export function useSourcePlatforms(instanceId: string): (source: VisualSource) => SourcePlatform | undefined {
   const platforms = useQuery(api.source_platforms.forInstance, { instanceId });
-  return (source) => platforms?.find((p) => p.templateId === source.templateId && p.sourceId === source.sourceId);
+  return (source) =>
+    platforms?.find((p) => p.templateId === source.templateId && p.sourceId === source.sourceId) ??
+    platforms?.find((p) => p.shared && p.sourceId === source.sourceId);
 }
 
 export type SourceFormat = { platform?: SourcePlatform; media?: MediaKind; label: string };

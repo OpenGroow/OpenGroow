@@ -1,0 +1,1 @@
+# Shared writer fixture

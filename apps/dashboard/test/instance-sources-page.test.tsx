@@ -39,6 +39,7 @@ const PLATFORMS = [
   { templateId: "@opengroow/seo", sourceId: "no-logo-post", name: "Reddit" },
   { templateId: "@opengroow/seo", sourceId: "instagram-reel", name: "Instagram", icon: INSTAGRAM_ICON, mediaLabels: { video: "Reel" } },
   { templateId: "@opengroow/seo", sourceId: "tiktok-post", name: "TikTok", icon: TIKTOK_ICON, mediaLabels: { video: "video" } },
+  { templateId: "@opengroow/source", sourceId: "shared-post", name: "Instagram", icon: INSTAGRAM_ICON, shared: true },
 ];
 
 function makeSource(overrides: Partial<Record<string, unknown>> = {}) {
@@ -191,6 +192,11 @@ describe("InstanceSourcesContent", () => {
     const badge = document.querySelector("ul li [title='TikTok video']")!;
     expect(badge.querySelector("img")!.getAttribute("src")).toBe(TIKTOK_ICON);
     expect(badge.querySelectorAll("svg")).toHaveLength(1);
+  });
+
+  it("shows a shared Source type's platform on a Source another Template wrote", async () => {
+    await render([makeSource({ templateId: "@opengroow/writer", sourceId: "shared-post", analysis: { creativeFeatures: { mediaType: "image" } } })]);
+    expect(document.querySelector("ul li [title='Instagram image'] img")!.getAttribute("src")).toBe(INSTAGRAM_ICON);
   });
 
   it("names a platform that ships no logo, so the badge still says where the Source comes from", async () => {

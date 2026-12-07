@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 3,
+  "id": "shared-writer-fixture",
+  "name": "Shared writer fixture",
+  "description": "Test fixture: a Template writing publication Sources it does not declare.",
+  "category": "test",
+  "visibility": "development",
+  "mcpServers": [],
+  "missionTypes": [],
+  "jobTypes": [{ "type": "source_ingestion", "sourceTypes": ["instagram-reel", "tiktok-post"] }],
+  "sharedSources": [
+    { "type": "instagram-reel", "agentsMd": "sources/reel-ingest.md" },
+    { "type": "tiktok-post", "agentsMd": "sources/tiktok-ingest.md" }
+  ]
+}

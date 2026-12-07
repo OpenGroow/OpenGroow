@@ -23,7 +23,8 @@ export function validateJobTypeDeclarations(
   if (!Array.isArray(manifest.jobTypes)) return "'jobTypes' must be an array";
 
   const sourceTypes = new Set(
-    (Array.isArray(manifest.sources) ? manifest.sources : [])
+    [manifest.sources, manifest.sharedSources]
+      .flatMap((list): unknown[] => (Array.isArray(list) ? list : []))
       .filter(isPlainObject)
       .map((source) => source.type)
       .filter(isNonEmptyString),
@@ -49,7 +50,7 @@ export function validateJobTypeDeclarations(
         }
         referenced.add(sourceType);
         if (!sourceTypes.has(sourceType)) {
-          return `jobTypes[${JSON.stringify(type)}].sourceTypes references unknown Source type ${JSON.stringify(sourceType)} — declare it in sources`;
+          return `jobTypes[${JSON.stringify(type)}].sourceTypes references unknown Source type ${JSON.stringify(sourceType)} — declare it in sources or sharedSources`;
         }
       }
     } else if (sourceTypesValue !== undefined) {

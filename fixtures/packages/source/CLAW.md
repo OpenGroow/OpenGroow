@@ -11,6 +11,10 @@ workspace:
   files:
     - source: workspace/jobs/source-scoring.md
       path: jobs/source-scoring.md
+    - source: workspace/sources/instagram-reel.md
+      path: sources/instagram-reel.md
+    - source: workspace/sources/tiktok-post.md
+      path: sources/tiktok-post.md
 ---
 
 Follow the instructions in AGENTS.md.

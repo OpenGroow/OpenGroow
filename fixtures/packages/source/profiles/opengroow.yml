@@ -4,3 +4,71 @@ mcpServers: []
 jobTypes:
   - type: source_scoring
     agentsMd: jobs/source-scoring.md
+# The social publication Source types of every Project (ADR-095): this Template
+# declares them, producing Templates write them through `sharedSources`.
+sources:
+  - type: instagram-reel
+    label: Instagram Reel
+    family: social-video
+    agentsMd: sources/instagram-reel.md
+    platform:
+      name: Instagram
+      icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PGNpcmNsZSBjeD0iOCIgY3k9IjgiIHI9IjciLz48dGV4dCB4PSI4IiB5PSIxMSIgZm9udC1zaXplPSI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZmIj5JPC90ZXh0Pjwvc3ZnPg=="
+      pageHosts: [instagram.com]
+      originPattern: '^instagram\.com/(?:[^/]+/)?(?:p|reels?|tv)/([A-Za-z0-9_-]+)'
+      thumbnail: og-image
+      imageHosts: [cdninstagram.com, fbcdn.net]
+      mediaLabels: { video: Reel }
+    analysisSchema:
+      type: object
+      properties:
+        postUrl: { type: string, minLength: 1, title: Post URL }
+        accountHandle: { type: string, title: Account handle }
+        caption: { type: string, title: Caption }
+        hashtags: { type: array, items: { type: string }, title: Hashtags }
+        decision: { type: string, title: Agent decision }
+        likeCount: { type: integer, minimum: 0, title: Likes }
+        viewCount: { type: integer, minimum: 0, title: Views }
+        commentCount: { type: integer, minimum: 0, title: Comments }
+        creativeFeatures:
+          type: object
+          title: Creative features
+          properties:
+            mediaType: { type: string, enum: [video, image, carousel], title: Media type }
+            format: { type: string, title: Format }
+        hook: { type: string, title: Hook }
+        cta: { type: string, title: Call to action }
+      required: [postUrl]
+      additionalProperties: false
+  - type: tiktok-post
+    label: TikTok post
+    family: social-video
+    agentsMd: sources/tiktok-post.md
+    platform:
+      name: TikTok
+      icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PGNpcmNsZSBjeD0iOCIgY3k9IjgiIHI9IjciLz48dGV4dCB4PSI4IiB5PSIxMSIgZm9udC1zaXplPSI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZmIj5UPC90ZXh0Pjwvc3ZnPg=="
+      pageHosts: [tiktok.com]
+      originPattern: '/(?:video|photo)/(\d+)'
+      thumbnail: og-image
+      imageHosts: [tiktokcdn.com, tiktokcdn-eu.com, tiktokcdn-us.com]
+    analysisSchema:
+      type: object
+      properties:
+        postUrl: { type: string, minLength: 1, title: Post URL }
+        accountHandle: { type: string, title: Account handle }
+        caption: { type: string, title: Caption }
+        hashtags: { type: array, items: { type: string }, title: Hashtags }
+        decision: { type: string, title: Agent decision }
+        likeCount: { type: integer, minimum: 0, title: Likes }
+        viewCount: { type: integer, minimum: 0, title: Views }
+        commentCount: { type: integer, minimum: 0, title: Comments }
+        creativeFeatures:
+          type: object
+          title: Creative features
+          properties:
+            mediaType: { type: string, enum: [video, image, carousel], title: Media type }
+            format: { type: string, title: Format }
+        hook: { type: string, title: Hook }
+        cta: { type: string, title: Call to action }
+      required: [postUrl]
+      additionalProperties: false

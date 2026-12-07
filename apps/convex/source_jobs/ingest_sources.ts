@@ -2,7 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import type { RunResult } from "../run_result.js";
 import { validateSourceWrite } from "../source_schema.js";
-import { resolveSource } from "../source_enrichment.js";
+import { resolveWritableSource } from "../source_enrichment.js";
 import { completeSource, insertSource } from "../sources.js";
 import { originKeyOf } from "../source_origin.js";
 import type { SourceJobOutcome } from "../source_jobs.js";
@@ -30,9 +30,10 @@ export type IngestionOutcome = {
 /**
  * Validates and writes the Sources of a SourceJob Run's result, internally (no
  * HTTP). Same guarantees as the signed write route (#529), which this path
- * replaces for SourceJob executions: the Source id is declared by the Run's own
- * Template; label and family come from the declaration; status is `processing`
- * when an enrichment is declared, else `ready`; owner, instance and provenance
+ * replaces for SourceJob executions: the Source id is named by the Run's own
+ * Template (`sources` or `sharedSources`); label and family come from the
+ * declaration; status is `processing` when an analysis still has to complete the
+ * Source, else `ready`; owner, instance and provenance
  * come from the Run, never from the entry (unknown keys are rejected by the
  * validation). Valid entries are kept when others are invalid.
  */
@@ -62,9 +63,13 @@ export async function ingestSources(
       fail([`templateId: must be "${run.templateId}", the Template of this Agent`]);
       continue;
     }
-    const resolved = typeof sourceId === "string" ? await resolveSource(ctx, run.instanceId, run.templateId, sourceId) : null;
-    if (typeof sourceId !== "string" || !resolved) {
+    if (typeof sourceId !== "string") {
       fail([`sourceId: Template "${run.templateId}" does not declare Source "${String(sourceId)}"`]);
+      continue;
+    }
+    const resolved = await resolveWritableSource(ctx, run.instanceId, run.templateId, sourceId);
+    if ("error" in resolved) {
+      fail([`sourceId: ${resolved.error}`]);
       continue;
     }
 
@@ -121,9 +126,10 @@ export async function ingestSources(
 
     // The same post, captured again (another day, another share link): one
     // Source per post and Agent, so it is not scored and routed twice. The
-    // older one stays, with its score and its Missions.
-    // An origin that is not a web page (a search keyword) has no key: it is
-    // matched as written.
+    // older one stays, with its score and its Missions. A publication of a
+    // shared type is one Source for the whole Project, whoever brought it
+    // (ADR-095). An origin that is not a web page (a search keyword) has no
+    // key: it is matched as written.
     const originKey = originKeyOf(common.origin, resolved.declaration.platform);
     const samePost =
       originKey === undefined
@@ -133,12 +139,17 @@ export async function ingestSources(
               q.eq("instanceId", run.instanceId).eq("templateId", run.templateId).eq("origin", common.origin),
             )
             .first()
-        : await ctx.db
-            .query("sources")
-            .withIndex("by_instance_template_originKey", (q) =>
-              q.eq("instanceId", run.instanceId).eq("templateId", run.templateId).eq("originKey", originKey),
-            )
-            .first();
+        : resolved.shared
+          ? await ctx.db
+              .query("sources")
+              .withIndex("by_instance_originKey", (q) => q.eq("instanceId", run.instanceId).eq("originKey", originKey))
+              .first()
+          : await ctx.db
+              .query("sources")
+              .withIndex("by_instance_template_originKey", (q) =>
+                q.eq("instanceId", run.instanceId).eq("templateId", run.templateId).eq("originKey", originKey),
+              )
+              .first();
     if (samePost) {
       accepted.push(key);
       ids.set(index, samePost._id);

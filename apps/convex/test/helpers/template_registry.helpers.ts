@@ -136,7 +136,7 @@ export function loadFixtureTemplate(id: string): AgentTemplate {
     return Object.keys(files).length > 0 ? files : undefined;
   };
   const missionAgentsMd = instructions(manifest.missionTypes);
-  const sourceInstructions = instructions(manifest.sources);
+  const sourceInstructions = instructions([...(manifest.sources ?? []), ...(manifest.sharedSources ?? [])]);
   const jobInstructions = instructions(manifest.jobTypes);
   return {
     manifest,

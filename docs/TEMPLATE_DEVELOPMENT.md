@@ -94,6 +94,26 @@ mcpServers:
 - OpenGroow derives the URL from the deployment (`CONVEX_SITE_URL`, so it follows the published Convex site port) and generates the Agent token at each activation. The token only works while the Agent has a Run `running`, only for its own Project, and only for the declared tools. It never reaches the model.
 - Tools: `list_mission_types` (the Mission types the Project can activate, with descriptions, `contentType` (the nature of the content: video, image, carousel, article, or null when the type declares no publishing and cannot be planned), `platforms`, `sourceRequired` and `creative`; `list_production_recipes` also carries `contentType` and `sourceRequired`, and each recipe its `origin` (`bundled` or `custom`); `kind` only ever means creative or operational), `get_analytics_summary` (`days?` or `from?`/`to?`, `platform?`: Publications aggregated by adapter, platform, format and Mission type; `groupBy?` `recipe` with `recipeId?` groups them by Production Recipe instead, through each Mission's Recipe Snapshot, with `unattributed`, `scanLimited` and `partial`), `list_publications` (`days?` or `from?`/`to?`, `platform?`, `recipeId?`, `limit?`: each Publication with its Run, age, attribution (recipe, version, or `unattributed`), latest measurements and a status `data`, `no_data` or `unavailable`; `truncated`, `partial` and `unattributed` say what was cut or missed), `list_recent_missions` (`limit?`: Missions with status and outcome), `get_brand_core` and `list_production_recipes` (`days?`: the Project's Production Recipes with their Recipe usage by step, over the lifetime and the period, including recipes never published; `neverUsedEver` and `neverPublishedEver` are absent when the read was incomplete, `partial` and `truncated` say so) `list_sources` (`status?`, `produced?`, `limit?`: Sources with Replication Score and sub-scores, summary, Creative Family, selected and produced flags; not selected or produced first), `list_planned_contents` (`from?`/`to?` as `YYYY-MM-DD`, at most 92 days, `status?`, `limit?`: the editorial calendar, each entry with its `contentType`) `list_generation_sources` (`produced?`, `minReplicationScore?`, `sort?` `recent` or `score`, `limit?` max 25, `cursor?`), `get_source` and `get_production_recipe` (Recipe Generation, ADR-087, ADR-088: `list_generation_sources` and `get_source` work only while a generation runs for the Agent and read only the ready, non-excluded Sources the owner gave it; `list_sources` is refused then; `list_mission_types` also carries `creative`) and `get_strategic_memory` (the latest Strategic Memory with its period, references and date, or `exists: false`; never the Performance Report). The catalog is `apps/convex/internal_mcp/catalog.ts`; to add a tool, add its name to `INTERNAL_MCP_TOOL_NAMES` (`packages/agent-templates/src/internal-mcp.ts`) and its definition to the catalog.
 
+## Shared Source types: social publications (ADR-095)
+
+The Source types the Source Agent Template declares in `sources` exist in every Project. Another Template writes them by naming them in `sharedSources`, with only its own ingestion instructions:
+
+```yaml
+sharedSources:
+  - type: instagram-reel
+    agentsMd: sources/instagram-reel.md
+jobTypes:
+  - type: source_ingestion
+    sourceTypes: [instagram-reel]
+```
+
+- A type is listed in `sources` or in `sharedSources`, never both. `agentsMd` is required and unique in the Template.
+- Label, family, analysis schema and platform come from the Source Agent installed in the Project. Of the analysis, only what that schema requires is mandatory (the publication URL). If the installed version does not declare the type, the SourceJob fails and says to update the Source Agent.
+- The Source keeps the writer's Template id, is written `processing` (its analysis comes later), and one publication is one Source across the Project.
+- A Template that declares such a type itself in `sources` keeps its own declaration for its Sources.
+
+For the Source Agent Template: declare each type with `agentsMd`, an `analysisSchema` that requires only the publication URL, and a `platform` with `pageHosts`, `originPattern`, `icon`, `thumbnail` and `imageHosts`. A manual submission recognises URLs from these platforms. See `fixtures/packages/source`.
+
 ## Source platform: logo, dedupe key and thumbnail (ADR-077)
 
 A Source declaration in `sources[]` may carry a `platform`. Without it the Source has no logo and no thumbnail, and two captures of one post are two Sources unless their pages are the same.

@@ -13,7 +13,7 @@ Users need to add a specific social publication as a Source by pasting its URL. 
 - It is a system Template installed and activated by the user, since it needs a key.
 - The Job runs on a daily recurrence, and immediately on a manual submission. A Run analyses one publication at a time and chains until nothing is waiting.
 - A transient failure is retried up to three times; after that the Source is `failed`, with its reason, and can be retried from its detail.
-- The social publication Source types are declared by the Source Agent Template, present in every Project (ADR-057). Another Template can write Sources of those types.
+- The social publication Source types are declared by the Source Agent Template, present in every Project (ADR-057). Another Template can write Sources of those types: it names them in `sharedSources` with its own ingestion instructions. The Source keeps its writer, resolves its declaration from the writer first and the Source Agent second, and a publication of these types is one Source across the Project.
 - A manual submission asks only for the URL, creates no Mission (ADR-089), and deduplicates by publication across the Project.
 - Without an active Enrichment Agent, **Add source** says what to activate, and Sources brought by SourceJobs wait in `processing`.
 

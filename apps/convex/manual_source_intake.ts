@@ -7,6 +7,8 @@ import { ownerIdFor } from "./instance_ownership.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { capturedPostOf, isHttpsOn } from "./source_platform.js";
 import { originKeyOf } from "./source_origin.js";
+import { SOURCE_TEMPLATE_ID } from "./source_agent.js";
+import { sharedSourcesOf } from "./source_enrichment.js";
 import { insertSource } from "./sources.js";
 import { runInFlight } from "./recipe_generation_shared.js";
 
@@ -15,9 +17,11 @@ type Target = {
   declaration: SourceDeclaration;
   platform: SourcePlatformDeclaration;
   templateId: string;
+  /** A type of the Source Agent: no producing Agent takes the Source (ADR-095). */
+  shared?: boolean;
 };
 
-/** Resolve a URL only when one of the Project's declared Sources recognizes it as a publication. */
+/** Resolve a URL only when a Source type declared in the Project recognizes it as a publication. */
 async function targetFor(ctx: MutationCtx, instanceId: string, rawUrl: string): Promise<Target> {
   let url: URL;
   try {
@@ -30,21 +34,33 @@ async function targetFor(ctx: MutationCtx, instanceId: string, rawUrl: string): 
   }
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
   const hostAndPath = `${host}${url.pathname}`;
+  const recognizes = (platform: SourcePlatformDeclaration | undefined): platform is SourcePlatformDeclaration =>
+    !!platform && isHttpsOn(url.href, platform.pageHosts) && !!capturedPostOf(platform, hostAndPath);
   const registry = getTemplateRegistry(ctx);
   const agents = await ctx.db.query("projectAgents").withIndex("by_instance_template", (q) => q.eq("instanceId", instanceId)).take(100);
   let matchingInactive: Target | undefined;
   for (const agent of agents) {
+    // The Source Agent declares the shared types but analyses nothing.
+    if (agent.templateId === SOURCE_TEMPLATE_ID) continue;
     const template = await registry.resolve(instanceId, agent.templateId);
     for (const declaration of template?.manifest.sources ?? []) {
       const platform = declaration.platform;
-      if (!platform || !isHttpsOn(url.href, platform.pageHosts) || !capturedPostOf(platform, hostAndPath)) continue;
+      if (!recognizes(platform)) continue;
       const target = { agent: agent.status === "active" && agent.workspaceKey ? agent : null, declaration, platform, templateId: agent.templateId };
       if (target.agent) return target;
       matchingInactive ??= target;
     }
   }
+  const shared = await sharedSourcesOf(ctx, instanceId);
+  for (const declaration of shared) {
+    const platform = declaration.platform;
+    if (recognizes(platform)) return { agent: null, declaration, platform, templateId: SOURCE_TEMPLATE_ID, shared: true };
+  }
   if (matchingInactive) return matchingInactive;
-  throw new Error("This URL is not a supported publication URL declared by an Agent in this Project.");
+  const outdated = shared.some((declaration) => declaration.platform)
+    ? ""
+    : " The Source Agent of this Project declares no publication type. Update the Source Agent in this Project's Templates.";
+  throw new Error(`This URL is not a supported publication URL declared in this Project.${outdated}`);
 }
 
 function normalizedUrl(rawUrl: string): string {
@@ -70,6 +86,23 @@ export const submitManualUrl = mutation({
     if (existing) return { sourceId: existing._id, duplicate: true };
 
     const capturedAt = Date.now();
+    if (target.shared) {
+      const sourceId = await insertSource(ctx, {
+        instanceId: args.instanceId,
+        ownerId,
+        templateId: target.templateId,
+        sourceId: target.declaration.type,
+        label: target.declaration.label,
+        family: target.declaration.family,
+        status: "processing",
+        origin: url,
+        capturedAt,
+        marketing: {},
+        analysis: {},
+      }, target.platform);
+      await ctx.db.patch(sourceId, { manualIntake: true });
+      return { sourceId, duplicate: false };
+    }
     if (!target.agent) {
       const sourceId = await ctx.db.insert("sources", {
         instanceId: args.instanceId,

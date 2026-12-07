@@ -274,7 +274,7 @@ function instructionRefs(manifest: AgentManifest) {
     (entries ?? []).map((entry): InstructionRef => ({ label: `${label} "${entry.type}"`, path: entry.agentsMd, key: entry.type }));
   return {
     missions: refs(manifest.missionTypes, "Mission type"),
-    sources: refs(manifest.sources, "Source"),
+    sources: [...refs(manifest.sources, "Source"), ...refs(manifest.sharedSources, "Shared Source")],
     jobs: refs(manifest.jobTypes, "Job type"),
   };
 }

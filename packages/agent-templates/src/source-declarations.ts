@@ -144,8 +144,8 @@ function isNonEmptyString(raw: unknown): raw is string {
 }
 
 /**
- * Validate `sources` and `externalJobsBySource`. Returns an actionable reason,
- * or undefined when both are absent or valid. `missionAgentsMd` maps each
+ * Validate `sources`, `sharedSources` and `externalJobsBySource`. Returns an
+ * actionable reason, or undefined when all are absent or valid. `missionAgentsMd` maps each
  * Mission type's `agentsMd` path to its type: every `agentsMd` of the Template
  * (Mission types and Sources) must be unique.
  */
@@ -156,9 +156,26 @@ export function validateSourceDeclarations(
   missionAgentsMd: Map<string, string> = new Map(),
 ): string | undefined {
   const sourceIds = new Set<string>();
+  const agentsMdOwners = new Map<string, string>();
+  /** Claims an instruction file for a Source, or says why it cannot be used. */
+  const claimInstructions = (path: unknown, type: string, at: string): string | undefined => {
+    if (!isSafeInstructionPath(path)) {
+      return `${at}.agentsMd must be a safe relative .md path (no leading "/", ".." or reserved workspace files)`;
+    }
+    const file = path as string;
+    const missionOwner = missionAgentsMd.get(file);
+    if (missionOwner !== undefined) {
+      return `${at}.agentsMd ${JSON.stringify(file)} is already used by mission type ${JSON.stringify(missionOwner)} — every agentsMd of the Template must be unique`;
+    }
+    const sourceOwner = agentsMdOwners.get(file);
+    if (sourceOwner !== undefined) {
+      return `${at}.agentsMd ${JSON.stringify(file)} is already used by Source ${JSON.stringify(sourceOwner)} — every agentsMd of the Template must be unique`;
+    }
+    agentsMdOwners.set(file, type);
+    return undefined;
+  };
   if (manifest.sources !== undefined) {
     if (!Array.isArray(manifest.sources)) return "'sources' must be an array";
-    const agentsMdOwners = new Map<string, string>();
     for (const [index, entry] of (manifest.sources as unknown[]).entries()) {
       if (!isPlainObject(entry)) return `sources[${index}] must be an object`;
       if (!isNonEmptyString(entry.type)) return `sources[${index}] is missing a non-empty 'type'`;
@@ -168,19 +185,8 @@ export function validateSourceDeclarations(
       if (!isNonEmptyString(entry.family)) return `${at} is missing a non-empty 'family' (free text)`;
       if (sourceIds.has(type)) return `sources contains duplicate Source type ${JSON.stringify(type)} — every Source type must be unique`;
       sourceIds.add(type);
-      if (!isSafeInstructionPath(entry.agentsMd)) {
-        return `${at}.agentsMd must be a safe relative .md path (no leading "/", ".." or reserved workspace files)`;
-      }
-      const file = entry.agentsMd as string;
-      const missionOwner = missionAgentsMd.get(file);
-      if (missionOwner !== undefined) {
-        return `${at}.agentsMd ${JSON.stringify(file)} is already used by mission type ${JSON.stringify(missionOwner)} — every agentsMd of the Template must be unique`;
-      }
-      const sourceOwner = agentsMdOwners.get(file);
-      if (sourceOwner !== undefined) {
-        return `${at}.agentsMd ${JSON.stringify(file)} is already used by Source ${JSON.stringify(sourceOwner)} — every agentsMd of the Template must be unique`;
-      }
-      agentsMdOwners.set(file, type);
+      const instructions = claimInstructions(entry.agentsMd, type, at);
+      if (instructions) return instructions;
       const schema = entry.analysisSchema;
       if (!isPlainObject(schema) || schema.type !== "object") {
         return `${at}.analysisSchema must be a JSON Schema object with type "object"`;
@@ -191,6 +197,22 @@ export function validateSourceDeclarations(
         const reason = validatePlatform(entry.platform, `${at}.platform`);
         if (reason) return reason;
       }
+    }
+  }
+
+  if (manifest.sharedSources !== undefined) {
+    if (!Array.isArray(manifest.sharedSources)) return "'sharedSources' must be an array";
+    const sharedIds = new Set<string>();
+    for (const [index, entry] of (manifest.sharedSources as unknown[]).entries()) {
+      if (!isPlainObject(entry)) return `sharedSources[${index}] must be an object`;
+      if (!isNonEmptyString(entry.type)) return `sharedSources[${index}] is missing a non-empty 'type'`;
+      const type = entry.type;
+      const at = `sharedSources[${JSON.stringify(type)}]`;
+      if (sharedIds.has(type)) return `sharedSources contains duplicate Source type ${JSON.stringify(type)}`;
+      sharedIds.add(type);
+      if (sourceIds.has(type)) return `${at} is already declared in sources — list a Source type in one of the two`;
+      const instructions = claimInstructions(entry.agentsMd, type, at);
+      if (instructions) return instructions;
     }
   }
 

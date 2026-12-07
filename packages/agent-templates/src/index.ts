@@ -59,6 +59,7 @@ export type {
   ReviewActionTransition,
   ReviewContentContract,
   RevisionRunEffect,
+  SharedSourceDeclaration,
   SourceDeclaration,
   SourceMediaKind,
   SourcePlatformDeclaration,

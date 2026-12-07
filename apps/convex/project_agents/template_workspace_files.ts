@@ -5,7 +5,7 @@ type TemplateWorkspaceSource = Pick<AgentTemplate, "agentsMd" | "manifest" | "mi
 /**
  * Every file materialized in an Agent's workspace at Activation and refresh:
  * base AGENTS.md, each Mission type's instruction file (except the ones the
- * Agent hides, ADR-053) and each declared Source's instruction file. The manifest is re-validated first so a broken
+ * Agent hides, ADR-053) and the instruction file of each declared or shared Source. The manifest is re-validated first so a broken
  * declaration fails with the same message `validateManifest` gives.
  */
 export function collectTemplateWorkspaceFiles(
@@ -38,7 +38,7 @@ export function collectTemplateWorkspaceFiles(
     add(missionType.agentsMd, content, `mission type ${JSON.stringify(missionType.type)}`);
   }
 
-  for (const source of template.manifest.sources ?? []) {
+  for (const source of [...(template.manifest.sources ?? []), ...(template.manifest.sharedSources ?? [])]) {
     const content = template.sourceInstructions?.[source.type];
     if (content === undefined) {
       throw new Error(

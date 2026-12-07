@@ -47,6 +47,7 @@ import type {
   ReviewContentContract,
   RevisionRunEffect,
   SelectRequirementOption,
+  SharedSourceDeclaration,
   SourceDeclaration,
   SourcePlatformDeclaration,
   SourceExternalJobPollingContract,
@@ -110,6 +111,7 @@ const SOURCE = keySetOf<SourceDeclaration>({ type: true, label: true, family: tr
 const SOURCE_PLATFORM = keySetOf<SourcePlatformDeclaration>({
   name: true, icon: true, pageHosts: true, originPattern: true, thumbnail: true, imageHosts: true, mediaLabels: true,
 });
+const SHARED_SOURCE = keySetOf<SharedSourceDeclaration>({ type: true, agentsMd: true });
 const JOB_TYPE = keySetOf<JobTypeDeclaration>({ type: true, agentsMd: true, sourceTypes: true });
 const GENERATIVE_CALL = keySetOf<NonNullable<AgentManifest["generativeMcpCall"]>[string]>({ toolName: true });
 const ACTIVATION = keySetOf<ActivationEffect>({
@@ -130,7 +132,7 @@ const BUNDLED_RECIPE = keySetOf<BundledRecipeDeclaration>({ id: true, path: true
 const MANIFEST = keySetOf<AgentManifest>({
   schemaVersion: true, id: true, name: true, description: true, category: true, image: true, mcpServers: true, httpServers: true, contextProviders: true,
   requirements: true, skills: true, openclawProfile: true, machinePrerequisites: true, runContext: true, visibility: true, missionTypes: true, exclusiveResources: true, externalJobsByMissionType: true,
-  sources: true, jobTypes: true, externalJobsBySource: true, generativeMcpCall: true, activation: true,
+  sources: true, sharedSources: true, jobTypes: true, externalJobsBySource: true, generativeMcpCall: true, activation: true,
   reconfiguration: true, reconfigurable: true, statusCheck: true,
 });
 
@@ -296,6 +298,7 @@ export function findUnknownManifestKey(manifest: unknown): string | undefined {
         eachEntry(jobs, at, checkMissionJob),
       ),
     () => eachItem(manifest.sources, "sources", checkSource, byType),
+    () => eachItem(manifest.sharedSources, "sharedSources", (source, at) => unknownKeyIn(source, SHARED_SOURCE, at), byType),
     () => eachItem(manifest.jobTypes, "jobTypes", (job, at) => unknownKeyIn(job, JOB_TYPE, at), byType),
     () =>
       eachEntry(manifest.externalJobsBySource, "externalJobsBySource", (jobs, at) =>
