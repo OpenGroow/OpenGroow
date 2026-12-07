@@ -112,7 +112,7 @@ const SOURCE_PLATFORM = keySetOf<SourcePlatformDeclaration>({
   name: true, icon: true, pageHosts: true, originPattern: true, thumbnail: true, imageHosts: true, mediaLabels: true,
 });
 const SHARED_SOURCE = keySetOf<SharedSourceDeclaration>({ type: true, agentsMd: true });
-const JOB_TYPE = keySetOf<JobTypeDeclaration>({ type: true, agentsMd: true, sourceTypes: true });
+const JOB_TYPE = keySetOf<JobTypeDeclaration>({ type: true, agentsMd: true, sourceTypes: true, lifecycle: true });
 const GENERATIVE_CALL = keySetOf<NonNullable<AgentManifest["generativeMcpCall"]>[string]>({ toolName: true });
 const ACTIVATION = keySetOf<ActivationEffect>({
   server: true, method: true, path: true, body: true, responseIdField: true, treatConflictAsExisting: true,

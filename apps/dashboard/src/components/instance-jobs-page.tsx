@@ -1,10 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { use, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
+import type { JobLifecycle } from "@opengroow/agent-templates";
 import { Button } from "@/components/ui/button";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
@@ -33,17 +35,12 @@ import {
   DropdownMenuLinkItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import {
-  Sparkles,
   CalendarDays,
   CircleCheck,
   CircleX,
   Layers,
-  LoaderCircle,
-  ChartColumn,
   Clock,
-  Download,
   Activity,
   Ellipsis,
   Pause,
@@ -51,7 +48,7 @@ import {
   ScrollText,
   TimerReset,
   Workflow,
-  type LucideIcon,
+  RotateCw,
 } from "lucide-react";
 
 type Props = {
@@ -66,10 +63,11 @@ export function InstanceJobsPage({ params }: Props) {
 // `_id` stays a plain string-compatible id so fixtures stay lightweight.
 type JobRow = Pick<
   Doc<"jobs">,
-  "type" | "state" | "unit" | "dayOfWeek" | "dayOfMonth" | "hour" | "minute" | "timezone" | "nextRunAt" | "lastRunAt" | "lastOutcome" | "lastError"
+  "type" | "state" | "unit" | "dayOfWeek" | "dayOfMonth" | "hour" | "minute" | "timezone" | "nextRunAt" | "createdAt" | "lastRunAt" | "lastOutcome" | "lastError"
 > & {
   _id: string;
   templateId: string;
+  lifecycle?: JobLifecycle;
   agentName: string;
   label: string;
   running: boolean;
@@ -104,7 +102,52 @@ const STATUS_BADGES: Record<JobStatus, { tone: StatusTone; label: string }> = {
 
 const STATUS_FILTERS = ["running", "paused", "failed"] as const;
 
+// The marketing cycle, in order: every step is always listed, with or without jobs.
+const LIFECYCLES: { id: JobLifecycle; label: string; description: string }[] = [
+  { id: "discovery", label: "Discover", description: "Discover and collect content opportunities" },
+  { id: "intelligence", label: "Understand", description: "Understand and evaluate your sources" },
+  { id: "planning", label: "Plan", description: "Turn insights into actionable content" },
+  { id: "strategy", label: "Strategy", description: "Learn from performance and improve strategy" },
+];
+
+/** One section per lifecycle step, then "Other" for the jobs whose Template declares none. */
+function LifecycleSteps({ jobs, visible, instanceId }: { jobs: JobRow[]; visible: JobRow[]; instanceId: string }) {
+  const other = visible.filter((job) => !job.lifecycle);
+  const steps = [
+    ...LIFECYCLES.map((step, index) => ({
+      ...step,
+      number: String(index + 1).padStart(2, "0"),
+      rows: visible.filter((job) => job.lifecycle === step.id),
+      empty: jobs.some((job) => job.lifecycle === step.id) ? "No jobs match these filters." : "No job for this step yet.",
+    })),
+    ...(other.length > 0 ? [{ label: "Other", description: undefined, number: undefined, rows: other, empty: "" }] : []),
+  ];
+  return steps.map((step) => (
+    <section key={step.label} aria-label={step.label} className="grid gap-3">
+      <div className="grid gap-1">
+        <div className="flex items-baseline gap-2">
+          {step.number ? (
+            <span aria-hidden="true" className="text-xs tabular-nums text-muted-foreground">{step.number}</span>
+          ) : null}
+          <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{step.label}</h2>
+        </div>
+        {step.description ? <p className="m-0 text-xs text-muted-foreground/60">{step.description}</p> : null}
+      </div>
+      {step.rows.length > 0 ? (
+        <ul className="grid gap-4">
+          {step.rows.map((job) => (
+            <JobRowItem key={job._id} job={job} instanceId={instanceId} />
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 rounded-xl border border-dashed border-border px-6 py-4 text-sm text-muted-foreground">{step.empty}</p>
+      )}
+    </section>
+  ));
+}
+
 const SORTS = {
+  added: "Date added",
   activity: "Latest activity",
   next: "Next run",
   name: "Name",
@@ -113,13 +156,14 @@ type Sort = keyof typeof SORTS;
 
 function compareJobs(sort: Sort): (a: JobRow, b: JobRow) => number {
   if (sort === "name") return (a, b) => a.label.localeCompare(b.label);
+  if (sort === "added") return (a, b) => a.createdAt - b.createdAt;
   if (sort === "next") return (a, b) => a.nextRunAt - b.nextRunAt;
   return (a, b) => (b.lastRunAt ?? 0) - (a.lastRunAt ?? 0);
 }
 
 export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
   const [filter, setFilter] = useState("all");
-  const [sort, setSort] = useState<Sort>("activity");
+  const [sort, setSort] = useState<Sort>("added");
   const [search, setSearch] = useState("");
   const jobs = useQuery(api.jobs.listByInstance, { instanceId }) as JobRow[] | undefined;
 
@@ -147,9 +191,12 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
       {jobs === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : jobs.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No jobs yet. Jobs appear here when an Agent with scheduled capabilities is activated.
-        </p>
+        <>
+          <p className="text-sm text-muted-foreground">
+            No jobs yet. Jobs appear here when an Agent with scheduled capabilities is activated.
+          </p>
+          <LifecycleSteps jobs={jobs} visible={jobs} instanceId={instanceId} />
+        </>
       ) : (
         <>
         <section aria-label="Job counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -161,7 +208,7 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
             tone="engagement"
           />
           <StatTile
-            icon={LoaderCircle}
+            icon={RotateCw}
             label="Running"
             value={jobs.filter((job) => statusOf(job) === "running").length}
             tone="research"
@@ -194,15 +241,8 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
               </NativeSelect>
             </div>
           </div>
-          {visible.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No jobs match these filters.</p>
-          ) : (
-            <ul className="grid gap-4">
-              {visible.map((job) => (
-                <JobRowItem key={job._id} job={job} instanceId={instanceId} />
-              ))}
-            </ul>
-          )}
+          {visible.length === 0 ? <p className="text-sm text-muted-foreground">No jobs match these filters.</p> : null}
+          <LifecycleSteps jobs={jobs} visible={visible} instanceId={instanceId} />
         </section>
         </>
       )}
@@ -212,12 +252,13 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
 
 // The leading tile tells the kind of work a job does; unknown types fall back
 // to a neutral glyph.
-const JOB_ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
-  source_ingestion: { icon: Download, tone: "bg-tone-violet-soft text-tone-violet" },
-  source_scoring: { icon: ChartColumn, tone: "bg-tone-blue-soft text-tone-blue" },
-  source_enrichment: { icon: Sparkles, tone: "bg-tone-violet-soft text-tone-violet" },
+const JOB_IMAGES: Record<string, string> = {
+  source_ingestion: "/jobs/source-ingestion.webp",
+  source_scoring: "/jobs/source-scoring.webp",
+  source_enrichment: "/jobs/source-enrichment.webp",
+  strategic_review: "/jobs/strategic-review.webp",
+  content_planning: "/jobs/content-planning.webp",
 };
-const FALLBACK_ICON = { icon: Workflow, tone: "bg-tone-slate-soft text-tone-slate" };
 
 // `skipped` is not an error: the previous execution was still running.
 function Outcome({ job }: { job: JobRow }) {
@@ -285,105 +326,113 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
     }
   }
 
-  const { icon: Icon, tone } = JOB_ICONS[job.type] ?? FALLBACK_ICON;
+  const image = JOB_IMAGES[job.type];
   const badge = STATUS_BADGES[statusOf(job)];
   return (
     <li>
-      <Card className="gap-4 px-6 py-6">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-          <div className="flex min-w-0 gap-4">
-            <span
-              aria-hidden="true"
-              className={cn("flex size-14 shrink-0 items-center justify-center rounded-xl", tone)}
-            >
-              <Icon className="size-6" />
-            </span>
-            <div className="grid min-w-0 gap-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="m-0 text-xl font-semibold text-foreground">{job.agentName}</h2>
-                {/* Active is the normal state and says nothing. */}
-                {statusOf(job) !== "active" && <StatusBadge tone={badge.tone} label={badge.label} />}
-              </div>
-              <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays aria-hidden="true" className="size-4" />
-                  {formatCadence(job)} ({job.timezone})
-                </span>
-                {job.lastRunAt !== undefined ? (
-                  <span className="inline-flex items-center gap-1.5 tabular-nums">
-                    <Clock aria-hidden="true" className="size-4" />
-                    Last run {formatDateTime(job.lastRunAt)}
+      {/* No Card padding: the Job's image runs to the card's edges. */}
+      <Card className="gap-0 py-0">
+        <div className="flex items-stretch">
+          <span aria-hidden="true" className="relative min-h-28 w-20 shrink-0 sm:w-28">
+            {image ? (
+              <Image src={image} alt="" width={112} height={112} className="absolute inset-0 size-full object-cover" />
+            ) : (
+              <span className="absolute inset-0 flex items-center justify-center bg-tone-slate-soft text-tone-slate">
+                <Workflow className="size-8" />
+              </span>
+            )}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 p-5 lg:flex-row lg:items-start">
+            <div className="min-w-0">
+              <div className="grid min-w-0 gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="m-0 text-xl font-semibold text-foreground">{job.agentName}</h3>
+                  {/* Active is the normal state and says nothing. */}
+                  {statusOf(job) !== "active" && <StatusBadge tone={badge.tone} label={badge.label} />}
+                </div>
+                <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays aria-hidden="true" className="size-4" />
+                    {formatCadence(job)} ({job.timezone})
                   </span>
-                ) : null}
-                {job.state === "active" ? (
-                  <span className="inline-flex items-center gap-1.5 tabular-nums">
-                    <TimerReset aria-hidden="true" className="size-4" />
-                    Next run {formatDateTime(job.nextRunAt)}
-                  </span>
-                ) : null}
-              </p>
-              {analysisDays !== undefined ? (
-                <p className="m-0 text-sm text-muted-foreground">
-                  Analyzes the last {analysisDays} {analysisDays === 1 ? "day" : "days"}
+                  {job.lastRunAt !== undefined ? (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Clock aria-hidden="true" className="size-4" />
+                      Last run {formatDateTime(job.lastRunAt)}
+                    </span>
+                  ) : null}
+                  {job.state === "active" ? (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <TimerReset aria-hidden="true" className="size-4" />
+                      Next run {formatDateTime(job.nextRunAt)}
+                    </span>
+                  ) : null}
                 </p>
-              ) : null}
-              {planning ? <PlanningSummary config={job.config} /> : null}
-              <Outcome job={job} />
+                {analysisDays !== undefined ? (
+                  <p className="m-0 text-sm text-muted-foreground">
+                    Analyzes the last {analysisDays} {analysisDays === 1 ? "day" : "days"}
+                  </p>
+                ) : null}
+                {planning ? <PlanningSummary config={job.config} /> : null}
+                <Outcome job={job} />
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button type="button" variant="accent" disabled={job.running} onClick={() => void runNow()}>
+                <Play />
+                Run
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
+                  <Ellipsis />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => void toggle()}>
+                    {job.state === "active" ? <Pause /> : <Play />}
+                    {job.state === "active" ? "Pause" : "Resume"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setEditing((open) => !open)}>
+                    <CalendarDays />
+                    Edit recurrence
+                  </DropdownMenuItem>
+                  {analysisDays !== undefined ? (
+                    <DropdownMenuItem onClick={() => setEditingPeriod((open) => !open)}>
+                      <CalendarDays />
+                      Edit analysis period
+                    </DropdownMenuItem>
+                  ) : null}
+                  {planning ? (
+                    <DropdownMenuItem onClick={() => setEditingTargets((open) => !open)}>
+                      <Layers />
+                      Edit planning targets
+                    </DropdownMenuItem>
+                  ) : null}
+                  {job.workspaceKey !== undefined && job.latestRunId !== undefined ? (
+                    <DropdownMenuLinkItem render={<Link href={runLogsHref(instanceId, job.templateId, job.latestRunId)} />}>
+                      <ScrollText />
+                      View logs
+                    </DropdownMenuLinkItem>
+                  ) : null}
+                  {job.workspaceKey !== undefined && job.latestRunId !== undefined ? (
+                    <DropdownMenuLinkItem render={<Link href={runTraceHref(instanceId, job.templateId, job.latestRunId)} />}>
+                      <Activity />
+                      View trace
+                    </DropdownMenuLinkItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button type="button" variant="accent" disabled={job.running} onClick={() => void runNow()}>
-              <Play />
-              Run now
-            </Button>
-            <Button type="button" variant="outline" onClick={() => void toggle()}>
-              {job.state === "active" ? <Pause /> : <Play />}
-              {job.state === "active" ? "Pause" : "Resume"}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
-                <Ellipsis />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuItem onClick={() => setEditing((open) => !open)}>
-                  <CalendarDays />
-                  Edit recurrence
-                </DropdownMenuItem>
-                {analysisDays !== undefined ? (
-                  <DropdownMenuItem onClick={() => setEditingPeriod((open) => !open)}>
-                    <CalendarDays />
-                    Edit analysis period
-                  </DropdownMenuItem>
-                ) : null}
-                {planning ? (
-                  <DropdownMenuItem onClick={() => setEditingTargets((open) => !open)}>
-                    <Layers />
-                    Edit planning targets
-                  </DropdownMenuItem>
-                ) : null}
-                {job.workspaceKey !== undefined && job.latestRunId !== undefined ? (
-                  <DropdownMenuLinkItem render={<Link href={runLogsHref(instanceId, job.templateId, job.latestRunId)} />}>
-                    <ScrollText />
-                    View logs
-                  </DropdownMenuLinkItem>
-                ) : null}
-                {job.workspaceKey !== undefined && job.latestRunId !== undefined ? (
-                  <DropdownMenuLinkItem render={<Link href={runTraceHref(instanceId, job.templateId, job.latestRunId)} />}>
-                    <Activity />
-                    View trace
-                  </DropdownMenuLinkItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
         </div>
-        {editing ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
-        {editingTargets && planning ? (
-          <PlanningTargetsForm job={job} instanceId={instanceId} onDone={() => setEditingTargets(false)} />
-        ) : null}
-        {editingPeriod && analysisDays !== undefined ? (
-          <AnalysisPeriodForm jobId={job._id} current={analysisDays} onDone={() => setEditingPeriod(false)} />
-        ) : null}
+        <div className="px-6 py-5 empty:hidden">
+          {editing ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
+          {editingTargets && planning ? (
+            <PlanningTargetsForm job={job} instanceId={instanceId} onDone={() => setEditingTargets(false)} />
+          ) : null}
+          {editingPeriod && analysisDays !== undefined ? (
+            <AnalysisPeriodForm jobId={job._id} current={analysisDays} onDone={() => setEditingPeriod(false)} />
+          ) : null}
+        </div>
       </Card>
     </li>
   );

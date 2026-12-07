@@ -31,6 +31,16 @@ describe("validateManifest — explicit Job capabilities", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("accepts a known lifecycle step and refuses any other", () => {
+    const declare = (lifecycle: string) =>
+      validateManifest({ ...baseManifest, jobTypes: [{ type: "source_ingestion", sourceTypes: ["reel"], lifecycle }] });
+
+    expect(declare("discovery").ok).toBe(true);
+    const refused = declare("harvest");
+    expect(refused).toMatchObject({ ok: false });
+    if (!refused.ok) expect(refused.reason).toContain("lifecycle must be one of");
+  });
+
   it("requires source_ingestion to reference declared Source types", () => {
     const result = validateManifest({
       ...baseManifest,

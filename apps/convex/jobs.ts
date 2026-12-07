@@ -207,6 +207,12 @@ export const listByInstance = query({
       for (const row of rows) jobs.set(row._id, row);
     }
 
+    // The lifecycle is read from the installed Template version, one resolution per Template.
+    const registry = getTemplateRegistry(ctx);
+    const templateIds = [...new Set([...jobs.values()].map((job) => job.templateId))];
+    const templates = new Map(await Promise.all(templateIds.map(async (templateId) =>
+      [templateId, await registry.resolve(args.instanceId, templateId)] as const)));
+
     return await Promise.all([...jobs.values()]
       .sort(compareJobsForDisplay)
       .map(async (job) => {
@@ -220,6 +226,7 @@ export const listByInstance = query({
           _id: job._id,
           type: job.type,
           jobType: job.type,
+          lifecycle: templates.get(job.templateId)?.manifest.jobTypes?.find((declaration) => declaration.type === job.type)?.lifecycle,
           label: jobLabel(job.type),
           agentName: jobLabel(job.type),
           templateId: job.templateId,
@@ -233,6 +240,7 @@ export const listByInstance = query({
           minute: job.minute,
           timezone: job.timezone,
           nextRunAt: job.nextRunAt,
+          createdAt: job.createdAt,
           lastRunAt: job.lastRunAt,
           lastOutcome: job.lastOutcome,
           lastSummary: job.lastSummary,

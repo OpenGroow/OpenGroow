@@ -63,6 +63,7 @@ export type {
   SourceDeclaration,
   SourceMediaKind,
   SourcePlatformDeclaration,
+  JobLifecycle,
   JobTypeDeclaration,
   JobTypeName,
   StatusCheckContract,

@@ -3,6 +3,7 @@ category: system
 mcpServers: []
 jobTypes:
   - type: source_scoring
+    lifecycle: intelligence
     agentsMd: jobs/source-scoring.md
 # The social publication Source types of every Project (ADR-095): this Template
 # declares them, producing Templates write them through `sharedSources`.

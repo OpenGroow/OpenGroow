@@ -113,6 +113,17 @@ jobTypes:
 - A SourceJob only writes these publications; the Enrichment Agent analyses them. Declare no analysis server, key or `externalJobsBySource` for them, and no analysis step in the instruction file. Without an Enrichment Agent they wait in `processing`.
 - A Template that declares such a type itself in `sources` keeps its own declaration (label, schema, platform) for its Sources, but not its analysis: its Sources are written `processing` too, and OpenGroow ignores a handoff or a completion by `id` that it sends for them.
 
+### Job lifecycle
+
+Any `jobTypes` entry may declare the step of the marketing cycle it belongs to. The Jobs page groups jobs by it, in this order: `discovery`, `intelligence`, `planning`, `strategy`. It is optional: a job without it is listed under "Other".
+
+```yaml
+jobTypes:
+  - type: source_ingestion
+    lifecycle: discovery
+    sourceTypes: [instagram-reel]
+```
+
 For the Source Agent Template: declare each type with `agentsMd`, an `analysisSchema` that requires only the publication URL, and a `platform` with `pageHosts`, `originPattern`, `icon`, `thumbnail` and `imageHosts`. A manual submission recognises URLs from these platforms. See `fixtures/packages/source`.
 
 ## Writing an Enrichment Agent (ADR-095)
