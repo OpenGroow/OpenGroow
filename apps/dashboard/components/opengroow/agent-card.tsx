@@ -48,16 +48,16 @@ export function AgentCard({ card, image, instanceId, runtimeError, onActivate }:
           src={image}
           name={manifest.name}
           category={manifest.category}
-          className="size-full rounded-none text-5xl sm:size-full sm:rounded-none sm:text-6xl"
+          className="size-full rounded-none text-3xl sm:size-full sm:rounded-none sm:text-4xl"
         />
         {/* A solid backing keeps the badge readable on any image. */}
-        <span className="absolute top-3 right-3 rounded-full bg-background/80 backdrop-blur-sm">
+        <span className="absolute top-2 right-2 rounded-full bg-background/80 backdrop-blur-sm">
           <StatusBadge tone={indicator.tone} label={indicator.label} />
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col gap-1.5 border-t border-border px-4 py-4">
-        <h3 className="m-0 truncate text-lg leading-7 font-semibold text-foreground">
+      <div className="flex flex-1 flex-col gap-1 border-t border-border p-3">
+        <h3 className="m-0 truncate text-base leading-6 font-semibold text-foreground">
           {status === "active" ? (
             <Link href={agentHref} className="outline-none after:absolute after:inset-0 after:content-['']">
               {manifest.name}
@@ -66,25 +66,25 @@ export function AgentCard({ card, image, instanceId, runtimeError, onActivate }:
             manifest.name
           )}
         </h3>
-        <p className="m-0 line-clamp-2 text-sm leading-6 text-muted-foreground">
+        <p className="m-0 line-clamp-2 text-sm leading-5 text-muted-foreground">
           {shortDescription ?? manifest.description}
         </p>
 
         {(status === "inactive" || status === "error") && (
-          <Button variant="outline" type="button" onClick={onActivate} className="mt-auto w-full">
+          <Button variant="outline" type="button" onClick={onActivate} className="mt-auto w-full" size="sm">
             {status === "error" ? "Retry" : "Activate"}
           </Button>
         )}
 
         {status === "activating" && (
-          <Button variant="outline" type="button" loading className="mt-auto w-full">
+          <Button variant="outline" type="button" loading size="sm" className="mt-auto w-full">
             Activating…
           </Button>
         )}
       </div>
 
       {displayedError && (
-        <p className="m-0 mx-4 mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm leading-6 text-destructive">
+        <p className="m-0 mx-3 mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm leading-5 text-destructive">
           {displayedError}
           {displayedErrorLink && (
             <>

@@ -137,7 +137,7 @@ A restrained operational overview, not another Missions page.
 
 ### Agents
 
-- `PageHeader` with the single glowing `Add Agent` action, two stat tiles (active and installed agents), filter chips (All, Active, then the categories present) with a search field, then a grid of agent cards (2 columns, 3 from `lg`, 4 on very wide screens).
+- `PageHeader` with the single glowing `Add Agent` action, two stat tiles (active and installed agents), filter chips (All, Active, then the categories present) with a search field, then a dense grid of agent cards (2 to 4 columns, 6 on very wide screens).
 - Agent details and metrics appear after navigation into that agent, not in every card.
 
 ### Sources
