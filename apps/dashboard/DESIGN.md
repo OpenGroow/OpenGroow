@@ -116,7 +116,7 @@ These are inspirations, not copied proprietary assets or brand identities.
 
 ### Status vocabulary
 
-Every status is a `StatusBadge`: a small tinted pill (border and dot carry the colour, the label stays light). On Agent cards and Job rows the normal state, Active, shows no badge. Tones:
+Every status is a `StatusBadge`: a small tinted pill (border and dot carry the colour, the label stays light). On Agent cards, Job rows and Schedule rows the normal state, Active, shows no badge. Tones:
 - `active`: green. Active agent, ready or completed work, published.
 - `progress`: cyan, with a pulsing dot. A process is running (Mission in progress, Run running, Source processing).
 - `info`: blue. A stage that is neither good nor bad (Source ready/scored/routed).
