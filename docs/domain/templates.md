@@ -64,7 +64,7 @@ Reusable blueprint defining the capabilities, available MCP tools, and instructi
 
 ### Presentation image
 
-The single image that represents an **Agent Template** or a **Bundled Recipe**. It ships inside the Template's package, so a given version shows the same image everywhere. It is square: required of an Agent Template by a Hub that makes images mandatory, only recommended for a Recipe. OpenGroow never requires one and shows a placeholder when there is none. It is never given to the Agent.
+The single image that represents an **Agent Template** or a **Bundled Recipe**. It ships inside the Template's package, so a given version shows the same image everywhere. Publishing to a Hub requires one for the Agent Template and each Bundled Recipe: square is mandatory for the first, only recommended for a Recipe. Installing in OpenGroow never requires one and shows a placeholder when there is none. It is never given to the Agent.
 
 - It belongs to the Bundled Recipe only, as shipped by the current Template version: a **Custom Recipe** (a duplicate, or a former Bundled Recipe) has none, and neither does a **Recipe Snapshot**. Changing only the image creates no Recipe Version.
 - _Avoid_: "thumbnail" (belongs to Sources), "icon" (belongs to Integrations), "screenshot", "reference image".

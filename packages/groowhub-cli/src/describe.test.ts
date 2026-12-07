@@ -87,12 +87,16 @@ describe("groowhub describe", () => {
   });
 });
 
-describe("groowhub validate template --require-images", () => {
+describe("groowhub validate template and images", () => {
   it("fails until every image is there", () => {
     const dir = templateWithImage();
-    expect(runCli(["validate", "template", dir], dir).code).toBe(0);
-    const { code, err } = runCli(["validate", "template", dir, "--require-images"], dir);
+    const { code, err } = runCli(["validate", "template", dir], dir);
     expect(code).toBe(1);
     expect(err).toContainEqual(expect.stringContaining('recipes/make_clip/quick.yml: an "image" is required'));
+
+    for (const recipe of ["make_clip/quick", "make_clip/story", "write_post/freeform"]) {
+      appendFileSync(join(dir, `recipes/${recipe}.yml`), "image: ../../profiles/agent.png\n");
+    }
+    expect(runCli(["validate", "template", dir], dir).code).toBe(0);
   });
 });

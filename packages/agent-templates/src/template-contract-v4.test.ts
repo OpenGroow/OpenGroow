@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clawPackageToTemplate, isTemplateVersionRunnable } from "./index.js";
-import { validatePackage } from "./validate-package.js";
+import { validateWithImages as validatePackage } from "./__fixtures__/with-images.js";
 import { readClawPackageFixture, withFile, type PackageFile } from "./__fixtures__/claw-package.js";
 
 // Manifest v4 (ADR-094, #270): the simple synchronous package of PRD Appendix A.1.

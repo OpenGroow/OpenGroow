@@ -106,9 +106,8 @@ describe("validatePackage and Presentation images", () => {
     return all;
   };
 
-  it("accepts a package without images, and one with its declared images", () => {
-    expect(validatePackage(base())).toEqual({ ok: true, id: expect.any(String), version: expect.any(String) });
-    expect(validatePackage(files(), { images: [agent(), quick()] })).toMatchObject({ ok: true });
+  it("accepts a package whose Agent and Recipes all have their image", () => {
+    expect(validatePackage(everyRecipe(), { images: [agent(), quick()] })).toEqual({ ok: true, id: expect.any(String), version: expect.any(String) });
   });
 
   it("refuses a declared image the package does not carry, naming it", () => {
@@ -118,8 +117,8 @@ describe("validatePackage and Presentation images", () => {
     });
   });
 
-  it("requires an image for the Agent Template and every Bundled Recipe when asked", () => {
-    const result = validatePackage(files(), { images: [agent(), quick()], requireImages: true });
+  it("requires an image for the Agent Template and every Bundled Recipe", () => {
+    const result = validatePackage(files(), { images: [agent(), quick()] });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors).toEqual([
@@ -127,18 +126,18 @@ describe("validatePackage and Presentation images", () => {
         'recipes/write_post/freeform.yml: an "image" is required',
       ]);
     }
-    expect(validatePackage(base(), { requireImages: true })).toMatchObject({
+    expect(validatePackage(base())).toMatchObject({
       ok: false,
       errors: expect.arrayContaining(['profiles/opengroow.yml: an "image" is required']),
     });
   });
 
   it("requires a square Agent image, and only warns about a Recipe's", () => {
-    expect(validatePackage(everyRecipe(), { images: [agent(12, 8), quick()], requireImages: true })).toEqual({
+    expect(validatePackage(everyRecipe(), { images: [agent(12, 8), quick()] })).toEqual({
       ok: false,
       errors: ["profiles/agent.png is 12x8: an Agent Template image must be square"],
     });
-    const result = validatePackage(everyRecipe(), { images: [agent(), quick(8, 10)], requireImages: true });
+    const result = validatePackage(everyRecipe(), { images: [agent(), quick(8, 10)] });
     expect(result).toMatchObject({ ok: true });
     if (result.ok) expect(result.warnings).toEqual(["recipes/make_clip/quick.png is 8x10: a square image is recommended for a Recipe"]);
   });

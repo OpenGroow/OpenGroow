@@ -21,7 +21,7 @@ Agent Templates and Bundled Recipes each carry a Presentation image, shipped ins
 - The installed package digest includes the `sha256` of images only, so a package without images keeps its digest.
 - A Recipe's image is read from the current Template version through the Bundled Recipe. It is part of no Recipe Version and no Recipe Snapshot.
 - For a hub Template not installed yet, the image shows only in the preview made from its verified download.
-- `@opengroow/groowhub-cli` validates images, can make them mandatory (a square one for the Agent Template), and describes a package archive as JSON with the product's readers, so nothing else has to read packages.
+- `@opengroow/groowhub-cli` validates images and requires them to publish (a square one for the Agent Template, one for each Bundled Recipe), and describes a package archive as JSON with the product's readers, so nothing else has to read packages.
 
 ## Consequences
 

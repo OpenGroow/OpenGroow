@@ -19,8 +19,6 @@ export type ValidationOptions = {
   tag?: string;
   /** The package's binary files, as the readers return them (ADR-096). */
   images?: readonly PackageImage[];
-  /** What a Hub may ask: a square image for the Agent Template and one for every Bundled Recipe. */
-  requireImages?: boolean;
 };
 
 /** The image rules of a package: `errors` refuse it, `warnings` do not. */
@@ -36,8 +34,6 @@ function checkImages(template: AgentTemplate, options: ValidationOptions): { err
     if (read.ok) sizes.set(path, read.image);
     else errors.push(read.reason);
   }
-  if (!options.requireImages) return { errors, warnings };
-
   const notSquare = (path: string | undefined) => {
     const size = path === undefined ? undefined : sizes.get(path);
     return size && size.width !== size.height ? `${path} is ${size.width}x${size.height}` : undefined;

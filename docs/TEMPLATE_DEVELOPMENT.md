@@ -46,7 +46,7 @@ image: ../../images/how-to.webp # images/how-to.webp
 ```
 
 - PNG, JPEG or WebP (animated ones included), recognised from the bytes; at most 512 KiB each, counted in the 8 MiB of the package.
-- Square. A hub that requires images (`groowhub validate template <folder> --require-images`) refuses a missing image, for the Agent and for each Bundled Recipe, and a non-square Agent image; a non-square Recipe image is only a warning. OpenGroow itself never requires one.
+- Square. Publishing requires them: `groowhub validate template <folder>` (and `pnpm template:validate`) refuses a missing image, for the Agent and for each Bundled Recipe, and a non-square Agent image; a non-square Recipe image is only a warning. Installing in OpenGroow never requires one.
 - No URL, no absolute path, nothing outside the package, under `workspace/` or `plugins/`, and no `.yml`, `.json` or `.md` file.
 - Any other binary file is refused, as before. The Agent never receives the images.
 - A deployment older than this feature refuses a package that declares `image`.

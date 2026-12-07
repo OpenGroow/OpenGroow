@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { jsonSchemaProblem } from "./json-schema-structure.js";
-import { validatePackage } from "./validate-package.js";
+import { validateWithImages as validatePackage } from "./__fixtures__/with-images.js";
 import { readClawPackageFixture, withFile } from "./__fixtures__/claw-package.js";
 
 // The Schema Override check must accept what real servers and authors write in the two dialects MCP servers emit today,

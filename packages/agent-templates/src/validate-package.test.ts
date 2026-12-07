@@ -6,7 +6,8 @@ import { REPO_PACKAGE_FIXTURES_DIR } from "./__fixtures__/templates.js";
 import { readPackageFolder } from "./package-folder.js";
 import { readClawPackageFixture } from "./__fixtures__/claw-package.js";
 import { clawPackageToTemplate } from "./claw-package.js";
-import { validatePackage, validatePackageFolder } from "./validate-package.js";
+import { validatePackageFolder } from "./validate-package.js";
+import { addImagesToFolder, validateWithImages as validatePackage } from "./__fixtures__/with-images.js";
 
 // The `hello` fixture package of the repository, at the given version.
 const filesOf = (version = "1.2.3") =>
@@ -62,7 +63,7 @@ describe("validatePackageFolder", () => {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), content);
     }
-    expect(validatePackageFolder(root, { tag: "hello@1.2.3" }).ok).toBe(true);
+    expect(validatePackageFolder(addImagesToFolder(root), { tag: "hello@1.2.3" }).ok).toBe(true);
   });
 
   it("reports a missing folder instead of throwing", () => {

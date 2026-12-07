@@ -1,5 +1,5 @@
 /**
- * `groowhub validate template <folder> [--tag <name>@<version>] [--require-images]`
+ * `groowhub validate template <folder> [--tag <name>@<version>]`
  * `groowhub describe <archive.tgz>`
  * `groowhub validate index <index.json> [--kind publisher]`
  * `groowhub validate publisher <folder>` / `validate analytics <folder>`
@@ -21,7 +21,7 @@ import { checkAnalyticsFolder, packAnalytics } from "./analytics.js";
 import { describeArchive } from "./describe.js";
 
 const USAGE = `Usage:
-  groowhub validate template <folder> [--tag <name>@<version>] [--require-images]
+  groowhub validate template <folder> [--tag <name>@<version>]
   groowhub describe <archive.tgz>
   groowhub validate index <index.json> [--kind publisher|analytics]
   groowhub validate publisher <folder>
@@ -30,7 +30,7 @@ const USAGE = `Usage:
   groowhub pack analytics <folder> --out <dir> [--index <analytics.json>]`;
 
 export type Command =
-  | { command: "validate-template"; folder: string; tag?: string; requireImages?: boolean }
+  | { command: "validate-template"; folder: string; tag?: string }
   | { command: "describe"; file: string }
   | { command: "validate-index"; file: string; kind: "template" | "publisher" | "analytics" }
   | { command: "validate-publisher"; folder: string }
@@ -61,10 +61,9 @@ export function parseArgs(argv: readonly string[]): Command {
     return { command: "describe", file: positional[0] };
   }
   if (verb === "validate" && noun === "template") {
-    const requireImages = rest.includes("--require-images");
-    const { positional, values } = flags(rest.filter((arg) => arg !== "--require-images"), ["--tag"]);
+    const { positional, values } = flags(rest, ["--tag"]);
     if (!positional[0]) throw new Error(`${USAGE}\n\nmissing <folder>`);
-    return { command: "validate-template", folder: positional[0], ...(values["--tag"] ? { tag: values["--tag"] } : {}), ...(requireImages ? { requireImages } : {}) };
+    return { command: "validate-template", folder: positional[0], ...(values["--tag"] ? { tag: values["--tag"] } : {}) };
   }
   if (verb === "validate" && noun === "index") {
     const { positional, values } = flags(rest, ["--kind"]);
@@ -116,8 +115,8 @@ export function run(
   }
 
   if (parsed.command === "validate-template") {
-    const { tag, requireImages } = parsed;
-    const result = validatePackageFolder(resolve(io.cwd, parsed.folder), { ...(tag ? { tag } : {}), requireImages });
+    const { tag } = parsed;
+    const result = validatePackageFolder(resolve(io.cwd, parsed.folder), tag ? { tag } : {});
     if (result.ok) {
       for (const warning of result.warnings ?? []) io.error(`WARNING ${parsed.folder}: ${warning}`);
       io.log(`OK ${result.id}@${result.version}`);
