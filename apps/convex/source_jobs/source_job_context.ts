@@ -195,6 +195,8 @@ export function buildSourceJobRunFile(input: SourceJobContextInput): string {
     "",
     "Follow the instruction file of each declared Source.",
     "On completion, write the RunResult to the outputs file you were given: one JSON object with exactly the fields shown, nothing else (extra fields make the file invalid).",
+    // An Agent whose `exec` runs on a paired node would write the file on that machine, where OpenGroow never looks.
+    "Write it with your file write tool, never with `exec` or a shell command: those may run on another machine than your workspace.",
     "",
     `- Everything went as expected (\`sources\` is empty when there was nothing to write; at most ${MAX_SOURCES_PER_RESULT} Sources per result, the rest is left to the next execution). Each entry of \`sources\` has exactly \`templateId\`, \`sourceId\`, \`common\`, \`analysis\` ${handsOff ? " (and \`id\` only to complete a \`processing\` Source)" : ""}, as in the schemas above; owner, label, family, status and provenance are set by OpenGroow and rejected if you write them:`,
     `  \`{ "status": "success", "summary": "<what you did>", "sources": [ { "templateId": "${input.templateId ?? "<your Template id>"}", "sourceId": "...", "common": {}, "analysis": {} } ] }\``,
