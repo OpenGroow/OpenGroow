@@ -66,6 +66,13 @@ describe("Produce", () => {
     expect(await phaseOf("produce")).toMatchObject({ blockers: [{ message: '"Reaction to article 1" could not start: The Recipe was deleted.', path: "recipes" }] });
     expect((await view()).contents.map((entry) => entry._id)).toEqual([refused, missed]);
   });
+
+  it("is no longer blocked by a refused start once the publication date has passed", async () => {
+    const missed = await content({ plannedAt: "2030-03-01", startError: { message: "The Recipe was deleted.", fix: "recipe" } });
+
+    expect(await phaseOf("produce")).toMatchObject({ activity: null, blockers: [] });
+    expect((await view()).contents.map((entry) => entry._id)).toEqual([missed]);
+  });
 });
 
 describe("Distribute and Measure", () => {

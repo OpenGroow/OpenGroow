@@ -1,4 +1,5 @@
 // Views of the Content Plan review queries (ADR-086), shared by the Content Plans page components.
+import type { StartFix } from "@opengroow/protocol/marketing-loop";
 
 export type PublishTargetView = { target: string; uncertain: boolean; unavailable?: boolean; unsupported?: boolean; reason?: string; service?: string; adapter?: string; label?: string };
 
@@ -20,7 +21,7 @@ export type PlannedContentView = {
   /** The Mission of the production record no longer exists. */
   missionDeleted: boolean;
   /** Why the last start was refused, and where it is fixed. */
-  startError?: { message: string; fix?: "agent" | "publisher" | "recipe" | "template_update" };
+  startError?: { message: string; fix?: StartFix };
   publishTargets: PublishTargetView[];
   recipe: { id: string; name: string } | null;
   source: { id: string; label: string } | null;

@@ -1,6 +1,6 @@
 # PRD — Marketing Loop V1
 
-**Status:** Approved, not implemented. Decisions: ADR-097 to ADR-100. Terms: `docs/domain/marketing-engine.md`.
+**Status:** Approved and implemented in this repository; the Template fixes in the Hub repositories (#363) and the end-to-end validation on two Projects (#364) are not covered by that. Decisions: ADR-097 to ADR-100. Terms: `docs/domain/marketing-engine.md`.
 
 ## Goal
 
@@ -79,11 +79,11 @@ No field is mapped to the brief, the Recipe or the Source by guesswork, and no m
 
 **Production record.** Deleting a Mission leaves the content and its `production` record untouched, so the content is never automatically eligible again, whatever the date or settings. It is shown as "Mission deleted" and, being started, cannot be cancelled. "Start production" is then offered again: it is refused while the linked Mission exists, applies the same date rules as any manual start, and writes the new `missionId`, `startedAt` and `trigger`, moving the former ones to `production.previous`.
 
-**Failures.** A refused creation rolls back the attempt (nested mutation), records `startError` and is retried on each pass until the publication date. The reason is shown with a link to where it is fixed (Agent, Publisher, Recipe, Template update). Once the Mission exists, its failures are the Mission's own.
+**Failures.** A refused creation rolls back the attempt (nested mutation), records `startError` and is retried on each pass until the publication date. The reason is shown with a link to where it is fixed (Agent, Publisher, Recipe, Template update, loop settings). Once the Mission exists, its failures are the Mission's own.
 
 **Source.** `mission.sourceObservationId` is set and the context provider reads it. A deleted Source blocks a type that requires one, and is ignored otherwise.
 
-**Manual actions.** "Start production" on any approved, not started content, also with automation off, before the window, or after the date (no `publishAt`). After its Mission is deleted, see **Production record**. "Cancel" on any approved, not started content.
+**Manual actions.** "Start production" on any approved, not started content, also with automation off, before the window, or after the date (no `publishAt`). After its Mission is deleted, see **Production record**. "Cancel" on any approved, not started content. A start is refused, as turning automation on is, until the settings (and so the timezone) have been saved.
 
 **Recipe deletion** keeps contents that have a `production` record.
 

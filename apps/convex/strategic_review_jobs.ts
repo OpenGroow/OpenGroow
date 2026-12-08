@@ -249,7 +249,7 @@ export const tick = internalMutation({
       }
       if (!(await agentIsActive(ctx, job))) {
         await ctx.db.patch(job._id, {
-          ...settleManual, runtime: consumedRuntime(job), lastRunAt: now, lastOutcome: "failed", lastError: "Strategy Agent is not active", updatedAt: now, ...nextRunPatch(job, now),
+          ...settleManual, runtime: consumedRuntime(job), lastRunAt: now, lastOutcome: "failed", lastError: "The Agent is not active.", updatedAt: now, ...nextRunPatch(job, now),
         });
         continue;
       }

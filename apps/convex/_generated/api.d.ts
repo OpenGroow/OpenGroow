@@ -87,6 +87,7 @@ import type * as internal_mcp_activation from "../internal_mcp/activation.js";
 import type * as internal_mcp_agent_token from "../internal_mcp/agent_token.js";
 import type * as internal_mcp_catalog from "../internal_mcp/catalog.js";
 import type * as internal_mcp_http from "../internal_mcp/http.js";
+import type * as internal_mcp_mission_types from "../internal_mcp/mission_types.js";
 import type * as internal_mcp_run_liveness from "../internal_mcp/run_liveness.js";
 import type * as internal_mcp_server from "../internal_mcp/server.js";
 import type * as jobs from "../jobs.js";
@@ -375,6 +376,7 @@ declare const fullApi: ApiFromModules<{
   "internal_mcp/agent_token": typeof internal_mcp_agent_token;
   "internal_mcp/catalog": typeof internal_mcp_catalog;
   "internal_mcp/http": typeof internal_mcp_http;
+  "internal_mcp/mission_types": typeof internal_mcp_mission_types;
   "internal_mcp/run_liveness": typeof internal_mcp_run_liveness;
   "internal_mcp/server": typeof internal_mcp_server;
   jobs: typeof jobs;

@@ -2,6 +2,7 @@ import {
   isSingleJobType,
   JOB_TYPE_PHASES,
   loopScheduleProblem,
+  SETTINGS_REQUIRED_MESSAGE,
   SINGLE_JOB_TYPES,
 } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v } from "convex/values";
@@ -77,7 +78,7 @@ export const turnAutomationOn = mutation({
   handler: async (ctx, { instanceId, ...answer }): Promise<AutomationChange> => {
     await ownerIdFor(ctx, instanceId);
     const record = await loopRecordOf(ctx, instanceId);
-    if (!record?.timezone) throw new ConvexError("Save the settings first: publication dates are computed in your timezone.");
+    if (!record?.timezone) throw new ConvexError(SETTINGS_REQUIRED_MESSAGE);
     const settings = loopSettingsOf(record);
     const change = await confirmStarts(ctx, instanceId, settings, await dueContents(ctx, instanceId, settings, Date.now()), answer);
     if (!change.ok) return change;

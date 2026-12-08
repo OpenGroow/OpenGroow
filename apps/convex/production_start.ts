@@ -1,3 +1,4 @@
+import { SETTINGS_REQUIRED_MESSAGE } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -37,9 +38,14 @@ async function fixedOn<T>(fix: NonNullable<StartError["fix"]>, check: () => Prom
   }
 }
 
-/** The publication date, unless it has passed or a destination cannot schedule: publishing is then manual. */
+/**
+ * The publication date, unless it has passed or a destination cannot schedule: publishing is then manual. Without a
+ * saved timezone there is no date to compute, and the start is refused (ADR-100).
+ */
 async function publishAtOf(ctx: MutationCtx, content: Doc<"plannedContents">): Promise<number | undefined> {
-  const publishAt = publicationAtOf(content, loopSettingsOf(await loopRecordOf(ctx, content.instanceId)));
+  const record = await loopRecordOf(ctx, content.instanceId);
+  if (!record?.timezone) throw refusal(SETTINGS_REQUIRED_MESSAGE, "settings");
+  const publishAt = publicationAtOf(content, loopSettingsOf(record));
   if (publishAt <= Date.now()) return undefined;
   const publishers = await projectPublishers(ctx, content.instanceId);
   return (await unschedulablePublisher(ctx, publishers, content.publishTargets)) ? undefined : publishAt;

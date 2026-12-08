@@ -1,5 +1,6 @@
 import { productionTargetsOf, usableTargets, type PlanningOptions } from "@opengroow/protocol/content-planning-config";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
+import type { SingleJobType } from "@opengroow/protocol/marketing-loop";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_facts.js";
@@ -10,7 +11,7 @@ import { isTriggerLive } from "./planning_cycle.js";
 
 type Loop = { instanceId: string; record: Doc<"marketingLoops"> | null };
 
-async function chosenFacts(ctx: QueryCtx, { instanceId, record }: Loop, type: "source_enrichment" | "source_scoring" | "strategic_review" | "content_planning") {
+async function chosenFacts(ctx: QueryCtx, { instanceId, record }: Loop, type: SingleJobType) {
   const job = chosenAmong(record, type, await jobsOfType(ctx, instanceId, type));
   return job ? { job, ...(await jobFacts(ctx, job, jobLabelOf(type))) } : null;
 }

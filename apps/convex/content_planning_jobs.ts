@@ -196,7 +196,7 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     ...nextRunPatch(job, now),
   };
   if (!(await agentIsActive(ctx, job))) {
-    await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: "Strategy Agent is not active" });
+    await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: "The Agent is not active." });
     return;
   }
   const invalid = invalidStoredConfig(job.config);

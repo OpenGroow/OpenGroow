@@ -6,6 +6,7 @@ import { ExternalLink, Play } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { START_FIXES } from "@opengroow/protocol/marketing-loop";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import type { PlannedContentView } from "@/src/components/content-plan-types";
@@ -13,13 +14,6 @@ import { refusalMessage } from "@/src/lib/convex-error";
 
 // The production of an approved Planned Content (ADR-100): its Mission, or the action that creates it and the reason
 // the last attempt was refused.
-
-const FIXES = {
-  agent: { path: "agents", label: "Open Agents" },
-  publisher: { path: "publishers", label: "Open Publishers" },
-  recipe: { path: "recipes", label: "Open Recipes" },
-  template_update: { path: "agents", label: "Update the Agent" },
-} as const;
 
 export function ContentProduction({ content }: { content: PlannedContentView }) {
   const start = useMutation(api.production_start.start);
@@ -49,7 +43,7 @@ export function ContentProduction({ content }: { content: PlannedContentView }) 
       setStarting(false);
     }
   };
-  const fix = startError?.fix ? FIXES[startError.fix] : null;
+  const fix = startError?.fix ? START_FIXES[startError.fix] : null;
   // Nothing starts automatically after the publication date; a deleted Mission was not missed.
   const missed = !production && content.publicationAt <= Date.now();
 

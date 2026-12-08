@@ -13,7 +13,7 @@ import { getTemplateRegistry } from "./template_registry.js";
 
 export { readFeedback, type Feedback } from "./loop_feedback_reads.js";
 
-// Feedback coverage and the closed loop (PRD marketing-loop-v1 §7): derived on read, never stored.
+// Feedback coverage and the closed loop (ADR-097, PRD marketing-loop-v1 §7, issue #362): derived on read, never stored.
 
 const NO_DATA_GRACE_MS = 24 * 3_600_000;
 

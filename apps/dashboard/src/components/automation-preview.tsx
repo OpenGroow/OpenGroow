@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatInstant } from "@/src/components/loop-item";
 import { refusalMessage } from "@/src/lib/convex-error";
 
 // What a change of automation or of its settings would start at once, to be confirmed (ADR-100).
@@ -70,7 +71,7 @@ export function useConfirmedChange(
                 <span className="grid">
                   <span className="font-medium">{content.title}</span>
                   <span className="text-muted-foreground">
-                    Publication {new Date(content.publicationAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                    Publication {formatInstant(content.publicationAt)}
                   </span>
                 </span>
               </label>

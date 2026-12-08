@@ -10,6 +10,7 @@ const PAGE_LABELS: Record<string, string> = {
   analytics: "Open Analytics",
   "content-plans": "Open Content Plans",
   jobs: "Open Jobs",
+  "marketing-loop": "Open Marketing Loop",
   missions: "Open Missions",
   publishers: "Open Publishers",
   recipes: "Open Recipes",

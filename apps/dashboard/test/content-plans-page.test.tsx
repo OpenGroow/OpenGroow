@@ -312,6 +312,12 @@ describe("ContentPlansContent", () => {
         expect(alert.querySelector("a")?.getAttribute("href")).toBe("/projects/instance-1/agents");
       });
 
+      it("links the Marketing Loop page when the start waits for its settings", async () => {
+        await render({ draft: null, history: [row], detail: [approved({ _id: "s-1", startError: { message: "Save the settings first.", fix: "settings" } })] });
+        await click(toggle());
+        expect(card("s-1").querySelector("[role='alert'] a")?.getAttribute("href")).toBe("/projects/instance-1/marketing-loop");
+      });
+
       it("says Missed once the publication date passed without a start", async () => {
         const past = Date.now() - 1000;
         const missed = [

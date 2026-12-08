@@ -8,7 +8,8 @@ import { publishedOf, SCAN_LIMIT } from "./analytics_window.js";
 import { chosenJobOf } from "./marketing_loop_jobs.js";
 import { channelOf, type ProjectPublisher } from "./project_publishers.js";
 
-// What Feedback coverage is derived from (PRD marketing-loop-v1 §7), read once per view and bounded as ADR-084 does:
+// What Feedback coverage is derived from (ADR-097, PRD marketing-loop-v1 §7, issue #362), read once per view and bounded
+// as ADR-084 does:
 // the newest SCAN_LIMIT published Publications, reading schedules and Performance Snapshots of the Project.
 
 const DAY_MS = 24 * 3_600_000;

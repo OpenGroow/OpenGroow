@@ -1,5 +1,6 @@
 import { productionTargetsOf, type PlanningOptions } from "@opengroow/protocol/content-planning-config";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
+import { START_FIXES } from "@opengroow/protocol/marketing-loop";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
@@ -16,9 +17,6 @@ type Status = Doc<"missions">["status"];
 const PAGE = 50;
 const SHOWN_CONTENTS = 20;
 const HOUR_MS = 3_600_000;
-
-/** Where a refused start is fixed. */
-const FIX_PATHS = { agent: "agents", publisher: "publishers", recipe: "recipes", template_update: "agents" } as const;
 
 /** A format of the production targets (any producible one when none is set) needs a Mission type and its Recipe. */
 async function missingToProduce(ctx: QueryCtx, instanceId: string, planningConfig: unknown, options: PlanningOptions, types: MissionTypes): Promise<LoopItem[]> {
@@ -94,11 +92,13 @@ export async function producePhase(
     contentsToProduce(ctx, instanceId, now),
   ]);
   const settings = loopSettingsOf(record);
-  const refused = toProduce.filter((content) => content.startError);
+  const missed = (content: Doc<"plannedContents">) => publicationAtOf(content, settings) <= now;
+  // Nothing retries a Missed content (ADR-100): its refused start is no longer an error to act on.
+  const refused = toProduce.filter((content) => content.startError && !missed(content));
   const blockers: LoopItem[] = [
     ...refused.map((content) => ({
       message: `"${content.title}" could not start: ${content.startError!.message}`,
-      path: content.startError!.fix ? FIX_PATHS[content.startError!.fix] : "content-plans",
+      path: content.startError!.fix ? START_FIXES[content.startError!.fix].path : "content-plans",
     })),
     ...missions.stuck.map((mission) => ({
       message: `"${mission.name ?? "A Mission"}" ${mission.status === "failed" ? "failed" : "is blocked"}.`,
@@ -131,7 +131,7 @@ export async function producePhase(
     { id: "deliverable-approval", name: "Deliverable approval", kind: "manual", performers: [], trigger: { when: "When a Mission delivers" }, path: "missions" },
   ];
 
-  const rank = (content: Doc<"plannedContents">) => (content.startError ? 0 : publicationAtOf(content, settings) <= now ? 1 : 2);
+  const rank = (content: Doc<"plannedContents">) => (missed(content) ? 1 : content.startError ? 0 : 2);
   const contents = [...toProduce].sort((a, b) => rank(a) - rank(b) || a.plannedAt.localeCompare(b.plannedAt)).slice(0, SHOWN_CONTENTS);
   return {
     view: phaseView({ phase: "produce", operations, missing, blockers, waiting, running: missions.running.length > 0 }),

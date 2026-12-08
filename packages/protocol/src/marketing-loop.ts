@@ -42,6 +42,19 @@ export const DEFAULT_LEAD_TIME_HOURS = 48;
 export const MIN_LEAD_TIME_HOURS = 1;
 export const MAX_LEAD_TIME_HOURS = 720;
 
+/** Where the user fixes a refused Production Start (ADR-100): the Project page and the label of its link. */
+export const START_FIXES = {
+  agent: { path: "agents", label: "Open Agents" },
+  publisher: { path: "publishers", label: "Open Publishers" },
+  recipe: { path: "recipes", label: "Open Recipes" },
+  template_update: { path: "agents", label: "Update the Agent" },
+  settings: { path: "marketing-loop", label: "Open Marketing Loop" },
+} as const;
+export type StartFix = keyof typeof START_FIXES;
+
+/** Why neither automation nor a Production Start can do without the saved settings. */
+export const SETTINGS_REQUIRED_MESSAGE = "Save the settings first: publication dates are computed in your timezone.";
+
 export type LoopSchedule = {
   /** IANA zone name. */
   timezone: string;

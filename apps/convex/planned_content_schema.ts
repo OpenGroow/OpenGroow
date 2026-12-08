@@ -1,3 +1,4 @@
+import { START_FIXES, type StartFix } from "@opengroow/protocol/marketing-loop";
 import { v } from "convex/values";
 
 // The Production Start fields of a Planned Content (ADR-100, PRD marketing-loop-v1 section 5).
@@ -15,5 +16,5 @@ export const productionRecordV = v.object({ ...startFields, previous: v.optional
 /** Why the last start was refused, and where the user fixes it. */
 export const startErrorV = v.object({
   message: v.string(),
-  fix: v.optional(v.union(v.literal("agent"), v.literal("publisher"), v.literal("recipe"), v.literal("template_update"))),
+  fix: v.optional(v.union(...(Object.keys(START_FIXES) as StartFix[]).map((fix) => v.literal(fix)))),
 });

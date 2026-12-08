@@ -1,5 +1,6 @@
 import { isTemplateVersionRunnable, publishDeclarationFor, type AgentManifest, type MissionType } from "@opengroow/agent-templates";
 import { missingRequiredFields, validateMissionPayload } from "@opengroow/agent-templates/mission-payload";
+import type { StartFix } from "@opengroow/protocol/marketing-loop";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { buildProductionPayload } from "./production_payload.js";
@@ -16,7 +17,7 @@ type Agent = Pick<Doc<"projectAgents">, "status" | "hiddenMissionTypes">;
 type ProductionContent = Parameters<typeof buildProductionPayload>[1];
 
 /** Why a Mission type cannot be produced, and where the user fixes it. */
-export type ProducibilityProblem = { message: string; fix: "agent" | "template_update" };
+export type ProducibilityProblem = { message: string; fix: Extract<StartFix, "agent" | "template_update"> };
 
 /** The rule of the creation form: a required value is missing, or one the field does not accept. */
 function payloadReason(missionType: MissionType, content: ProductionContent): string | null {

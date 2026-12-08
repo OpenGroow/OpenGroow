@@ -171,7 +171,7 @@ See ADR-084.
 
 ### Strategic Review
 
-One periodic analysis of the Project's content performance by the Strategy Agent, run as a **Job** (not a Mission: nobody triggers or approves it), that produces a **Performance Report** and a new **Strategic Memory**. Each persisted Strategic Review is immutable, carries the analysis period OpenGroow resolved when the Run started, and records the Strategic Review it was consolidated from.
+One periodic analysis of the Project's content performance by the Strategy Agent (any Template may provide this Job, ADR-098), run as a **Job** (not a Mission: nobody triggers or approves it), that produces a **Performance Report** and a new **Strategic Memory**. Each persisted Strategic Review is immutable, carries the analysis period OpenGroow resolved when the Run started, and records the Strategic Review it was consolidated from.
 
 - **Performance Report**: the Markdown analysis of the period. Observed facts, interpretations and hypotheses are kept apart.
 - **Strategic Memory**: the Markdown consolidated understanding of the Project's content performance as of that Strategic Review: previous memory plus new evidence, never an append-only log. The memory of the latest persisted Strategic Review is the current one. It records knowledge, not operational decisions.
@@ -186,7 +186,7 @@ Recurring work of an Agent that nobody triggers as work to review and nobody app
 
 ### Content Planning
 
-The Job of the Strategy Agent that proposes what content to produce next, as a **Content Plan**. It reads what the Project has learned (Brand Core, Strategic Memory, performance, Production Recipes, Sources, approved Planned Contents) and decides, within the quantities and destinations the user configured, which Production Recipes to use, on what topic, and when. It applies the **Exploration & Exploitation Policy**. It is the only way a Content Plan is born; it creates no Mission, no Publication and changes neither a Production Recipe nor the Strategic Memory.
+The Job of the Strategy Agent (any Template may provide it, ADR-098) that proposes what content to produce next, as a **Content Plan**. It reads what the Project has learned (Brand Core, Strategic Memory, performance, Production Recipes, Sources, approved Planned Contents) and decides, within the quantities and destinations the user configured, which Production Recipes to use, on what topic, and when. It applies the **Exploration & Exploitation Policy**. It is the only way a Content Plan is born; it creates no Mission, no Publication and changes neither a Production Recipe nor the Strategic Memory.
 
 - **Exploration & Exploitation Policy**: the qualitative rule, carried by the Strategy Agent's instructions, for balancing **exploitation** (producing again what evidence suggests is worth it) with **exploration** (producing what is not yet understood: unused or insufficiently measured Recipes, hypotheses from the Strategic Memory). It has no fixed ratio, no score and no collection. A Recipe with too few measurements is unexplored, never underperforming.
 - _Avoid_: "Planner Agent" (there is no such Agent), "Strategic Review" (that one learns; Content Planning decides what to propose).
@@ -228,14 +228,14 @@ See ADR-086.
 
 ### Marketing Loop
 
-*ADR-097 to ADR-100. Implemented so far: the loop settings, the chosen Job, cancellation, what Recipe deletion keeps, Production Start (by hand and automatic), planning after a Strategic Review, the Loop phase view, Feedback coverage and the closed loop.*
+*ADR-097 to ADR-100. A full real cycle (Review to the next Review reading its results) is still to be validated end to end (#364).*
 
 The continuous model of how a Project's marketing operates, fixed by OpenGroow and configured and monitored per Project. It coordinates work that already exists (Jobs, Missions, Publications, performance collection) and owns none of it. It is not a run-once workflow: its phases run at their own frequencies and several iterations coexist.
 
 - **Three separate dimensions**, never merged into one status: **Configuration readiness** (the work the loop needs is configured), **Automation status** (the loop's coordination, Content Planning after a Strategic Review and Production Start, is on or off; off by default) and **Feedback coverage** (publications can be measured and their results reach the Strategic Review). A human approving or publishing does not open the loop; missing performance data does. An analytics integration being configured is not data being collected.
 - **One active Job per type** for `strategic_review`, `content_planning`, `source_enrichment` and `source_scoring`, chosen explicitly; installing an Agent never replaces it. `source_ingestion` is cumulative.
 - **Closed**: the loop is called closed only when it is configured, nothing is blocked and every Production target and destination is measured.
-- **Feedback coverage states**: Not measurable (nothing can read it), Awaiting data (can be read, nothing measured yet), Measured (a recent reading holds a Metric, zero included; not every Publication), Failing (the latest reading does not succeed, even if earlier ones did).
+- **Feedback coverage states**: Not measurable (nothing can read it), Awaiting data (can be read, nothing measured yet), Measured (a recent reading holds a Metric, zero included; not every Publication), Failing (the latest reading does not succeed, even if earlier ones did; an empty answer only counts once a day past its due date).
 - **Planning cycle**: one Strategic Review started by its recurrence and persisted. With automation on it leads to at most one Content Planning, instead of the planning's own recurrence.
 - **Project timezone**: used only to turn a planned day into a publication date. Planning periods and Jobs stay in UTC.
 - _Avoid_: "workflow", "pipeline", "orchestration agent".
@@ -248,7 +248,9 @@ One of the seven fixed steps of the **Marketing Loop**: Discover (Sources), Unde
 
 The creation by OpenGroow of the Mission of an approved **Planned Content**, a lead time ahead of its publication date. It is deterministic work of OpenGroow, neither a **Job** nor a **Schedule**, and the Mission it creates has the ordinary Mission lifecycle. A Planned Content gets at most one Mission automatically.
 
-- **Missed**: the publication date of an approved Planned Content passed before its production started. Only an explicit user action starts it then.
+- **Saved settings first**: a publication date is computed in the Project's timezone, so until the user saves it, automation cannot be turned on and a start by hand is refused.
+- **Refused start**: the reason is kept on the content, with where to fix it, and blocks the Produce phase while automation can still retry it.
+- **Missed**: the publication date of an approved Planned Content passed before its production started. Only an explicit user action starts it then, and a former refusal no longer blocks the loop.
 - **Cancelled**: the user may cancel a Planned Content whose production has not started. Starts and cancellations are kept; a deleted Mission is never created again.
 - _Avoid_: "Content Dispatch" ("Dispatch" is never shown to the user).
 

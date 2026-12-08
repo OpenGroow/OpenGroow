@@ -52,12 +52,6 @@ describe("the publication date", () => {
     expect(await start(await content({ plannedAt: "2030-03-03" }))).toMatchObject({ ok: true });
     expect(await payloadOf()).not.toHaveProperty("publishAt");
   });
-
-  it("is 09:00 UTC for a Project whose Marketing Loop was never configured", async () => {
-    await t.run(async (ctx) => ctx.db.delete((await ctx.db.query("marketingLoops").unique())!._id));
-    await start(await content());
-    expect((await payloadOf()).publishAt).toBe(Date.UTC(2030, 2, 6, 9, 0));
-  });
 });
 
 describe("a refused start", () => {
@@ -114,6 +108,16 @@ describe("a refused start", () => {
     serve([mission("make_video", { production: { server: "studio", produceTool: "produce" } })], { schemaVersion: 4 });
     await refused(await content(), /not validated/, "recipe");
     expect(await t.run((ctx) => ctx.db.query("projectCounters").collect())).toEqual([]);
+  });
+
+  it("asks to save the Marketing Loop settings rather than assume a timezone", async () => {
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("marketingLoops").unique())!._id, { timezone: undefined }));
+    await refused(await content(), /Save the settings first/, "settings");
+  });
+
+  it("asks the same of a Project without a Marketing Loop record", async () => {
+    await t.run(async (ctx) => ctx.db.delete((await ctx.db.query("marketingLoops").unique())!._id));
+    await refused(await content(), /Save the settings first/, "settings");
   });
 
   it("is cleared by the next successful start", async () => {

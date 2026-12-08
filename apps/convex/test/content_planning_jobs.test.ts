@@ -210,6 +210,13 @@ describe("Run Now", () => {
     expect(await runCount()).toBe(0);
   });
 
+  it("names the inactive Agent without assuming which Template it comes from", async () => {
+    await activate(TEMPLATE, "inactive");
+    const job = await runNowAndTick();
+    expect(job).toMatchObject({ lastOutcome: "failed", lastError: "The Agent is not active." });
+    expect(await runCount()).toBe(0);
+  });
+
   it("a paused Job runs on request and goes back to paused", async () => {
     const before = await planningJob();
     await owner().mutation(api.jobs.pause, { jobId: before._id });
