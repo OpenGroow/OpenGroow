@@ -147,6 +147,8 @@ import type * as openapi_discovery from "../openapi_discovery.js";
 import type * as openapi_probe_node from "../openapi_probe_node.js";
 import type * as openclaw_usage from "../openclaw_usage.js";
 import type * as optional_plugins from "../optional_plugins.js";
+import type * as planned_content_cancel from "../planned_content_cancel.js";
+import type * as planned_content_schema from "../planned_content_schema.js";
 import type * as planning_reads from "../planning_reads.js";
 import type * as post_url from "../post_url.js";
 import type * as producible_content from "../producible_content.js";
@@ -420,6 +422,8 @@ declare const fullApi: ApiFromModules<{
   openapi_probe_node: typeof openapi_probe_node;
   openclaw_usage: typeof openclaw_usage;
   optional_plugins: typeof optional_plugins;
+  planned_content_cancel: typeof planned_content_cancel;
+  planned_content_schema: typeof planned_content_schema;
   planning_reads: typeof planning_reads;
   post_url: typeof post_url;
   producible_content: typeof producible_content;

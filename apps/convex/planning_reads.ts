@@ -114,7 +114,7 @@ export async function listSources(ctx: Pick<QueryCtx, "db">, instanceId: string,
 const PLANNED_DEFAULT_LIMIT = 50;
 const PLANNED_MAX_LIMIT = 200;
 const MAX_RANGE_DAYS = 92;
-const PLANNED_STATUSES = ["proposed", "approved", "rejected"] as const;
+const PLANNED_STATUSES = ["proposed", "approved", "rejected", "cancelled"] as const;
 const DAY_MS = 24 * 3_600_000;
 
 function parseDate(value: unknown, name: string): number {

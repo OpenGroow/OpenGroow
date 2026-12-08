@@ -280,13 +280,13 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_planned_contents: {
     description:
-      "The Project's Planned Contents (editorial calendar entries) whose planned date falls in a range, by date, bounded. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date, intent (explore or exploit), rationale and status (proposed, approved, rejected; all by default). truncated says more matched than limit.",
+      "The Project's Planned Contents (editorial calendar entries) whose planned date falls in a range, by date, bounded. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date, intent (explore or exploit), rationale and status (proposed, approved, rejected, cancelled; all by default). truncated says more matched than limit.",
     inputSchema: {
       type: "object",
       properties: {
         from: { type: "string", description: "First day of the range, YYYY-MM-DD (UTC). Needs to." },
         to: { type: "string", description: "Last day of the range (inclusive), YYYY-MM-DD. Needs from." },
-        status: { type: "string", enum: ["proposed", "approved", "rejected"], description: "Only Planned Contents of this status." },
+        status: { type: "string", enum: ["proposed", "approved", "rejected", "cancelled"], description: "Only Planned Contents of this status." },
         limit: { type: "integer", minimum: 1, maximum: 200, description: "At most this many (default 50)." },
       },
       additionalProperties: false,

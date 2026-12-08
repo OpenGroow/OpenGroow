@@ -280,6 +280,11 @@ describe("list_planned_contents", () => {
     expect((await call(token, "list_planned_contents", range)).plannedContents).toHaveLength(2);
     expect((await call(token, "list_planned_contents", { ...range, status: "proposed" })).plannedContents.map((p: { title: string }) => p.title)).toEqual(["p"]);
     await expect(call(token, "list_planned_contents", { ...range, status: "x" })).rejects.toThrow(/status/);
+
+    // A cancelled content (ADR-100) is listed as such, and can be asked for.
+    await planned(PROJECT_A, r, "2026-12-07", { status: "cancelled", title: "c" });
+    expect((await call(token, "list_planned_contents", range)).plannedContents.map((p: { status: string }) => p.status)).toEqual(["proposed", "approved", "cancelled"]);
+    expect((await call(token, "list_planned_contents", { ...range, status: "cancelled" })).plannedContents.map((p: { title: string }) => p.title)).toEqual(["c"]);
   });
 
   it("enforces the date range bounds and format", async () => {
