@@ -1,4 +1,5 @@
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { loopRecordOf } from "./marketing_loop_jobs.js";
 import { isOptionalPluginEnabled } from "./optional_plugins.js";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
@@ -848,8 +849,12 @@ export const deleteByJobId = internalMutation({
           .first();
         if (!other) {
           const project = await ctx.db.get(projectId);
-          // Only deleting the Project removes its Production Recipes (ADR-091).
-          if (project?.projectId !== undefined) await deleteProjectRecipes(ctx, project.projectId);
+          // Only deleting the Project removes its Production Recipes (ADR-091) and its Marketing Loop settings.
+          if (project?.projectId !== undefined) {
+            await deleteProjectRecipes(ctx, project.projectId);
+            const loop = await loopRecordOf(ctx, project.projectId);
+            if (loop) await ctx.db.delete(loop._id);
+          }
           await ctx.db.delete(projectId);
         }
       }

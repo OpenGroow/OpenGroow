@@ -92,6 +92,8 @@ import type * as jobs_outdated from "../jobs_outdated.js";
 import type * as local_folder_gate from "../local_folder_gate.js";
 import type * as manual_source_intake from "../manual_source_intake.js";
 import type * as manual_source_link_node from "../manual_source_link_node.js";
+import type * as marketing_loop from "../marketing_loop.js";
+import type * as marketing_loop_jobs from "../marketing_loop_jobs.js";
 import type * as mcp_activation_url from "../mcp_activation_url.js";
 import type * as mcp_declaration from "../mcp_declaration.js";
 import type * as mcp_discovery_state from "../mcp_discovery_state.js";
@@ -363,6 +365,8 @@ declare const fullApi: ApiFromModules<{
   local_folder_gate: typeof local_folder_gate;
   manual_source_intake: typeof manual_source_intake;
   manual_source_link_node: typeof manual_source_link_node;
+  marketing_loop: typeof marketing_loop;
+  marketing_loop_jobs: typeof marketing_loop_jobs;
   mcp_activation_url: typeof mcp_activation_url;
   mcp_declaration: typeof mcp_declaration;
   mcp_discovery_state: typeof mcp_discovery_state;

@@ -13,6 +13,8 @@ import { DEFAULT_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-peri
 import { STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
 import { defaultContentPlanningConfig } from "./content_planning_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
+import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
+import { assertResumable, pinChosenJob } from "./marketing_loop_jobs.js";
 
 const DEFAULT_FREQUENCY: Frequency = { unit: "daily", hour: 6, minute: 0 };
 // A Strategic Review learns from accumulated results: every 7 days (Monday), not every day.
@@ -160,6 +162,9 @@ export async function syncJobsWithAgentStatus(
   const declarations = (await getTemplateRegistry(ctx).resolve(agent.instanceId, agent.templateId))?.manifest.jobTypes ?? [];
   for (const declaration of declarations) {
     if (!jobRunnerOf(declaration.type)) continue;
+    // A single type already has its chosen Job: a later one arrives paused (ADR-097).
+    const singleType = isSingleJobType(declaration.type) ? declaration.type : undefined;
+    const chosen = singleType ? await pinChosenJob(ctx, agent.instanceId, singleType) : null;
     const existing = await findJob(ctx, agent.instanceId, agent.templateId, declaration.type);
     if (existing) {
       if (existing.ownerId !== ownerId) {
@@ -175,7 +180,7 @@ export async function syncJobsWithAgentStatus(
       instanceId: agent.instanceId,
       templateId: agent.templateId,
       type: declaration.type,
-      state: "active",
+      state: chosen ? "paused" : "active",
       config: declaration.type === STRATEGIC_REVIEW_JOB_TYPE
         ? { analysisDays: DEFAULT_ANALYSIS_DAYS }
         : declaration.type === CONTENT_PLANNING_JOB_TYPE ? defaultContentPlanningConfig() : {},
@@ -189,6 +194,7 @@ export async function syncJobsWithAgentStatus(
       createdAt: now,
       updatedAt: now,
     });
+    if (singleType && !chosen) await pinChosenJob(ctx, agent.instanceId, singleType);
   }
 }
 
@@ -292,6 +298,7 @@ export const resume = mutation({
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await loadOwnedJob(ctx, args.jobId);
+    await assertResumable(ctx, job);
     const now = Date.now();
     const runtime = runtimeOf(job);
     const hasQueuedRun = job.runNowAt !== undefined;

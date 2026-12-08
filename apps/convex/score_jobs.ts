@@ -18,6 +18,7 @@ import {
   validateScoringResult,
 } from "./source_scoring.js";
 import type { RunResult } from "./run_result.js";
+import { assertResumable } from "./marketing_loop_jobs.js";
 
 const SOURCE_SCAN_LIMIT = 100;
 
@@ -343,6 +344,7 @@ export const pause = mutation({ args: { jobId: v.id("jobs") }, handler: async (c
 
 export const resume = mutation({ args: { jobId: v.id("jobs") }, handler: async (ctx, args) => {
   const job = await loadOwnedJob(ctx, args.jobId);
+  await assertResumable(ctx, job);
   const now = Date.now();
   await ctx.db.patch(job._id, { state: "active", nextRunAt: computeNextRunAt(frequencyOf(job), job.timezone, now), updatedAt: now });
 } });
