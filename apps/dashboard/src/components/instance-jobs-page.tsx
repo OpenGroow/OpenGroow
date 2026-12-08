@@ -74,6 +74,8 @@ type JobRow = Pick<
   running: boolean;
   workspaceKey?: string;
   latestRunId?: string;
+  /** The chosen Content Planning Job of an automated Project: its recurrence is not read (ADR-099). */
+  afterStrategicReview?: boolean;
   config?: unknown;
   lastSummary?: string;
 };
@@ -368,7 +370,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                   {job.state === "active" ? (
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <TimerReset aria-hidden="true" className="size-4" />
-                      Next run {formatDateTime(job.nextRunAt)}
+                      {job.afterStrategicReview ? "After the Strategic Review" : `Next run ${formatDateTime(job.nextRunAt)}`}
                     </span>
                   ) : null}
                 </p>

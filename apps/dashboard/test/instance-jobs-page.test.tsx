@@ -107,6 +107,15 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
     });
   }
 
+  it("says a planning Job that follows the Strategic Review has no next date (ADR-099)", async () => {
+    useQueryMock.mockReturnValue([makeJob({ type: "content_planning", label: "Content planning", afterStrategicReview: true })]);
+    await act(async () => {
+      root.render(<InstanceJobsContent instanceId="instance-1" />);
+    });
+    expect(container.textContent).toContain("After the Strategic Review");
+    expect(container.textContent).not.toContain("Next run Jun");
+  });
+
   it("shows loading then empty states", async () => {
     await render(undefined);
     expect(document.body.textContent).toContain("Loading");

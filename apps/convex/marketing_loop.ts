@@ -11,6 +11,7 @@ import { dueContents } from "./automatic_start.js";
 import { confirmStarts, confirmationArgs, type AutomationChange } from "./automation_preview.js";
 import { ownerIdFor, ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
 import { chosenAmong, ensureLoopRecord, jobsOfType, loopRecordOf, loopSettingsOf, storeChosenJob } from "./marketing_loop_jobs.js";
+import { restorePlanningRecurrence } from "./planning_cycle.js";
 import { getTemplateRegistry } from "./template_registry.js";
 
 /** What the Marketing Loop page shows; null for a Project the caller does not own. */
@@ -86,13 +87,18 @@ export const turnAutomationOn = mutation({
   },
 });
 
-/** Stops what is automatic, and nothing else: Jobs, Missions and publishing are left as they are. */
+/**
+ * Stops what is automatic: Jobs keep their state, Missions and publishing are left as they are. The chosen planning
+ * Job gets its recurrence back (ADR-099).
+ */
 export const turnAutomationOff = mutation({
   args: { instanceId: v.string() },
   handler: async (ctx, { instanceId }): Promise<null> => {
     await ownerIdFor(ctx, instanceId);
     const record = await loopRecordOf(ctx, instanceId);
-    if (record) await ctx.db.patch(record._id, { automation: false, updatedAt: Date.now() });
+    if (!record?.automation) return null;
+    await ctx.db.patch(record._id, { automation: false, updatedAt: Date.now() });
+    await restorePlanningRecurrence(ctx, record);
     return null;
   },
 });

@@ -6,6 +6,7 @@ import { requireOwnedRow } from "./instance_ownership.js";
 import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import { newRunBlock } from "./template_runnable.js";
+import { recordPlanningCycle } from "./planning_cycle.js";
 import { latestOf, persistStrategicReview } from "./strategic_reviews.js";
 import { analysisDaysOf, isValidAnalysisDays, MAX_ANALYSIS_DAYS, MIN_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
 import type { RunResult } from "./run_result.js";
@@ -108,12 +109,13 @@ async function agentNameOf(ctx: MutationCtx, job: Doc<"jobs">): Promise<string> 
 }
 
 /** Creates the Run with its pins: the period ends now, the base is the Project's latest Review. */
-async function startRun(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise<Id<"runs">> {
+async function startRun(ctx: MutationCtx, job: Doc<"jobs">, now: number, byRecurrence: boolean): Promise<Id<"runs">> {
   const latest = await latestOf(ctx, job.instanceId);
   const pins: StrategicReviewPins = {
     periodStart: now - analysisDaysOf(job.config) * DAY_MS,
     periodEnd: now,
     ...(latest ? { baseReviewId: latest._id } : {}),
+    ...(byRecurrence ? { byRecurrence } : {}),
   };
   const runId = await ctx.db.insert("runs", {
     jobId: job._id, ownerId: job.ownerId, instanceId: job.instanceId, templateId: job.templateId,
@@ -206,6 +208,8 @@ export async function settleStrategicReviewRun(ctx: MutationCtx, run: Doc<"runs"
       ? ({ ok: false, reason: "invalid_result", message: "The Run returned no Strategic Review result." } as const)
       : await persistStrategicReview(ctx, { instanceId: run.instanceId, runId: run._id, periodStart: pins.periodStart, periodEnd: pins.periodEnd, ...(pins.baseReviewId ? { baseReviewId: pins.baseReviewId } : {}), envelope });
   if (outcome.ok) {
+    // ADR-099: recorded with the Review itself, whether or not the memory changed.
+    if (outcome.created && pins?.byRecurrence) await recordPlanningCycle(ctx, run.instanceId, outcome.reviewId);
     await ctx.db.patch(run._id, { status: "completed", result, completedAt: now, updatedAt: now });
     const job = await ctx.db.get(jobId);
     if (job && runtimeOf(job).inFlightRunId === run._id) {
@@ -250,7 +254,7 @@ export const tick = internalMutation({
         continue;
       }
       await ctx.db.patch(job._id, settleManual);
-      await startRun(ctx, job, now);
+      await startRun(ctx, job, now, !manual);
     }
   },
 });

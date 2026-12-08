@@ -224,7 +224,7 @@ describe("turning automation on", () => {
 });
 
 describe("turning automation off", () => {
-  it("stops automatic starts and changes nothing else", async () => {
+  it("stops automatic starts and changes nothing else than the next planning date (ADR-099)", async () => {
     await setAutomation(true);
     await due();
     await tick();
@@ -236,7 +236,8 @@ describe("turning automation off", () => {
     await tick();
 
     expect((await record()).automation).toBe(false);
-    expect(await state()).toEqual(before);
+    const jobs = before.jobs.map((job) => ({ ...job, nextRunAt: expect.any(Number) }));
+    expect(await state()).toEqual({ ...before, jobs });
   });
 });
 

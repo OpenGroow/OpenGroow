@@ -15,6 +15,7 @@ import { defaultContentPlanningConfig } from "./content_planning_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
 import { assertResumable, pinChosenJob } from "./marketing_loop_jobs.js";
+import { followsStrategicReview } from "./planning_cycle.js";
 
 const DEFAULT_FREQUENCY: Frequency = { unit: "daily", hour: 6, minute: 0 };
 // A Strategic Review learns from accumulated results: every 7 days (Monday), not every day.
@@ -246,6 +247,8 @@ export const listByInstance = query({
           minute: job.minute,
           timezone: job.timezone,
           nextRunAt: job.nextRunAt,
+          // ADR-099: the recurrence of this Job is not read, so there is no next date to show.
+          afterStrategicReview: job.type === CONTENT_PLANNING_JOB_TYPE && (await followsStrategicReview(ctx, job)),
           createdAt: job.createdAt,
           lastRunAt: job.lastRunAt,
           lastOutcome: job.lastOutcome,

@@ -179,6 +179,8 @@ const runSharedFields = {
       periodStart: v.number(),
       periodEnd: v.number(),
       baseReviewId: v.optional(v.id("strategicReviews")),
+      // Set when the Job's recurrence started the Run, not a Run Now (ADR-099).
+      byRecurrence: v.optional(v.boolean()),
     }),
   ),
   // Content Planning Runs only (ADR-086, issue #175): everything the plan depends
@@ -754,6 +756,8 @@ export default defineSchema({
       source_enrichment: v.optional(v.id("jobs")),
       source_scoring: v.optional(v.id("jobs")),
     }),
+    // The latest scheduled Review persisted while automation was on; `pending` until it is planned (ADR-099).
+    planningCycle: v.optional(v.object({ reviewId: v.id("strategicReviews"), recordedAt: v.number(), pending: v.boolean() })),
     // The duplicate Jobs the upgrade paused, which the page reports.
     migrationPausedJobIds: v.optional(v.array(v.id("jobs"))),
     createdAt: v.number(),

@@ -4,6 +4,7 @@ import { persistContentPlan } from "./content_plans.js";
 import { CONTENT_PLANNING_JOB_TYPE, MAX_CONTENT_PLANNING_TRIES, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
 import type { RunResult } from "./run_result.js";
 import { newRunBlock } from "./template_runnable.js";
+import { consumePlanningTrigger } from "./planning_cycle.js";
 
 // The life of a Content Planning Run (ADR-086): its creation with the pins, the retry of a refused result, and how a
 // result file or a failure ends it. The pass that decides whether a Run starts at all is in content_planning_jobs.
@@ -34,7 +35,10 @@ async function launchRun(
   await ctx.db.patch(job._id, { ...jobFields, latestRunId: runId, lastRunAt: now, runtime: { ...runtime, inFlightRunId: runId } });
 }
 
-/** Creates the Run holding its pins; the Job's manual claim is consumed and its next run advanced. */
+/**
+ * Creates the Run holding its pins; the Job's manual claim is consumed and its next run advanced. The Run plans the
+ * Project's current cycle, so it consumes a pending trigger (ADR-099).
+ */
 export async function startRun(ctx: MutationCtx, job: Doc<"jobs">, pins: ContentPlanningPins, settled: Record<string, unknown>, now: number): Promise<void> {
   const agent = await ctx.db
     .query("projectAgents")
@@ -44,6 +48,7 @@ export async function startRun(ctx: MutationCtx, job: Doc<"jobs">, pins: Content
     ctx, job, now, { agentName: agent?.openclawAgentName ?? job.templateId, contentPlanning: pins },
     { ...(settled.runtime as Runtime), inFlightTries: 0 }, { ...settled, lastError: undefined },
   );
+  await consumePlanningTrigger(ctx, job.instanceId);
 }
 
 /** A retry of a Run whose result was refused: a new Run holding the very same pins, with the reasons to feed back. */
