@@ -76,6 +76,7 @@ const phases = [
 const overview = {
   projectName: "Example", readiness: "incomplete", readyCount: 4, requiredCount: 5, phases,
   nextReviewAt: Date.UTC(2030, 2, 11, 6), planningStopped: null, unavailableFormats: [], contents: [],
+  closed: false, coverage: [] as unknown[], coverageDays: 30, coveragePartial: false,
 };
 
 describe("MarketingLoopContent", () => {
@@ -294,5 +295,32 @@ describe("MarketingLoopContent", () => {
       expect(mutations["marketing_loop.turnAutomationOn"]).not.toHaveBeenCalled();
       expect(container.textContent).toContain("Save the settings first");
     });
+  });
+
+  it("says per format and destination whether results are measured, with the last good date of a failing one", async () => {
+    await render({}, {
+      coverage: [
+        { format: "video", target: "social:example", destination: "Example channel", state: "failing", lastMeasuredAt: Date.UTC(2030, 2, 1, 6) },
+        { format: "article", target: "blog:example", destination: "Example blog", state: "not_measurable" },
+      ],
+    });
+
+    expect(container.textContent).toContain("Loop not closed");
+    expect(container.textContent).toContain("video on Example channel");
+    expect(container.textContent).toContain("Failing");
+    expect(container.textContent).toContain("Last measured Mar 1, 2030");
+    expect(container.textContent).toContain("article on Example blog");
+    expect(container.textContent).toContain("Not measurable");
+  });
+
+  it("calls the loop closed only when the view does, and says when the coverage was read in part", async () => {
+    await render({}, { closed: true, coverage: [{ format: "video", target: "social:example", destination: "Example channel", state: "measured" }] });
+    expect(container.textContent).toContain("Closed loop");
+    expect(container.textContent).not.toContain("Loop not closed");
+
+    await render({}, { coveragePartial: true });
+    expect(container.textContent).not.toContain("Closed loop");
+    expect(container.textContent).toContain("Add a Production target");
+    expect(container.textContent).toContain("Too many publications or readings to check them all");
   });
 });

@@ -1,10 +1,9 @@
 import { productionTargetsOf } from "@opengroow/protocol/content-planning-config";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
-import { connectionFor, projectAnalyticsConnection } from "./analytics_connections.js";
-import { installedAnalyticsAdapters, linkedAdapters } from "./analytics_adapters.js";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { channelLabel } from "./content_plan_review.js";
+import { channelCoverage, type Feedback } from "./loop_feedback.js";
 import { CURRENT_MS, phaseView } from "./loop_phase_facts.js";
 import { channelOf, type ProjectPublisher } from "./project_publishers.js";
 import { notConfiguredTargets } from "./publication_targets.js";
@@ -98,27 +97,11 @@ export async function distributePhase(
   });
 }
 
-/** Ready as soon as one channel the loop publishes to has a connected Analytics Adapter. */
-export async function measurePhase(
-  ctx: QueryCtx,
-  instanceId: string,
-  publishers: readonly ProjectPublisher[],
-  targets: readonly string[],
-): Promise<LoopPhaseView> {
-  const installed = await installedAnalyticsAdapters(ctx);
-  const adapters = new Set<string>();
-  for (const target of targets) {
-    const found = channelOf(publishers, target);
-    if (!found) continue;
-    for (const { adapter } of linkedAdapters(installed, found.publisher.adapter, found.channel.analyticsAdapter)) {
-      const own = await projectAnalyticsConnection(ctx, instanceId, adapter.id);
-      const publisher = publishers.find((entry) => entry.adapter === adapter.publisher);
-      if (connectionFor(own, publisher)) adapters.add(adapter.name);
-    }
-  }
-  const readings = await ctx.db.query("publicationAnalytics").withIndex("by_instance", (q) => q.eq("instanceId", instanceId)).order("desc").take(200);
-  const latest = readings.filter((row) => row.state !== "waiting").sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  const next = Math.min(...readings.filter((row) => !row.done).map((row) => row.nextAt));
+/** Ready as soon as one channel the loop publishes to has a connected Analytics Adapter; blocked by the readings of a channel that fail. */
+export function measurePhase(publishers: readonly ProjectPublisher[], targets: readonly string[], feedback: Feedback): LoopPhaseView {
+  const adapters = new Set(targets.flatMap((target) => feedback.readersOf(target).connected.map((adapter) => adapter.name)));
+  const latest = feedback.rows.filter((row) => row.state !== "waiting").sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const next = Math.min(...feedback.rows.filter((row) => !row.done).map((row) => row.nextAt));
   const operation: LoopOperation = {
     id: "performance-readings",
     name: "Performance readings",
@@ -129,11 +112,15 @@ export async function measurePhase(
     nextAt: Number.isFinite(next) ? next : undefined,
     path: "analytics",
   };
-  const failing = latest && (latest.state === "failed" || latest.state === "post_unknown");
+  const blockers = targets.flatMap((target) => {
+    const { state, reason } = channelCoverage(feedback, target);
+    if (state !== "failing") return [];
+    return [{ message: `Performance readings of ${labelOf(publishers, target)} fail${reason ? `: ${reason}` : "."}`, path: "analytics" }];
+  });
   return phaseView({
     phase: "measure",
     operations: [operation],
     missing: adapters.size > 0 ? [] : [{ message: "No Analytics Adapter is connected to a channel you publish to.", path: "publishers" }],
-    blockers: failing ? [{ message: `The last performance reading failed${latest.reason ? `: ${latest.reason}` : "."}`, path: "analytics" }] : [],
+    blockers,
   });
 }

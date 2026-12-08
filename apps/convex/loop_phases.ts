@@ -7,6 +7,7 @@ import { query, type QueryCtx } from "./_generated/server.js";
 import { planningOptionsOf, publishingMissionTypesOf } from "./content_planning_jobs.js";
 import { contentViews } from "./content_plan_review.js";
 import { ownerIdsFor } from "./instance_ownership.js";
+import { isClosed, loopCoverage, readFeedback } from "./loop_feedback.js";
 import { distributePhase, loopChannelsOf, measurePhase } from "./loop_phase_delivery.js";
 import { discoverPhase, learnPhase, planningStoppedBy, planPhase, understandPhase } from "./loop_phase_jobs.js";
 import { producePhase } from "./loop_phase_produce.js";
@@ -62,25 +63,32 @@ export const get = query({
     const planningConfig = (planningJob as Doc<"jobs"> | null)?.config;
     const channels = loopChannelsOf(planningConfig, publishers);
     const needsSource = await sourceNeeded(ctx, instanceId, planningConfig, types, now);
+    const feedback = await readFeedback(ctx, { instanceId, publishers, channels, now });
     const [discover, understand, learn, plan, produce, measure] = await Promise.all([
       discoverPhase(ctx, loop, needsSource),
       understandPhase(ctx, loop, needsSource),
       learnPhase(ctx, loop),
       planPhase(ctx, loop, options, now),
       producePhase(ctx, { instanceId, record, planningConfig, options, types, now }),
-      measurePhase(ctx, instanceId, publishers, channels),
+      measurePhase(publishers, channels, feedback),
     ]);
     const distribute = await distributePhase(ctx, instanceId, publishers, channels, produce.approvedMissions, now);
     const phases: LoopPhaseView[] = [discover, understand, learn.view, plan, produce.view, distribute, measure];
     const required = phases.filter((phase) => phase.required);
     const readyCount = required.filter((phase) => phase.readiness === "ready").length;
     const review = learn.review;
+    const targets = productionTargetsOf(planningConfig);
+    const coverage = await loopCoverage(ctx, { instanceId, targets, types, publishers, feedback });
     return {
       projectName: await projectNameOf(ctx, instanceId),
       readiness: readyCount === required.length ? ("ready" as const) : ("incomplete" as const),
       readyCount,
       requiredCount: required.length,
       phases,
+      closed: isClosed(required, targets, coverage, feedback),
+      coverage,
+      coverageDays: feedback.days,
+      coveragePartial: feedback.partial,
       nextReviewAt: review && review.problems.length === 0 ? review.job.nextRunAt : null,
       planningStopped: await planningStoppedBy(ctx, loop, review, now),
       unavailableFormats: options.unavailable ?? [],

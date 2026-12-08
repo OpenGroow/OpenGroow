@@ -17,6 +17,9 @@ export const analyticsStateV = v.union(
   v.literal("unmeasured"),
 );
 
+/** How a reading that was tried and brought nothing ended. */
+export const analyticsMissV = v.union(v.literal("no_data"), v.literal("failed"), v.literal("post_unknown"));
+
 export const analyticsTables = {
   // The connection of an Analytics Adapter to its service, once per Project (ADR-078).
   analyticsConnections: defineTable({
@@ -55,6 +58,8 @@ export const analyticsTables = {
     /** Final: no more readings. */
     done: v.boolean(),
     updatedAt: v.number(),
+    /** The last reading tried that brought nothing, scheduled or asked for by the owner: what Feedback coverage reads (PRD marketing-loop-v1 §7). A success is its Snapshot. */
+    lastMiss: v.optional(v.object({ at: v.number(), kind: analyticsMissV })),
   })
     .index("by_publication", ["publicationId"])
     .index("by_publication_and_series", ["publicationId", "postSeries"])
@@ -75,7 +80,9 @@ export const analyticsTables = {
     adapter: v.optional(v.string()),
     /** `adapter`: a scheduled reading. `refresh`: one the owner asked for, outside the schedule. */
     source: v.union(v.literal("adapter"), v.literal("refresh")),
-  }).index("by_publication", ["publicationId"]),
+  })
+    .index("by_publication", ["publicationId"])
+    .index("by_instance_and_takenAt", ["instanceId", "takenAt"]),
 
   // The image a Publication's public page declares (og:image), looked up once: `url` is null when the page has none.
   pageThumbnails: defineTable({

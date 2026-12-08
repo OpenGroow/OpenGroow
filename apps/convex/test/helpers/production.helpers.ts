@@ -10,6 +10,11 @@ import { fixtureTemplate, installTemplateRegistry } from "./template_registry.he
 
 const modules = {
   "../../_generated/api.ts": () => import("../../_generated/api.js"),
+  "../../analytics.ts": () => import("../../analytics.js"),
+  "../../analytics_adapters.ts": () => import("../../analytics_adapters.js"),
+  "../../analytics_node.ts": () => import("../../analytics_node.js"),
+  "../../analytics_thumbnails.ts": () => import("../../analytics_thumbnails.js"),
+  "../../analytics_thumbnails_node.ts": () => import("../../analytics_thumbnails_node.js"),
   "../../automatic_start.ts": () => import("../../automatic_start.js"),
   "../../loop_phases.ts": () => import("../../loop_phases.js"),
   "../../marketing_loop.ts": () => import("../../marketing_loop.js"),

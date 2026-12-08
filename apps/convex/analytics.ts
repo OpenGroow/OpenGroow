@@ -8,6 +8,7 @@ import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { analyticsDeclarationFor } from "@opengroow/agent-templates";
+import { analyticsMissV } from "./analytics_schema.js";
 import { LIST_LIMIT, publishedOf, SCAN_LIMIT } from "./analytics_window.js";
 import { hasPublicThumbnail, postFace } from "./analytics_face.js";
 
@@ -478,11 +479,17 @@ export const forRefresh = internalQuery({
   },
 });
 
-/** Records readings the owner asked for: Snapshots outside the schedule, which they never advance. */
+/** Records readings the owner asked for: Snapshots outside the schedule, which they never advance. A miss only dates the try. */
 export const recordRefreshed = internalMutation({
-  args: { readings: v.array(v.object({ id: v.id("publicationAnalytics"), metrics: v.record(v.string(), v.number()) })) },
+  args: {
+    readings: v.array(v.object({ id: v.id("publicationAnalytics"), metrics: v.record(v.string(), v.number()) })),
+    misses: v.array(v.object({ id: v.id("publicationAnalytics"), kind: analyticsMissV })),
+  },
   handler: async (ctx, args) => {
     const now = Date.now();
+    for (const { id, kind } of args.misses) {
+      if (await ctx.db.get(id)) await ctx.db.patch(id, { lastMiss: { at: now, kind } });
+    }
     for (const { id, metrics } of args.readings) {
       const row = await ctx.db.get(id);
       if (!row) continue;
@@ -533,13 +540,13 @@ async function applyOutcome(ctx: MutationCtx, id: Id<"publicationAnalytics">, ou
       return;
     }
     case "no_data":
-      await ctx.db.patch(row._id, { state: "no_data", reason: undefined, nextAt: now + RETRY_AFTER_MS, updatedAt: now });
+      await ctx.db.patch(row._id, { state: "no_data", reason: undefined, nextAt: now + RETRY_AFTER_MS, updatedAt: now, lastMiss: { at: now, kind: outcome.kind } });
       return;
     case "failed":
-      await ctx.db.patch(row._id, { state: "failed", reason: outcome.error, nextAt: now + RETRY_AFTER_MS, updatedAt: now });
+      await ctx.db.patch(row._id, { state: "failed", reason: outcome.error, nextAt: now + RETRY_AFTER_MS, updatedAt: now, lastMiss: { at: now, kind: outcome.kind } });
       return;
     case "post_unknown":
-      await ctx.db.patch(row._id, { state: "post_unknown", reason: outcome.reason, done: true, updatedAt: now });
+      await ctx.db.patch(row._id, { state: "post_unknown", reason: outcome.reason, done: true, updatedAt: now, lastMiss: { at: now, kind: outcome.kind } });
       return;
     case "postponed":
       await ctx.db.patch(row._id, { nextAt: outcome.nextAt, updatedAt: now });

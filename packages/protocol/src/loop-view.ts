@@ -58,3 +58,17 @@ export type LoopPhaseView = {
   waiting: LoopItem[];
   operations: LoopOperation[];
 };
+
+/** Feedback coverage (PRD marketing-loop-v1 §7): whether the results of what is published are measured. */
+export type CoverageState = "measured" | "awaiting_data" | "failing" | "not_measurable";
+
+/** The coverage of one Production target's format on one destination. */
+export type LoopCoverage = {
+  format: string;
+  /** The Publish target key and the name of its channel. */
+  target: string;
+  destination: string;
+  state: CoverageState;
+  /** The last reading that held a Metric. */
+  lastMeasuredAt?: number;
+};
