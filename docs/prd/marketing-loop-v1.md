@@ -124,92 +124,18 @@ New Project page, in English. The Jobs page stays the view of all Jobs.
 
 ## 9. Tickets
 
-| # | Ticket | Depends on |
+Sub-issues of #353. Each issue holds its acceptance criteria.
+
+| Issue | Ticket | Blocked by |
 | --- | --- | --- |
-| T1 | Phases, loop settings and chosen Job | — |
-| T2 | Open the two strategy Job types | — |
-| T3 | Producible content in planning | — |
-| T4 | Planned Content cancellation and production record | — |
-| T5 | Production Start, manual | T1, T3, T4 |
-| T6 | Automatic Production Start | T5 |
-| T7 | Planning after review | T1 |
-| T8 | Turning automation on and off | T6, T7 |
-| T9 | Readiness and feedback coverage | T1, T3 |
-| T10 | Marketing Loop page | T5, T8, T9 |
-| T11 | Template fixes for the loop | — |
-| T12 | End-to-end validation | T2, T10, T11 |
-
-### T1 — Phases, loop settings and chosen Job
-- [ ] The Job type to phase mapping lives in one place in code.
-- [ ] Settings are stored per Project with the defaults of §2 and survive restarts.
-- [ ] A second Agent of a single type gets a `paused` Job; the chosen one is unchanged.
-- [ ] Resuming a non-chosen Job is refused; choosing one pauses the previous; `source_ingestion` is unaffected.
-- [ ] The migration changes no recurrence and no history, and handles duplicates as in §2.
-
-### T2 — Open the two strategy Job types (ADR-098)
-- [ ] A community package declaring `strategic_review` or `content_planning` installs outside self-hosting.
-- [ ] It is refused, with the missing names, without the required Internal MCP tools and context provider.
-- [ ] `source_ingestion`, `source_scoring` and `system` are still refused.
-- [ ] A fixture third-party Strategy Agent completes a Review and a Content Plan once chosen.
-- [ ] `TEMPLATE_DEVELOPMENT.md` documents both contracts; the CLI validator agrees, with a release if needed.
-
-### T3 — Producible content
-- [ ] A type with a required field that the default payload and Production Start do not fill is absent from planning formats and planning reads.
-- [ ] The final payload is validated by the server with the creation form's rule; `0` and `false` are not treated as missing.
-- [ ] A result, a draft edit or an approval naming it is refused with the field.
-- [ ] The user can see why the format is unavailable.
-
-### T4 — Cancellation and production record
-- [ ] An approved, not started content can be cancelled; a started one cannot.
-- [ ] A cancelled content leaves the Production target count and is shown as cancelled in the plan, not as upcoming in the calendar.
-- [ ] Recipe deletion keeps started contents and its confirmation counts only the others.
-
-### T5 — Production Start, manual
-- [ ] "Start production" creates one Mission carrying everything listed in §5, linked both ways.
-- [ ] Two concurrent starts create one Mission.
-- [ ] Publication date is correct across both clock changes in a timezone that has them.
-- [ ] No `publishAt` for a Publisher that cannot schedule, or for a Missed content.
-- [ ] A Mission type with the Source context receives the Source in its `context.md`.
-- [ ] A refused start records an explicit reason and writes no Mission.
-- [ ] An invalid final payload is refused with the field named.
-- [ ] After deleting the Mission, a manual start creates a new one and keeps the former in the record; with the Mission still there it is refused.
-
-### T6 — Automatic Production Start
-- [ ] A cron starts eligible contents only; approval inside the window starts at once.
-- [ ] Nothing starts with automation off, after the date, or for excluded or cancelled contents.
-- [ ] A failed start is retried until the date, then shown as Missed.
-- [ ] Deleting the Mission of a content still inside its window, then running passes, turning automation off and on, and restarting, creates nothing.
-- [ ] Repeated or restarted passes create nothing twice.
-
-### T7 — Planning after review (ADR-099)
-- [ ] A persisted scheduled Review starts one planning Run; replaying its completion starts none.
-- [ ] Run Now Reviews, failures and memory conflicts start none.
-- [ ] With a draft pending, one trigger waits and runs after the decision; a newer one replaces it; it expires at the next scheduled Review.
-- [ ] The planning recurrence starts nothing while automation is on.
-
-### T8 — Turning automation on and off
-- [ ] The preview, exclusion and re-evaluation of §6 hold.
-- [ ] Turning off drops the pending trigger and does not plan the same cycle twice (test the Monday 06:00 case).
-- [ ] Existing Projects have automation off after upgrade.
-
-### T9 — Readiness and feedback coverage
-- [ ] Each state of §7 has a test, including a failure after earlier measures and a zero value.
-- [ ] An adapter configured with no reading is never `Measured`.
-- [ ] A loop with one unmeasured target is not closed.
-- [ ] Reads are bounded, like the analytics reads of ADR-084.
-
-### T10 — Marketing Loop page
-- [ ] The content and actions of §8, following `docs/UI.md`; no internal term (see `GLOSSARY.md`, "What the user never sees").
-- [ ] Missing elements link to where they are fixed.
-- [ ] The Jobs page keeps every Job and action.
-
-### T11 — Template fixes for the loop (Hub repositories)
-- [ ] Every published publishing Mission type meant for the loop declares `analytics`.
-- [ ] A required field that duplicates the Mission Brief is made optional (the MoneyPrinterTurbo `prompt`: its Recipe already generates the subject from the brief).
-- [ ] Each changed Template has a version bump, and its Mission types are producible.
-
-### T12 — End-to-end validation
-- [ ] Two Projects configured independently run a full cycle: Review, plan, approval, production, approval, publication, reading, next Review.
-- [ ] The next Review actually reads the collected Metrics: the analytics tool results in its Run's Trace contain the Publications of the cycle with the values collected, for its period.
-- [ ] Settings, pending trigger and production records survive a restart mid-cycle.
-- [ ] Documentation and glossary entries marked as target are updated to the implemented behaviour.
+| #354 | Marketing Loop page, settings and chosen Job | — |
+| #355 | Third-party Strategy Agents | #354 |
+| #356 | Plan only producible content | — |
+| #357 | Cancel a Planned Content and keep production records | — |
+| #358 | Start production by hand | #354, #356, #357 |
+| #359 | Automatic Production Start | #358 |
+| #360 | Content Planning after a Strategic Review | #359 |
+| #361 | Loop phases view | #359, #360 |
+| #362 | Feedback coverage and closed loop | #361 |
+| #363 | Template fixes for the loop (Hub repositories) | — |
+| #364 | End-to-end validation on two Projects (human) | #355, #362, #363 |
