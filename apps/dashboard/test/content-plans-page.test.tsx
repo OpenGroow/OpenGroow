@@ -15,12 +15,14 @@ const useQueryMock = vi.fn();
 const mutations = { update: vi.fn(), remove: vi.fn() };
 
 const approveMock = vi.fn();
+const cancelMock = vi.fn();
 const rejectMock = vi.fn();
 
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   useMutation: (key: string) => {
     if (key === "content_plan_decision.approve") return approveMock;
+    if (key === "planned_content_cancel.cancel") return cancelMock;
     if (key === "content_plan_decision.reject") return rejectMock;
     return key === "content_plan_edit.update" ? mutations.update : mutations.remove;
   },
@@ -30,6 +32,7 @@ vi.mock("@convex/_generated/api", () => ({
     content_plan_review: { current: "content_plan_review.current", history: "content_plan_review.history", planDetail: "content_plan_review.planDetail" },
     content_plan_edit: { update: "content_plan_edit.update", remove: "content_plan_edit.remove", recipeOptions: "content_plan_edit.recipeOptions" },
     publisher_packages: { list: "publisher_packages.list" },
+    planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
     content_plan_decision: { approve: "content_plan_decision.approve", reject: "content_plan_decision.reject" },
   },
 }));
@@ -223,6 +226,51 @@ describe("ContentPlansContent", () => {
       expect(document.querySelector("li[data-plan='p-1'] li[data-content='h-1']")!.textContent).toContain("Reel recipe");
       expect(Array.from(document.querySelectorAll("li[data-plan='p-1'] button")).map((b) => b.textContent)).not.toEqual(expect.arrayContaining(["Edit"]));
       expect(Array.from(document.querySelectorAll("li[data-plan='p-1'] button")).map((b) => b.textContent)).not.toContain("Remove");
+    });
+
+    describe("cancelling a content (ADR-100)", () => {
+      const card = (id: string) => document.querySelector(`li[data-content='${id}']`)!;
+      const cancelButton = (id: string) => Array.from(card(id).querySelectorAll("button")).find((b) => b.textContent?.trim() === "Cancel content");
+      const contents = [
+        makeContent({ _id: "h-1", status: "approved" }),
+        makeContent({ _id: "h-2", status: "approved", production: { startedAt: 1, missionId: "m-1", trigger: "manual" } }),
+        makeContent({ _id: "h-3", status: "cancelled" }),
+        makeContent({ _id: "h-4", status: "rejected" }),
+      ];
+      beforeEach(() => cancelMock.mockReset().mockResolvedValue(null));
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      const open = async () => {
+        await render({ draft: null, history: [row], detail: contents });
+        await click(toggle());
+      };
+
+      it("offers it only on an approved content that has not started, and shows a cancelled one as such", async () => {
+        await open();
+        expect(["h-1", "h-2", "h-3", "h-4"].map((id) => Boolean(cancelButton(id)))).toEqual([true, false, false, false]);
+        expect(card("h-3").textContent).toContain("Cancelled");
+        expect(card("h-1").textContent).not.toContain("Cancelled");
+      });
+
+      it("cancels once confirmed, and not otherwise", async () => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        await open();
+        await click(cancelButton("h-1")!);
+        expect(cancelMock).not.toHaveBeenCalled();
+        confirm.mockReturnValue(true);
+        await click(cancelButton("h-1")!);
+        expect(cancelMock).toHaveBeenCalledWith({ contentId: "h-1" });
+      });
+
+      it("shows the refusal of the server", async () => {
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        cancelMock.mockRejectedValue(new Error("This content cannot be cancelled: its production has started."));
+        await open();
+        await click(cancelButton("h-1")!);
+        expect(card("h-1").querySelector("[role='alert']")?.textContent).toContain("production has started");
+      });
     });
 
     it("closes again on a second click", async () => {

@@ -97,9 +97,9 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, missionType, title, brief, plannedAt, intent, rationale, status } = content;
+  const { _id, missionType, title, brief, plannedAt, intent, rationale, status, production } = content;
   return {
-    _id, contentType: content.contentType, missionType, title, brief, plannedAt, intent, rationale, status, publishTargets,
+    _id, contentType: content.contentType, missionType, title, brief, plannedAt, intent, rationale, status, production, publishTargets,
     recipe: recipe ? { id: recipe._id, name: recipe.name } : null,
     source: source ? { id: source._id, label: source.label } : null,
   };

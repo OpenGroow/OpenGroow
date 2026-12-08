@@ -270,8 +270,9 @@ const idArgs = { instanceId: v.string(), recipeId: v.id("productionRecipes") };
 
 /**
  * The Planned Contents not produced yet that use a recipe: a proposal of the draft plan, or an approved content whose
- * date has not passed. They hold only the recipe id, no Recipe Snapshot (the snapshot is taken when a Mission is
- * created), so they go with the recipe. A rejected content, or one dated in the past, stays as history.
+ * date has not passed and whose production has not started. They hold only the recipe id, no Recipe Snapshot (the
+ * snapshot is taken when a Mission is created), so they go with the recipe. A started content (ADR-100), a rejected or
+ * cancelled one, or one dated in the past, stays as history.
  */
 export async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
   const [proposed, approved] = await Promise.all([
@@ -281,7 +282,7 @@ export async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"produc
       .withIndex("by_recipe_status_plannedAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved").gte("plannedAt", utcDateOf(Date.now())))
       .collect(),
   ]);
-  return [...proposed, ...approved];
+  return [...proposed, ...approved.filter((content) => !content.production)];
 }
 
 /** What deleting a recipe also deletes, for the confirmation: the number of its Planned Contents not produced yet. */
