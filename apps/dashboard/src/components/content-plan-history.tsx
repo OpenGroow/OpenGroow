@@ -12,7 +12,7 @@ import { periodLabel, type PlanHistoryView, type PlannedContentView } from "@/sr
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
 
 // One approved or rejected Content Plan of the History: a row that opens onto its rationale and its Planned
-// Contents, read-only (ADR-086). The contents are fetched only once the row is opened.
+// Contents, never edited (ADR-086); one not started yet can be cancelled (ADR-100). The contents are fetched only once the row is opened.
 
 const formatTimestamp = (timestamp: number) => new Date(timestamp).toLocaleDateString("en-US", { dateStyle: "medium" });
 
