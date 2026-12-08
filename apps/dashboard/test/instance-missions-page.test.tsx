@@ -46,6 +46,9 @@ vi.mock("@convex/_generated/api", () => ({
       create: "missions.create",
       deleteMission: "missions.deleteMission",
     },
+    template_images: {
+      agentImages: "template_images.agentImages",
+    },
     production_recipes: {
       listForMissionType: "production_recipes.listForMissionType",
       get: "production_recipes.get",
@@ -193,7 +196,7 @@ describe("InstanceMissionsContent — mission list", () => {
     expect(document.body.textContent).not.toContain("Instance");
   });
 
-  it("shows Kanban board with 6 columns", async () => {
+  it("shows Kanban board with 5 columns when nothing is blocked", async () => {
     useQueryMock.mockImplementation((key: string) => {
       if (key === "missions.listActiveByInstance") return [];
       if (key === "project_agents.listByInstance") return [];
@@ -203,7 +206,7 @@ describe("InstanceMissionsContent — mission list", () => {
     await render();
 
     const cols = document.body.querySelectorAll("[data-column]");
-    expect(cols.length).toBe(6);
+    expect(cols.length).toBe(5);
   });
 
   it("places to_validate mission in 'To validate' column", async () => {

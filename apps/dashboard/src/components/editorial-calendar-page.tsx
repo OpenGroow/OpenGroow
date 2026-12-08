@@ -5,7 +5,9 @@ import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { CalendarDays, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MonthGrid } from "@/src/components/editorial-calendar-grid";
+import { cn } from "@/lib/utils";
+import { useProjectManifests } from "@/src/hooks/use-project-manifests";
+import { AgentThumb, MonthGrid } from "@/src/components/editorial-calendar-grid";
 import { Details } from "@/src/components/editorial-calendar-details";
 import { formatDay } from "@/src/components/content-plan-types";
 import { dayKey, daysIn, monthLabel, shift, type CalendarItem, type MonthKey } from "@/src/components/editorial-calendar-types";
@@ -32,6 +34,9 @@ export function EditorialCalendarContent({ instanceId }: { instanceId: string })
   const to = dayKey(cursor.year, cursor.month, daysIn(cursor));
   const result = useQuery(api.editorial_calendar.range, { instanceId, from, to }) as { items: CalendarItem[]; truncated: boolean } | undefined;
   const items = result?.items;
+  const { manifests } = useProjectManifests(instanceId);
+  const agentImages = useQuery(api.template_images.agentImages, { projectId: instanceId });
+  const agents = new Map(manifests.map((m) => [m.id, { name: m.name, category: m.category, image: agentImages?.[m.id] }]));
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarItem[]>();
     for (const item of items ?? []) {
@@ -93,18 +98,22 @@ export function EditorialCalendarContent({ instanceId }: { instanceId: string })
       {items === undefined ? null : (
         <>
           {view === "month" ? (
-            <MonthGrid cursor={cursor} byDay={byDay} selectedId={selectedId} onSelect={setSelectedId} />
+            <MonthGrid cursor={cursor} byDay={byDay} agents={agents} selectedId={selectedId} onSelect={setSelectedId} />
           ) : (
             <ul className="m-0 grid list-none gap-2 p-0">
-              {sorted.map((item) => (
-                <li key={item._id} data-content={item._id}>
-                  <Button type="button" variant="outline" aria-pressed={selectedId === item._id} className="h-auto w-full justify-start gap-3 whitespace-normal px-3 py-3 text-left" onClick={() => setSelectedId(item._id)}>
-                    <span className="text-sm text-muted-foreground">{formatDay(item.plannedAt)}</span>
-                    <span className="font-semibold">{item.title}</span>
-                    <span className="text-sm font-normal text-muted-foreground">{item.contentType} · {item.publishTargets.join(", ")}</span>
-                  </Button>
-                </li>
-              ))}
+              {sorted.map((item) => {
+                const agent = item.templateId ? agents.get(item.templateId) : undefined;
+                return (
+                  <li key={item._id} data-content={item._id}>
+                    <Button type="button" variant="outline" aria-pressed={selectedId === item._id} className={cn("h-auto min-h-16 w-full justify-start gap-3 overflow-hidden whitespace-normal py-0 pr-3 text-left", agent ? "pl-0" : "pl-3")} onClick={() => setSelectedId(item._id)}>
+                      {agent ? <AgentThumb agent={agent} className="size-16 [&>*]:!rounded-none" /> : null}
+                      <span className="text-sm text-muted-foreground">{formatDay(item.plannedAt)}</span>
+                      <span className="font-semibold">{item.title}</span>
+                      <span className="text-sm font-normal text-muted-foreground">{item.contentType} · {item.publishTargets.join(", ")}</span>
+                    </Button>
+                  </li>
+                );
+              })}
             </ul>
           )}
           {selected ? <Details item={selected} instanceId={instanceId} /> : null}

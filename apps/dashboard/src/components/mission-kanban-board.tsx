@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ListChecks,
-  Loader2,
+  RotateCw,
   Upload,
   type LucideIcon,
 } from "lucide-react";
@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/opengroow/status-badge";
+import { AgentImage } from "@/src/components/agent-image";
 import { titleCase } from "@/src/lib/mission-type";
 
 // Drift-prone fields (the status union, the run-result shape, names, etc.) are
@@ -36,12 +37,18 @@ type Mission = Pick<
   | "summary"
   | "lastResult"
   | "sourceObservationId"
+  | "templateId"
 > & {
   _id: string;
 };
 
+/** How a card identifies the Agent its Mission belongs to. */
+export type MissionAgent = { name: string; category?: string; image?: string };
+
 type Props = {
   missions: Mission[];
+  // Keyed by Template id; a Mission whose Agent is unknown shows no icon.
+  agents?: ReadonlyMap<string, MissionAgent>;
   projectId: string;
   // Optional: a separately (paginated) fetched slice of `done` missions,
   // merged into the Done column alongside any `done` items already present in
@@ -57,7 +64,12 @@ type Props = {
   // Selection mode: each card shows a checkbox (and a click on the card toggles
   // it instead of opening the Mission). A Mission with a Run in flight cannot be
   // deleted, so it is not selectable.
-  selection?: { selected: ReadonlySet<string>; onToggle: (missionId: string) => void };
+  // A column header checkbox selects or clears all its selectable Missions at once.
+  selection?: {
+    selected: ReadonlySet<string>;
+    onToggle: (missionId: string) => void;
+    onSelectMany: (missionIds: string[], selected: boolean) => void;
+  };
 };
 
 /** A Mission can be deleted unless its Run is live on the Project (`deleteMission` refuses it). */
@@ -78,7 +90,7 @@ export const COLUMNS = [
     id: "doing",
     label: "In progress",
     dot: "bg-tone-cyan",
-    icon: Loader2,
+    icon: RotateCw,
     emptyTitle: "Nothing in progress",
     emptyText: "Missions in progress will appear here.",
   },
@@ -151,6 +163,7 @@ const COLUMN_PAGE_SIZE = 5;
 
 export function MissionKanbanBoard({
   missions,
+  agents,
   projectId,
   doneMissions,
   doneStatus,
@@ -189,7 +202,8 @@ export function MissionKanbanBoard({
 
   return (
     <div className="flex gap-4 overflow-x-auto pb-2">
-      {COLUMNS.map((col) => (
+      {/* Blocked is an exception state: its column only exists while a Mission is in it. */}
+      {COLUMNS.filter((col) => col.id !== "blocked" || byColumn.blocked.length > 0).map((col) => (
         <section
           key={col.id}
           data-column={col.id}
@@ -201,9 +215,13 @@ export function MissionKanbanBoard({
             <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
               {col.label}
             </h3>
-            <Badge variant="outline" size="xs" className="tabular-nums">
-              {byColumn[col.id].length}
-            </Badge>
+            {selection ? (
+              <ColumnCheckbox label={col.label} missions={byColumn[col.id]} selection={selection} />
+            ) : (
+              <Badge variant="outline" size="xs" className="tabular-nums">
+                {byColumn[col.id].length}
+              </Badge>
+            )}
           </header>
 
           <div className="flex flex-1 flex-col gap-3 p-3">
@@ -218,7 +236,13 @@ export function MissionKanbanBoard({
                 ? byColumn.done
                 : byColumn[col.id].slice(0, visibleCount[col.id] ?? COLUMN_PAGE_SIZE)
               ).map((mission) => (
-                <MissionCard key={mission._id} mission={mission} projectId={projectId} selection={selection} />
+                <MissionCard
+                  key={mission._id}
+                  mission={mission}
+                  agent={agents?.get(mission.templateId)}
+                  projectId={projectId}
+                  selection={selection}
+                />
               ))
             )}
 
@@ -259,7 +283,40 @@ export function MissionKanbanBoard({
   );
 }
 
-function MissionCard({ mission, projectId, selection }: { mission: Mission; projectId: string; selection: Props["selection"] }) {
+// Covers every Mission of the column matching the search, including those still behind "Load more" (except Done's
+// unfetched pages).
+function ColumnCheckbox({
+  label,
+  missions,
+  selection,
+}: {
+  label: string;
+  missions: Mission[];
+  selection: NonNullable<Props["selection"]>;
+}) {
+  const ids = missions.filter(isSelectable).map((mission) => mission._id);
+  return (
+    <Checkbox
+      className="rounded-full"
+      aria-label={`Select all ${label} missions`}
+      checked={ids.length > 0 && ids.every((id) => selection.selected.has(id))}
+      disabled={ids.length === 0}
+      onCheckedChange={(checked) => selection.onSelectMany(ids, checked)}
+    />
+  );
+}
+
+function MissionCard({
+  mission,
+  agent,
+  projectId,
+  selection,
+}: {
+  mission: Mission;
+  agent?: MissionAgent;
+  projectId: string;
+  selection: Props["selection"];
+}) {
   const blocked = blockedExternalResult(mission);
   const detailHref = `/projects/${encodeURIComponent(projectId)}/missions/${encodeURIComponent(mission._id)}`;
 
@@ -267,10 +324,13 @@ function MissionCard({ mission, projectId, selection }: { mission: Mission; proj
     <Card
       data-mission={mission._id}
       size="sm"
-      className={cn("glow-hover gap-2 px-3 py-3", selection?.selected.has(mission._id) && "ring-2 ring-primary")}
+      // No Card padding: the Agent image runs to the card's edges.
+      className={cn("glow-hover relative gap-0 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0", selection?.selected.has(mission._id) && "ring-2 ring-primary")}
     >
       {selection ? (
         <Checkbox
+          // Over the card's corner, so selecting never changes the card's height.
+          className="absolute top-2 right-2 z-10 rounded-full"
           aria-label={`Select ${titleCase(mission.type)}${mission.number !== undefined ? ` #${mission.number}` : ""}`}
           checked={selection.selected.has(mission._id)}
           disabled={!isSelectable(mission)}
@@ -279,53 +339,62 @@ function MissionCard({ mission, projectId, selection }: { mission: Mission; proj
       ) : null}
       <Link
         href={detailHref}
-        className="flex flex-col gap-2 no-underline"
+        className="flex items-stretch no-underline"
         onClick={(event) => {
           if (!selection) return;
           event.preventDefault();
           if (isSelectable(mission)) selection.onToggle(mission._id);
         }}
       >
-        <div className="flex flex-col gap-1.5">
-          <span className="flex items-start gap-2 break-words text-sm font-semibold text-foreground">
+        {agent ? (
+          <span data-mission-agent title={agent.name} className="relative min-h-16 w-16 shrink-0">
+            <AgentImage
+              src={agent.image}
+              name={agent.name}
+              category={agent.category}
+              className="absolute inset-0 size-full rounded-none text-sm sm:size-full sm:rounded-none sm:text-sm"
+            />
+            <span className="sr-only">{agent.name}</span>
+          </span>
+        ) : null}
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 p-3">
+          <span className={cn("break-words text-sm font-semibold text-foreground", selection && "pr-6")}>
             {titleCase(mission.type)}
           </span>
-          <div className="flex flex-wrap items-center gap-1.5">
+
+          {summaryLine(mission) ? (
+            <p className="m-0 break-words text-sm text-muted-foreground line-clamp-2">
+              {summaryLine(mission)}
+            </p>
+          ) : null}
+
+          {/* One line of fixed height: a status badge never makes the card taller. */}
+          <div className="flex h-4 items-center justify-between gap-2">
+            {mission.number !== undefined ? (
+              <span data-mission-number className="text-xs text-muted-foreground">
+                #{mission.number}
+              </span>
+            ) : null}
             {mission.status === "failed" && (
-              <StatusBadge tone="error" label="Failed" className="shrink-0" />
+              <StatusBadge tone="error" label="Failed" className="ml-auto shrink-0" />
             )}
             {mission.status === "blocked" && (
-              <StatusBadge tone="warning" label="Blocked" className="shrink-0" />
+              <StatusBadge tone="warning" label="Blocked" className="ml-auto shrink-0" />
             )}
             {/* `cancelled` shares the "In progress" column with live Missions,
                 so without a badge an operator-stopped Mission would be
                 indistinguishable from a running one. "Stopped" is its canonical
                 UI term (GLOSSARY.md, Mission statuses). */}
             {mission.status === "cancelled" && (
-              <StatusBadge tone="neutral" label="Stopped" className="shrink-0" />
+              <StatusBadge tone="neutral" label="Stopped" className="ml-auto shrink-0" />
             )}
           </div>
         </div>
-
-        {summaryLine(mission) ? (
-          <p className="m-0 break-words text-sm text-muted-foreground line-clamp-2">
-            {summaryLine(mission)}
-          </p>
-        ) : null}
-
-        {mission.number !== undefined ? (
-          <span
-            data-mission-number
-            className="text-xs text-muted-foreground"
-          >
-            #{mission.number}
-          </span>
-        ) : null}
       </Link>
 
       {/* Rendered outside the detail-page <Link> — an <a> cannot nest inside another <a>. */}
       {blocked && (
-        <p className="m-0 rounded-lg bg-status-warning/10 px-2.5 py-2 text-xs leading-5 text-status-warning">
+        <p className="m-3 rounded-lg bg-status-warning/10 px-2.5 py-2 text-xs leading-5 text-status-warning">
           {blocked.message}{" "}
           {blocked.resolution?.kind === "link" && (
             <a href={blocked.resolution.url} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">

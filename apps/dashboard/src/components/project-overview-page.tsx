@@ -14,10 +14,10 @@ import {
   CircleStop,
   Clock,
   Layers,
-  LoaderCircle,
   TrendingDown,
   TrendingUp,
   type LucideIcon,
+  RotateCw,
 } from "lucide-react";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { NoProviderNotice } from "@/src/components/no-provider-notice";
@@ -56,8 +56,8 @@ const ACTIVITY: Record<string, { title: string; icon: LucideIcon; group: Group }
   approved: { title: "Ready to publish", icon: CircleCheck, group: "review" },
   to_validate: { title: "Ready for review", icon: CirclePause, group: "review" },
   blocked: { title: "Mission blocked", icon: CirclePause, group: "review" },
-  doing: { title: "Mission in progress", icon: LoaderCircle, group: "progress" },
-  todo: { title: "Mission queued", icon: LoaderCircle, group: "progress" },
+  doing: { title: "Mission in progress", icon: RotateCw, group: "progress" },
+  todo: { title: "Mission queued", icon: RotateCw, group: "progress" },
   failed: { title: "Mission failed", icon: CircleAlert, group: "failed" },
   cancelled: { title: "Mission stopped", icon: CircleStop, group: "stopped" },
 };

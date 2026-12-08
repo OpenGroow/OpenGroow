@@ -357,14 +357,17 @@ export default function ProjectLayoutClient({ children, params, isSelfHost }: La
                   collapsed={false}
                   onNavigate={() => setIsMobileNavOpen(false)}
                 />
-                <Link
-                  href="/"
-                  onClick={() => setIsMobileNavOpen(false)}
-                  className={cn(NAV_LINK_BASE_CLASSES, navLinkActiveClasses(false))}
-                >
-                  <LayoutGrid />
-                  <span>Projects</span>
-                </Link>
+                {/* Not part of the last section: it leaves the Project. */}
+                <div className="mt-4 grid border-t border-sidebar-border pt-4">
+                  <Link
+                    href="/"
+                    onClick={() => setIsMobileNavOpen(false)}
+                    className={cn(NAV_LINK_BASE_CLASSES, navLinkActiveClasses(false))}
+                  >
+                    <LayoutGrid />
+                    <span>Projects</span>
+                  </Link>
+                </div>
               </nav>
             ) : null}
 

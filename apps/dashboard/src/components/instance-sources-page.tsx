@@ -7,7 +7,7 @@ import { refusalMessage } from "@/src/lib/convex-error";
 import { useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
-import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, Plus, Trash2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -155,7 +155,7 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
               and the first tile says "Loaded" while more pages remain. */}
           <section aria-label="Source counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <StatTile icon={Layers} label={totals || !hasMore ? "Total sources" : "Loaded sources"} value={shown(totals?.total, sources.length)} tone="visual" />
-            <StatTile icon={LoaderCircle} label="Processing" value={shown(totals?.processing, count((s) => s.status === "processing"))} tone="research" />
+            <StatTile icon={RotateCw} label="Processing" value={shown(totals?.processing, count((s) => s.status === "processing"))} tone="research" />
             <StatTile icon={CircleCheck} label="Ready" value={shown(totals?.ready, count((s) => s.status === "ready"))} tone="engagement" />
             <StatTile icon={CircleX} label="Failed" value={shown(totals?.failed, count((s) => s.status === "failed"))} tone="error" />
             <StatTile icon={Ban} label="Unavailable" value={shown(totals?.unavailable, count((s) => s.status === "unavailable"))} />
