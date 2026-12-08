@@ -262,9 +262,18 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
   const [error, setError] = useState<string | null>(null);
   const [existingSourceId, setExistingSourceId] = useState<string | null>(null);
 
+  function changeOpen(next: boolean) {
+    onOpenChange(next);
+    if (!next) {
+      setError(null);
+      setExistingSourceId(null);
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setExistingSourceId(null);
     setSubmitting(true);
     try {
       const submission = await submitLink({ instanceId, url: url.trim() });
@@ -272,9 +281,8 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
         setExistingSourceId(submission.sourceId);
         return;
       }
-      onOpenChange(false);
+      changeOpen(false);
       setUrl("");
-      setExistingSourceId(null);
     } catch (reason) {
       setError(refusalMessage(reason, "Could not add this Source."));
     } finally {
@@ -283,7 +291,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) { setError(null); setExistingSourceId(null); } }}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader>
@@ -306,7 +314,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
             {existingSourceId ? <p role="status" className="m-0 text-sm">This publication is already in your Project. <Link className="underline" href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(existingSourceId)}`}>View existing Source</Link>.</p> : null}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={() => changeOpen(false)}>Cancel</Button>
             <Button type="submit" loading={submitting}>Add source</Button>
           </DialogFooter>
         </form>

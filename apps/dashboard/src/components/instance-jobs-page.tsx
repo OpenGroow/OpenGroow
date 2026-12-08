@@ -241,8 +241,11 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
               </NativeSelect>
             </div>
           </div>
-          {visible.length === 0 ? <p className="text-sm text-muted-foreground">No jobs match these filters.</p> : null}
-          <LifecycleSteps jobs={jobs} visible={visible} instanceId={instanceId} />
+          {visible.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No jobs match these filters.</p>
+          ) : (
+            <LifecycleSteps jobs={jobs} visible={visible} instanceId={instanceId} />
+          )}
         </section>
         </>
       )}

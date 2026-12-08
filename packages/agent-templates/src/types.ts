@@ -700,10 +700,10 @@ export type SharedSourceDeclaration = {
  * without requiring a Convex schema release. */
 export type JobTypeName = string;
 
-/** An executable, recurring capability declared by an Agent Template. */
 /** The steps of the marketing cycle, in cycle order. */
 export type JobLifecycle = "discovery" | "intelligence" | "planning" | "strategy";
 
+/** An executable, recurring capability declared by an Agent Template. */
 export type JobTypeDeclaration = {
   type: JobTypeName;
   /** Required for Jobs that need dedicated instructions; ingestion reuses Source instructions. */

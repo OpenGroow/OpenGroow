@@ -162,6 +162,26 @@ describe("InstanceSourcesContent", () => {
     expect(document.querySelector('[role="dialog"] a')?.getAttribute("href")).toBe("/projects/instance-1/sources/src-existing");
   });
 
+  it("forgets the duplicate message when the dialog is cancelled", async () => {
+    submitManualSourceMock.mockResolvedValue({ sourceId: "src-existing", duplicate: true });
+    await render([]);
+    const button = (root: ParentNode, label: string) => Array.from(root.querySelectorAll("button")).find((b) => b.textContent?.trim() === label)!;
+    const open = button(document, "Add source");
+    await act(async () => { open.click(); });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const input = dialog.querySelector("input[type=url]") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { button(dialog, "Add source").click(); });
+    expect(dialog.textContent).toContain("already in your Project");
+
+    await act(async () => { button(dialog, "Cancel").click(); });
+    await act(async () => { open.click(); });
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("already in your Project");
+  });
+
   it("lists title, origin label, family, observed date and status with a detail link", async () => {
     await render([
       makeSource({ marketing: { summary: "running shoes are trending" } }),

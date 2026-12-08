@@ -100,6 +100,12 @@ export async function retryEnrichment(ctx: MutationCtx, source: Doc<"sources">):
   await startEnrichment(ctx, active);
 }
 
+/** The patch that clears a Run Now request and puts a Job it was asked of while paused back to paused. */
+function consumedRunNow(job: Doc<"jobs">) {
+  const { runNowRequestedAt: _requested, runNowRestorePaused, ...runtime } = runtimeOf(job);
+  return { runtime, runNowAt: undefined, ...(runNowRestorePaused ? { state: "paused" as const } : {}) };
+}
+
 /** Cron entry and Run Now: starts the due Jobs on their waiting publications. */
 export const tick = internalMutation({
   args: {},
@@ -122,7 +128,8 @@ export const tick = internalMutation({
       const nextRunAt = computeNextRunAt(frequencyOf(job), job.timezone, now);
 
       if (await hasRunInFlight(ctx, job)) {
-        await ctx.db.patch(job._id, { lastOutcome: "skipped", nextRunAt, updatedAt: now });
+        // The chain in flight answers a Run Now: the request is consumed, so it is not skipped again.
+        await ctx.db.patch(job._id, { ...consumedRunNow(job), lastOutcome: "skipped", nextRunAt, updatedAt: now });
         continue;
       }
       const active = await runnableAgentOf(ctx, job);
@@ -130,11 +137,8 @@ export const tick = internalMutation({
       if (!("error" in active) && source) await insertRun(ctx, job, active.agent, source._id);
 
       const started = (await ctx.db.get(job._id))!;
-      const { runNowRequestedAt: _requested, runNowRestorePaused, ...runtime } = runtimeOf(started);
       await ctx.db.patch(job._id, {
-        runtime,
-        runNowAt: undefined,
-        ...(runNowRestorePaused ? { state: "paused" as const } : {}),
+        ...consumedRunNow(started),
         ...(source ? {} : {
           lastRunAt: now,
           lastOutcome: "error" in active ? "failed" as const : "succeeded" as const,

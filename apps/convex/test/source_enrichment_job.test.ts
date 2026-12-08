@@ -212,6 +212,7 @@ describe("the source_enrichment Job", () => {
     await endAnalysis(t, first.runId, { kind: "completed", output: { transcript: "A useful transcript" } });
     const resumed = await dispatch(t);
     expect(resumed.runFile).toContain("A useful transcript");
+    expect(resumed.runFile).toContain("give every field the schema requires");
     await t.run((ctx) => ctx.db.patch(resumed.runId, { status: "pending" }));
     await write(t, REEL("Ready1"), { analysis: { postUrl: REEL("Ready1"), creativeFeatures: { format: "demo" } } });
 
@@ -246,6 +247,21 @@ describe("the source_enrichment Job", () => {
     await t.run((ctx) => ctx.db.patch(_id, { nextRunAt: NOW }));
     await t.mutation(internal.source_enrichment_jobs.tick, {});
     expect((await dispatch(t)).sourceId).toBe(sourceId);
+  });
+
+  it("consumes a Run Now that finds a Run in flight, and puts the paused Job back to paused", async () => {
+    const t = await harness();
+    await add(t, REEL("Busy1"));
+    const { _id, runtime } = await job(t);
+    await t.run((ctx) => ctx.db.patch(_id, { runNowAt: NOW, runtime: { ...(runtime as object), runNowRequestedAt: NOW, runNowRestorePaused: true } }));
+    await t.mutation(internal.source_enrichment_jobs.tick, {});
+
+    const after = await job(t);
+    expect(after).toMatchObject({ state: "paused", lastOutcome: "skipped" });
+    expect(after.runNowAt).toBeUndefined();
+    expect(after.runtime).not.toHaveProperty("runNowRestorePaused");
+    expect(after.runtime).toHaveProperty("inFlightRunId");
+    expect(await pendingRuns(t)).toHaveLength(1);
   });
 
   it("retries a transient failure three times, then fails the Source with its reason", async () => {
