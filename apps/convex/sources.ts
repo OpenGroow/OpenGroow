@@ -287,8 +287,8 @@ export const MAX_SOURCES_PER_REMOVAL = 100;
 
 /**
  * Permanently deletes Sources the caller owns (the Sources page's select mode).
- * Anything that points at a deleted Source keeps working: a Mission created
- * from it keeps its `sourceObservationId` but nothing reads it back. A Source
+ * Anything that points at a deleted Source keeps working: a Mission keeps its
+ * `sourceObservationId` and its next Runs just get no Source context. A Source
  * still `processing` may have an enrichment in flight; its result is then
  * rejected as "Source not found" instead of resurrecting the row. The same
  * post can be ingested again later as a new Source.

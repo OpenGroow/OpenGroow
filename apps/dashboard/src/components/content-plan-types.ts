@@ -4,6 +4,7 @@ export type PublishTargetView = { target: string; uncertain: boolean; unavailabl
 
 export type PlannedContentView = {
   _id: string;
+  instanceId: string;
   contentType: string;
   missionType: string;
   title: string;
@@ -14,6 +15,10 @@ export type PlannedContentView = {
   status: string;
   /** Set once its production has started (ADR-100). */
   production?: { startedAt: number; missionId: string; trigger: "automatic" | "manual" };
+  /** The Mission of the production record no longer exists. */
+  missionDeleted: boolean;
+  /** Why the last start was refused, and where it is fixed. */
+  startError?: { message: string; fix?: "agent" | "publisher" | "recipe" | "template_update" };
   publishTargets: PublishTargetView[];
   recipe: { id: string; name: string } | null;
   source: { id: string; label: string } | null;

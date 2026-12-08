@@ -56,7 +56,7 @@ export async function resolveItem(
     return { ok: false, errors: [`${at}: the Recipe is written for Mission type "${recipe.missionType}", not "${item.missionType}".`] };
   }
   const problem = await projectProducibilityProblem(ctx, run.instanceId, recipe.templateId, item.missionType);
-  if (problem) return { ok: false, errors: [`${at}: ${problem}`] };
+  if (problem) return { ok: false, errors: [`${at}: ${problem.message}`] };
   // The one Recipe Compatibility rule of Mission creation: same Project, Template and Mission type, and the type is creative.
   try {
     await assertRecipeCompatible(ctx, { instanceId: run.instanceId, templateId: recipe.templateId, type: item.missionType, pinnedVersion: undefined, recipeId: recipe._id });

@@ -61,7 +61,7 @@ export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Prom
       if (!format) continue;
       const problem = producibilityProblem(agent, template?.manifest, missionType.type);
       if (problem === null) formats.add(format);
-      else refused.set(format, [...(refused.get(format) ?? []), problem]);
+      else refused.set(format, [...(refused.get(format) ?? []), problem.message]);
     }
   }
   const publishTargets = allChannels(publishers).map((channel) => channel.target);

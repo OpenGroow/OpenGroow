@@ -2,12 +2,11 @@ import { v } from "convex/values";
 import { internalQuery } from "./_generated/server.js";
 import type { CarouselPlanningSourceInfo } from "./mission_dispatcher/context_providers.js";
 import { declaredPlatformOf, originKeyPrefixOf } from "./source_platform.js";
-import { creativeFeaturesOf, deepAnalysisOf, stringOf } from "./sources_social.js";
+import { creativeFeaturesOf, deepAnalysisOf, postUrlOf, stringOf } from "./sources_social.js";
 
 /**
- * Agent-facing Source context for production Missions. The retired routing
- * Mission and delegate mutations were removed in #601, and no Mission is
- * created from a Source any more (ADR-089).
+ * The Source context of a production Mission: the Planned Content's Source, as inspiration (ADR-100). Whatever the
+ * Source holds is rendered; a social post's platform, media type and structure come on top.
  */
 export const getCarouselPlanningContext = internalQuery({
   args: { observationId: v.id("sources"), instanceId: v.string() },
@@ -16,24 +15,21 @@ export const getCarouselPlanningContext = internalQuery({
     if (!source || source.instanceId !== args.instanceId) return null;
     // The platform is what the Source's Template declares (ADR-077).
     const declared = await declaredPlatformOf(ctx, source);
-    const platform = declared ? originKeyPrefixOf(declared) : undefined;
     const features = creativeFeaturesOf(source);
     const mediaType = features?.mediaType;
-    if (!platform || (mediaType !== "carousel" && mediaType !== "video")) return null;
-    if (!features) return null;
 
     return {
-      platform,
-      mediaType,
-      format: typeof features.format === "string" ? features.format : undefined,
-      mediaStructure: typeof features.mediaStructure === "string" ? features.mediaStructure : undefined,
+      label: source.label,
+      url: postUrlOf(source),
+      platform: declared ? originKeyPrefixOf(declared) : undefined,
+      mediaType: mediaType === "carousel" || mediaType === "video" || mediaType === "image" ? mediaType : undefined,
+      format: typeof features?.format === "string" ? features.format : undefined,
+      mediaStructure: typeof features?.mediaStructure === "string" ? features.mediaStructure : undefined,
       creativeMechanic: stringOf(source, "creativeMechanic"),
       reproducibleElements: source.marketing.reproducibleElements,
       topicSpecificElements: source.marketing.topicSpecificElements,
       analysis: deepAnalysisOf(source),
-      ...(mediaType === "carousel"
-        ? { producesCarousel: true as const }
-        : {}),
+      ...(mediaType === "carousel" ? { producesCarousel: true as const } : {}),
     };
   },
 });

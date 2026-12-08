@@ -42,7 +42,7 @@ export const update = mutation({
     const current = args.recipeId === undefined ? await ctx.db.get(content.recipeId) : null;
     if (current) {
       const problem = await projectProducibilityProblem(ctx, content.instanceId, current.templateId, content.missionType);
-      if (problem) throw new Error(problem);
+      if (problem) throw new Error(problem.message);
     }
 
     if (args.title !== undefined) {

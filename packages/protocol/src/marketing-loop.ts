@@ -71,3 +71,29 @@ export function loopScheduleProblem({ timezone, publicationTime, leadTimeHours }
   }
   return null;
 }
+
+/** The wall clock of an instant in `timezone`, written as the UTC instant that has the same digits. */
+function wallClockAt(timezone: string, instant: number): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    }).formatToParts(instant).map((part) => [part.type, Number(part.value)]),
+  );
+  return Date.UTC(parts.year!, parts.month! - 1, parts.day, parts.hour, parts.minute);
+}
+
+/**
+ * The publication date of a content (ADR-100): the day (`YYYY-MM-DD`) at the time (`HH:MM`) in the Project's timezone.
+ * A time skipped by a clock change moves forward; a repeated one is its first occurrence.
+ */
+export function publicationInstant(day: string, time: string, timezone: string): number {
+  const wanted = Date.parse(`${day}T${time}:00Z`);
+  // The offsets in force a day before and a day after: the two sides of a clock change near that time.
+  const [before, after] = [-1, 1].map((side) => {
+    const probe = wanted + side * 86_400_000;
+    return wanted - (wallClockAt(timezone, probe) - probe);
+  }) as [number, number];
+  const matches = [before, after].filter((instant) => wallClockAt(timezone, instant) === wanted);
+  // No match: the time was skipped, and the offset from before the change lands after the gap.
+  return matches.length > 0 ? Math.min(...matches) : before;
+}

@@ -511,10 +511,11 @@ export default defineSchema({
     number: v.optional(v.number()),
     name: v.optional(v.string()),
     summary: v.optional(v.string()),
-    // Set for Missions created automatically from a Source's production
-    // pipeline. Kept optional for Missions created before this provenance
-    // marker existed and for manually-created Missions.
+    // The Source handed to the Mission's context (ADR-100): a Planned Content's, when its Mission type declares the
+    // Source context. Also kept on the Missions of the retired Source production pipeline.
     sourceObservationId: v.optional(v.id("sources")),
+    // The Planned Content this Mission produces (ADR-100); its `production` record points back here.
+    plannedContentId: v.optional(v.id("plannedContents")),
     // Opt-in to auto-chaining "approve" then "publish" once the Run reaches
     // `needs_human_review`, skipping the manual review step (issue #328,
     // PRD #326). Only meaningful for Templates whose review contract supports

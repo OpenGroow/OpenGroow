@@ -50,9 +50,12 @@ export function renderActiveAgentsSection(agents: ActiveAgentInfo[]): string | n
 // ─── Carousel planning source provider (issue #504) ─────────────────────────
 
 export type CarouselPlanningSourceInfo = {
+  label: string;
+  url: string;
   /** The platform the source Observation itself came from — the default the
-   * instruction file tells the Agent to prefer for `publish.platforms`. */
-  platform: string;
+   * instruction file tells the Agent to prefer for `publish.platforms`. Absent
+   * when its Template declares none. */
+  platform?: string;
   mediaType?: "video" | "image" | "carousel";
   /** `creativeFeatures.format`/`mediaStructure` (issue #455): the
    * most direct structural read the analysis MCP produces — how many beats the
@@ -101,8 +104,9 @@ export function renderCarouselPlanningSourceSection(info: CarouselPlanningSource
 
   const lines = ["# Observation Production Source", ""];
 
+  lines.push(`- Source: ${info.label}`, `- Link: ${info.url}`);
   if (info.mediaType) lines.push(`- Media type: \`${info.mediaType}\``);
-  lines.push(`- Source platform: \`${info.platform}\``);
+  if (info.platform) lines.push(`- Source platform: \`${info.platform}\``);
   if (info.format) lines.push(`- Format: ${info.format}`);
   if (info.mediaStructure) lines.push(`- Media structure: ${info.mediaStructure}`);
 

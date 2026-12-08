@@ -16,6 +16,7 @@ const mutations = { update: vi.fn(), remove: vi.fn() };
 
 const approveMock = vi.fn();
 const cancelMock = vi.fn();
+const startMock = vi.fn();
 const rejectMock = vi.fn();
 
 vi.mock("convex/react", () => ({
@@ -23,6 +24,7 @@ vi.mock("convex/react", () => ({
   useMutation: (key: string) => {
     if (key === "content_plan_decision.approve") return approveMock;
     if (key === "planned_content_cancel.cancel") return cancelMock;
+    if (key === "production_start.start") return startMock;
     if (key === "content_plan_decision.reject") return rejectMock;
     return key === "content_plan_edit.update" ? mutations.update : mutations.remove;
   },
@@ -33,6 +35,7 @@ vi.mock("@convex/_generated/api", () => ({
     content_plan_edit: { update: "content_plan_edit.update", remove: "content_plan_edit.remove", recipeOptions: "content_plan_edit.recipeOptions" },
     publisher_packages: { list: "publisher_packages.list" },
     planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
+    production_start: { start: "production_start.start" },
     content_plan_decision: { approve: "content_plan_decision.approve", reject: "content_plan_decision.reject" },
   },
 }));
@@ -270,6 +273,50 @@ describe("ContentPlansContent", () => {
         await open();
         await click(cancelButton("h-1")!);
         expect(card("h-1").querySelector("[role='alert']")?.textContent).toContain("production has started");
+      });
+    });
+
+    describe("starting production (ADR-100)", () => {
+      const card = (id: string) => document.querySelector(`li[data-content='${id}']`)!;
+      const startButton = (id: string) => Array.from(card(id).querySelectorAll("button")).find((b) => b.textContent?.trim() === "Start production");
+      const production = { startedAt: 1, missionId: "m-1", trigger: "manual" };
+      const approved = (over: Record<string, unknown>) => makeContent({ status: "approved", instanceId: "instance-1", missionDeleted: false, ...over });
+      const contents = [
+        approved({ _id: "s-1" }),
+        approved({ _id: "s-2", production }),
+        approved({ _id: "s-3", production, missionDeleted: true }),
+        approved({ _id: "s-4", startError: { message: "no active Agent offers it", fix: "agent" } }),
+        approved({ _id: "s-5", status: "cancelled" }),
+      ];
+      beforeEach(() => {
+        startMock.mockReset().mockResolvedValue({ ok: true, missionId: "m-2" });
+      });
+      const open = async () => {
+        await render({ draft: null, history: [row], detail: contents });
+        await click(toggle());
+      };
+
+      it("is offered on an approved content without a Mission, and links the Mission otherwise", async () => {
+        await open();
+        expect(["s-1", "s-2", "s-3", "s-4", "s-5"].map((id) => Boolean(startButton(id)))).toEqual([true, false, true, true, false]);
+        expect(card("s-2").querySelector("a[href='/projects/instance-1/missions/m-1']")?.textContent).toContain("Open Mission");
+        expect(card("s-3").textContent).toContain("Mission deleted");
+        await click(startButton("s-1")!);
+        expect(startMock).toHaveBeenCalledWith({ contentId: "s-1" });
+      });
+
+      it("shows why the last start was refused, with a link to where it is fixed", async () => {
+        await open();
+        const alert = card("s-4").querySelector("[role='alert']")!;
+        expect(alert.textContent).toContain("no active Agent offers it");
+        expect(alert.querySelector("a")?.getAttribute("href")).toBe("/projects/instance-1/agents");
+      });
+
+      it("shows the refusal of a content that cannot be started", async () => {
+        startMock.mockRejectedValue(new Error("Production has already started: its Mission still exists."));
+        await open();
+        await click(startButton("s-1")!);
+        expect(card("s-1").querySelector("[role='alert']")?.textContent).toContain("already started");
       });
     });
 

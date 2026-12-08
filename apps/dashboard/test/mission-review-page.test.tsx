@@ -517,6 +517,20 @@ describe("MissionReviewContent", () => {
       expect(card.querySelector('[data-testid="publish-at"]')).toBeNull();
     });
 
+    it.each(["to_validate", "done"])("shows the planned day and Publish manually on a %s Mission without a date (ADR-100)", async (status) => {
+      withPublish({ ...PUBLISH, plannedAt: "2030-03-06" });
+      setStatus(status);
+      await renderEmbedded();
+      expect(document.querySelector('[data-testid="publish-planned"]')?.textContent).toBe("Planned for Mar 6, 2030. Publish manually.");
+    });
+
+    it("shows no planned day once the Mission has a publication date", async () => {
+      withPublish({ ...PUBLISH, plannedAt: "2030-03-06", publishAt: Date.UTC(2030, 2, 6, 9) });
+      setStatus("to_validate");
+      await renderEmbedded();
+      expect(document.querySelector('[data-testid="publish-planned"]')).toBeNull();
+    });
+
     it("is still the editor at the To publish step", async () => {
       withPublish(PUBLISH);
       setStatus("approved");

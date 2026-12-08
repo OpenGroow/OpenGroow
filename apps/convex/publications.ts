@@ -162,6 +162,7 @@ export const reviewState = internalQuery({
     if (!mission) throw new Error("Mission not found");
     const targets = effectivePublishTargets(mission.payload);
     const publishers = await projectPublishers(ctx, mission.instanceId);
+    const plannedContent = mission.plannedContentId ? await ctx.db.get(mission.plannedContentId) : null;
     // Not on a Publisher, not mapped, or missing a required channel option (ADR-075): publishing is disabled.
     const incomplete = new Set((await notConfiguredTargets(ctx, publishers, targets)).map((t) => t.target));
     const unmappedTargets = targets.filter((name) => !channelOf(publishers, name)?.channel.channelId || incomplete.has(name));
@@ -199,6 +200,8 @@ export const reviewState = internalQuery({
           ? publishersOf(publishers, targets).every((p) => Boolean(p.apiKey))
           : publishers.some((p) => Boolean(p.apiKey)),
       ...optionalPublishAt(mission.payload),
+      // The day its Planned Content was planned for (ADR-100): shown when the Mission carries no publication date.
+      ...(plannedContent ? { plannedAt: plannedContent.plannedAt } : {}),
       publications: publications.map((p) => ({
         target: p.target,
         status: p.status,

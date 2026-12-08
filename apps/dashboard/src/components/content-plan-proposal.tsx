@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { CancelContent } from "@/src/components/content-plan-cancel";
 import { ContentEditor } from "@/src/components/content-plan-edit";
+import { ContentProduction } from "@/src/components/content-plan-start";
 import { formatDay, intentLabel, type PlannedContentView } from "@/src/components/content-plan-types";
 
 // One Planned Content of a Content Plan, draft or decided, as a nested card (ADR-086).
@@ -116,6 +117,7 @@ export function PlannedContentCard({ content, period, readOnly = false }: { cont
         </div>
         <ProductionBrief brief={content.brief} />
         {removed || readOnly ? null : <ContentEditor content={content} period={period} />}
+        {content.status === "approved" ? <ContentProduction content={content} /> : null}
         {cancellable ? <CancelContent contentId={content._id} title={content.title} /> : null}
       </Card>
     </li>

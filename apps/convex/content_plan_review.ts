@@ -50,6 +50,7 @@ async function contentViews(ctx: QueryCtx, rows: readonly Doc<"plannedContents">
   const instanceOf = <T extends { instanceId: string }>(instanceId: string, doc: T | null) => (doc && doc.instanceId === instanceId ? doc : null);
   const recipeOf = memoized((recipeId: Id<"productionRecipes">) => ctx.db.get(recipeId));
   const sourceOf = memoized((sourceId: Id<"sources">) => ctx.db.get(sourceId));
+  const missionOf = (missionId: Id<"missions">) => ctx.db.get(missionId);
   const registry = getTemplateRegistry(ctx);
   const templateOf = memoized((key: string) => {
     const [instanceId, templateId] = JSON.parse(key) as [string, string];
@@ -60,20 +61,21 @@ async function contentViews(ctx: QueryCtx, rows: readonly Doc<"plannedContents">
     const found = channelOf(publishers, target)!;
     return capabilityOfTarget(ctx, found, contentType, platforms ?? undefined);
   });
-  return await Promise.all(rows.map((content) => contentView(content, publishers, { instanceOf, recipeOf, sourceOf, templateOf, capabilityOf })));
+  return await Promise.all(rows.map((content) => contentView(content, publishers, { instanceOf, recipeOf, sourceOf, missionOf, templateOf, capabilityOf })));
 }
 
 type ViewLookups = {
   instanceOf: <T extends { instanceId: string }>(instanceId: string, doc: T | null) => T | null;
   recipeOf: (id: Id<"productionRecipes">) => Promise<Doc<"productionRecipes"> | null>;
   sourceOf: (id: Id<"sources">) => Promise<Doc<"sources"> | null>;
+  missionOf: (id: Id<"missions">) => Promise<Doc<"missions"> | null>;
   templateOf: (key: string) => Promise<Awaited<ReturnType<ReturnType<typeof getTemplateRegistry>["resolve"]>>>;
   capabilityOf: (key: string) => Promise<ReturnType<typeof capabilityFor>>;
 };
 
 /** What a Planned Content shows: its references resolved by name, and its destinations re-checked against the Publishers. */
 async function contentView(content: Doc<"plannedContents">, publishers: readonly ProjectPublisher[], lookups: ViewLookups) {
-  const { instanceOf, recipeOf, sourceOf, templateOf, capabilityOf } = lookups;
+  const { instanceOf, recipeOf, sourceOf, missionOf, templateOf, capabilityOf } = lookups;
   const recipe = instanceOf(content.instanceId, await recipeOf(content.recipeId));
   const [source, template] = await Promise.all([
     content.sourceId ? sourceOf(content.sourceId).then((doc) => instanceOf(content.instanceId, doc)) : null,
@@ -97,8 +99,11 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, missionType, title, brief, plannedAt, intent, rationale, status, production } = content;
+  const { _id, instanceId, missionType, title, brief, plannedAt, intent, rationale, status, production, startError } = content;
   return {
+    // A started content whose Mission is gone can be started again by hand (ADR-100).
+    missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
+    instanceId, startError,
     _id, contentType: content.contentType, missionType, title, brief, plannedAt, intent, rationale, status, production, publishTargets,
     recipe: recipe ? { id: recipe._id, name: recipe.name } : null,
     source: source ? { id: source._id, label: source.label } : null,

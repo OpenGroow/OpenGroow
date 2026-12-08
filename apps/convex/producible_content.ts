@@ -1,5 +1,5 @@
-import { isTemplateVersionRunnable, publishDeclarationFor, type AgentManifest } from "@opengroow/agent-templates";
-import { missingRequiredFields } from "@opengroow/agent-templates/mission-payload";
+import { isTemplateVersionRunnable, publishDeclarationFor, type AgentManifest, type MissionType } from "@opengroow/agent-templates";
+import { missingRequiredFields, validateMissionPayload } from "@opengroow/agent-templates/mission-payload";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { buildProductionPayload } from "./production_payload.js";
@@ -12,28 +12,55 @@ import { getTemplateRegistry } from "./template_registry.js";
 
 type Agent = Pick<Doc<"projectAgents">, "status" | "hiddenMissionTypes">;
 
-function reasonOf(agent: Agent | null, manifest: AgentManifest | undefined, missionType: string): string | null {
-  if (!agent || agent.status !== "active") return "no active Agent offers it";
-  if (agent.hiddenMissionTypes?.includes(missionType)) return "it is hidden on its Agent";
-  const declared = manifest?.missionTypes?.find((entry) => entry.type === missionType);
-  if (!manifest || !declared) return "its Template does not declare it";
-  if (!isTemplateVersionRunnable(manifest)) return "its Template must be updated";
-  if (!isRecipeTarget(manifest, missionType)) return "it is not creative";
-  if (!publishDeclarationFor(manifest, missionType)) return "it declares no publishing, so it has no Content Type";
-  // Without a `publishAt`: Production Start may omit it, so no required field can count on it.
-  const missing = missingRequiredFields(declared.fields, buildProductionPayload(declared, { publishTargets: [] }));
+/** What the production payload holds beyond the Mission type's defaults. */
+type ProductionContent = Parameters<typeof buildProductionPayload>[1];
+
+/** Why a Mission type cannot be produced, and where the user fixes it. */
+export type ProducibilityProblem = { message: string; fix: "agent" | "template_update" };
+
+/** The rule of the creation form: a required value is missing, or one the field does not accept. */
+function payloadReason(missionType: MissionType, content: ProductionContent): string | null {
+  const payload = buildProductionPayload(missionType, content);
+  const missing = missingRequiredFields(missionType.fields, payload);
   if (missing.length > 0) return `nothing fills the required ${missing.length === 1 ? "field" : "fields"} ${missing.map((key) => `"${key}"`).join(", ")}`;
-  return null;
+  const invalid = validateMissionPayload({ missionTypes: [missionType], type: missionType.type, payload });
+  return invalid === null ? null : `the field ${invalid.replace(/\.$/, "")}`;
 }
 
-/** Why the Mission type of this Agent cannot be produced, as a sentence for the user; null when it can. */
-export function producibilityProblem(agent: Agent | null, manifest: AgentManifest | undefined, missionType: string): string | null {
-  const reason = reasonOf(agent, manifest, missionType);
-  return reason === null ? null : `Mission type "${missionType}" cannot be produced: ${reason}.`;
+function reasonOf(agent: Agent | null, manifest: AgentManifest | undefined, missionType: string, content: ProductionContent): [ProducibilityProblem["fix"], string] | null {
+  if (!agent || agent.status !== "active") return ["agent", "no active Agent offers it"];
+  if (agent.hiddenMissionTypes?.includes(missionType)) return ["agent", "it is hidden on its Agent"];
+  const declared = manifest?.missionTypes?.find((entry) => entry.type === missionType);
+  if (!manifest || !declared) return ["template_update", "its Template does not declare it"];
+  if (!isTemplateVersionRunnable(manifest)) return ["template_update", "its Template must be updated"];
+  if (!isRecipeTarget(manifest, missionType)) return ["template_update", "it is not creative"];
+  if (!publishDeclarationFor(manifest, missionType)) return ["template_update", "it declares no publishing, so it has no Content Type"];
+  const reason = payloadReason(declared, content);
+  return reason === null ? null : ["template_update", reason];
+}
+
+/**
+ * Why the Mission type of this Agent cannot be produced, as a sentence for the user; null when it can. Planning gives
+ * no `content`: Production Start may omit `publishAt`, so no required field can count on it. Production Start gives
+ * the final one.
+ */
+export function producibilityProblem(
+  agent: Agent | null,
+  manifest: AgentManifest | undefined,
+  missionType: string,
+  content: ProductionContent = { publishTargets: [] },
+): ProducibilityProblem | null {
+  const reason = reasonOf(agent, manifest, missionType, content);
+  return reason === null ? null : { fix: reason[0], message: `Mission type "${missionType}" cannot be produced: ${reason[1]}.` };
 }
 
 /** The same, reading the Project's Agent and its Template. */
-export async function projectProducibilityProblem(ctx: Pick<QueryCtx, "db">, instanceId: string, templateId: string, missionType: string): Promise<string | null> {
+export async function projectProducibilityProblem(
+  ctx: Pick<QueryCtx, "db">,
+  instanceId: string,
+  templateId: string,
+  missionType: string,
+): Promise<ProducibilityProblem | null> {
   const agent = await ctx.db
     .query("projectAgents")
     .withIndex("by_instance_template", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId))

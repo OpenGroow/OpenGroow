@@ -54,7 +54,6 @@ import {
 } from "./mission_dispatcher/external_job_poll_node.js";
 import {
   type ReconcileRun,
-  sourceIdFromPayload,
 } from "./mission_dispatcher/reconcile_apply_node.js";
 
 export { computeRunMaxMs, normalizeExternalJobPollPayload, errorMessage };
@@ -554,10 +553,9 @@ export const dispatchPendingRuns = internalAction({
               };
             }
             if (name === SOURCE_PROVIDER) {
-              const observationId = sourceIdFromPayload(mission.payload);
-              providerData[name] = observationId
+              providerData[name] = mission.sourceObservationId
                 ? await ctx.runQuery(internal.observations_carousel_delegation.getCarouselPlanningContext, {
-                    observationId,
+                    observationId: mission.sourceObservationId,
                     instanceId: mission.instanceId,
                   })
                 : null;

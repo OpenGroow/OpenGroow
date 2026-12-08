@@ -78,6 +78,8 @@ function carouselSource(
   overrides: Partial<NonNullable<CarouselPlanningSourceInfo>> = {},
 ): NonNullable<CarouselPlanningSourceInfo> {
   return {
+    label: "Example post",
+    url: "https://example.com/p/1",
     platform: "instagram",
     mediaType: "carousel",
     format: "carousel, 5 slides",
@@ -188,6 +190,8 @@ function videoSource(
   overrides: Partial<NonNullable<CarouselPlanningSourceInfo>> = {},
 ): NonNullable<CarouselPlanningSourceInfo> {
   return {
+    label: "Example post",
+    url: "https://example.com/p/1",
     platform: "tiktok",
     mediaType: "video",
     format: "video, 4 shots",
