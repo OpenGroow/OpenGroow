@@ -15,6 +15,20 @@ export type MissionTypeContentType = {
   sourceRequired: boolean;
 };
 
+/**
+ * Whether the Agent's running Run is a Content Planning one: its reads then hold only what can be produced
+ * (issue #356). Other Runs read everything (Recipe Generation targets Mission types that publish nothing).
+ */
+export async function contentPlanningRunning(ctx: Pick<QueryCtx, "db">, instanceId: string, templateId: string): Promise<boolean> {
+  const running = ctx.db
+    .query("runs")
+    .withIndex("by_instance_template_status", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId).eq("status", "running"));
+  for await (const run of running) {
+    if (run.contentPlanning) return true;
+  }
+  return false;
+}
+
 type ManifestMissionType = { type: string; publish?: { kind?: string; platforms?: string[] }; contextProviders?: string[] };
 
 /** `inheritedProviders`: the Template-level context providers, which apply to a Mission type that declares none of its own. */
@@ -29,14 +43,15 @@ export function contentTypeOf(missionType: ManifestMissionType | undefined, inhe
 /** The Content Type of the Mission types of a Project's Templates, resolved once per Template; unknown ones are null. */
 export function missionTypeContentTypes(ctx: Pick<QueryCtx, "db">, instanceId: string) {
   const registry = getTemplateRegistry(ctx as QueryCtx);
-  const cache = new Map<string, Promise<ManifestMissionType[]>>();
+  const cache = new Map<string, ReturnType<typeof registry.resolve>>();
   return async (templateId: string, missionType: string): Promise<MissionTypeContentType> => {
-    let types = cache.get(templateId);
-    if (!types) {
-      types = registry.resolve(instanceId, templateId).then((t) => (t?.manifest.missionTypes ?? []) as ManifestMissionType[]);
-      cache.set(templateId, types);
+    let template = cache.get(templateId);
+    if (!template) {
+      template = registry.resolve(instanceId, templateId);
+      cache.set(templateId, template);
     }
-    return contentTypeOf((await types).find((m) => m.type === missionType));
+    const manifest = (await template)?.manifest;
+    return contentTypeOf(manifest?.missionTypes?.find((m) => m.type === missionType), manifest?.contextProviders);
   };
 }
 

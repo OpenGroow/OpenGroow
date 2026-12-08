@@ -79,9 +79,9 @@ describe("InstanceJobsContent", () => {
   });
 
 const planningOptions = { formats: ["image", "video"], publishTargets: ["social:example", "blog:example"] };
-  async function render(jobs: unknown) {
+  async function render(jobs: unknown, options: unknown = planningOptions) {
     useQueryMock.mockImplementation((ref: string) =>
-      ref === "jobs.listByInstance" ? jobs : ref === "content_planning_jobs.options" ? planningOptions : [],
+      ref === "jobs.listByInstance" ? jobs : ref === "content_planning_jobs.options" ? options : [],
     );
     await act(async () => {
       root.render(<InstanceJobsContent instanceId="instance-1" />);
@@ -406,6 +406,15 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
       await click(button("Save"));
       expect(document.body.textContent).toContain("Choose at least one Publish target");
       expect(mutations["content_planning_jobs.setConfig"]).not.toHaveBeenCalled();
+    });
+
+    it("says why a format is unavailable", async () => {
+      const reason = 'Mission type "make_article" cannot be produced: nothing fills the required field "keyword".';
+      await render([planning({})], { ...planningOptions, unavailable: [{ format: "article", reasons: [reason] }] });
+      await openForm();
+      expect(document.body.textContent).toContain("article is unavailable");
+      expect(document.body.textContent).toContain(reason);
+      expect(document.querySelector('[data-testid="format-article"]')).toBeNull();
     });
 
     it("shows a server refusal", async () => {

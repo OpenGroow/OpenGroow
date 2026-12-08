@@ -1,7 +1,6 @@
 "use client";
 
-import type { MissionPayloadField } from "@convex/template_manifest_contract";
-import { isMissionPayloadFieldEmpty } from "../utils/mission-types";
+import { isMissionPayloadFieldEmpty, type MissionPayloadField } from "@convex/template_manifest_contract";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 

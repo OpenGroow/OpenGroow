@@ -5,6 +5,7 @@ import { isIsoDate, utcDateOf } from "@opengroow/protocol/content-planning-pins"
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { NO_PINS_MESSAGE, pinsOf, resolveItem } from "./content_plans.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
+import { projectProducibilityProblem } from "./producible_content.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 
 // Editing a draft Content Plan (ADR-086, issue #180). The user may change a title, a brief, a date, the Recipe (another
@@ -36,6 +37,13 @@ export const update = mutation({
     const { content, plan } = await editableContent(ctx, args.contentId);
     const L = CONTENT_PLAN_LIMITS;
     const patch: Partial<Doc<"plannedContents">> = {};
+
+    // A content that cannot be produced is only removed (issue #356). A new Recipe is checked by `resolveItem` below.
+    const current = args.recipeId === undefined ? await ctx.db.get(content.recipeId) : null;
+    if (current) {
+      const problem = await projectProducibilityProblem(ctx, content.instanceId, current.templateId, content.missionType);
+      if (problem) throw new Error(problem);
+    }
 
     if (args.title !== undefined) {
       if (args.title.trim() === "" || args.title.length > L.titleChars) throw new Error(`The title must be 1 to ${L.titleChars} characters.`);

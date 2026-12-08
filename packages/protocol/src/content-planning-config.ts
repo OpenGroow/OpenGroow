@@ -11,8 +11,20 @@ export const MAX_PLANNED_QUANTITY = 100;
 export type ProductionTarget = { contentType: string; quantity: number; publishTargets: string[] };
 export type ContentPlanningConfig = { planningDays: number; productionTargets: ProductionTarget[] };
 
-/** What the Project offers: the `publish.kind` (the Content Type) of active Agents' Mission types, and its Publish target keys. */
-export type PlanningOptions = { formats: readonly string[]; publishTargets: readonly string[] };
+/**
+ * What the Project offers: the `publish.kind` (the Content Type) of the producible Mission types of its active Agents,
+ * and its Publish target keys. `unavailable`: the formats whose Mission types cannot be produced, with why (issue #356).
+ */
+export type PlanningOptions = {
+  formats: readonly string[];
+  publishTargets: readonly string[];
+  unavailable?: readonly { format: string; reasons: readonly string[] }[];
+};
+
+/** Why a format that is not offered is not, when one of the Project's Mission types declares it. */
+function unavailableReason(options: PlanningOptions, format: string): string | undefined {
+  return options.unavailable?.find((entry) => entry.format === format)?.reasons.join(" ");
+}
 
 export function isValidPlanningDays(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= MIN_PLANNING_DAYS && value <= MAX_PLANNING_DAYS;
@@ -59,7 +71,10 @@ export function validateContentPlanningConfig(
         errors.push("Each production target needs a format, a quantity and Publish targets.");
         continue;
       }
-      if (!options.formats.includes(target.contentType)) errors.push(`Unknown format "${target.contentType}": no active Agent produces it.`);
+      if (!options.formats.includes(target.contentType)) {
+        const why = unavailableReason(options, target.contentType);
+        errors.push(why ? `The format "${target.contentType}" is unavailable. ${why}` : `Unknown format "${target.contentType}": no active Agent produces it.`);
+      }
       if (seen.has(target.contentType)) errors.push(`The format "${target.contentType}" is listed twice.`);
       seen.add(target.contentType);
       if (!Number.isInteger(target.quantity) || target.quantity < 1) errors.push(`The quantity of "${target.contentType}" must be a whole number, at least 1.`);
@@ -88,7 +103,7 @@ export function usableTargets(
   const ignored: string[] = [];
   for (const target of targets) {
     if (!options.formats.includes(target.contentType)) {
-      ignored.push(`${target.contentType}: no active Agent produces this format any more`);
+      ignored.push(`${target.contentType}: ${unavailableReason(options, target.contentType) ?? "no active Agent produces this format any more"}`);
       continue;
     }
     const kept = target.publishTargets.filter((key) => options.publishTargets.includes(key));

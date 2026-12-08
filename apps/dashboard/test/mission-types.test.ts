@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { manifestFixture } from "./fixtures/manifests";
 import {
   missionTypesForManifest,
-  validateMissionPayload,
   visibleMissionTypes,
 } from "../src/utils/mission-types";
+import { validateMissionPayload } from "@convex/template_manifest_contract";
 
 const typesOf = (templateId: string) => missionTypesForManifest(manifestFixture(templateId));
 
