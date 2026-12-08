@@ -18,6 +18,10 @@ describe("scopeReservationProblem (the @opengroow scope is reserved to the offic
     expect(scopeReservationProblem(pkg("@alice/enrichment", { jobTypes: [{ type: "source_enrichment" }] }), "git")).toBeUndefined();
   });
 
+  it.each(["strategic_review", "content_planning"])("lets any package declare %s (ADR-098)", (type) => {
+    expect(scopeReservationProblem(pkg("@alice/strategy", { jobTypes: [{ type }] }), "git")).toBeUndefined();
+  });
+
   it("accepts a community package with ordinary content from any origin", () => {
     for (const origin of ["local_folder", "linked_folder", "git", "hub"] as const) {
       expect(scopeReservationProblem(pkg("@alice/seo"), origin)).toBeUndefined();
