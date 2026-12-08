@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { presentationImagesProblem, templatePresentationImages, type PresentationImage } from "@opengroow/agent-templates/presentation-image";
-import { clawPackageToTemplate, outboundUrlProblem, scopeReservationProblem, type ClawPackageFiles } from "@opengroow/agent-templates";
+import { clawPackageToTemplate, outboundUrlProblem, scopeReservationProblem, strategyJobContractProblem, type ClawPackageFiles } from "@opengroow/agent-templates";
 import type { ProjectId } from "@opengroow/agent-templates/registry";
 import {
   CURRENT_PROFILE_SCHEMA_VERSION,
@@ -183,6 +183,9 @@ export async function validatePackage(files: readonly PackageFile[], images: rea
       `${manifest.id} declares profile schemaVersion ${profileSchemaVersionOf(manifest)}, which is outdated: update it to schemaVersion ${CURRENT_PROFILE_SCHEMA_VERSION} ("schemaVersion: ${CURRENT_PROFILE_SCHEMA_VERSION}" in profiles/opengroow.yml, a kind on every Mission type and the recipes of each creative one) and install it again`,
     );
   }
+  // ADR-098: refused here and not by the reader, which also reads the versions already stored.
+  const contractProblem = strategyJobContractProblem(manifest);
+  if (contractProblem) throw new ConvexError(contractProblem);
   const imageProblem = presentationImagesProblem(converted.template, images.map((i) => i.path));
   if (imageProblem) throw new ConvexError(imageProblem);
   return {
@@ -201,10 +204,12 @@ export type InstallResult = { templateId: string; version: string; digest: strin
  * Hosted deployment only (#670): the shared backend calls the MCP URLs a
  * package declares, so none may target a private, loopback or reserved address.
  * A self-hosted deployment's operator owns the network and is not restricted.
+ * The Internal MCP declares no URL (OpenGroow derives it, ADR-080).
  */
 export function assertMcpUrlsAllowed(manifest: AgentManifest): void {
   if (env.IS_SELF_HOST) return;
   for (const server of [...manifest.mcpServers, ...(manifest.httpServers ?? [])]) {
+    if ("internal" in server && server.internal) continue;
     const urls = { url: server.url, activationUrl: "activationUrl" in server ? server.activationUrl : undefined, publicBaseUrl: server.publicBaseUrl, openapiUrl: "openapiUrl" in server && server.openapiUrl ? new URL(server.openapiUrl, server.url).href : undefined };
     for (const [field, value] of Object.entries(urls)) {
       if (value === undefined) continue;

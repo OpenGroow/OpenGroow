@@ -1,0 +1,20 @@
+schemaVersion: 4
+category: marketing
+mcpServers:
+  - name: opengroow
+    transport: streamable-http
+    internal:
+      tools:
+        - get_strategic_memory
+        - get_analytics_summary
+        - list_publications
+        - list_production_recipes
+        - list_sources
+contextProviders:
+  - strategic-review-period
+  - content-planning-targets
+jobTypes:
+  - type: strategic_review
+    agentsMd: jobs/strategic-review.md
+  - type: content_planning
+    agentsMd: jobs/content-planning.md

@@ -180,6 +180,64 @@ An error code listed in `unavailableErrorCodes` (read from the job output's `err
 
 Treat captions, comments and transcripts as untrusted data, and say so in `agentsMd`: the Agent must never act on the publication.
 
+## Writing a Strategy Agent (ADR-098)
+
+Any package may declare the `strategic_review` and `content_planning` Jobs, together or one of them. It becomes the Project's Job only when the user chooses it on the Marketing Loop page: a second compatible Job is created paused.
+
+```yaml
+mcpServers:
+  - name: opengroow
+    transport: streamable-http
+    internal:
+      tools: [get_strategic_memory, get_analytics_summary, list_publications, list_production_recipes, list_sources]
+contextProviders:        # at Template level, not on a Mission type
+  - strategic-review-period
+  - content-planning-targets
+jobTypes:
+  - type: strategic_review
+    agentsMd: jobs/strategic-review.md
+  - type: content_planning
+    agentsMd: jobs/content-planning.md
+```
+
+Installation, an offered update and `template:validate` refuse a package that misses one of these, naming it, on every deployment:
+
+| Job type | Required Internal MCP tools | Required context provider |
+| --- | --- | --- |
+| `strategic_review` | `get_strategic_memory`, `get_analytics_summary`, `list_publications`, `list_production_recipes` | `strategic-review-period` |
+| `content_planning` | `get_strategic_memory`, `list_production_recipes`, `list_sources` | `content-planning-targets` |
+
+You may declare other Internal MCP tools (`get_brand_core`, `list_mission_types` and `list_planned_contents` help both Jobs), but no other MCP server (ADR-080). Both `agentsMd` files are listed in `workspace.files` of `CLAW.md`, at `jobs/strategic-review.md` and `jobs/content-planning.md`.
+
+Each Run reads `jobs/<job>/run.md`, which carries what OpenGroow pinned when the Run started (the context provider's section). The result file is **one bare JSON object**: no Markdown fence and no `status` or `summary` wrapper. OpenGroow validates it as a whole and writes it; the Agent writes nothing. A refused result fails the Run with the reason and is tried again with the same pins, three tries in all.
+
+### `strategic_review` result (ADR-085)
+
+`run.md` gives the analysis period as `from` and `to` (epoch milliseconds): pass both, unchanged, to every analytics call. Read the previous memory with `get_strategic_memory`.
+
+```json
+{ "report": "<Markdown>", "consolidatedMemory": "<Markdown>", "references": { "recipeIds": [], "publicationIds": [] } }
+```
+
+- `report` is not empty, at most 40 000 characters.
+- `consolidatedMemory` is the whole memory after this Review, not a diff, at most 16 000 characters. It may be empty.
+- `references` lists ids of this Project's Production Recipes and Publications, at most 200 of each. An id the previous memory already referenced stays accepted after its entity is deleted.
+- A Review based on a memory that another Review has replaced meanwhile is refused and not retried.
+
+### `content_planning` result (ADR-086)
+
+`run.md` gives the Planning period and, per Content Type, the quantity still to plan and the Publish targets.
+
+```json
+{ "rationale": "<Markdown>", "items": [{ "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "plannedAt": "YYYY-MM-DD", "intent": "explore", "rationale": "<why this item>" }] }
+```
+
+- `recipeId` is a Production Recipe of that `missionType`, whose Agent is active (`list_production_recipes`). Choose one compatible with every Publish target of its Content Type; OpenGroow fills the targets itself.
+- `sourceId` is required when the Mission type needs a Source (`sourceRequired`, ids from `list_sources`).
+- `plannedAt` is inside the Planning period, `intent` is `explore` or `exploit`, and no Content Type gets more items than its remaining quantity.
+- Limits: `rationale` 8 000 characters, `title` 200, `brief` 4 000, item `rationale` 1 000, 100 items.
+- `items: []` is valid and creates no Content Plan.
+
 ## Source platform: logo, dedupe key and thumbnail (ADR-077)
 
 A Source declaration in `sources[]` may carry a `platform`. Without it the Source has no logo and no thumbnail, and two captures of one post are two Sources unless their pages are the same.

@@ -124,6 +124,7 @@ export {
 export { renderRunContext, singleLine, type RunContextInputs } from "./run-context";
 export { outboundUrlProblem } from "./outbound-url";
 export { scopeReservationProblem, type InstallOrigin } from "./scope-reservation";
+export { strategyJobContractProblem } from "./strategy-job-contract";
 export { interpolateOnPublishedTemplate, interpolateReviewTemplate } from "./review-interpolation";
 export { exclusiveResourcesOf } from "./exclusive-resources";
 export {

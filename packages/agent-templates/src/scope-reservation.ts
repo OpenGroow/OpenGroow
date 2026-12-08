@@ -1,5 +1,7 @@
-import { JOB_TYPE_NAMES } from "./job-declarations";
 import { OFFICIAL_SCOPE } from "./official-scope";
+
+// What feeds and ranks a Project's Sources. Every other Job type is open to any Template (ADR-095, ADR-098).
+const RESERVED_JOB_TYPES: readonly string[] = ["source_ingestion", "source_scoring"];
 
 /** Mirrors `templateOriginV` (apps/convex/validators.ts); the origin is never caller-chosen. */
 export type InstallOrigin = "local_folder" | "linked_folder" | "git" | "hub";
@@ -11,7 +13,7 @@ export type InstallOrigin = "local_folder" | "linked_folder" | "git" | "hub";
  * update offer):
  *
  * 1. Only a package in the `@opengroow` scope may declare `category: "system"`
- *    or a reserved Job type (`JOB_TYPE_NAMES`).
+ *    or a reserved Job type (`RESERVED_JOB_TYPES`).
  * 2. A `@opengroow` package is only accepted from the origin `hub`.
  *
  * What counts as "the official hub": the origin `hub` is set only by the
@@ -38,7 +40,7 @@ export function scopeReservationProblem(
   if (manifest.category === "system") {
     return `Template "${manifest.id}" is refused: only the @opengroow scope may declare category "system"`;
   }
-  const reserved = manifest.jobTypes?.find((job) => (JOB_TYPE_NAMES as readonly string[]).includes(job.type));
+  const reserved = manifest.jobTypes?.find((job) => RESERVED_JOB_TYPES.includes(job.type));
   if (reserved) {
     return `Template "${manifest.id}" is refused: the Job type "${reserved.type}" is reserved to the @opengroow scope`;
   }
