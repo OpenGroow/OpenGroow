@@ -701,12 +701,17 @@ export type SharedSourceDeclaration = {
 export type JobTypeName = string;
 
 /** An executable, recurring capability declared by an Agent Template. */
+/** The steps of the marketing cycle, in cycle order. */
+export type JobLifecycle = "discovery" | "intelligence" | "planning" | "strategy";
+
 export type JobTypeDeclaration = {
   type: JobTypeName;
   /** Required for Jobs that need dedicated instructions; ingestion reuses Source instructions. */
   agentsMd?: string;
   /** Source declarations handled by the source_ingestion Job. */
   sourceTypes?: string[];
+  /** The marketing cycle step the Job belongs to; the dashboard groups Jobs by it. */
+  lifecycle?: JobLifecycle;
 };
 
 export type AgentManifest = {

@@ -53,6 +53,7 @@ function makeJob(overrides: Partial<Record<string, unknown>> = {}) {
     minute: 0,
     timezone: "UTC",
     nextRunAt: Date.UTC(2026, 5, 2, 6, 0),
+    createdAt: Date.UTC(2026, 5, 1),
     running: false,
     ...overrides,
   };
@@ -183,18 +184,53 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
     expect(document.body.textContent).toContain("No jobs match");
   });
 
-  it("pauses an active job and resumes a paused one", async () => {
-    await render([makeJob(), makeJob({ _id: "job-2", state: "paused" })]);
-    await click(button("Pause"));
+  it("keeps jobs in the order they were added, whatever ran last", async () => {
+    await render([
+      makeJob({ _id: "job-2", agentName: "Added second", createdAt: 2, lastRunAt: 20 }),
+      makeJob({ _id: "job-1", agentName: "Added first", createdAt: 1, lastRunAt: 10 }),
+    ]);
+    expect(Array.from(document.querySelectorAll("li h3")).map((h) => h.textContent)).toEqual(["Added first", "Added second"]);
+  });
+
+  const headings = () => Array.from(document.querySelectorAll("h2")).map((h) => h.textContent);
+
+  it("groups jobs by lifecycle step in cycle order, the undeclared ones last", async () => {
+    await render([
+      makeJob({ _id: "j-review", agentName: "Review", lifecycle: "strategy" }),
+      makeJob({ _id: "j-custom" }),
+      makeJob({ _id: "j-ingestion", lifecycle: "discovery" }),
+    ]);
+    expect(headings()).toEqual(["Discover", "Understand", "Plan", "Strategy", "Other"]);
+    expect(document.querySelector('section[aria-label="Strategy"]')?.textContent).toContain("Review");
+  });
+
+  it("lists every numbered step even without a job for it", async () => {
+    await render([makeJob({ lifecycle: "discovery" })]);
+    expect(headings()).toEqual(["Discover", "Understand", "Plan", "Strategy"]);
+    const planning = document.querySelector('section[aria-label="Plan"]')?.textContent;
+    expect(planning).toContain("03");
+    expect(planning).toContain("Turn insights into actionable content");
+    expect(planning).toContain("No job for this step yet.");
+  });
+
+  it("pauses an active job from its menu", async () => {
+    await render([makeJob()]);
+    await openMenu();
+    await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Pause"));
     expect(mutations["jobs.pause"]).toHaveBeenCalledWith({ jobId: "job-1" });
-    await click(button("Resume"));
+  });
+
+  it("resumes a paused job from its menu", async () => {
+    await render([makeJob({ _id: "job-2", state: "paused" })]);
+    await openMenu();
+    await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Resume"));
     expect(mutations["jobs.resume"]).toHaveBeenCalledWith({ jobId: "job-2" });
   });
 
   it("runs a source job immediately", async () => {
     await render([makeJob()]);
-    expect(document.body.textContent).toContain("Run now");
-    await click(button("Run now"));
+    expect(document.body.textContent).toContain("Run");
+    await click(button("Run"));
     expect(mutations["jobs.runNow"]).toHaveBeenCalledWith({ jobId: "job-1" });
   });
 
