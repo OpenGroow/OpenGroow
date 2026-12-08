@@ -24,6 +24,7 @@ export type InstanceView =
   | "content-plans"
   | "editorial-calendar"
   | "memory"
+  | "marketing-loop"
   | "developer"
   | "settings";
 

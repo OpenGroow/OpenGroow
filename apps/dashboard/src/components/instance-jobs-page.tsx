@@ -8,7 +8,7 @@ import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import type { JobLifecycle } from "@opengroow/agent-templates";
 import { Button } from "@/components/ui/button";
-import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { extractConvexErrorMessage, refusalMessage } from "@/src/lib/convex-error";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { formatCadence, WEEKDAYS } from "@/src/components/instance-schedules-page";
 import { UnavailableFormats } from "./unavailable-formats";
@@ -313,7 +313,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
       const jobId = job._id as Id<"jobs">;
       await (job.state === "active" ? pauseJob({ jobId }) : resumeJob({ jobId }));
     } catch (error: unknown) {
-      window.alert(extractConvexErrorMessage(error, "Failed to update the job."));
+      window.alert(refusalMessage(error, "Failed to update the job."));
     }
   }
 

@@ -1,0 +1,73 @@
+// The Marketing Loop's fixed phase model (ADR-097), shared by Convex and the dashboard.
+
+export const LOOP_PHASES = ["discover", "understand", "learn", "plan", "produce", "distribute", "measure"] as const;
+export type LoopPhase = (typeof LOOP_PHASES)[number];
+
+export const LOOP_PHASE_LABELS: Record<LoopPhase, string> = {
+  discover: "Discover",
+  understand: "Understand",
+  learn: "Learn",
+  plan: "Plan",
+  produce: "Produce",
+  distribute: "Distribute",
+  measure: "Measure",
+};
+
+/** The Job type is the contract: OpenGroow maps each one to its Loop phase, nothing is declared by a Template. */
+export const JOB_TYPE_PHASES = {
+  source_ingestion: "discover",
+  source_enrichment: "understand",
+  source_scoring: "understand",
+  strategic_review: "learn",
+  content_planning: "plan",
+} as const satisfies Record<string, LoopPhase>;
+
+/** The Job types a Project runs one at a time, in loop order. `source_ingestion` is cumulative. */
+export const SINGLE_JOB_TYPES = ["source_enrichment", "source_scoring", "strategic_review", "content_planning"] as const;
+export type SingleJobType = (typeof SINGLE_JOB_TYPES)[number];
+
+export function isSingleJobType(type: string): type is SingleJobType {
+  return (SINGLE_JOB_TYPES as readonly string[]).includes(type);
+}
+
+export const SINGLE_JOB_TYPE_LABELS: Record<SingleJobType, string> = {
+  source_enrichment: "Source enrichment",
+  source_scoring: "Source scoring",
+  strategic_review: "Strategic Review",
+  content_planning: "Content Planning",
+};
+
+export const DEFAULT_PUBLICATION_TIME = "09:00";
+export const DEFAULT_LEAD_TIME_HOURS = 48;
+export const MIN_LEAD_TIME_HOURS = 1;
+export const MAX_LEAD_TIME_HOURS = 720;
+
+export type LoopSchedule = {
+  /** IANA zone name. */
+  timezone: string;
+  /** Local `HH:MM` of the day a content is published. */
+  publicationTime: string;
+  /** How long before its publication a content is produced. */
+  leadTimeHours: number;
+};
+
+function isIanaTimezone(timezone: string): boolean {
+  // Newer engines also accept fixed offsets such as `+01:00`, which are not IANA names.
+  if (/^[+-]/.test(timezone)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Why these settings cannot be saved, or null. */
+export function loopScheduleProblem({ timezone, publicationTime, leadTimeHours }: LoopSchedule): string | null {
+  if (!isIanaTimezone(timezone)) return "Enter an IANA timezone, such as Europe/Paris.";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(publicationTime)) return "Enter the publication time as HH:MM.";
+  if (!Number.isInteger(leadTimeHours) || leadTimeHours < MIN_LEAD_TIME_HOURS || leadTimeHours > MAX_LEAD_TIME_HOURS) {
+    return `Enter a lead time between ${MIN_LEAD_TIME_HOURS} and ${MAX_LEAD_TIME_HOURS} hours.`;
+  }
+  return null;
+}

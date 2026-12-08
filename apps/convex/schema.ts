@@ -737,6 +737,27 @@ export default defineSchema({
     .index("by_instance_status_plannedAt", ["instanceId", "status", "plannedAt"])
     // The contents still to be produced with a Recipe, before deleting it.
     .index("by_recipe_status_plannedAt", ["recipeId", "status", "plannedAt"]),
+  // The Marketing Loop settings of a Project, one record each (ADR-097).
+  marketingLoops: defineTable({
+    instanceId: v.string(),
+    automation: v.boolean(),
+    // IANA. Absent until the user first saves the settings: a record can be created without a browser.
+    timezone: v.optional(v.string()),
+    // Local `HH:MM` in `timezone`.
+    publicationTime: v.string(),
+    leadTimeHours: v.number(),
+    // The Job that performs each single type; an id may outlive its Job (Agent deletion).
+    chosenJobs: v.object({
+      strategic_review: v.optional(v.id("jobs")),
+      content_planning: v.optional(v.id("jobs")),
+      source_enrichment: v.optional(v.id("jobs")),
+      source_scoring: v.optional(v.id("jobs")),
+    }),
+    // The duplicate Jobs the upgrade paused, which the page reports.
+    migrationPausedJobIds: v.optional(v.array(v.id("jobs"))),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_instance", ["instanceId"]),
   jobs: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { act } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstanceJobsContent } from "../src/components/instance-jobs-page";
@@ -225,6 +226,17 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
     await openMenu();
     await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Resume"));
     expect(mutations["jobs.resume"]).toHaveBeenCalledWith({ jobId: "job-2" });
+  });
+
+  it("shows why a Job that is not chosen cannot be resumed", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    mutations["jobs.resume"]!.mockRejectedValue(new ConvexError("Choose this one on the Marketing Loop page first."));
+    await render([makeJob({ state: "paused" })]);
+    await openMenu();
+    await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent?.trim() === "Resume"));
+
+    expect(alert).toHaveBeenCalledWith("Choose this one on the Marketing Loop page first.");
+    alert.mockRestore();
   });
 
   it("runs a source job immediately", async () => {

@@ -13,6 +13,8 @@ import type { Doc } from "./_generated/dataModel";
 import { enqueueCommand } from "./commands";
 import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import schema from "./schema";
+import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
+import { adoptSingleType } from "./marketing_loop_jobs.js";
 import { MAX_GENERATION_SOURCES, isReadableSource } from "./recipe_generation_shared.js";
 import { describe as describeHubPackage } from "./hub_package_kinds";
 import { pauseUntilRecipeValidated } from "./schedule_recipes.js";
@@ -518,6 +520,17 @@ export const migrateInstalledRecipeParameters = internalAction({
   },
 });
 
+/**
+ * ADR-097: a Project runs one Job per single type. Stores which one (the oldest active, else the oldest), pauses the
+ * other active ones and records them for the Marketing Loop page. Schedules and histories are untouched. Idempotent.
+ */
+export const chooseLoopJobs = migrations.define({
+  table: "jobs",
+  migrateOne: async (ctx, job) => {
+    if (isSingleJobType(job.type)) await adoptSingleType(ctx, job.instanceId, job.type);
+  },
+});
+
 const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.deleteEnrichObservationsMissions,
   internal.migrations.cleanEnrichObservationsSchedules,
@@ -546,6 +559,7 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.retireRecipeValidationTag,
   internal.migrations.retireRecipeScheduleState,
   internal.migrations.clearRetiredRecipeSchemaCache,
+  internal.migrations.chooseLoopJobs,
 ];
 
 // `migrations.runSerially` (mutation-only) just schedules batches to run

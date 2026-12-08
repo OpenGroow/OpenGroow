@@ -228,7 +228,7 @@ See ADR-086.
 
 ### Marketing Loop
 
-*Target (ADR-097 to ADR-100, not implemented); so are Loop phase and Production Start below, except cancellation and what Recipe deletion keeps.*
+*ADR-097 to ADR-100. Implemented so far: the loop settings, the chosen Job, cancellation and what Recipe deletion keeps. The rest, including Loop phase and Production Start below, is still a target.*
 
 The continuous model of how a Project's marketing operates, fixed by OpenGroow and configured and monitored per Project. It coordinates work that already exists (Jobs, Missions, Publications, performance collection) and owns none of it. It is not a run-once workflow: its phases run at their own frequencies and several iterations coexist.
 
