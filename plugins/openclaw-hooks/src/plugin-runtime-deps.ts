@@ -31,6 +31,10 @@ export type PluginRuntimeDeps = {
  */
 export function createPluginRuntimeDeps(api: OpenClawPluginApi): PluginRuntimeDeps {
   const nodes: NodesRuntime = api.runtime.nodes;
+  // Read per call, never `api.config`: that is the config the plugin was loaded
+  // with, and an Agent added again later has another workspace.
+  const workspaceDirOf = (agentId: string): string =>
+    api.runtime.agent.resolveAgentWorkspaceDir(api.runtime.config.current() as OpenClawPluginApi["config"], agentId);
 
   return {
     async readNodeFile({ node, path }) {
@@ -44,15 +48,13 @@ export function createPluginRuntimeDeps(api: OpenClawPluginApi): PluginRuntimeDe
     },
 
     async writeWorkspaceFile({ agentId, relativePath, content }) {
-      const workspaceDir = api.runtime.agent.resolveAgentWorkspaceDir(api.config, agentId);
-      const absolutePath = join(workspaceDir, relativePath);
+      const absolutePath = join(workspaceDirOf(agentId), relativePath);
       await mkdir(dirname(absolutePath), { recursive: true });
       await writeFile(absolutePath, content, "utf8");
     },
 
     async readWorkspaceFile({ agentId, relativePath }) {
-      const workspaceDir = api.runtime.agent.resolveAgentWorkspaceDir(api.config, agentId);
-      return readFile(join(workspaceDir, relativePath), "utf8");
+      return readFile(join(workspaceDirOf(agentId), relativePath), "utf8");
     },
 
     async deleteNodeDir({ node, path }) {
