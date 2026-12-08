@@ -15,6 +15,13 @@ import { exclusiveResourcesOf } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import type { RetryFeedback } from "./source_jobs/retry_feedback.js";
 import { ownerOfInstance } from "./projects.js";
+import {
+  cancelEnrichmentRun,
+  completeEnrichmentRun,
+  enrichmentHandoffProblem,
+  failEnrichmentRun,
+} from "./source_enrichment_jobs/run_outcomes.js";
+import { enrichmentJobOf } from "./source_enrichment_jobs/chain.js";
 
 // The Mission a Run belongs to, or null for a Job's Run (or a deleted Mission).
 export async function getRunMission(
@@ -323,6 +330,19 @@ export const markAwaitingJob = internalMutation({
     let sourceRef = job.sourceRef;
     let intermediateResult: { feedback: RetryFeedback } | undefined;
     const parent = runParent(run);
+    if (await enrichmentJobOf(ctx, run)) {
+      if (run.status === "cancelled") return;
+      if (run.status !== "running") throw new Error(`illegal transition: markAwaitingJob from status ${run.status}`);
+      const problem = await enrichmentHandoffProblem(ctx, run, { serverName: job.serverName, jobType: job.jobType, sourceRef });
+      const now = Date.now();
+      if (problem) {
+        await ctx.db.patch(args.runId, { status: "failed", errorMessage: problem, completedAt: now, updatedAt: now });
+        await failEnrichmentRun(ctx, run, problem);
+        return;
+      }
+      await ctx.db.patch(args.runId, { status: "awaiting_job", mcpJob: { ...job, sourceRef }, updatedAt: now });
+      return;
+    }
     const sourceIngestion = parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === "source_ingestion";
     if (sourceIngestion) {
       // A cancelled Run hands off nothing: the operator's Stop wins.
@@ -333,6 +353,13 @@ export const markAwaitingJob = internalMutation({
           const now = Date.now();
           await ctx.db.patch(args.runId, { status: "completed", result: handoff.result, completedAt: now, updatedAt: now });
           await settleSourceJobRun(ctx, run, handoff.outcome);
+          return;
+        }
+        // The execution is over: nothing to poll, the Enrichment Agent takes over.
+        if (handoff.ignored) {
+          const now = Date.now();
+          await ctx.db.patch(args.runId, { status: "completed", result: { status: "success", summary: job.summary }, completedAt: now, updatedAt: now });
+          await settleSourceJobRun(ctx, run, { ok: true, keepCursor: handoff.surplus });
           return;
         }
         sourceRef = handoff.sourceRef;
@@ -402,6 +429,12 @@ export const markCompleted = internalMutation({
       const { result, outcome } = await ingestAndDecideOutcome(ctx, run, args.result, args.sources);
       await ctx.db.patch(args.runId, { status: "completed", result, completedAt: now, updatedAt: now });
       await settleSourceJobRun(ctx, run, outcome);
+      return { applied: true };
+    }
+
+    if (await enrichmentJobOf(ctx, run)) {
+      await ctx.db.patch(args.runId, { status: "completed", result: args.result, completedAt: now, updatedAt: now });
+      await completeEnrichmentRun(ctx, run, args.result, args.sources ?? []);
       return { applied: true };
     }
 
@@ -556,6 +589,10 @@ export const markFailed = internalMutation({
       await failRecipeGenerationRun(ctx, run, args.retryWithFeedback ? [args.message] : undefined);
       return { applied: true };
     }
+    if (await enrichmentJobOf(ctx, run)) {
+      await failEnrichmentRun(ctx, run, errorMessage);
+      return { applied: true };
+    }
     if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === "source_scoring") {
       await failScoringRun(ctx, { ...run, jobId: parent.jobId }, errorMessage, args.retryWithFeedback === true);
       return { applied: true };
@@ -635,6 +672,10 @@ export const markCancelled = internalMutation({
     // A cancelled Recipe Generation creates nothing and is never retried.
     if (parent.kind === "standalone") {
       await failRecipeGenerationRun(ctx, run);
+      return;
+    }
+    if (await enrichmentJobOf(ctx, run)) {
+      await cancelEnrichmentRun(ctx, run);
       return;
     }
     if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === "source_scoring") {

@@ -1012,6 +1012,12 @@ export default defineSchema({
     runId: v.optional(v.id("runs")),
     // Provenance: the generic Job that ingested this Source.
     sourceJobId: v.optional(v.id("jobs")),
+    // Submitted by a user through Add source (ADR-095).
+    manualIntake: v.optional(v.boolean()),
+    // Why the Source is `failed` or `unavailable`.
+    ingestionError: v.optional(v.string()),
+    // The failed attempts of the Enrichment Agent on this publication so far.
+    enrichment: v.optional(v.object({ attempts: v.number(), lastError: v.string() })),
     // Set by `sources.retry`: the Source joins the next SourceJob batch
     // regardless of the cursor; cleared when that batch succeeds.
     retryRequested: v.optional(v.boolean()),
@@ -1078,10 +1084,13 @@ export default defineSchema({
     // capture): a batch re-read after a failed execution does not add it again.
     .index("by_instance_template_origin_capturedAt", ["instanceId", "templateId", "origin", "capturedAt"])
     // The Sources of an Agent still waiting on their enrichment (`processing`).
-    .index("by_instance_template_status", ["instanceId", "templateId", "status"])
+    .index("by_instance_template_status_type", ["instanceId", "templateId", "status", "sourceId"])
     // The daily scoring job's "ready, within the lookback window" read (#487,
     // #535): the `capturedAt` bound is applied inside the index scan.
     .index("by_instance_status_capturedAt", ["instanceId", "status", "capturedAt"])
+    // The next publication of a type the Enrichment Agent takes: fewest attempts, then oldest.
+    .index("by_instance_status_type_attempts", ["instanceId", "status", "sourceId", "enrichment.attempts", "capturedAt"])
     // The ingestion's "is this post already here" lookup.
-    .index("by_instance_template_originKey", ["instanceId", "templateId", "originKey"]),
+    .index("by_instance_template_originKey", ["instanceId", "templateId", "originKey"])
+    .index("by_instance_originKey", ["instanceId", "originKey"]),
 });

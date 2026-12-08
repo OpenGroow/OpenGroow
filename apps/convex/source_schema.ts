@@ -161,3 +161,26 @@ export function buildSourceJsonSchema(declaration: SourceDeclaration, templateId
     additionalProperties: false,
   };
 }
+
+/**
+ * What an Enrichment Agent writes for one publication (ADR-095): only what the
+ * analysis adds. Origin, capture time and writer stay those of the stored Source.
+ */
+export const analysisEntrySchema = z.strictObject({
+  id: z.string().min(1),
+  marketing: marketingSchema.optional(),
+  analysis: z.record(z.string(), z.unknown()).optional(),
+  raw: z.string().max(MAX_RAW_LENGTH).optional(),
+});
+
+/** The JSON Schema of that entry, with the analysis fields the Source's declaration allows. */
+export function buildAnalysisEntryJsonSchema(declaration: SourceDeclaration, id: string): Record<string, unknown> {
+  const marketing = z.toJSONSchema(marketingSchema, { io: "input" }) as Record<string, unknown>;
+  delete marketing.$schema;
+  return {
+    type: "object",
+    properties: { id: { const: id }, marketing, analysis: declaration.analysisSchema, raw: { type: "string" } },
+    required: ["id"],
+    additionalProperties: false,
+  };
+}

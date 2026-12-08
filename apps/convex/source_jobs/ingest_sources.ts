@@ -2,7 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import type { RunResult } from "../run_result.js";
 import { validateSourceWrite } from "../source_schema.js";
-import { resolveSource } from "../source_enrichment.js";
+import { isSharedSource, resolveWritableSource } from "../source_enrichment.js";
 import { completeSource, insertSource } from "../sources.js";
 import { originKeyOf } from "../source_origin.js";
 import type { SourceJobOutcome } from "../source_jobs.js";
@@ -30,9 +30,10 @@ export type IngestionOutcome = {
 /**
  * Validates and writes the Sources of a SourceJob Run's result, internally (no
  * HTTP). Same guarantees as the signed write route (#529), which this path
- * replaces for SourceJob executions: the Source id is declared by the Run's own
- * Template; label and family come from the declaration; status is `processing`
- * when an enrichment is declared, else `ready`; owner, instance and provenance
+ * replaces for SourceJob executions: the Source id is named by the Run's own
+ * Template (`sources` or `sharedSources`); label and family come from the
+ * declaration; status is `processing` when an analysis still has to complete the
+ * Source, else `ready`; owner, instance and provenance
  * come from the Run, never from the entry (unknown keys are rejected by the
  * validation). Valid entries are kept when others are invalid.
  */
@@ -62,9 +63,13 @@ export async function ingestSources(
       fail([`templateId: must be "${run.templateId}", the Template of this Agent`]);
       continue;
     }
-    const resolved = typeof sourceId === "string" ? await resolveSource(ctx, run.instanceId, run.templateId, sourceId) : null;
-    if (typeof sourceId !== "string" || !resolved) {
+    if (typeof sourceId !== "string") {
       fail([`sourceId: Template "${run.templateId}" does not declare Source "${String(sourceId)}"`]);
+      continue;
+    }
+    const resolved = await resolveWritableSource(ctx, run.instanceId, run.templateId, sourceId);
+    if ("error" in resolved) {
+      fail([`sourceId: ${resolved.error}`]);
       continue;
     }
 
@@ -78,6 +83,13 @@ export async function ingestSources(
     // An entry an earlier try of this execution chain already stored, resent.
     if (alreadyAccepted.has(key)) continue;
 
+    // A shared type is completed by the Enrichment Agent only (ADR-095): a
+    // writer still sending its own analysis back changes nothing.
+    if (id !== undefined && resolved.shared) {
+      accepted.push(key);
+      continue;
+    }
+
     if (id !== undefined) {
       // Enrichment phase (#533): complete the `processing` Source instead of appending.
       const completed = await completeSource(ctx, {
@@ -90,7 +102,7 @@ export async function ingestSources(
         marketing: common.marketing,
         raw: common.raw,
         analysis,
-      }, resolved.declaration.platform);
+      }, resolved.originPlatform);
       if (completed.ok) {
         accepted.push(key);
         ids.set(index, completed.id);
@@ -121,10 +133,11 @@ export async function ingestSources(
 
     // The same post, captured again (another day, another share link): one
     // Source per post and Agent, so it is not scored and routed twice. The
-    // older one stays, with its score and its Missions.
-    // An origin that is not a web page (a search keyword) has no key: it is
-    // matched as written.
-    const originKey = originKeyOf(common.origin, resolved.declaration.platform);
+    // older one stays, with its score and its Missions. A publication of a
+    // shared type is one Source for the whole Project, whoever brought it
+    // (ADR-095). An origin that is not a web page (a search keyword) has no
+    // key: it is matched as written.
+    const originKey = originKeyOf(common.origin, resolved.originPlatform);
     const samePost =
       originKey === undefined
         ? await ctx.db
@@ -133,12 +146,17 @@ export async function ingestSources(
               q.eq("instanceId", run.instanceId).eq("templateId", run.templateId).eq("origin", common.origin),
             )
             .first()
-        : await ctx.db
-            .query("sources")
-            .withIndex("by_instance_template_originKey", (q) =>
-              q.eq("instanceId", run.instanceId).eq("templateId", run.templateId).eq("originKey", originKey),
-            )
-            .first();
+        : resolved.shared
+          ? await ctx.db
+              .query("sources")
+              .withIndex("by_instance_originKey", (q) => q.eq("instanceId", run.instanceId).eq("originKey", originKey))
+              .first()
+          : await ctx.db
+              .query("sources")
+              .withIndex("by_instance_template_originKey", (q) =>
+                q.eq("instanceId", run.instanceId).eq("templateId", run.templateId).eq("originKey", originKey),
+              )
+              .first();
     if (samePost) {
       accepted.push(key);
       ids.set(index, samePost._id);
@@ -160,7 +178,7 @@ export async function ingestSources(
       marketing: common.marketing,
       raw: common.raw,
       analysis,
-    }, resolved.declaration.platform);
+    }, resolved.originPlatform);
     accepted.push(key);
     ids.set(index, insertedId);
   }
@@ -222,6 +240,24 @@ export async function ingestAndDecideOutcome(
   return { result, outcome: { ok: true, keepCursor: surplus > 0 || previous?.surplus === true } };
 }
 
+/** Whether the Source a handoff names, by position or by id, is of a shared type. */
+async function namesSharedSource(
+  ctx: MutationCtx,
+  instanceId: string,
+  sources: unknown[],
+  job: { sourcePosition?: number; sourceRef?: string },
+): Promise<boolean> {
+  let sourceId: unknown;
+  if (job.sourcePosition !== undefined) {
+    sourceId = (sources[job.sourcePosition] as { sourceId?: unknown } | null | undefined)?.sourceId;
+  } else {
+    const id = job.sourceRef ? ctx.db.normalizeId("sources", job.sourceRef) : null;
+    const stored = id ? await ctx.db.get(id) : null;
+    sourceId = stored?.instanceId === instanceId ? stored.sourceId : undefined;
+  }
+  return typeof sourceId === "string" && (await isSharedSource(ctx, instanceId, sourceId));
+}
+
 /**
  * An enrichment handoff (#568): the Sources of the result are ingested, and the
  * external job's `sourcePosition` is resolved to the id of the Source inserted
@@ -229,6 +265,9 @@ export async function ingestAndDecideOutcome(
  * polling engine links the job to, and `accepted`/`surplus` are what the
  * execution chain must remember. Otherwise the result is rejected like any
  * invalid one, the valid Sources being kept.
+ *
+ * A handoff naming a Source of a shared type is `ignored` (ADR-095): the
+ * Enrichment Agent analyses it, whatever the writer's Template still asks for.
  */
 export async function ingestHandoff(
   ctx: MutationCtx,
@@ -237,7 +276,7 @@ export async function ingestHandoff(
   sources: unknown[],
   job: { sourcePosition?: number; sourceRef?: string },
 ): Promise<
-  | { ok: true; sourceRef: string | undefined; accepted: string[]; surplus: boolean }
+  | { ok: true; ignored: boolean; sourceRef: string | undefined; accepted: string[]; surplus: boolean }
   | { ok: false; result: RunResult; outcome: SourceJobOutcome }
 > {
   const previous = await previousFeedback(ctx, run);
@@ -246,7 +285,8 @@ export async function ingestHandoff(
 
   let sourceRef = job.sourceRef;
   const position = job.sourcePosition;
-  if (position !== undefined) {
+  const ignored = await namesSharedSource(ctx, run.instanceId, sources, job);
+  if (position !== undefined && !ignored) {
     const linked = ids.get(position);
     if (linked) sourceRef = linked;
     else if (position >= sources.length) {
@@ -269,6 +309,7 @@ export async function ingestHandoff(
   if (errors.length > 0) return { ok: false, ...rejectSources(summary, ingestion) };
   return {
     ok: true,
+    ignored,
     sourceRef,
     accepted: ingestion.accepted,
     surplus: ingestion.surplus > 0 || previous?.surplus === true,

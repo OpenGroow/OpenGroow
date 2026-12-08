@@ -1,5 +1,7 @@
+// Reserved to the `@opengroow` scope. `source_enrichment` is not: anyone may publish an Enrichment Agent (ADR-095).
 const JOB_TYPE_NAMES = ["source_ingestion", "source_scoring", "strategic_review", "content_planning"] as const;
 type JobTypeName = string;
+const JOB_LIFECYCLES = ["discovery", "intelligence", "planning", "strategy"];
 
 export function isPlainObject(raw: unknown): raw is Record<string, unknown> {
   return !!raw && typeof raw === "object" && !Array.isArray(raw);
@@ -23,7 +25,8 @@ export function validateJobTypeDeclarations(
   if (!Array.isArray(manifest.jobTypes)) return "'jobTypes' must be an array";
 
   const sourceTypes = new Set(
-    (Array.isArray(manifest.sources) ? manifest.sources : [])
+    [manifest.sources, manifest.sharedSources]
+      .flatMap((list): unknown[] => (Array.isArray(list) ? list : []))
       .filter(isPlainObject)
       .map((source) => source.type)
       .filter(isNonEmptyString),
@@ -37,6 +40,10 @@ export function validateJobTypeDeclarations(
     if (seen.has(type)) return `jobTypes contains duplicate Job type ${JSON.stringify(type)} — every Job type must be unique`;
     seen.add(type);
 
+    if (raw.lifecycle !== undefined && !JOB_LIFECYCLES.includes(raw.lifecycle as string)) {
+      return `jobTypes[${JSON.stringify(type)}].lifecycle must be one of ${JOB_LIFECYCLES.join(", ")}`;
+    }
+
     const sourceTypesValue = raw.sourceTypes;
     if (type === "source_ingestion") {
       if (!Array.isArray(sourceTypesValue) || sourceTypesValue.length === 0 || !sourceTypesValue.every(isNonEmptyString)) {
@@ -49,7 +56,7 @@ export function validateJobTypeDeclarations(
         }
         referenced.add(sourceType);
         if (!sourceTypes.has(sourceType)) {
-          return `jobTypes[${JSON.stringify(type)}].sourceTypes references unknown Source type ${JSON.stringify(sourceType)} — declare it in sources`;
+          return `jobTypes[${JSON.stringify(type)}].sourceTypes references unknown Source type ${JSON.stringify(sourceType)} — declare it in sources or sharedSources`;
         }
       }
     } else if (sourceTypesValue !== undefined) {

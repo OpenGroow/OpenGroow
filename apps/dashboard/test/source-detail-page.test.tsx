@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { act } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deriveSourcePipelineState, SourceDetailContent } from "../src/components/source-detail-page";
@@ -89,6 +90,11 @@ describe("SourceDetailContent", () => {
     expect(text()).toContain("running shoes trend");
     const chips = Array.from(document.querySelectorAll("[data-chip]")).map((c) => c.textContent);
     expect(chips).toEqual(["running", "shoes"]);
+  });
+
+  it("shows the Source processing failure reason", async () => {
+    await render({ source: makeSource({ status: "failed", ingestionError: "The publication is private or deleted." }), analysisSchema: null });
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("The publication is private or deleted.");
   });
 
   it("renders scoring only when OpenGroow computed some", async () => {
@@ -246,6 +252,19 @@ describe("SourceDetailContent", () => {
       button!.click();
     });
     expect(retryMock).toHaveBeenCalledWith({ sourceId: "src-1" });
+  });
+
+  it("says why a retry is refused", async () => {
+    retryMock.mockRejectedValue(new ConvexError("Activate an Enrichment Agent first."));
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    await render({ source: makeSource({ status: "failed", ingestionError: "Provider unavailable" }), analysisSchema: null });
+    expect(document.querySelector("[role='alert']")?.textContent).toBe("Provider unavailable");
+    const button = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Retry");
+    await act(async () => {
+      button!.click();
+    });
+    expect(alert).toHaveBeenCalledWith("Activate an Enrichment Agent first.");
+    alert.mockRestore();
   });
 
   describe("no production", () => {

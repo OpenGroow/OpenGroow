@@ -24,6 +24,7 @@ const JOB_DISPLAY_ORDER: Record<string, number> = {
   source_scoring: 1,
   strategic_review: 2,
   content_planning: 3,
+  source_enrichment: 4,
 };
 
 // The tick that runs each Job type. A Job type absent from here has no runner: the sync creates no Job for it, even
@@ -31,6 +32,7 @@ const JOB_DISPLAY_ORDER: Record<string, number> = {
 const JOB_RUNNERS = {
   source_ingestion: internal.source_jobs.tick,
   source_scoring: internal.score_jobs.tick,
+  source_enrichment: internal.source_enrichment_jobs.tick,
   [STRATEGIC_REVIEW_JOB_TYPE]: internal.strategic_review_jobs.tick,
   [CONTENT_PLANNING_JOB_TYPE]: internal.content_planning_jobs.tick,
 } as const;
@@ -64,6 +66,7 @@ function jobLabel(type: Doc<"jobs">["type"]): string {
   switch (type) {
     case "source_ingestion": return "Social source ingestion";
     case "source_scoring": return "Source scoring";
+    case "source_enrichment": return "Source enrichment";
     case "strategic_review": return "Strategic review";
     case "content_planning": return "Content planning";
     default: return type;
@@ -204,6 +207,12 @@ export const listByInstance = query({
       for (const row of rows) jobs.set(row._id, row);
     }
 
+    // The lifecycle is read from the installed Template version, one resolution per Template.
+    const registry = getTemplateRegistry(ctx);
+    const templateIds = [...new Set([...jobs.values()].map((job) => job.templateId))];
+    const templates = new Map(await Promise.all(templateIds.map(async (templateId) =>
+      [templateId, await registry.resolve(args.instanceId, templateId)] as const)));
+
     return await Promise.all([...jobs.values()]
       .sort(compareJobsForDisplay)
       .map(async (job) => {
@@ -217,6 +226,7 @@ export const listByInstance = query({
           _id: job._id,
           type: job.type,
           jobType: job.type,
+          lifecycle: templates.get(job.templateId)?.manifest.jobTypes?.find((declaration) => declaration.type === job.type)?.lifecycle,
           label: jobLabel(job.type),
           agentName: jobLabel(job.type),
           templateId: job.templateId,
@@ -230,6 +240,7 @@ export const listByInstance = query({
           minute: job.minute,
           timezone: job.timezone,
           nextRunAt: job.nextRunAt,
+          createdAt: job.createdAt,
           lastRunAt: job.lastRunAt,
           lastOutcome: job.lastOutcome,
           lastSummary: job.lastSummary,

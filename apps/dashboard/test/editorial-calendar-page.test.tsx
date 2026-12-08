@@ -10,7 +10,7 @@ import { EditorialCalendarContent } from "../src/components/editorial-calendar-p
 
 const useQueryMock = vi.fn();
 vi.mock("convex/react", () => ({ useQuery: (...args: unknown[]) => useQueryMock(...args) }));
-vi.mock("@convex/_generated/api", () => ({ api: { editorial_calendar: { range: "editorial_calendar.range" } } }));
+vi.mock("@convex/_generated/api", () => ({ api: { editorial_calendar: { range: "editorial_calendar.range" }, project_templates: { listForProject: "project_templates.listForProject" }, template_images: { agentImages: "template_images.agentImages" } } }));
 
 vi.mock("../src/components/platform-logo", () => ({ PlatformLogo: ({ service }: { service: string }) => <span data-logo={service} /> }));
 
@@ -38,7 +38,7 @@ describe("EditorialCalendarContent", () => {
   });
 
   async function render(items: unknown[] | undefined, truncated = false) {
-    useQueryMock.mockImplementation((_key: string, args: { from: string; to: string }) => (items === undefined ? undefined : { items: items.filter((i) => (i as { plannedAt: string }).plannedAt >= args.from && (i as { plannedAt: string }).plannedAt <= args.to), truncated }));
+    useQueryMock.mockImplementation((key: string, args: { from: string; to: string }) => (key === "project_templates.listForProject" ? [{ id: "producer", name: "Producer Agent" }] : key === "template_images.agentImages" ? { producer: "data:image/png;base64,AA==" } : items === undefined ? undefined : { items: items.filter((i) => (i as { plannedAt: string }).plannedAt >= args.from && (i as { plannedAt: string }).plannedAt <= args.to), truncated }));
     await act(async () => root.render(<EditorialCalendarContent instanceId="instance-1" />));
   }
   const text = () => document.body.textContent ?? "";
@@ -88,6 +88,20 @@ describe("EditorialCalendarContent", () => {
     expect(chip.getAttribute("aria-pressed")).toBe("false");
     await click(chip);
     expect(chip.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows the image of the producing Agent on its chip, and none when the Agent is unknown", async () => {
+    await render([item({ templateId: "producer" }), item({ _id: "pc-2", plannedAt: "2030-03-07", templateId: "gone" })]);
+    const agent = document.querySelector("[data-day='2030-03-06'] [data-content-agent]");
+    expect(agent?.getAttribute("title")).toBe("Producer Agent");
+    expect(agent?.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    expect(document.querySelector("[data-day='2030-03-07'] [data-content-agent]")).toBeNull();
+  });
+
+  it("shows the image of the producing Agent in list view", async () => {
+    await render([item({ templateId: "producer" })]);
+    await click(button("List"));
+    expect(document.querySelector("li[data-content='pc-1'] [data-content-agent] img")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
   });
 
   it("falls back to the raw target key when the query carries no resolved targets", async () => {

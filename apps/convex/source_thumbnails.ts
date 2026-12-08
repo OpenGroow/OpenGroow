@@ -3,7 +3,7 @@ import { internal } from "./_generated/api.js";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import type { Id } from "./_generated/dataModel.js";
 import { internalAction, internalMutation, internalQuery, mutation } from "./_generated/server.js";
-import { declaredPlatformOf, isHttpsOn } from "./source_platform.js";
+import { CRAWLER_USER_AGENT, declaredPlatformOf, isHttpsOn } from "./source_platform.js";
 import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
 
 // A Source's thumbnail is the image of its public page. Which pages and which
@@ -17,7 +17,6 @@ import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
 // Platforms serve their link-preview metadata to this crawler UA.
-const CRAWLER_USER_AGENT = "facebookexternalhit/1.1";
 /** At most this many Sources are scheduled by one `request` call. */
 export const MAX_REQUESTED = 20;
 

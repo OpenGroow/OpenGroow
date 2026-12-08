@@ -1,8 +1,9 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server.js";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
 import { buildRuntimeResultEventId } from "@opengroow/protocol";
 import { getRunMission } from "./runs.js";
-import { runParent } from "./run_parent.js";
+import { runParent, type RunParent } from "./run_parent.js";
+import { SOURCE_ENRICHMENT_JOB_TYPE } from "./enrichment_agent.js";
 import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import type { Id } from "./_generated/dataModel.js";
 
@@ -81,6 +82,11 @@ export const loadDispatchInputs = internalQuery({
   },
 });
 
+/** The type of the Job a Run is an execution of: what decides how its result is read. */
+async function jobTypeOf(ctx: QueryCtx, parent: RunParent): Promise<string | undefined> {
+  return parent.kind === "job" ? (await ctx.db.get(parent.jobId))?.type : undefined;
+}
+
 export const listRunsToReconcile = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -101,19 +107,19 @@ export const listRunsToReconcile = internalQuery({
         // Mission type belongs to the Mission, not to the optional external
         // job pointer. The dispatcher needs it for per-Mission-type watchdogs.
         const mission = await getRunMission(ctx, r);
+        const jobType = await jobTypeOf(ctx, runParent(r));
         return {
           _id: r._id,
           status: r.status,
           instanceId: r.instanceId,
           templateId: r.templateId,
           parent: runParent(r),
-          sourceIngestion: ((r as typeof r & { jobId?: Id<"jobs"> }).jobId !== undefined)
-            && (await ctx.db.get((r as typeof r & { jobId?: Id<"jobs"> }).jobId!))?.type === "source_ingestion",
-          sourceScoring: ((r as typeof r & { jobId?: Id<"jobs"> }).jobId !== undefined)
-            && (await ctx.db.get((r as typeof r & { jobId?: Id<"jobs"> }).jobId!))?.type === "source_scoring",
+          sourceIngestion: jobType === "source_ingestion",
+          sourceScoring: jobType === "source_scoring",
           strategicReview: r.strategicReview !== undefined,
           contentPlanning: r.contentPlanning !== undefined,
           recipeGeneration: "recipeGeneration" in r && r.recipeGeneration !== undefined,
+          sourceEnrichment: jobType === SOURCE_ENRICHMENT_JOB_TYPE,
           ownerId: r.ownerId,
           dispatchedAt: r.dispatchedAt,
           dispatchCommandId: r.dispatchCommandId,
@@ -208,16 +214,16 @@ export const loadReconcileState = internalQuery({
       }
     }
 
+    const jobType = await jobTypeOf(ctx, runParent(run));
     return {
       runId: run._id,
       parent: runParent(run),
-      sourceIngestion: ((run as typeof run & { jobId?: Id<"jobs"> }).jobId !== undefined)
-        && (await ctx.db.get((run as typeof run & { jobId?: Id<"jobs"> }).jobId!))?.type === "source_ingestion",
-      sourceScoring: ((run as typeof run & { jobId?: Id<"jobs"> }).jobId !== undefined)
-        && (await ctx.db.get((run as typeof run & { jobId?: Id<"jobs"> }).jobId!))?.type === "source_scoring",
+      sourceIngestion: jobType === "source_ingestion",
+      sourceScoring: jobType === "source_scoring",
       strategicReview: run.strategicReview !== undefined,
       contentPlanning: run.contentPlanning !== undefined,
       recipeGeneration: "recipeGeneration" in run && run.recipeGeneration !== undefined,
+      sourceEnrichment: jobType === SOURCE_ENRICHMENT_JOB_TYPE,
       instanceId: run.instanceId,
       missionType: mission?.type ?? "",
       workspaceKey,

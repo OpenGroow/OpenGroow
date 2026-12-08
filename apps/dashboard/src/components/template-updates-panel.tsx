@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { refusalMessage } from "@/src/lib/convex-error";
 
 export type UpdateOffer = FunctionReturnType<typeof api.project_templates.updates>[number];
 type Section = { title: string; items: string[]; warning?: boolean };
@@ -79,7 +80,7 @@ export function TemplateUpdateReviewDialog({
       await applyUpdate({ projectId, templateId: reviewing.templateId, version: reviewing.availableVersion });
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The update could not be applied");
+      setError(refusalMessage(err, "The update could not be applied"));
     } finally {
       setPending(false);
     }

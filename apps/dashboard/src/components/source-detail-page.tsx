@@ -8,7 +8,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { CalendarDays, Link2, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { refusalMessage } from "@/src/lib/convex-error";
 import { sourceScore } from "@/src/lib/source-score";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
@@ -54,7 +54,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
     try {
       await retry({ sourceId: sourceId as Id<"sources"> });
     } catch (error: unknown) {
-      window.alert(extractConvexErrorMessage(error, "Failed to retry the Source."));
+      window.alert(refusalMessage(error, "Failed to retry the Source."));
     }
   }
 
@@ -133,6 +133,8 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
           ) : null}
         </p>
       </header>
+
+      {source.ingestionError ? <p role="alert" className="m-0 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{source.ingestionError}</p> : null}
 
       <SourcePipelineStepper state={pipeline} />
 

@@ -140,6 +140,10 @@ async function activateAgent(
     }
     const { servers: mcpServers, activationUrls } = resolveMcpServers(template);
 
+    // Refused before the Agent record is written, so no errored Agent is left behind (ADR-095).
+    const conflict: string | null = await ctx.runQuery(internal.project_agents.enrichmentConflict, { instanceId, templateId });
+    if (conflict) return { status: "error", errorMessage: conflict };
+
     if (newAgentOnly) {
       if (!(await ctx.runMutation(claimNewProjectAgentMutation, { instanceId, templateId }))) {
         return alreadyAddedError(templateId);

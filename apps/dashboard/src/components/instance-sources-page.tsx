@@ -3,11 +3,14 @@
 import { useUrlTab } from "@/src/lib/use-url-tab";
 import { use, useState } from "react";
 import Link from "next/link";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { refusalMessage } from "@/src/lib/convex-error";
+import { useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
-import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, LoaderCircle, Trash2 } from "lucide-react";
+import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, Plus, Trash2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -85,6 +88,7 @@ function stageOf(source: SourceRow): string {
 }
 
 export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
+  const [addSourceOpen, setAddSourceOpen] = useState(false);
   const [stage, setStage] = useState("all");
   const [agent, setAgent] = useState("all");
   const [search, setSearch] = useState("");
@@ -135,7 +139,11 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
 
   return (
     <div className="grid gap-8">
-      <PageHeader title="Sources" description="What your agents spotted out there: social posts, keywords and other signals, scored for inspiration." />
+      <PageHeader
+        title="Sources"
+        description="What your agents spotted out there: social posts, keywords and other signals, scored for inspiration."
+        action={<Button type="button" onClick={() => setAddSourceOpen(true)}><Plus className="size-4" />Add source</Button>}
+      />
 
       {status === "LoadingFirstPage" ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
@@ -147,7 +155,7 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
               and the first tile says "Loaded" while more pages remain. */}
           <section aria-label="Source counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <StatTile icon={Layers} label={totals || !hasMore ? "Total sources" : "Loaded sources"} value={shown(totals?.total, sources.length)} tone="visual" />
-            <StatTile icon={LoaderCircle} label="Processing" value={shown(totals?.processing, count((s) => s.status === "processing"))} tone="research" />
+            <StatTile icon={RotateCw} label="Processing" value={shown(totals?.processing, count((s) => s.status === "processing"))} tone="research" />
             <StatTile icon={CircleCheck} label="Ready" value={shown(totals?.ready, count((s) => s.status === "ready"))} tone="engagement" />
             <StatTile icon={CircleX} label="Failed" value={shown(totals?.failed, count((s) => s.status === "failed"))} tone="error" />
             <StatTile icon={Ban} label="Unavailable" value={shown(totals?.unavailable, count((s) => s.status === "unavailable"))} />
@@ -242,7 +250,76 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
       )}
 
       <DeleteSourcesDialog selection={selection} />
+      <AddSourceDialog instanceId={instanceId} open={addSourceOpen} onOpenChange={setAddSourceOpen} />
     </div>
+  );
+}
+
+function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const submitLink = useAction(api.manual_source_link_node.submitLink);
+  const [url, setUrl] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [existingSourceId, setExistingSourceId] = useState<string | null>(null);
+
+  function changeOpen(next: boolean) {
+    onOpenChange(next);
+    if (!next) {
+      setError(null);
+      setExistingSourceId(null);
+    }
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setExistingSourceId(null);
+    setSubmitting(true);
+    try {
+      const submission = await submitLink({ instanceId, url: url.trim() });
+      if (submission.duplicate) {
+        setExistingSourceId(submission.sourceId);
+        return;
+      }
+      changeOpen(false);
+      setUrl("");
+    } catch (reason) {
+      setError(refusalMessage(reason, "Could not add this Source."));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogContent>
+        <form onSubmit={submit}>
+          <DialogHeader>
+            <DialogTitle>Add source</DialogTitle>
+            <DialogDescription>Paste the URL of a publication.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2 py-4">
+            <Label htmlFor="manual-source-url">Publication URL</Label>
+            <Input
+              id="manual-source-url"
+              type="url"
+              required
+              autoFocus
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="https://…"
+              aria-invalid={Boolean(error)}
+            />
+            {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
+            {existingSourceId ? <p role="status" className="m-0 text-sm">This publication is already in your Project. <Link className="underline" href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(existingSourceId)}`}>View existing Source</Link>.</p> : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => changeOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={submitting}>Add source</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

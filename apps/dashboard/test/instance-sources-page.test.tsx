@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { act } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstanceSourcesContent } from "../src/components/instance-sources-page";
@@ -14,17 +15,20 @@ if (!("PointerEvent" in window)) Object.defineProperty(window, "PointerEvent", {
 const useQueryMock = vi.fn();
 const usePaginatedQueryMock = vi.fn();
 const removeManyMock = vi.fn();
+const submitManualSourceMock = vi.fn();
 
 vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   usePaginatedQuery: (...args: unknown[]) => usePaginatedQueryMock(...args),
+  useAction: () => submitManualSourceMock,
   useMutation: () => removeManyMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    sources: { listByInstance: "sources.listByInstance", listFamilies: "sources.listFamilies", removeMany: "sources.removeMany", counts: "sources.counts" },
+    manual_source_link_node: { submitLink: "manual_source_link_node.submitLink" },
+    sources: { listByInstance: "sources.listByInstance", listFamilies: "sources.listFamilies", removeMany: "sources.removeMany", counts: "sources.counts", submitManualUrl: "manual_source_intake.submitManualUrl" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
   },
@@ -37,6 +41,7 @@ const PLATFORMS = [
   { templateId: "@opengroow/seo", sourceId: "no-logo-post", name: "Reddit" },
   { templateId: "@opengroow/seo", sourceId: "instagram-reel", name: "Instagram", icon: INSTAGRAM_ICON, mediaLabels: { video: "Reel" } },
   { templateId: "@opengroow/seo", sourceId: "tiktok-post", name: "TikTok", icon: TIKTOK_ICON, mediaLabels: { video: "video" } },
+  { templateId: "@opengroow/source", sourceId: "shared-post", name: "Instagram", icon: INSTAGRAM_ICON, shared: true },
 ];
 
 function makeSource(overrides: Partial<Record<string, unknown>> = {}) {
@@ -67,6 +72,7 @@ describe("InstanceSourcesContent", () => {
     usePaginatedQueryMock.mockReset();
     loadMore.mockReset();
     removeManyMock.mockReset().mockResolvedValue({ removed: 0 });
+    submitManualSourceMock.mockReset().mockResolvedValue({ sourceId: "src-new", duplicate: false });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -99,6 +105,81 @@ describe("InstanceSourcesContent", () => {
     expect(document.body.textContent).toContain("Loading");
     await render([]);
     expect(document.body.textContent).toContain("No Sources yet");
+  });
+
+  it("says what to activate when no Enrichment Agent is active, and keeps the URL", async () => {
+    submitManualSourceMock.mockRejectedValue(new ConvexError("Activate an Enrichment Agent first: in this Project's Templates."));
+    await render([]);
+    const addButton = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => addButton.click());
+    const dialog = document.querySelector("[role='dialog']")!;
+    const input = dialog.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => submit.click());
+    expect(dialog.querySelector("[role='alert']")?.textContent).toBe("Activate an Enrichment Agent first: in this Project's Templates.");
+    expect(input.value).toBe("https://www.instagram.com/reel/ExamplePost123/");
+  });
+
+  it("opens the Add source modal and submits one publication URL", async () => {
+    await render([]);
+    const addButton = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    expect(addButton).toBeTruthy();
+    await act(async () => { addButton.click(); });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const input = dialog.querySelector("input[type=url]") as HTMLInputElement;
+    expect(input.required).toBe(true);
+    expect(dialog.textContent).toContain("Publication URL");
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => { submit.click(); });
+    expect(submitManualSourceMock).toHaveBeenCalledWith({ instanceId: "instance-1", url: "https://www.instagram.com/reel/ExamplePost123/" });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("links to the existing Source when the submitted publication is a duplicate", async () => {
+    submitManualSourceMock.mockResolvedValue({ sourceId: "src-existing", duplicate: true });
+    await render([]);
+    const addButton = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => { addButton.click(); });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const input = dialog.querySelector("input[type=url]") as HTMLInputElement;
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Add source")!;
+    await act(async () => { submit.click(); });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("already in your Project");
+    expect(document.querySelector('[role="dialog"] a')?.getAttribute("href")).toBe("/projects/instance-1/sources/src-existing");
+  });
+
+  it("forgets the duplicate message when the dialog is cancelled", async () => {
+    submitManualSourceMock.mockResolvedValue({ sourceId: "src-existing", duplicate: true });
+    await render([]);
+    const button = (root: ParentNode, label: string) => Array.from(root.querySelectorAll("button")).find((b) => b.textContent?.trim() === label)!;
+    const open = button(document, "Add source");
+    await act(async () => { open.click(); });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const input = dialog.querySelector("input[type=url]") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://www.instagram.com/reel/ExamplePost123/");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { button(dialog, "Add source").click(); });
+    expect(dialog.textContent).toContain("already in your Project");
+
+    await act(async () => { button(dialog, "Cancel").click(); });
+    await act(async () => { open.click(); });
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("already in your Project");
   });
 
   it("lists title, origin label, family, observed date and status with a detail link", async () => {
@@ -150,6 +231,11 @@ describe("InstanceSourcesContent", () => {
     const badge = document.querySelector("ul li [title='TikTok video']")!;
     expect(badge.querySelector("img")!.getAttribute("src")).toBe(TIKTOK_ICON);
     expect(badge.querySelectorAll("svg")).toHaveLength(1);
+  });
+
+  it("shows a shared Source type's platform on a Source another Template wrote", async () => {
+    await render([makeSource({ templateId: "@opengroow/writer", sourceId: "shared-post", analysis: { creativeFeatures: { mediaType: "image" } } })]);
+    expect(document.querySelector("ul li [title='Instagram image'] img")!.getAttribute("src")).toBe(INSTAGRAM_ICON);
   });
 
   it("names a platform that ships no logo, so the badge still says where the Source comes from", async () => {

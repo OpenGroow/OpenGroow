@@ -684,10 +684,24 @@ export type SourceDeclaration = {
   analysisSchema: Record<string, unknown>;
 };
 
+/**
+ * A Source type this Template writes without declaring it (ADR-095): its
+ * label, family, analysis schema and platform are the Source Agent Template's.
+ * Only the instructions to ingest it are the writer's own.
+ */
+export type SharedSourceDeclaration = {
+  type: string;
+  /** Safe relative .md path, materialized like `SourceDeclaration.agentsMd`. */
+  agentsMd: string;
+};
+
 /** Job capabilities are open-ended. Platform code gives special handling to
  * known types, but an Agent Template may declare its own recurring Job type
  * without requiring a Convex schema release. */
 export type JobTypeName = string;
+
+/** The steps of the marketing cycle, in cycle order. */
+export type JobLifecycle = "discovery" | "intelligence" | "planning" | "strategy";
 
 /** An executable, recurring capability declared by an Agent Template. */
 export type JobTypeDeclaration = {
@@ -696,6 +710,8 @@ export type JobTypeDeclaration = {
   agentsMd?: string;
   /** Source declarations handled by the source_ingestion Job. */
   sourceTypes?: string[];
+  /** The marketing cycle step the Job belongs to; the dashboard groups Jobs by it. */
+  lifecycle?: JobLifecycle;
 };
 
 export type AgentManifest = {
@@ -783,6 +799,8 @@ export type AgentManifest = {
    * and refresh.
    */
   sources?: SourceDeclaration[];
+  /** Source types of the Source Agent that this Template also writes (ADR-095). */
+  sharedSources?: SharedSourceDeclaration[];
   /** Explicit recurring Job capabilities provisioned for this Template. */
   jobTypes?: JobTypeDeclaration[];
   /**

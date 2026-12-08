@@ -32,9 +32,10 @@ import {
   runMaxMsFromSessionBudget,
 } from "./mission_dispatcher/session_budget.js";
 import { errorMessage } from "./mission_dispatcher/error_message.js";
+import { sharedTypesOf, writableSourcesOf } from "./source_enrichment.js";
 import { jobRunFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
 import { buildSourceJobRunFile } from "./source_jobs/source_job_context.js";
-import { pollSourceEnrichmentRun } from "./source_jobs/enrichment_poll_node.js";
+import { pollEnrichmentJobRun, pollSourceEnrichmentRun } from "./source_jobs/enrichment_poll_node.js";
 import { buildSourceScoringRunFile } from "./source_scoring.js";
 import { buildStrategicReviewRunFile } from "./strategic_review_jobs.js";
 import { buildContentPlanningRunFile } from "./content_planning_dispatch.js";
@@ -130,13 +131,13 @@ export const pollExternalJobs = internalAction({
       if (r.status !== "awaiting_job") continue;
       const maxMs = await computeRunMaxMs(registry, r.instanceId, r.templateId, r.missionType, r.missionPayload);
       const opts = { timedOut: isTimedOut(r.dispatchedAt, maxMs), maxMs };
-      // A Source ingestion Job execution's handoff is an enrichment of a Source (#533):
-      // same polling engine, different meaning for a terminal state.
-      // A Recipe Generation never hands off to an External Job.
+      // A Standalone Run hands off no external job.
       if (r.parent.kind === "standalone") continue;
       const isSourceIngestion = r.parent.kind === "job"
         && await ctx.runQuery(internal.source_jobs.isSourceIngestionRun, { runId: r._id });
       if (isSourceIngestion) await pollSourceEnrichmentRun(ctx, r, opts);
+      else if (r.parent.kind === "job"
+        && await ctx.runQuery(internal.source_enrichment_jobs.isSourceEnrichmentRun, { runId: r._id })) await pollEnrichmentJobRun(ctx, r, opts);
       else if (r.parent.kind === "job"
         && (await ctx.runQuery(internal.score_jobs.isSourceScoringRun, { runId: r._id })
           || await ctx.runQuery(internal.strategic_review_jobs.isStrategicReviewRun, { runId: r._id })
@@ -228,6 +229,7 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       strategicReview: state.strategicReview === true,
       contentPlanning: state.contentPlanning === true,
       recipeGeneration: state.recipeGeneration === true,
+      sourceEnrichment: state.sourceEnrichment === true,
       runId: state.runId,
       missionType: state.missionType,
       blockerCodes: await resolveMissionTypeBlockerCodes(
@@ -380,6 +382,15 @@ export const dispatchPendingRuns = internalAction({
       if (claimed.parent.kind === "job"
         && await ctx.runQuery(internal.source_jobs.isSourceIngestionRun, { runId: claimed.runId })) {
         if (await dispatchSourceJobRun(ctx, claimed.runId, claimed.parent)) continue;
+      }
+
+      if (claimed.parent.kind === "job"
+        && await ctx.runQuery(internal.source_enrichment_jobs.isSourceEnrichmentRun, { runId: claimed.runId })) {
+        const inputs = await ctx.runQuery(internal.source_enrichment_jobs.loadDispatchInputs, { runId: claimed.runId });
+        if (!(await dispatchJobRun(ctx, claimed.runId, claimed.parent, inputs, (loaded) => loaded.runFile))) {
+          await ctx.runMutation(internal.runs.markFailed, { runId: claimed.runId, code: "dispatch_inputs_missing", message: "The Enrichment Agent or the Source is no longer available." });
+        }
+        continue;
       }
 
       if (claimed.parent.kind === "job"
@@ -668,10 +679,11 @@ async function dispatchSourceJobRun(
   if (!inputs) return false;
   try {
     const template = await getTemplateRegistry(ctx).resolve(inputs.instanceId, inputs.templateId);
-    const declarations = template?.manifest.sources ?? [];
+    const declarations = await writableSourcesOf(ctx, inputs.instanceId, template);
     const runMd = buildSourceJobRunFile({
       templateId: inputs.templateId,
       declarations,
+      sharedTypes: [...(await sharedTypesOf(ctx, inputs.instanceId))],
       batchRunIds: inputs.batch.runIds,
       batchRunMissionIds: inputs.batch.runMissionIds,
       retrySources: inputs.batch.retrySources,

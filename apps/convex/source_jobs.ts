@@ -7,7 +7,7 @@ import { frequencyV } from "./validators.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
 import { listMissionRunsCompletedBetween } from "./runs.js";
-import { templateHasEnrichment } from "./source_enrichment.js";
+import { isSharedSource, sharedTypesOf, templateHasEnrichment } from "./source_enrichment.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
@@ -237,17 +237,29 @@ async function insertExecutionRun(
 /**
  * The Agent's Sources still `processing` whose Template declares an enrichment:
  * written, and waiting for their external job to be handed off. Includes Sources
- * put back to `processing` by a manual retry.
+ * put back to `processing` by a manual retry. Never a shared type, which waits
+ * for the Enrichment Agent (ADR-095), however many of them are waiting.
  */
 async function listAwaitingEnrichment(ctx: QueryCtx, instanceId: string, templateId: string) {
-  const processing = await ctx.db
-    .query("sources")
-    .withIndex("by_instance_template_status", (q) =>
-      q.eq("instanceId", instanceId).eq("templateId", templateId).eq("status", "processing"),
-    )
-    .take(AWAITING_ENRICHMENT_LIMIT);
   const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
-  return processing.filter((s) => templateHasEnrichment(template, s.sourceId));
+  const shared = await sharedTypesOf(ctx, instanceId);
+  const own = new Set(
+    Object.keys(template?.manifest.externalJobsBySource ?? {}).filter(
+      (sourceId) => !shared.has(sourceId) && templateHasEnrichment(template, sourceId),
+    ),
+  );
+  // Read per type, so the rows of other types never hide one.
+  const awaiting = await Promise.all(
+    [...own].map((sourceId) =>
+      ctx.db
+        .query("sources")
+        .withIndex("by_instance_template_status_type", (q) =>
+          q.eq("instanceId", instanceId).eq("templateId", templateId).eq("status", "processing").eq("sourceId", sourceId),
+        )
+        .take(AWAITING_ENRICHMENT_LIMIT),
+    ),
+  );
+  return awaiting.flat().sort((a, b) => a._creationTime - b._creationTime).slice(0, AWAITING_ENRICHMENT_LIMIT);
 }
 
 /**
@@ -534,11 +546,10 @@ export const resumeAfterEnrichment = internalMutation({
     const run = await ctx.db.get(args.runId);
     // A Stop or a timeout may have ended the Run since it was polled.
     if (!run) return null;
+    const { outcome } = args;
     const jobRun = run as typeof run & { jobId?: Id<"jobs"> };
     if (run.status !== "awaiting_job" || !jobRun.jobId) return null;
     const now = Date.now();
-    const { outcome } = args;
-
     // What the handoff stored (accepted entries, Sources left over the cap, #568)
     // must survive into the resumed execution.
     const carried = feedbackOf(run.intermediateResult);
@@ -561,8 +572,11 @@ export const resumeAfterEnrichment = internalMutation({
     let mustContinue = outcome.kind === "completed";
     if (outcome.kind === "failed") {
       const source = await ctx.db.get(args.sourceRef);
-      // Only a Source still awaiting its enrichment: never reopen a completed one.
-      if (source?.status === "processing") await ctx.db.patch(args.sourceRef, { status: outcome.sourceStatus });
+      // Only a Source still awaiting its enrichment: never reopen a completed
+      // one, nor settle one the Enrichment Agent now analyses (ADR-095).
+      if (source?.status === "processing" && !(await isSharedSource(ctx, run.instanceId, source.sourceId))) {
+        await ctx.db.patch(args.sourceRef, { status: outcome.sourceStatus });
+      }
       mustContinue = (await listAwaitingEnrichment(ctx, run.instanceId, run.templateId)).length > 0;
     }
 
@@ -610,11 +624,13 @@ export const loadDispatchInputs = internalQuery({
       .unique();
     if (!agent?.workspaceKey) return null;
 
+    // A Source flagged before its type became shared is the Enrichment Agent's now.
+    const shared = await sharedTypesOf(ctx, run.instanceId);
     const retrySources = (
       await Promise.all(
         job.inFlightBatch.retrySourceIds.map(async (id) => {
           const source = await ctx.db.get(id);
-          return source ? { id, sourceId: source.sourceId } : null;
+          return source && !shared.has(source.sourceId) ? { id, sourceId: source.sourceId } : null;
         }),
       )
     ).filter((s) => s !== null);

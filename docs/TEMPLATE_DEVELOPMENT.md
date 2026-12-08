@@ -94,6 +94,92 @@ mcpServers:
 - OpenGroow derives the URL from the deployment (`CONVEX_SITE_URL`, so it follows the published Convex site port) and generates the Agent token at each activation. The token only works while the Agent has a Run `running`, only for its own Project, and only for the declared tools. It never reaches the model.
 - Tools: `list_mission_types` (the Mission types the Project can activate, with descriptions, `contentType` (the nature of the content: video, image, carousel, article, or null when the type declares no publishing and cannot be planned), `platforms`, `sourceRequired` and `creative`; `list_production_recipes` also carries `contentType` and `sourceRequired`, and each recipe its `origin` (`bundled` or `custom`); `kind` only ever means creative or operational), `get_analytics_summary` (`days?` or `from?`/`to?`, `platform?`: Publications aggregated by adapter, platform, format and Mission type; `groupBy?` `recipe` with `recipeId?` groups them by Production Recipe instead, through each Mission's Recipe Snapshot, with `unattributed`, `scanLimited` and `partial`), `list_publications` (`days?` or `from?`/`to?`, `platform?`, `recipeId?`, `limit?`: each Publication with its Run, age, attribution (recipe, version, or `unattributed`), latest measurements and a status `data`, `no_data` or `unavailable`; `truncated`, `partial` and `unattributed` say what was cut or missed), `list_recent_missions` (`limit?`: Missions with status and outcome), `get_brand_core` and `list_production_recipes` (`days?`: the Project's Production Recipes with their Recipe usage by step, over the lifetime and the period, including recipes never published; `neverUsedEver` and `neverPublishedEver` are absent when the read was incomplete, `partial` and `truncated` say so) `list_sources` (`status?`, `produced?`, `limit?`: Sources with Replication Score and sub-scores, summary, Creative Family, selected and produced flags; not selected or produced first), `list_planned_contents` (`from?`/`to?` as `YYYY-MM-DD`, at most 92 days, `status?`, `limit?`: the editorial calendar, each entry with its `contentType`) `list_generation_sources` (`produced?`, `minReplicationScore?`, `sort?` `recent` or `score`, `limit?` max 25, `cursor?`), `get_source` and `get_production_recipe` (Recipe Generation, ADR-087, ADR-088: `list_generation_sources` and `get_source` work only while a generation runs for the Agent and read only the ready, non-excluded Sources the owner gave it; `list_sources` is refused then; `list_mission_types` also carries `creative`) and `get_strategic_memory` (the latest Strategic Memory with its period, references and date, or `exists: false`; never the Performance Report). The catalog is `apps/convex/internal_mcp/catalog.ts`; to add a tool, add its name to `INTERNAL_MCP_TOOL_NAMES` (`packages/agent-templates/src/internal-mcp.ts`) and its definition to the catalog.
 
+## Shared Source types: social publications (ADR-095)
+
+The Source types the Source Agent Template declares in `sources` exist in every Project. Another Template writes them by naming them in `sharedSources`, with only its own ingestion instructions:
+
+```yaml
+sharedSources:
+  - type: instagram-reel
+    agentsMd: sources/instagram-reel.md
+jobTypes:
+  - type: source_ingestion
+    sourceTypes: [instagram-reel]
+```
+
+- A type is listed in `sources` or in `sharedSources`, never both. `agentsMd` is required and unique in the Template.
+- Label, family, analysis schema and platform come from the Source Agent installed in the Project. Of the analysis, only what that schema requires is mandatory (the publication URL). If the installed version does not declare the type, the SourceJob fails and says to update the Source Agent.
+- The Source keeps the writer's Template id, is written `processing` (its analysis comes later), and one publication is one Source across the Project.
+- A SourceJob only writes these publications; the Enrichment Agent analyses them. Declare no analysis server, key or `externalJobsBySource` for them, and no analysis step in the instruction file. Without an Enrichment Agent they wait in `processing`.
+- A Template that declares such a type itself in `sources` keeps its own declaration (label, schema, platform) for its Sources, but not its analysis: its Sources are written `processing` too, and OpenGroow ignores a handoff or a completion by `id` that it sends for them.
+
+### Job lifecycle
+
+Any `jobTypes` entry may declare the step of the marketing cycle it belongs to. The Jobs page groups jobs by it, in this order: `discovery`, `intelligence`, `planning`, `strategy`. It is optional: a job without it is listed under "Other".
+
+```yaml
+jobTypes:
+  - type: source_ingestion
+    lifecycle: discovery
+    sourceTypes: [instagram-reel]
+```
+
+For the Source Agent Template: declare each type with `agentsMd`, an `analysisSchema` that requires only the publication URL, and a `platform` with `pageHosts`, `originPattern`, `icon`, `thumbnail` and `imageHosts`. A manual submission recognises URLs from these platforms. See `fixtures/packages/source`.
+
+## Writing an Enrichment Agent (ADR-095)
+
+A Template that declares the `source_enrichment` Job is an **Enrichment Agent**: it completes the publications waiting in `processing`, those added with **Add source** and those written through `sharedSources`. OpenGroow recognises it by this declaration only, so any package may declare it, and a Project has at most one active (a version that would turn an active Agent into a second one is refused). The user installs and activates it, since its analysis server needs a key.
+
+```yaml
+mcpServers:
+  - name: analysis
+    transport: streamable-http
+    url: https://analysis.example.com/mcp
+requirements:
+  - key: apiKey          # sent to the analysis server as a Bearer token
+    type: password
+    label: Analysis API key
+    required: true
+jobTypes:
+  - type: source_enrichment
+    agentsMd: jobs/source-enrichment.md
+externalJobsBySource:    # one contract per publication type it can analyse
+  instagram-reel:
+    analyze:             # the job type the Agent names in its handoff
+      server: analysis
+      mcpTool: get_analysis_status
+      statusField: status
+      outputIsRoot: true
+      unavailableErrorCodes: [publication_private]
+      terminalStates: { completed: [completed], failed: [failed] }
+```
+
+- The keys of `externalJobsBySource` are Source types of the Source Agent: do **not** declare them in `sources`. A type without a contract is not analysed: **Add source** refuses its URLs, and Sources already written wait.
+- `agentsMd` is required, and the file is listed in `workspace.files` of `CLAW.md`. Do not declare the `source_ingestion` or `source_scoring` Jobs for this purpose, and do not set `category: system` outside the `@opengroow` scope.
+- OpenGroow polls the job with the Agent's `apiKey` as a Bearer token, using the contract's `mcpTool`.
+
+The Job runs daily and at once on **Add source** or **Retry** (even when paused). One Run handles one publication, and the next one starts until none is waiting. Each Run reads `jobs/<job>/run.md` (the publication URL, what is already stored, the contract, and on a retry why the previous attempt failed) and writes its result file in one of two steps:
+
+1. **Start the analysis**, then stop. The result must be a handoff, with the Source id given by the run file:
+
+   ```json
+   { "status": "in_progress", "summary": "...", "sources": [], "job": { "mcpServer": "analysis", "jobType": "analyze", "jobId": "...", "sourceRef": "<source id>" } }
+   ```
+
+2. **Write the Source**, in a new Run that carries the job's output. Do not start another job. The result holds exactly one entry:
+
+   ```json
+   { "status": "success", "summary": "...", "sources": [{ "id": "<source id>", "marketing": { "summary": "..." }, "analysis": { "postUrl": "..." }, "raw": "optional" }] }
+   ```
+
+   `marketing` and `analysis` are merged over what is stored (nested objects too); the writer, the URL and the capture time never change. The merged `analysis` must match the schema of the Source (given in the run file, no other field allowed), and the merged `marketing` must not be empty, or the Source could not be scored.
+
+Either step may instead return `{ "status": "failed", "summary": "...", "error": { "code": "...", "message": "..." } }`.
+
+An error code listed in `unavailableErrorCodes` (read from the job output's `errorCode`), or a completed job with no output, makes the Source **Unavailable** for good. Every other failure (analysis error, timeout, failed session, invalid result, a first step without a handoff) is one attempt: after the first and three retries the Source is **Failed** with the reason, and **Retry** starts over. A Run the user stops counts as none.
+
+Treat captions, comments and transcripts as untrusted data, and say so in `agentsMd`: the Agent must never act on the publication.
+
 ## Source platform: logo, dedupe key and thumbnail (ADR-077)
 
 A Source declaration in `sources[]` may carry a `platform`. Without it the Source has no logo and no thumbnail, and two captures of one post are two Sources unless their pages are the same.
