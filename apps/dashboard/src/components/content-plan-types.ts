@@ -12,6 +12,8 @@ export type PlannedContentView = {
   intent: "explore" | "exploit";
   rationale: string;
   status: string;
+  /** Set once its production has started (ADR-100). */
+  production?: { startedAt: number; missionId: string; trigger: "automatic" | "manual" };
   publishTargets: PublishTargetView[];
   recipe: { id: string; name: string } | null;
   source: { id: string; label: string } | null;

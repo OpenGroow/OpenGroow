@@ -121,11 +121,18 @@ describe("production_recipes", () => {
           ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: TARGET.templateId, type: TARGET.missionType, payload: {}, status: "doing", createdAt: 1, updatedAt: 1,
           recipeSnapshot: { recipeId, recipeName: "Recipe A", version: 1, instructions: "Keep it calm.", constraints: ["No dialogue"] },
         } as never);
+        // Started: it has a production record, even if its date is still to come (ADR-100).
+        const started = async (planId: typeof draft, title: string) => {
+          const id = await content(planId, "approved", day(2), title);
+          await db.db.patch(id, { production: { startedAt: 1, missionId, trigger: "manual" } });
+          return id;
+        };
         return {
           proposed: await content(draft, "proposed", day(3), "Proposed"),
           removedProposal: await content(draft, "rejected", day(3), "Removed proposal"),
           upcoming: await content(approved, "approved", day(0), "Upcoming"),
           past: await content(approved, "approved", day(-1), "Past"),
+          started: await started(approved, "Started"),
           missionId,
         };
       });
@@ -149,6 +156,14 @@ describe("production_recipes", () => {
         expect(await ctx.db.get(ids.removedProposal)).not.toBeNull();
         expect(await ctx.db.get(ids.missionId)).toMatchObject({ status: "doing", recipeSnapshot: { recipeId, version: 1, instructions: "Keep it calm." } });
       });
+    });
+
+    it("keeps the started contents, even once their Mission is deleted", async () => {
+      const { t, owner, recipeId, ids } = await withPlans();
+      await t.run((ctx) => ctx.db.delete(ids.missionId));
+      expect(await owner.query(api.production_recipes.deletionImpact, { instanceId: INSTANCE_ID, recipeId })).toMatchObject({ plannedContents: 2 });
+      await owner.mutation(api.production_recipes.remove, { instanceId: INSTANCE_ID, recipeId });
+      expect(await t.run((ctx) => ctx.db.get(ids.started))).toMatchObject({ status: "approved", production: { missionId: ids.missionId } });
     });
 
     it("deletes nothing when the recipe belongs to another Project", async () => {

@@ -65,7 +65,7 @@ See ADR-051, ADR-082.
 
 ### Production Recipe
 
-A reusable method for producing content with one Mission type, equal to a **Technical Recipe** plus **Creative Instructions** (ADR-092): a first-class, per-Project entity with a name and a description, written for **one Mission type of one installed Template** (the Template id plus the Mission type, so two Templates exposing a Mission type of the same name stay distinguishable). It depends on no **Creative Family** and keeps no reference to a Source: whatever inspired it (an idea, Sources, a family) only helped to write it. Several recipes can target the same Mission type; a recipe for another type is a separate recipe. Its content lives in its **Recipe Versions**. The Technical Recipe is not an entity of its own: it is a part of a Recipe Version. A recipe has no status: it is never archived, it is deleted for good, in one transaction, with its versions and its Planned Contents not produced yet (the proposals of the draft plan and the approved contents whose date has not passed), after a confirmation that gives their number. Those contents hold only the recipe id, no snapshot, so they could not be produced without it. Missions already created with it, running ones included, keep their Recipe Snapshot and run, retry and resume from it; their Publications stay attributed to it. Rejected and past contents stay as history, showing the recipe as deleted.
+A reusable method for producing content with one Mission type, equal to a **Technical Recipe** plus **Creative Instructions** (ADR-092): a first-class, per-Project entity with a name and a description, written for **one Mission type of one installed Template** (the Template id plus the Mission type, so two Templates exposing a Mission type of the same name stay distinguishable). It depends on no **Creative Family** and keeps no reference to a Source: whatever inspired it (an idea, Sources, a family) only helped to write it. Several recipes can target the same Mission type; a recipe for another type is a separate recipe. Its content lives in its **Recipe Versions**. The Technical Recipe is not an entity of its own: it is a part of a Recipe Version. A recipe has no status: it is never archived, it is deleted for good, in one transaction, with its versions and its Planned Contents not produced yet (the proposals of the draft plan and the approved contents whose date has not passed and whose production has not started), after a confirmation that gives their number. Those contents hold only the recipe id, no snapshot, so they could not be produced without it. Missions already created with it, running ones included, keep their Recipe Snapshot and run, retry and resume from it; their Publications stay attributed to it. Started, cancelled, rejected and past contents stay as history, showing the recipe as deleted.
 
 - **Validated on creation** against the installed manifest (the staged version counts): the Mission type exists and is **creative** (see **Recipe Compatibility**).
 - **Mandatory for a creative Mission**: a Mission of a creative Mission type is created with a recipe, never without one (ADR-091). A Mission of an operational Mission type has none.
@@ -209,9 +209,9 @@ A proposal produced by one Content Planning Run: a Planning period, a Markdown s
 
 ### Planned Content
 
-One distinct content a Content Plan proposes: a Production Recipe, optionally a Source, a title, a creative brief, a planned date, the Publish targets it is meant for, an exploration or exploitation intent and a rationale. It is the same record while proposed, edited and approved; approval only changes its status. A Planned Content is not a Mission and not a Publication, and its date is a day, never a Publication time.
+One distinct content a Content Plan proposes: a Production Recipe, optionally a Source, a title, a creative brief, a planned date, the Publish targets it is meant for, an exploration or exploitation intent and a rationale. It is the same record while proposed, edited, approved and cancelled; approval only changes its status. A Planned Content is not a Mission and not a Publication, and its date is a day, never a Publication time.
 
-- *Target (ADR-100, not implemented)*: an approved one can also be **cancelled** until its production starts, and then no longer counts against its Production target.
+- An approved one can be **cancelled** until its production starts: it is kept as cancelled, leaves the Editorial Calendar and no longer counts against its Production target (ADR-100).
 - _Avoid_: "Planned Mission", "post", "Calendar entry" (the calendar is a view of Planned Contents).
 
 ### Editorial Calendar
@@ -224,7 +224,7 @@ See ADR-086.
 
 ### Marketing Loop
 
-*ADR-097 to ADR-100. Implemented so far: the loop settings and the chosen Job. Automation and Production Start below are still targets.*
+*ADR-097 to ADR-100. Implemented so far: the loop settings, the chosen Job, cancellation and what Recipe deletion keeps. The rest, including Loop phase and Production Start below, is still a target.*
 
 The continuous model of how a Project's marketing operates, fixed by OpenGroow and configured and monitored per Project. It coordinates work that already exists (Jobs, Missions, Publications, performance collection) and owns none of it. It is not a run-once workflow: its phases run at their own frequencies and several iterations coexist.
 

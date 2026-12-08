@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
+import { productionRecordV, startErrorV } from "./planned_content_schema.js";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
@@ -721,8 +722,14 @@ export default defineSchema({
     plannedAt: v.string(),
     intent: v.union(v.literal("explore"), v.literal("exploit")),
     rationale: v.string(),
-    status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected")),
+    status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
     createdAt: v.number(),
+    cancelledAt: v.optional(v.number()),
+    // Production Start (ADR-100). A content with a record has started: it cannot be cancelled and outlives its Recipe.
+    production: v.optional(productionRecordV),
+    // The user's choice to keep this content out of automatic starts.
+    autoStartExcluded: v.optional(v.boolean()),
+    startError: v.optional(startErrorV),
   })
     // The contents of a plan.
     .index("by_plan", ["planId"])
