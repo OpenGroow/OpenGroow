@@ -24,6 +24,7 @@ export {
   resolveLabelTokens,
 } from "@opengroow/agent-templates/requirements";
 export { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
+export { isMissionPayloadFieldEmpty, validateMissionPayload } from "@opengroow/agent-templates/mission-payload";
 export { templateSupportsAutoPublish } from "@opengroow/agent-templates/review-contract";
 export { filesFromFolder, type FolderEntry } from "@opengroow/agent-templates/folder-files";
 export { RAW_IMAGE_UPLOAD_TYPE, imageDataUrl, resolveImagePath, type PackageImage } from "@opengroow/agent-templates/presentation-image";

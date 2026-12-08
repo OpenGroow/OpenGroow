@@ -197,6 +197,10 @@ How many distinct contents of one **Content Type** the user wants within a **Pla
 
 - _Avoid_: "quota" in the UI, "goal" (that means a business objective).
 
+### Producible Mission type
+
+A creative Mission type that declares publishing, belongs to an active Agent, is not hidden, and whose every required input is filled by something that already exists: its default payload or what **Production Start** writes, the brief, the **Production Recipe**, the **Source**. Nothing is mapped by guesswork. Content Planning proposes, and the user edits or approves, only contents of such types.
+
 ### Planning period
 
 The span of days a Content Planning Run plans for, resolved by OpenGroow when the Run starts and never chosen or changed by the Agent. Its length is independent of the Job's recurrence: a weekly Job may plan 7, 14 or 30 days. Successive Planning periods overlap, which is how the same Production target is counted against what is already approved.

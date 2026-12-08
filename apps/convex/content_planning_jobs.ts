@@ -9,6 +9,7 @@ import { allChannels, projectPublishers } from "./project_publishers.js";
 import { standaloneInFlight } from "./recipe_generation_shared.js";
 import { startRun } from "./content_planning_runs.js";
 import { approvedCountsByContentType } from "./content_plan_counts.js";
+import { producibilityProblem } from "./producible_content.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
 import { planningPeriodOf, remainingOf } from "@opengroow/protocol/content-planning-pins";
 import {
@@ -37,9 +38,9 @@ export function defaultContentPlanningConfig() {
 }
 
 /**
- * What the Project offers a production target: the formats (`publish.kind`) of the Mission types of its
- * active Agents (a Mission type with no `publish`, or hidden, is left out; no catalogue of our own) and
- * the keys of its Publish targets.
+ * What the Project offers a production target: the formats (`publish.kind`) of the producible Mission types of its
+ * active Agents (no catalogue of our own) and the keys of its Publish targets. A format none of whose Mission types
+ * can be produced is listed as unavailable, with the reasons (issue #356).
  */
 export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Promise<PlanningOptions> {
   const agents = await ctx.db
@@ -48,26 +49,34 @@ export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Prom
     .take(100);
   const registry = getTemplateRegistry(ctx);
   const formats = new Set<string>();
+  const refused = new Map<string, string[]>();
   const [templates, publishers] = await Promise.all([
     Promise.all(agents.map((agent) => registry.resolve(instanceId, agent.templateId))),
     projectPublishers(ctx, instanceId),
   ]);
   for (const [index, agent] of agents.entries()) {
     const template = templates[index];
-    const hidden = new Set(agent.hiddenMissionTypes ?? []);
     for (const missionType of template?.manifest.missionTypes ?? []) {
-      if (!hidden.has(missionType.type) && missionType.publish?.kind) formats.add(missionType.publish.kind);
+      const format = missionType.publish?.kind;
+      if (!format) continue;
+      const problem = producibilityProblem(agent, template?.manifest, missionType.type);
+      if (problem === null) formats.add(format);
+      else refused.set(format, [...(refused.get(format) ?? []), problem]);
     }
   }
   const publishTargets = allChannels(publishers).map((channel) => channel.target);
-  return { formats: [...formats].sort(), publishTargets };
+  const unavailable = [...refused]
+    .filter(([format]) => !formats.has(format))
+    .map(([format, reasons]) => ({ format, reasons }))
+    .sort((a, b) => a.format.localeCompare(b.format));
+  return { formats: [...formats].sort(), publishTargets, unavailable };
 }
 
 /** The options of the Jobs page form. */
 export const options = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
-    if ((await ownerIdsFor(ctx, args.instanceId)) === null) return { formats: [], publishTargets: [] };
+    if ((await ownerIdsFor(ctx, args.instanceId)) === null) return { formats: [], publishTargets: [], unavailable: [] };
     return await planningOptionsOf(ctx, args.instanceId);
   },
 });

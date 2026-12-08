@@ -30,7 +30,7 @@ const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "tes
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const DAY = 86_400_000;
 
-const mission = (type: string, publish?: { kind: string }) => ({ type, label: type, agentsMd: `${type}.md`, ...(publish ? { publish } : {}) });
+const mission = (type: string, publish?: { kind: string }) => ({ type, label: type, agentsMd: `${type}.md`, kind: "creative", ...(publish ? { publish } : {}) });
 const producer = () => {
   const base = loadFixtureTemplate(TEMPLATE);
   return {

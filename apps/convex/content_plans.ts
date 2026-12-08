@@ -4,6 +4,7 @@ import { publishDeclarationFor } from "@opengroow/agent-templates";
 import { countByContentType } from "./content_plan_counts.js";
 import { assertRecipeCompatible } from "./mission_recipe.js";
 import { contentTypeOf } from "./planning_reads.js";
+import { projectProducibilityProblem } from "./producible_content.js";
 import { parseContentPlanEnvelope, type PlannedItem } from "./content_plan_rules.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
@@ -54,13 +55,8 @@ export async function resolveItem(
   if (recipe.missionType !== item.missionType) {
     return { ok: false, errors: [`${at}: the Recipe is written for Mission type "${recipe.missionType}", not "${item.missionType}".`] };
   }
-  const agent = await ctx.db
-    .query("projectAgents")
-    .withIndex("by_instance_template", (q) => q.eq("instanceId", run.instanceId).eq("templateId", recipe.templateId))
-    .unique();
-  if (!agent || agent.status !== "active" || (agent.hiddenMissionTypes ?? []).includes(item.missionType)) {
-    return { ok: false, errors: [`${at}: no active Agent offers Mission type "${item.missionType}".`] };
-  }
+  const problem = await projectProducibilityProblem(ctx, run.instanceId, recipe.templateId, item.missionType);
+  if (problem) return { ok: false, errors: [`${at}: ${problem}`] };
   // The one Recipe Compatibility rule of Mission creation: same Project, Template and Mission type, and the type is creative.
   try {
     await assertRecipeCompatible(ctx, { instanceId: run.instanceId, templateId: recipe.templateId, type: item.missionType, pinnedVersion: undefined, recipeId: recipe._id });
@@ -69,8 +65,8 @@ export async function resolveItem(
   }
   const template = await getTemplateRegistry(ctx).resolve(run.instanceId, recipe.templateId);
   const manifestType = template?.manifest.missionTypes?.find((entry) => entry.type === item.missionType);
-  const declaration = publishDeclarationFor(template?.manifest, item.missionType);
-  if (!manifestType || !declaration) return { ok: false, errors: [`${at}: Mission type "${item.missionType}" declares no publishing, so it has no Content Type and cannot be planned.`] };
+  // Both are declared: the Mission type is producible.
+  const declaration = publishDeclarationFor(template?.manifest, item.missionType)!;
   const pinned = pins.targets.find((entry) => entry.contentType === declaration.kind);
   if (!pinned) return { ok: false, errors: [`${at}: Content Type "${declaration.kind}" has no Production target.`] };
 

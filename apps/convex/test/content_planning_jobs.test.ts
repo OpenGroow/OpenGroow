@@ -28,7 +28,7 @@ const OTHER = { name: "Other", email: "other@example.com", tokenIdentifier: "tes
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const DAY = 86_400_000;
 
-const mission = (type: string, publish?: { kind: string }) => ({ type, label: type, agentsMd: `${type}.md`, ...(publish ? { publish } : {}) });
+const mission = (type: string, publish?: { kind: string }) => ({ type, label: type, agentsMd: `${type}.md`, kind: "creative", ...(publish ? { publish } : {}) });
 const producer = () => {
   const base = loadFixtureTemplate(TEMPLATE);
   return {
@@ -114,6 +114,7 @@ describe("options", () => {
     expect(await owner().query(api.content_planning_jobs.options, { instanceId: INSTANCE })).toEqual({
       formats: ["image", "video"],
       publishTargets: ["social:example", "blog:example"],
+      unavailable: [],
     });
   });
 

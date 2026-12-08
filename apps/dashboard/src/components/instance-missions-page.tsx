@@ -13,9 +13,9 @@ import { PublishChannelPicker } from "./publish-channel-picker";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import {
   missionTypesForManifest,
-  validateMissionPayload,
   visibleMissionTypes,
 } from "@/src/utils/mission-types";
+import { validateMissionPayload } from "@convex/template_manifest_contract";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";

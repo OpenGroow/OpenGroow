@@ -2,7 +2,8 @@ import { isTemplateVersionRunnable, type InternalMcpToolName } from "@opengroow/
 import { DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, listPublicationReadings, resolveWindow, summarizeProject } from "../analytics_summary.js";
 import { summarizeByRecipe } from "../analytics_recipe.js";
 import { recipeCatalog } from "../recipe_usage.js";
-import { listPlannedContents, listSources, missionTypeContentTypes, contentTypeOf } from "../planning_reads.js";
+import { contentPlanningRunning, listPlannedContents, listSources, missionTypeContentTypes, contentTypeOf } from "../planning_reads.js";
+import { producibilityProblem, projectProducibilityProblem } from "../producible_content.js";
 import { getProductionRecipe, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads.js";
 import { getProductionManifest } from "../production_manifest_reads.js";
 import { isRecipeTarget } from "../production_recipe_rules.js";
@@ -45,6 +46,7 @@ async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope, args: Re
     .withIndex("by_instance_status", (q) => q.eq("instanceId", scope.instanceId).eq("status", "active"))
     .take(100);
   const registry = getTemplateRegistry(ctx);
+  const planning = await contentPlanningRunning(ctx, scope.instanceId, scope.templateId);
   const types: ({ templateId: string; templateName: string; type: string; label: string; description: string; creative: boolean } & ReturnType<typeof contentTypeOf>)[] = [];
   for (const agent of agents) {
     if (targeted && args.templateId !== agent.templateId) continue;
@@ -53,6 +55,7 @@ async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope, args: Re
     const hidden = new Set(agent.hiddenMissionTypes ?? []);
     for (const missionType of template.manifest.missionTypes ?? []) {
       if (hidden.has(missionType.type) || (targeted && missionType.type !== args.missionType)) continue;
+      if (planning && producibilityProblem(agent, template.manifest, missionType.type) !== null) continue;
       const production = missionType.production;
       const schema = targeted && production
         ? await readEffectiveToolSchema(ctx, { instanceId: scope.instanceId, templateId: agent.templateId, server: production.server, tool: production.produceTool })
@@ -64,7 +67,7 @@ async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope, args: Re
         label: missionType.label,
         description: missionType.description ?? template.manifest.description,
         creative: isRecipeTarget(template.manifest, missionType.type),
-        ...contentTypeOf(missionType as never),
+        ...contentTypeOf(missionType, template.manifest.contextProviders),
         ...(targeted && production ? {
           production: { inputSchema: schema?.input ?? null, ...(production.idempotency ? { idempotencyArgument: production.idempotency.argument } : {}) },
         } : {}),
@@ -72,6 +75,12 @@ async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope, args: Re
     }
   }
   return types.sort((a, b) => a.templateId.localeCompare(b.templateId) || a.type.localeCompare(b.type));
+}
+
+/** The entries whose Mission type can be produced (issue #356). */
+async function producibleOnly<E extends { templateId: string; missionType: string }>(ctx: QueryCtx, instanceId: string, entries: E[]): Promise<E[]> {
+  const problems = await Promise.all(entries.map((entry) => projectProducibilityProblem(ctx, instanceId, entry.templateId, entry.missionType)));
+  return entries.filter((_, index) => problems[index] === null);
 }
 
 const MISSIONS_DEFAULT_LIMIT = 20;
@@ -143,7 +152,7 @@ async function getBrandCore(ctx: QueryCtx, scope: InternalMcpScope) {
 export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> = {
   list_mission_types: {
     description:
-      "List the Mission types this Project can activate right now: the Mission types of its active Agents, minus the ones the operator hid. Each entry has the Template id, the Mission type, its label, a description of what it produces, its Content Type (contentType: video, image, carousel, article, or null when it declares no publishing and cannot be planned), the platforms it can publish to (empty: any) and sourceRequired (it needs a Source to be produced) and creative (a Mission of this type is creative: it requires a Production Recipe, and a recipe can target it; false means operational). Pass templateId and missionType together to read one type with its effective production input schema (null if discovery is pending) and its optional system-supplied idempotency argument.",
+      "List the Mission types this Project can activate right now: the Mission types of its active Agents, minus the ones the operator hid. Each entry has the Template id, the Mission type, its label, a description of what it produces, its Content Type (contentType: video, image, carousel, article, or null when it declares no publishing and cannot be planned), the platforms it can publish to (empty: any) and sourceRequired (it needs a Source to be produced) and creative (a Mission of this type is creative: it requires a Production Recipe, and a recipe can target it; false means operational). Pass templateId and missionType together to read one type with its effective production input schema (null if discovery is pending) and its optional system-supplied idempotency argument. During a Content Planning Run only the Mission types that can be produced and published are listed.",
     inputSchema: { type: "object", properties: { templateId: { type: "string" }, missionType: { type: "string" } }, additionalProperties: false },
     run: (ctx, scope, args) => listMissionTypes(ctx, scope, args),
   },
@@ -203,13 +212,16 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_production_recipes: {
     description:
-      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut.",
+      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut. During a Content Planning Run only the recipes of Mission types that can be produced and published are listed.",
     inputSchema: { type: "object", properties: { days: DAYS_PROPERTY, ...RANGE_PROPERTIES }, additionalProperties: false },
     run: async (ctx, scope, args) => {
       const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args));
       const contentTypeOfRecipe = missionTypeContentTypes(ctx, scope.instanceId);
+      const listed = (await contentPlanningRunning(ctx, scope.instanceId, scope.templateId))
+        ? await producibleOnly(ctx, scope.instanceId, catalog.recipes)
+        : catalog.recipes;
       const recipes = await Promise.all(
-        catalog.recipes.map(async (recipe) => {
+        listed.map(async (recipe) => {
           const { contentType, sourceRequired } = await contentTypeOfRecipe(recipe.templateId, recipe.missionType);
           return { ...recipe, contentType, sourceRequired };
         }),

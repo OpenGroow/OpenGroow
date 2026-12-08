@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { extractConvexErrorMessage, refusalMessage } from "@/src/lib/convex-error";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { formatCadence, WEEKDAYS } from "@/src/components/instance-schedules-page";
+import { UnavailableFormats } from "./unavailable-formats";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { analysisDaysOf, isValidAnalysisDays, MAX_ANALYSIS_DAYS, MIN_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
@@ -565,6 +566,7 @@ function PlanningTargetsForm({ job, instanceId, onDone }: { job: JobRow; instanc
           })}
         </ul>
       )}
+      <UnavailableFormats unavailable={options.unavailable} />
       <div>
         <Button type="button" onClick={() => void save()}>
           Save

@@ -29,6 +29,7 @@ const PROJECT_A = "project-a";
 const PROJECT_B = "project-b";
 const PLANNER = "example/planner";
 const LIMITED = "example/limited";
+const INHERITING = "example/inheriting";
 const OWNER = { tokenIdentifier: "test|owner" };
 const TOOLS = ["list_mission_types", "list_production_recipes", "list_sources", "list_planned_contents"];
 const internalServer = (tools: string[]) => ({ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } });
@@ -45,6 +46,11 @@ useTemplateRegistry(
       ],
     } as never),
     fixtureTemplate(LIMITED, { mcpServers: [internalServer(["get_brand_core"])] }),
+    fixtureTemplate(INHERITING, {
+      mcpServers: [internalServer(TOOLS)],
+      contextProviders: ["observation-production-source"],
+      missionTypes: [{ type: "make_video", label: "Make video", agentsMd: "a.md", kind: "creative", publish: { kind: "video" } }],
+    } as never),
   ],
 );
 
@@ -57,7 +63,7 @@ async function seedProject(projectId: string, templateId = PLANNER, runStatus = 
   const token = generateAgentToken(projectId, templateId);
   await t.run(async (ctx) => {
     const now = Date.now();
-    if (templateId === PLANNER) await insertInstance(ctx, { jobId: `job-${projectId}`, status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: new Date().toISOString(), openclawId: projectId, updatedAt: new Date().toISOString(), userId: OWNER.tokenIdentifier });
+    if (templateId !== LIMITED) await insertInstance(ctx, { jobId: `job-${projectId}`, status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: new Date().toISOString(), openclawId: projectId, updatedAt: new Date().toISOString(), userId: OWNER.tokenIdentifier });
     await ctx.db.insert("projectAgents", { instanceId: projectId, templateId, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
     const missionId = await ctx.db.insert("missions", { ownerId: "owner", instanceId: projectId, templateId, type: "report", payload: {}, status: "doing", createdAt: now, updatedAt: now });
     await ctx.db.insert("runs", { missionId, ownerId: "owner", instanceId: projectId, templateId, agentName: "a", sessionKey: `s-${projectId}-${templateId}`, status: runStatus as never, createdAt: now, updatedAt: now });
@@ -102,6 +108,46 @@ async function planned(projectId: string, recipeId: Id<"productionRecipes">, pla
     return ctx.db.insert("plannedContents", { ownerId: "owner", instanceId: projectId, planId, contentType: "image", missionType: "make_image", recipeId, publishTargets: ["t1"], title: o.title ?? "T", brief: "b", plannedAt, intent: "explore", rationale: "r", status: (o.status ?? "approved") as never, createdAt: 1 } as never);
   });
 }
+
+describe("during a Content Planning Run, the planning reads hold only what can be produced (issue #356)", () => {
+  async function planning(token: Promise<string> | string) {
+    await t.run(async (ctx) => {
+      const run = (await ctx.db.query("runs").first())!;
+      await ctx.db.patch(run._id, { contentPlanning: { periodStart: "2026-12-01", periodEnd: "2026-12-31", targets: [], ignored: [] } } as never);
+    });
+    return token;
+  }
+
+  it("leaves out of list_mission_types a Mission type that cannot be produced", async () => {
+    const token = await planning(await seedProject(PROJECT_A));
+    const types = await call(token, "list_mission_types");
+    expect(types.map((type: { type: string }) => type.type)).toEqual(["make_image", "write_article"]);
+  });
+
+  it("leaves out of list_production_recipes the recipes of such a Mission type", async () => {
+    const token = await planning(await seedProject(PROJECT_A));
+    const f = await family(PROJECT_A, "F");
+    await recipe(PROJECT_A, f, "Image recipe", "make_image");
+    await recipe(PROJECT_A, f, "Note recipe", "internal_note");
+    const out = await call(token, "list_production_recipes");
+    expect(out.recipes.map((r: { name: string }) => r.name)).toEqual(["Image recipe"]);
+  });
+
+  it("outside such a Run every Mission type stays listed (Recipe Generation targets non-publishing ones)", async () => {
+    const token = await seedProject(PROJECT_A);
+    expect(await call(token, "list_mission_types")).toHaveLength(3);
+  });
+});
+
+describe("a Source requirement declared by the Template", () => {
+  it("applies to its Mission types in both planning reads", async () => {
+    const token = await seedProject(PROJECT_A, INHERITING);
+    const f = await family(PROJECT_A, "F");
+    await recipe(PROJECT_A, f, "Video recipe", "make_video", INHERITING);
+    expect(await call(token, "list_mission_types")).toMatchObject([{ type: "make_video", sourceRequired: true }]);
+    expect((await call(token, "list_production_recipes")).recipes).toMatchObject([{ sourceRequired: true }]);
+  });
+});
 
 describe("list_mission_types and list_production_recipes: format and Source requirement", () => {
   it("returns contentType, platforms and sourceRequired per Mission type", async () => {
