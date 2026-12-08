@@ -312,6 +312,20 @@ describe("ContentPlansContent", () => {
         expect(alert.querySelector("a")?.getAttribute("href")).toBe("/projects/instance-1/agents");
       });
 
+      it("says Missed once the publication date passed without a start", async () => {
+        const past = Date.now() - 1000;
+        const missed = [
+          approved({ _id: "s-1", publicationAt: past }),
+          approved({ _id: "s-2", publicationAt: past, production }),
+          approved({ _id: "s-3", publicationAt: Date.now() + 60_000 }),
+          approved({ _id: "s-5", publicationAt: past, status: "cancelled" }),
+        ];
+        await render({ draft: null, history: [row], detail: missed });
+        await click(toggle());
+        expect(["s-1", "s-2", "s-3", "s-5"].map((id) => card(id).textContent?.includes("Missed"))).toEqual([true, false, false, false]);
+        expect(startButton("s-1")).toBeTruthy();
+      });
+
       it("shows the refusal of a content that cannot be started", async () => {
         startMock.mockRejectedValue(new Error("Production has already started: its Mission still exists."));
         await open();

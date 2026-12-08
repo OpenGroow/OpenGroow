@@ -50,10 +50,13 @@ export function ContentProduction({ content }: { content: PlannedContentView }) 
     }
   };
   const fix = startError?.fix ? FIXES[startError.fix] : null;
+  // Nothing starts automatically after the publication date; a deleted Mission was not missed.
+  const missed = !production && content.publicationAt <= Date.now();
 
   return (
     <div className="grid justify-items-start gap-2">
       {missionDeleted ? <StatusBadge tone="neutral" label="Mission deleted" /> : null}
+      {missed ? <StatusBadge tone="warning" label="Missed" /> : null}
       <Button type="button" size="sm" disabled={starting} onClick={() => void startProduction()}>
         <Play aria-hidden="true" />
         Start production

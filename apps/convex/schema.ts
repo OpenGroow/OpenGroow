@@ -758,7 +758,9 @@ export default defineSchema({
     migrationPausedJobIds: v.optional(v.array(v.id("jobs"))),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_instance", ["instanceId"]),
+  }).index("by_instance", ["instanceId"])
+    // The Projects the automatic Production Start pass visits (ADR-100).
+    .index("by_automation", ["automation"]),
   jobs: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),

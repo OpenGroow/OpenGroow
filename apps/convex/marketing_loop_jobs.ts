@@ -2,6 +2,7 @@ import {
   DEFAULT_LEAD_TIME_HOURS,
   DEFAULT_PUBLICATION_TIME,
   isSingleJobType,
+  publicationInstant,
   SINGLE_JOB_TYPE_LABELS,
   type LoopSchedule,
   type SingleJobType,
@@ -26,6 +27,11 @@ const DEFAULT_SETTINGS = {
 export function loopSettingsOf(record: Doc<"marketingLoops"> | null): LoopSchedule & { automation: boolean } {
   const { automation, publicationTime, leadTimeHours } = record ?? DEFAULT_SETTINGS;
   return { automation, publicationTime, leadTimeHours, timezone: record?.timezone ?? "UTC" };
+}
+
+/** When a content is published under these settings (ADR-100). */
+export function publicationAtOf({ plannedAt }: Pick<Doc<"plannedContents">, "plannedAt">, { publicationTime, timezone }: LoopSchedule): number {
+  return publicationInstant(plannedAt, publicationTime, timezone);
 }
 
 /** The Project's record, created with the defaults when it has none. */

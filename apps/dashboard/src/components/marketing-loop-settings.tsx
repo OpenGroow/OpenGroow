@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
 import { MAX_LEAD_TIME_HOURS, MIN_LEAD_TIME_HOURS } from "@opengroow/protocol/marketing-loop";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { refusalMessage } from "@/src/lib/convex-error";
+import { useConfirmedChange, type Confirmation } from "@/src/components/automation-preview";
 
 export type LoopSettingsView = {
   automation: boolean;
@@ -24,20 +25,27 @@ export function MarketingLoopSettings({ instanceId, settings }: { instanceId: st
   const [leadTime, setLeadTime] = useState(String(settings.leadTimeHours));
   const [status, setStatus] = useState<{ error: string } | "saved" | null>(null);
 
+  // While automation is on, a change that would start contents is confirmed first (ADR-100).
+  const change = useConfirmedChange(
+    ({ seen, exclude }: Confirmation) =>
+      configure({
+        instanceId,
+        timezone: timezone.trim(),
+        publicationTime,
+        leadTimeHours: leadTime.trim() === "" ? NaN : Number(leadTime),
+        ...(seen ? { seen: seen as Id<"plannedContents">[] } : {}),
+        ...(exclude ? { exclude: exclude as Id<"plannedContents">[] } : {}),
+      }),
+    { onApplied: () => setStatus("saved"), onRefused: (error) => setStatus({ error }) },
+  );
+
   async function save(): Promise<void> {
     setStatus(null);
-    try {
-      const leadTimeHours = leadTime.trim() === "" ? NaN : Number(leadTime);
-      await configure({ instanceId, timezone: timezone.trim(), publicationTime, leadTimeHours });
-      setStatus("saved");
-    } catch (error: unknown) {
-      setStatus({ error: refusalMessage(error, "Failed to save the settings.") });
-    }
+    await change.submit();
   }
 
   return (
     <Card className="grid gap-4 p-6">
-      <p className="m-0 text-sm font-medium">Automation: {settings.automation ? "On" : "Off"}</p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
           Timezone
@@ -65,12 +73,13 @@ export function MarketingLoopSettings({ instanceId, settings }: { instanceId: st
             className="w-28"
           />
         </label>
-        <Button type="button" onClick={() => void save()}>
+        <Button type="button" disabled={change.pending} onClick={() => void save()}>
           Save settings
         </Button>
       </div>
       {status === "saved" ? <p role="status" className="m-0 text-sm text-muted-foreground">Settings saved.</p> : null}
       {status !== null && status !== "saved" ? <p role="alert" className="m-0 text-sm text-destructive">{status.error}</p> : null}
+      {change.dialog}
     </Card>
   );
 }

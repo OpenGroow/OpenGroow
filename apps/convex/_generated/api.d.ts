@@ -31,6 +31,8 @@ import type * as auth_config from "../auth_config.js";
 import type * as auth_node from "../auth_node.js";
 import type * as auth_registration_lock from "../auth_registration_lock.js";
 import type * as auth_registration_policy from "../auth_registration_policy.js";
+import type * as automatic_start from "../automatic_start.js";
+import type * as automation_preview from "../automation_preview.js";
 import type * as bounded_http_call from "../bounded_http_call.js";
 import type * as brand_cores from "../brand_cores.js";
 import type * as bundle_loader_node from "../bundle_loader_node.js";
@@ -309,6 +311,8 @@ declare const fullApi: ApiFromModules<{
   auth_node: typeof auth_node;
   auth_registration_lock: typeof auth_registration_lock;
   auth_registration_policy: typeof auth_registration_policy;
+  automatic_start: typeof automatic_start;
+  automation_preview: typeof automation_preview;
   bounded_http_call: typeof bounded_http_call;
   brand_cores: typeof brand_cores;
   bundle_loader_node: typeof bundle_loader_node;

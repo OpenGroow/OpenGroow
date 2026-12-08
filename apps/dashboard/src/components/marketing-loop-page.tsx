@@ -6,6 +6,7 @@ import { api } from "@convex/_generated/api";
 import { SINGLE_JOB_TYPE_LABELS, type SingleJobType } from "@opengroow/protocol/marketing-loop";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/opengroow/page-header";
+import { MarketingLoopAutomation } from "@/src/components/marketing-loop-automation";
 import { MarketingLoopJobs, type SingleTypeView } from "@/src/components/marketing-loop-jobs";
 import { MarketingLoopSettings, type LoopSettingsView } from "@/src/components/marketing-loop-settings";
 
@@ -29,7 +30,7 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
 
   return (
     <div className="grid min-w-0 gap-8">
-      <PageHeader title="Marketing Loop" description="When your contents are published, and which Agent does each step." />
+      <PageHeader title="Marketing Loop" description="What runs by itself, when your contents are published, and which Agent does each step." />
       {loop === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {loop ? (
         <>
@@ -48,6 +49,7 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
               </ul>
             </Card>
           ) : null}
+          <MarketingLoopAutomation instanceId={instanceId} settings={loop.settings} />
           <section aria-label="Settings" className="grid gap-3">
             <h2 className="m-0 text-xl font-semibold">Settings</h2>
             <MarketingLoopSettings instanceId={instanceId} settings={loop.settings} />

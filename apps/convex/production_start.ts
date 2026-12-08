@@ -1,10 +1,9 @@
-import { publicationInstant } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server.js";
 import { requireOwnedRow } from "./instance_ownership.js";
-import { loopRecordOf, loopSettingsOf } from "./marketing_loop_jobs.js";
+import { loopRecordOf, loopSettingsOf, publicationAtOf } from "./marketing_loop_jobs.js";
 import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
 import { insertMissionAndDispatch } from "./missions.js";
 import { startErrorV } from "./planned_content_schema.js";
@@ -40,8 +39,7 @@ async function fixedOn<T>(fix: NonNullable<StartError["fix"]>, check: () => Prom
 
 /** The publication date, unless it has passed or a destination cannot schedule: publishing is then manual. */
 async function publishAtOf(ctx: MutationCtx, content: Doc<"plannedContents">): Promise<number | undefined> {
-  const { publicationTime, timezone } = loopSettingsOf(await loopRecordOf(ctx, content.instanceId));
-  const publishAt = publicationInstant(content.plannedAt, publicationTime, timezone);
+  const publishAt = publicationAtOf(content, loopSettingsOf(await loopRecordOf(ctx, content.instanceId)));
   if (publishAt <= Date.now()) return undefined;
   const publishers = await projectPublishers(ctx, content.instanceId);
   return (await unschedulablePublisher(ctx, publishers, content.publishTargets)) ? undefined : publishAt;

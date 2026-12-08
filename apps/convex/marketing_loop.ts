@@ -5,7 +5,10 @@ import {
   SINGLE_JOB_TYPES,
 } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
+import { mutation, query, type MutationCtx } from "./_generated/server.js";
+import { dueContents } from "./automatic_start.js";
+import { confirmStarts, confirmationArgs, type AutomationChange } from "./automation_preview.js";
 import { ownerIdFor, ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
 import { chosenAmong, ensureLoopRecord, jobsOfType, loopRecordOf, loopSettingsOf, storeChosenJob } from "./marketing_loop_jobs.js";
 import { getTemplateRegistry } from "./template_registry.js";
@@ -41,14 +44,55 @@ export const get = query({
   },
 });
 
+const runPass = (ctx: MutationCtx, instanceId: string) => ctx.scheduler.runAfter(0, internal.automatic_start.runProject, { instanceId });
+
+/** Saves the settings. While automation is on, a change that would start contents is first confirmed (ADR-100). */
 export const configure = mutation({
-  args: { instanceId: v.string(), timezone: v.string(), publicationTime: v.string(), leadTimeHours: v.number() },
-  handler: async (ctx, { instanceId, ...schedule }): Promise<null> => {
+  args: { instanceId: v.string(), timezone: v.string(), publicationTime: v.string(), leadTimeHours: v.number(), ...confirmationArgs },
+  handler: async (ctx, { instanceId, seen, exclude, ...schedule }): Promise<AutomationChange> => {
     await ownerIdFor(ctx, instanceId);
     const problem = loopScheduleProblem(schedule);
     if (problem) throw new ConvexError(problem);
     const record = await ensureLoopRecord(ctx, instanceId);
-    await ctx.db.patch(record._id, { ...schedule, updatedAt: Date.now() });
+    const { automation } = loopSettingsOf(record);
+    const now = Date.now();
+    // What is due under the current settings starts anyway: only what the change adds is shown.
+    const already = new Set(automation ? (await dueContents(ctx, instanceId, loopSettingsOf(record), now)).map((content) => content._id) : []);
+    const added = automation ? (await dueContents(ctx, instanceId, schedule, now)).filter((content) => !already.has(content._id)) : [];
+    const change = await confirmStarts(ctx, instanceId, schedule, added, { seen, exclude });
+    if (!change.ok) return change;
+    await ctx.db.patch(record._id, { ...schedule, updatedAt: now });
+    if (automation) await runPass(ctx, instanceId);
+    return change;
+  },
+});
+
+/**
+ * Turns automation on, with a complete loop or not. The contents that would start at once are first returned, then
+ * confirmed with those the user excludes: nothing changes while one of them has not been shown (ADR-100).
+ */
+export const turnAutomationOn = mutation({
+  args: { instanceId: v.string(), ...confirmationArgs },
+  handler: async (ctx, { instanceId, ...answer }): Promise<AutomationChange> => {
+    await ownerIdFor(ctx, instanceId);
+    const record = await loopRecordOf(ctx, instanceId);
+    if (!record?.timezone) throw new ConvexError("Save the settings first: publication dates are computed in your timezone.");
+    const settings = loopSettingsOf(record);
+    const change = await confirmStarts(ctx, instanceId, settings, await dueContents(ctx, instanceId, settings, Date.now()), answer);
+    if (!change.ok) return change;
+    await ctx.db.patch(record._id, { automation: true, updatedAt: Date.now() });
+    await runPass(ctx, instanceId);
+    return change;
+  },
+});
+
+/** Stops what is automatic, and nothing else: Jobs, Missions and publishing are left as they are. */
+export const turnAutomationOff = mutation({
+  args: { instanceId: v.string() },
+  handler: async (ctx, { instanceId }): Promise<null> => {
+    await ownerIdFor(ctx, instanceId);
+    const record = await loopRecordOf(ctx, instanceId);
+    if (record) await ctx.db.patch(record._id, { automation: false, updatedAt: Date.now() });
     return null;
   },
 });

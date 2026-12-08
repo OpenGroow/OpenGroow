@@ -13,6 +13,8 @@ export type PlannedContentView = {
   intent: "explore" | "exploit";
   rationale: string;
   status: string;
+  /** Under the current Marketing Loop settings (ADR-100). */
+  publicationAt: number;
   /** Set once its production has started (ADR-100). */
   production?: { startedAt: number; missionId: string; trigger: "automatic" | "manual" };
   /** The Mission of the production record no longer exists. */

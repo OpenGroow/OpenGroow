@@ -8,11 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarketingLoopContent } from "../src/components/marketing-loop-page";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom has no PointerEvent, which the Base UI switch and checkbox dispatch on a click.
+globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
 
 const useQueryMock = vi.fn();
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "marketing_loop.configure": vi.fn(),
   "marketing_loop.chooseJob": vi.fn(),
+  "marketing_loop.turnAutomationOn": vi.fn(),
+  "marketing_loop.turnAutomationOff": vi.fn(),
 };
 
 vi.mock("convex/react", () => ({
@@ -22,7 +26,10 @@ vi.mock("convex/react", () => ({
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    marketing_loop: { get: "marketing_loop.get", configure: "marketing_loop.configure", chooseJob: "marketing_loop.chooseJob" },
+    marketing_loop: {
+      get: "marketing_loop.get", configure: "marketing_loop.configure", chooseJob: "marketing_loop.chooseJob",
+      turnAutomationOn: "marketing_loop.turnAutomationOn", turnAutomationOff: "marketing_loop.turnAutomationOff",
+    },
   },
 }));
 
@@ -46,7 +53,7 @@ describe("MarketingLoopContent", () => {
 
   beforeEach(() => {
     useQueryMock.mockReset();
-    for (const fn of Object.values(mutations)) fn.mockReset().mockResolvedValue(null);
+    for (const fn of Object.values(mutations)) fn.mockReset().mockResolvedValue({ ok: true });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -127,5 +134,64 @@ describe("MarketingLoopContent", () => {
 
     expect(container.textContent).toContain("Paused by the upgrade");
     expect(container.textContent).toContain("Strategic Review of Other Strategy");
+  });
+
+  describe("automation (ADR-100)", () => {
+    const saved = { ...settings, timezone: "Asia/Tokyo" };
+    const toggle = () => container.querySelector('[role="switch"]') as HTMLElement;
+    const dialog = () => document.querySelector('[role="dialog"]');
+    const inDialog = (label: string) => Array.from(dialog()!.querySelectorAll("button")).find((b) => b.textContent?.trim() === label)!;
+    const checkboxes = () => Array.from(dialog()!.querySelectorAll<HTMLElement>('[role="checkbox"]'));
+    const content = (id: string) => ({ _id: id, title: `Content ${id}`, plannedAt: "2030-03-05", publicationAt: Date.UTC(2030, 2, 5, 9) });
+
+    it("turns on at once when nothing would start, and off", async () => {
+      await render({ settings: saved });
+      await click(toggle());
+      expect(mutations["marketing_loop.turnAutomationOn"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
+      expect(dialog()).toBeNull();
+
+      await render({ settings: { ...saved, automation: true } });
+      expect(container.textContent).toContain("Automation: On");
+      await click(toggle());
+      expect(mutations["marketing_loop.turnAutomationOff"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
+    });
+
+    it("lists what would start and confirms with what the user left out, again if the list grew", async () => {
+      mutations["marketing_loop.turnAutomationOn"]!
+        .mockResolvedValueOnce({ ok: false, wouldStart: [content("a"), content("b")] })
+        .mockResolvedValueOnce({ ok: false, wouldStart: [content("a"), content("b"), content("c")] });
+      await render({ settings: saved });
+
+      await click(toggle());
+      expect(dialog()!.textContent).toContain("Content a");
+      await click(checkboxes()[1]!);
+      await click(inDialog("Confirm"));
+      expect(mutations["marketing_loop.turnAutomationOn"]).toHaveBeenLastCalledWith({ instanceId: "instance-1", seen: ["a", "b"], exclude: ["b"] });
+      expect(dialog()!.textContent).toContain("Content c");
+
+      await click(inDialog("Confirm"));
+      expect(mutations["marketing_loop.turnAutomationOn"]).toHaveBeenLastCalledWith({ instanceId: "instance-1", seen: ["a", "b", "c"], exclude: ["b"] });
+      expect(dialog()).toBeNull();
+    });
+
+    it("shows the same list for a settings change, and saves nothing when cancelled", async () => {
+      mutations["marketing_loop.configure"]!.mockResolvedValueOnce({ ok: false, wouldStart: [content("a")] });
+      await render({ settings: { ...saved, automation: true } });
+
+      await click(button("Save settings"));
+      expect(dialog()!.textContent).toContain("Content a");
+      expect(container.textContent).not.toContain("Settings saved.");
+      await click(inDialog("Cancel"));
+
+      expect(dialog()).toBeNull();
+      expect(mutations["marketing_loop.configure"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for the settings to be saved once", async () => {
+      await render();
+      await click(toggle());
+      expect(mutations["marketing_loop.turnAutomationOn"]).not.toHaveBeenCalled();
+      expect(container.textContent).toContain("Save the settings first");
+    });
   });
 });
