@@ -1,0 +1,29 @@
+# ADR-100: Production Start creates the Mission of an approved Planned Content
+
+**Status:** Proposed. Amends ADR-086 (approval creates no Mission; an approved plan is read-only), ADR-089 (a Source reaches a Mission again, only through a Planned Content) and ADR-090 (which Planned Contents a Recipe deletion takes).
+
+## Context
+
+An approved Planned Content leads nowhere: the user re-types it as a Mission. It holds a Production Recipe, a brief, destinations, sometimes a Source, and a day, but no time and no publication date. Some Mission types require a Source, and since ADR-089 nothing hands one to a Mission.
+
+## Decision
+
+- **Production Start** is OpenGroow code that creates the Mission of an approved Planned Content: automatically a lead time (default 48 h) before its publication date when loop automation is on, or on the user's action at any time. It uses the ordinary Mission creation and its checks; there is no new Mission status. It is neither a Job nor a Schedule.
+- The **publication date** is the planned day at the Project's publication time (default 09:00) in the Project's IANA timezone. That timezone is used for nothing else: Planning periods and Jobs stay in UTC.
+- The Mission takes the Recipe (latest version, snapshotted), the brief, the title as name, the destinations and `payload.publishAt`; `autoPublish` is not set. If a destination's Publisher cannot schedule, `publishAt` is left out and publishing stays manual.
+- **At most one Mission per Planned Content**, recorded on the content in the creating transaction. The record outlives the Mission: nothing automatic ever creates a second one. After the Mission is deleted, only the user can start the content again, and the record keeps the former start.
+- Past the publication date, nothing starts automatically (**Missed**); a manual start then sets no `publishAt`.
+- An approved content that has not started can be **cancelled**; it no longer counts against Production targets.
+- A Planned Content's Source is passed to the Mission when its type declares the Source context. It is inspiration; the existing requirement of some Mission types is kept for now.
+- A content that cannot be produced (a required input no existing mechanism resolves) is refused when it is planned and approved, and the final payload is validated again before the Mission is created. OpenGroow invents no value and adds no field mapping.
+
+## Considered options
+
+- **A Schedule per Planned Content.** Rejected: a Schedule is a recurrence the user owns.
+- **Create all Missions at approval.** Rejected: production would run a week early, against stale context and before the user can cancel.
+- **A publication time chosen by the Agent.** Rejected: timing of publication is the user's decision, like destinations (ADR-086).
+
+## Consequences
+
+- The Source context provider needs its data fetched from the Mission again.
+- Deleting a Recipe must keep the contents already started.

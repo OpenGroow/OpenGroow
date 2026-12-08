@@ -211,6 +211,7 @@ A proposal produced by one Content Planning Run: a Planning period, a Markdown s
 
 One distinct content a Content Plan proposes: a Production Recipe, optionally a Source, a title, a creative brief, a planned date, the Publish targets it is meant for, an exploration or exploitation intent and a rationale. It is the same record while proposed, edited and approved; approval only changes its status. A Planned Content is not a Mission and not a Publication, and its date is a day, never a Publication time.
 
+- *Target (ADR-100, not implemented)*: an approved one can also be **cancelled** until its production starts, and then no longer counts against its Production target.
 - _Avoid_: "Planned Mission", "post", "Calendar entry" (the calendar is a view of Planned Contents).
 
 ### Editorial Calendar
@@ -220,6 +221,32 @@ The Project's single, continuous, read-only, date-based view of its approved Pla
 - _Avoid_: "Schedule" (that generates Missions), "Publishing calendar".
 
 See ADR-086.
+
+### Marketing Loop
+
+*Target (ADR-097 to ADR-100, not implemented); so are Loop phase and Production Start below.*
+
+The continuous model of how a Project's marketing operates, fixed by OpenGroow and configured and monitored per Project. It coordinates work that already exists (Jobs, Missions, Publications, performance collection) and owns none of it. It is not a run-once workflow: its phases run at their own frequencies and several iterations coexist.
+
+- **Three separate dimensions**, never merged into one status: **Configuration readiness** (the work the loop needs is configured), **Automation status** (the loop's coordination, Content Planning after a Strategic Review and Production Start, is on or off; off by default) and **Feedback coverage** (publications can be measured and their results reach the Strategic Review). A human approving or publishing does not open the loop; missing performance data does. An analytics integration being configured is not data being collected.
+- **One active Job per type** for `strategic_review`, `content_planning`, `source_enrichment` and `source_scoring`, chosen explicitly; installing an Agent never replaces it. `source_ingestion` is cumulative.
+- **Closed**: the loop is called closed only when it is configured, nothing is blocked and every Production target and destination is measured.
+- **Feedback coverage states**: Not measurable (nothing can read it), Awaiting data (can be read, nothing measured yet), Measured (a recent reading holds a Metric, zero included; not every Publication), Failing (the latest reading does not succeed, even if earlier ones did).
+- **Planning cycle**: one Strategic Review started by its recurrence and persisted. With automation on it leads to at most one Content Planning, instead of the planning's own recurrence.
+- **Project timezone**: used only to turn a planned day into a publication date. Planning periods and Jobs stay in UTC.
+- _Avoid_: "workflow", "pipeline", "orchestration agent".
+
+### Loop phase
+
+One of the seven fixed steps of the **Marketing Loop**: Discover (Sources), Understand (enriched Sources), Learn (Strategic Memory), Plan (Content Plan), Produce (deliverables), Distribute (Publications), Measure (Performance Snapshots). The user cannot add, remove or reorder them.
+
+### Production Start
+
+The creation by OpenGroow of the Mission of an approved **Planned Content**, a lead time ahead of its publication date. It is deterministic work of OpenGroow, neither a **Job** nor a **Schedule**, and the Mission it creates has the ordinary Mission lifecycle. A Planned Content gets at most one Mission automatically.
+
+- **Missed**: the publication date of an approved Planned Content passed before its production started. Only an explicit user action starts it then.
+- **Cancelled**: the user may cancel a Planned Content whose production has not started. Starts and cancellations are kept; a deleted Mission is never created again.
+- _Avoid_: "Content Dispatch" ("Dispatch" is never shown to the user).
 
 ### Source group
 
