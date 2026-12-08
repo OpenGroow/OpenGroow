@@ -10,6 +10,7 @@ import { standaloneInFlight } from "./recipe_generation_shared.js";
 import { startRun } from "./content_planning_runs.js";
 import { approvedCountsByContentType } from "./content_plan_counts.js";
 import { producibilityProblem } from "./producible_content.js";
+import { contentTypeOf } from "./planning_reads.js";
 import { chosenJobOf, jobsOfType } from "./marketing_loop_jobs.js";
 import { consumePlanningTrigger, followsStrategicReview, takePendingTrigger } from "./planning_cycle.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
@@ -39,32 +40,38 @@ export function defaultContentPlanningConfig() {
   return { planningDays: planningDaysOf({}), productionTargets: [] };
 }
 
+/** Every publishing Mission type of the Project's active Agents, with why it cannot be produced when it cannot. */
+export async function publishingMissionTypesOf(ctx: QueryCtx, instanceId: string) {
+  const agents = await ctx.db
+    .query("projectAgents")
+    .withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "active"))
+    .take(100);
+  const registry = getTemplateRegistry(ctx);
+  const templates = await Promise.all(agents.map((agent) => registry.resolve(instanceId, agent.templateId)));
+  return agents.flatMap((agent, index) => {
+    const manifest = templates[index]?.manifest;
+    return (manifest?.missionTypes ?? []).flatMap((missionType) => {
+      const format = missionType.publish?.kind;
+      if (!format) return [];
+      const problem = producibilityProblem(agent, manifest, missionType.type);
+      const { sourceRequired } = contentTypeOf(missionType, manifest!.contextProviders);
+      return [{ templateId: agent.templateId, agentName: manifest!.name, missionType: missionType.type, format, sourceRequired, problem }];
+    });
+  });
+}
+
 /**
  * What the Project offers a production target: the formats (`publish.kind`) of the producible Mission types of its
  * active Agents (no catalogue of our own) and the keys of its Publish targets. A format none of whose Mission types
  * can be produced is listed as unavailable, with the reasons (issue #356).
  */
 export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Promise<PlanningOptions> {
-  const agents = await ctx.db
-    .query("projectAgents")
-    .withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "active"))
-    .take(100);
-  const registry = getTemplateRegistry(ctx);
   const formats = new Set<string>();
   const refused = new Map<string, string[]>();
-  const [templates, publishers] = await Promise.all([
-    Promise.all(agents.map((agent) => registry.resolve(instanceId, agent.templateId))),
-    projectPublishers(ctx, instanceId),
-  ]);
-  for (const [index, agent] of agents.entries()) {
-    const template = templates[index];
-    for (const missionType of template?.manifest.missionTypes ?? []) {
-      const format = missionType.publish?.kind;
-      if (!format) continue;
-      const problem = producibilityProblem(agent, template?.manifest, missionType.type);
-      if (problem === null) formats.add(format);
-      else refused.set(format, [...(refused.get(format) ?? []), problem.message]);
-    }
+  const [missionTypes, publishers] = await Promise.all([publishingMissionTypesOf(ctx, instanceId), projectPublishers(ctx, instanceId)]);
+  for (const { format, problem } of missionTypes) {
+    if (problem === null) formats.add(format);
+    else refused.set(format, [...(refused.get(format) ?? []), problem.message]);
   }
   const publishTargets = allChannels(publishers).map((channel) => channel.target);
   const unavailable = [...refused]

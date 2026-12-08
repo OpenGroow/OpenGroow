@@ -48,7 +48,7 @@ function memoized<K, V>(load: (key: K) => Promise<V>): (key: K) => Promise<V> {
 const byPlannedDate = (a: Doc<"plannedContents">, b: Doc<"plannedContents">) => a.plannedAt.localeCompare(b.plannedAt) || a.createdAt - b.createdAt;
 
 /** The Planned Contents of a plan as the dashboard shows them (by date): what they reference is read once per distinct document. */
-async function contentViews(ctx: QueryCtx, rows: readonly Doc<"plannedContents">[], publishers: readonly ProjectPublisher[]) {
+export async function contentViews(ctx: QueryCtx, rows: readonly Doc<"plannedContents">[], publishers: readonly ProjectPublisher[]) {
   const instanceOf = <T extends { instanceId: string }>(instanceId: string, doc: T | null) => (doc && doc.instanceId === instanceId ? doc : null);
   const recipeOf = memoized((recipeId: Id<"productionRecipes">) => ctx.db.get(recipeId));
   const sourceOf = memoized((sourceId: Id<"sources">) => ctx.db.get(sourceId));

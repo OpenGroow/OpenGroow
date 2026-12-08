@@ -14,6 +14,7 @@ const modules = {
   "../content_plan_decision.ts": () => import("../../content_plan_decision.js"),
   "../content_planning_jobs.ts": () => import("../../content_planning_jobs.js"),
   "../jobs.ts": () => import("../../jobs.js"),
+  "../loop_phases.ts": () => import("../../loop_phases.js"),
   "../marketing_loop.ts": () => import("../../marketing_loop.js"),
   "../project_agents.ts": () => import("../../project_agents.js"),
   "../runs.ts": () => import("../../runs.js"),

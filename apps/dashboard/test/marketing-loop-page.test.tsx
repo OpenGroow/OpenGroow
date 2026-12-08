@@ -17,6 +17,10 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "marketing_loop.chooseJob": vi.fn(),
   "marketing_loop.turnAutomationOn": vi.fn(),
   "marketing_loop.turnAutomationOff": vi.fn(),
+  "jobs.runNow": vi.fn(),
+  "jobs.setFrequency": vi.fn(),
+  "production_start.start": vi.fn(),
+  "planned_content_cancel.cancel": vi.fn(),
 };
 
 vi.mock("convex/react", () => ({
@@ -30,6 +34,10 @@ vi.mock("@convex/_generated/api", () => ({
       get: "marketing_loop.get", configure: "marketing_loop.configure", chooseJob: "marketing_loop.chooseJob",
       turnAutomationOn: "marketing_loop.turnAutomationOn", turnAutomationOff: "marketing_loop.turnAutomationOff",
     },
+    loop_phases: { get: "loop_phases.get" },
+    jobs: { runNow: "jobs.runNow", setFrequency: "jobs.setFrequency" },
+    production_start: { start: "production_start.start" },
+    planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
   },
 }));
 
@@ -46,6 +54,29 @@ const singleTypes = [
     ],
   },
 ];
+
+const phase = (name: string, over: Record<string, unknown> = {}) => ({
+  phase: name, required: true, readiness: "ready", activity: null, missing: [], blockers: [], waiting: [], operations: [], ...over,
+});
+const reviewOperation = {
+  id: "job-a", name: "Strategic Review", kind: "job", performers: ["Example Strategy"],
+  trigger: { recurrence: { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0, timezone: "UTC" } },
+  lastAt: Date.UTC(2030, 2, 4, 6), nextAt: Date.UTC(2030, 2, 11, 6),
+  job: { id: "job-a", templateId: "a", state: "active", running: false, error: "The Agent did not answer.", latestRunId: "run-1" },
+};
+const phases = [
+  phase("discover", { required: false, readiness: "not_configured" }),
+  phase("understand", { required: false, readiness: "not_configured" }),
+  phase("learn", { activity: "blocked", blockers: [{ message: "Strategic Review failed.", path: "jobs" }], operations: [reviewOperation] }),
+  phase("plan", { activity: "waiting", waiting: [{ message: "A Content Plan is waiting for your approval.", path: "content-plans" }] }),
+  phase("produce", { activity: "running" }),
+  phase("distribute", { readiness: "incomplete", missing: [{ message: "No Publisher is connected.", path: "publishers" }] }),
+  phase("measure"),
+];
+const overview = {
+  projectName: "Example", readiness: "incomplete", readyCount: 4, requiredCount: 5, phases,
+  nextReviewAt: Date.UTC(2030, 2, 11, 6), planningStopped: null, unavailableFormats: [], contents: [],
+};
 
 describe("MarketingLoopContent", () => {
   let container: HTMLDivElement;
@@ -64,8 +95,10 @@ describe("MarketingLoopContent", () => {
     container.remove();
   });
 
-  async function render(overrides: Record<string, unknown> = {}) {
-    useQueryMock.mockReturnValue({ settings, singleTypes, pausedByMigration: [], ...overrides });
+  async function render(overrides: Record<string, unknown> = {}, loop: Record<string, unknown> = {}) {
+    useQueryMock.mockImplementation((ref: string) =>
+      ref === "loop_phases.get" ? { ...overview, ...loop } : { settings, singleTypes, pausedByMigration: [], ...overrides },
+    );
     await act(async () => root.render(<MarketingLoopContent instanceId="instance-1" />));
   }
 
@@ -110,23 +143,91 @@ describe("MarketingLoopContent", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Enter an IANA timezone");
   });
 
-  it("chooses the Job that performs a type, grouped by Loop phase", async () => {
+  const section = (name: string) => container.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
+  const linkIn = (element: HTMLElement, label: string) =>
+    Array.from(element.querySelectorAll("a")).find((a) => a.textContent?.trim() === label)?.getAttribute("href");
+
+  it("shows in the header the readiness, the phases ready, the next Review and what blocks the loop", async () => {
     await render();
 
-    const headings = Array.from(container.querySelectorAll("h3")).map((h) => h.textContent);
-    expect(headings).toEqual(["Understand", "Learn"]);
-    expect(container.textContent).toContain("No Agent provides Source enrichment yet");
+    const header = section("Loop status");
+    expect(header.textContent).toContain("Example");
+    expect(header.textContent).toContain("Incomplete");
+    expect(header.textContent).toContain("4 of 5 required phases ready");
+    expect(header.textContent).toContain("Automation: Off");
+    expect(header.textContent).toContain("Next Strategic Review:");
+    expect(header.textContent).toContain("Learn: Strategic Review failed.");
+    expect(header.textContent).toContain("Distribute: No Publisher is connected.");
+    expect(linkIn(header, "Open Publishers")).toBe("/projects/instance-1/publishers");
+  });
+
+  it("says in the header when nothing will be planned", async () => {
+    await render({}, { nextReviewAt: null, planningStopped: { message: "Nothing will be planned automatically: the Strategic Review is paused.", path: "jobs" } });
+
+    expect(section("Loop status").textContent).toContain("the Strategic Review is paused.");
+    expect(section("Loop status").textContent).toContain("Next Strategic Review: none scheduled");
+  });
+
+  it("shows each phase with its readiness, apart from its activity, and what it waits for", async () => {
+    await render();
+
+    expect(Array.from(container.querySelectorAll("section h2")).map((h) => h.textContent).slice(0, 7)).toEqual([
+      "Discover", "Understand", "Learn", "Plan", "Produce", "Distribute", "Measure",
+    ]);
+    expect(section("Discover").textContent).toContain("Not configured");
+    expect(section("Discover").textContent).toContain("Optional");
+    expect(section("Plan").textContent).toContain("Ready");
+    expect(section("Plan").textContent).toContain("Waiting");
+    expect(linkIn(section("Plan"), "Open Content Plans")).toBe("/projects/instance-1/content-plans");
+    expect(section("Distribute").textContent).toContain("Incomplete");
+  });
+
+  it("describes an operation and reaches its Run Now, history and errors", async () => {
+    await render();
+
+    const learn = section("Learn");
+    for (const text of ["Job", "Example Strategy", "Weekly on Monday at 06:00 (UTC)", "Last:", "Next:", "The Agent did not answer."]) {
+      expect(learn.textContent).toContain(text);
+    }
+    expect(linkIn(learn, "View logs")).toBe("/projects/instance-1/agents/a/logs?runId=run-1");
+    expect(linkIn(learn, "View trace")).toBe("/projects/instance-1/agents/a/trace?runId=run-1");
+    await click(button("Run now"));
+    expect(mutations["jobs.runNow"]).toHaveBeenCalledWith({ jobId: "job-a" });
+
+    await click(button("Edit recurrence"));
+    await click(button("Save"));
+    expect(mutations["jobs.setFrequency"]).toHaveBeenCalledWith(expect.objectContaining({ jobId: "job-a", frequency: { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0 } }));
+  });
+
+  it("chooses the Job that performs a type, in its Loop phase", async () => {
+    await render();
+
     const select = field<HTMLSelectElement>("strategic_review");
+    expect(section("Learn").contains(select)).toBe(true);
     expect(select.value).toBe("job-a");
     await change(select, "job-b");
 
     expect(mutations["marketing_loop.chooseJob"]).toHaveBeenCalledWith({ jobId: "job-b" });
   });
 
-  it("says when the chosen Job is paused", async () => {
-    await render({ singleTypes: [{ ...singleTypes[1], chosenJobId: "job-b" }] });
+  it("says why a format is unavailable", async () => {
+    await render({}, { unavailableFormats: [{ format: "carousel", reasons: ["No active Agent offers it."] }] });
 
-    expect(container.textContent).toContain("This Job is paused");
+    expect(section("Plan").textContent).toContain("carousel is unavailable");
+    expect(section("Plan").textContent).toContain("No active Agent offers it.");
+  });
+
+  it("starts or cancels a content still to produce", async () => {
+    await render({}, {
+      contents: [{ _id: "c1", instanceId: "instance-1", title: "Reaction to article 1", plannedAt: "2020-03-05", publicationAt: Date.UTC(2020, 2, 5, 9), missionDeleted: false }],
+    });
+
+    const produce = section("Produce");
+    expect(produce.textContent).toContain("Reaction to article 1");
+    expect(produce.textContent).toContain("Missed");
+    await click(button("Start production"));
+    expect(mutations["production_start.start"]).toHaveBeenCalledWith({ contentId: "c1" });
+    expect(button("Cancel content")).toBeDefined();
   });
 
   it("says which duplicate Jobs the upgrade paused", async () => {

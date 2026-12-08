@@ -29,11 +29,17 @@ async function cycleEndOf(ctx: QueryCtx, record: Doc<"marketingLoops">): Promise
   return computeNextRunAt(frequencyOf(review), review.timezone, record.planningCycle.recordedAt);
 }
 
+/** Whether a Review is still to be planned: the trigger is pending and its cycle has not ended. */
+export async function isTriggerLive(ctx: QueryCtx, record: Doc<"marketingLoops">, now: number): Promise<boolean> {
+  if (!record.planningCycle?.pending) return false;
+  const end = await cycleEndOf(ctx, record);
+  return end === undefined || now < end;
+}
+
 /** Whether the Project has a trigger to act on; an expired one is dropped. */
 export async function takePendingTrigger(ctx: MutationCtx, record: Doc<"marketingLoops">, now: number): Promise<boolean> {
   if (!record.planningCycle?.pending) return false;
-  const end = await cycleEndOf(ctx, record);
-  if (end === undefined || now < end) return true;
+  if (await isTriggerLive(ctx, record, now)) return true;
   await ctx.db.patch(record._id, { planningCycle: undefined, updatedAt: now });
   return false;
 }

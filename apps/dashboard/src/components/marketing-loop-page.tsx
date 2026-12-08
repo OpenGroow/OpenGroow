@@ -6,11 +6,12 @@ import { api } from "@convex/_generated/api";
 import { SINGLE_JOB_TYPE_LABELS, type SingleJobType } from "@opengroow/protocol/marketing-loop";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/opengroow/page-header";
-import { MarketingLoopAutomation } from "@/src/components/marketing-loop-automation";
-import { MarketingLoopJobs, type SingleTypeView } from "@/src/components/marketing-loop-jobs";
+import { MarketingLoopHeader, type LoopOverview } from "@/src/components/marketing-loop-header";
+import type { SingleTypeView } from "@/src/components/marketing-loop-jobs";
+import { MarketingLoopPhase } from "@/src/components/marketing-loop-phase";
 import { MarketingLoopSettings, type LoopSettingsView } from "@/src/components/marketing-loop-settings";
 
-// The Marketing Loop page (ADR-097): the Project's loop settings and the Job that performs each single type.
+// The Marketing Loop page (ADR-097): the state of the loop, its seven phases and the Project's loop settings.
 
 type Props = { params: Promise<{ instanceId: string }> };
 
@@ -27,13 +28,15 @@ export function MarketingLoopPage({ params }: Props) {
 
 export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;
+  const overview = useQuery(api.loop_phases.get, { instanceId }) as LoopOverview | null | undefined;
 
   return (
     <div className="grid min-w-0 gap-8">
-      <PageHeader title="Marketing Loop" description="What runs by itself, when your contents are published, and which Agent does each step." />
-      {loop === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {loop ? (
+      <PageHeader title="Marketing Loop" description="What is set up, what runs by itself, and what needs you." />
+      {loop === undefined || overview === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {loop && overview ? (
         <>
+          <MarketingLoopHeader instanceId={instanceId} overview={overview} settings={loop.settings} />
           {loop.pausedByMigration.length > 0 ? (
             <Card className="grid gap-2 p-6">
               <p className="m-0 text-base font-semibold">Paused by the upgrade</p>
@@ -49,14 +52,12 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
               </ul>
             </Card>
           ) : null}
-          <MarketingLoopAutomation instanceId={instanceId} settings={loop.settings} />
+          {overview.phases.map((phase) => (
+            <MarketingLoopPhase key={phase.phase} instanceId={instanceId} view={phase} overview={overview} singleTypes={loop.singleTypes} />
+          ))}
           <section aria-label="Settings" className="grid gap-3">
             <h2 className="m-0 text-xl font-semibold">Settings</h2>
             <MarketingLoopSettings instanceId={instanceId} settings={loop.settings} />
-          </section>
-          <section aria-label="Agents" className="grid gap-3">
-            <h2 className="m-0 text-xl font-semibold">Agents</h2>
-            <MarketingLoopJobs instanceId={instanceId} singleTypes={loop.singleTypes} />
           </section>
         </>
       ) : null}

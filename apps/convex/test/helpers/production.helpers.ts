@@ -11,6 +11,7 @@ import { fixtureTemplate, installTemplateRegistry } from "./template_registry.he
 const modules = {
   "../../_generated/api.ts": () => import("../../_generated/api.js"),
   "../../automatic_start.ts": () => import("../../automatic_start.js"),
+  "../../loop_phases.ts": () => import("../../loop_phases.js"),
   "../../marketing_loop.ts": () => import("../../marketing_loop.js"),
   "../../production_start.ts": () => import("../../production_start.js"),
   "../../content_plan_decision.ts": () => import("../../content_plan_decision.js"),

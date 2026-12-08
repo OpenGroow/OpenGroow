@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useConfirmedChange, type Confirmation } from "@/src/components/automation-preview";
 import type { LoopSettingsView } from "@/src/components/marketing-loop-settings";
@@ -38,7 +37,7 @@ export function MarketingLoopAutomation({ instanceId, settings }: { instanceId: 
   }
 
   return (
-    <Card className="grid gap-2 p-6">
+    <div className="grid gap-2">
       <label className="flex items-center gap-3 text-base font-semibold">
         <Switch checked={settings.automation} disabled={unsaved || change.pending} onCheckedChange={(on) => void toggle(on)} />
         Automation: {settings.automation ? "On" : "Off"}
@@ -50,6 +49,6 @@ export function MarketingLoopAutomation({ instanceId, settings }: { instanceId: 
       </p>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       {change.dialog}
-    </Card>
+    </div>
   );
 }
