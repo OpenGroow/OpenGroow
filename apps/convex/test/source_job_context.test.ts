@@ -65,3 +65,10 @@ describe("buildSourceJobRunFile: templateId", () => {
     expect(file).not.toContain('"templateId": "..."');
   });
 });
+
+describe("buildSourceJobRunFile: result file", () => {
+  it("asks for the file write tool, since exec may run on another machine", () => {
+    const md = buildSourceJobRunFile({ resumed: false, cursorAt: 0, boundAt: 1, batchRunIds: [], retrySources: [], declarations: [], sharedTypes: [] });
+    expect(md).toContain("Write it with your file write tool, never with `exec`");
+  });
+});
