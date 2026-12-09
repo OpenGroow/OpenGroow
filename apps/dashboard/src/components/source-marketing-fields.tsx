@@ -5,7 +5,6 @@ import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Plus } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,14 +39,12 @@ export function MarketingFields({
   sourceId,
   marketing,
   fields,
-  corrected,
   editing = false,
   onPendingChange,
 }: {
   sourceId: Id<"sources">;
   marketing: SourceMarketing;
   fields: readonly MarketingKey[];
-  corrected: readonly string[];
   editing?: boolean;
   onPendingChange?: (field: MarketingKey, pending: boolean) => void;
 }) {
@@ -59,7 +56,6 @@ export function MarketingFields({
           sourceId={sourceId}
           field={field}
           value={marketing[field]}
-          edited={corrected.includes(field)}
           editable={editing}
           onPendingChange={onPendingChange}
         />
@@ -113,7 +109,6 @@ function MarketingField({
   sourceId,
   field,
   value,
-  edited,
   editable = false,
   onPendingChange,
   onFinish,
@@ -121,7 +116,6 @@ function MarketingField({
   sourceId: Id<"sources">;
   field: MarketingKey;
   value?: string | string[];
-  edited?: boolean;
   editable?: boolean;
   onPendingChange?: (field: MarketingKey, pending: boolean) => void;
   onFinish?: () => void;
@@ -184,11 +178,8 @@ function MarketingField({
   }, [dirty, draft, editable, error, save, saving]);
 
   return (
-    <div className="grid gap-1" data-field={field}>
-      <dt className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-        {label}
-        {edited ? <Badge data-edited variant="outline">Edited</Badge> : null}
-      </dt>
+    <div className="grid gap-2" data-field={field}>
+      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
       <dd className="m-0 text-sm leading-relaxed text-foreground">
         {editable && draft !== null ? (
           <div className="grid gap-2">

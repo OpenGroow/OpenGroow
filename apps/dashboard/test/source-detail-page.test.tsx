@@ -136,7 +136,7 @@ describe("SourceDetailContent", () => {
       const order = Array.from(document.querySelectorAll("[data-testid='source-detail'] [data-section]"))
         .map((el) => el.getAttribute("data-section"))
         .filter((name) => name !== null);
-      expect(order).toEqual(["original", "performance", "creative", "audience", "narrative", "playbook"]);
+      expect(order).toEqual(["original", "performance", "creative", "audience", "playbook", "narrative"]);
     });
 
     it("shows the account and the caption with the original content, not again in the analysis", async () => {
@@ -370,6 +370,34 @@ describe("SourceDetailContent", () => {
     });
   });
 
+  describe("creative features", () => {
+    it("lays the key facts out as tiles, then format, text position and visual style", async () => {
+      await render({
+        source: makeSource({
+          analysis: {
+            creativeFeatures: {
+              duration: 16.518667,
+              mediaStructure: "0 cuts, single continuous shot",
+              mediaType: "video",
+              facecam: false,
+              hasTextOverlay: true,
+              textStrategy: { persistence: "changing", position: "top-left" },
+              format: "animated split-screen comparison",
+              visualStyle: ["illustrated", "candid"],
+            },
+          },
+        }),
+        analysisSchema: null,
+      });
+      const panel = document.querySelector("[data-testid='creative-features']")!;
+      const tiles = Array.from(panel.querySelectorAll("dl > div")).map((tile) => tile.textContent);
+      expect(tiles).toEqual(expect.arrayContaining(["Duration16.5s", "Cuts0Single continuous shot", "Media typeVideo", "FacecamNo", "Text overlayYes", "Text persistenceChanging"]));
+      expect(panel.textContent).toContain("Animated split-screen comparison");
+      expect(panel.textContent).toContain("Text positionTop-left");
+      expect(Array.from(panel.querySelectorAll("li")).map((item) => item.textContent)).toEqual(["Illustrated", "Candid"]);
+    });
+  });
+
   describe("header", () => {
     it("shows the platform and status like the Sources list", async () => {
       await render({
@@ -422,18 +450,6 @@ describe("SourceDetailContent", () => {
       await act(async () => new Promise((resolve) => window.setTimeout(resolve, 550)));
     }
     const save = () => click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Save")!);
-    const edited = (sectionId: string) =>
-      Array.from(section(sectionId)!.querySelectorAll("[data-edited]")).map((el) => el.closest("[data-field]")?.getAttribute("data-field"));
-
-    it("marks the corrected fields as edited, and only them", async () => {
-      await render({
-        source: makeSource({ marketing: { summary: "mine", topics: ["running"], contentPatterns: ["list"] }, correctedMarketingFields: ["summary", "contentPatterns"] }),
-        analysisSchema: null,
-      });
-      expect(edited("audience")).toEqual(["summary"]);
-      expect(edited("playbook")).toEqual(["contentPatterns"]);
-      expect(section("audience")!.textContent).toContain("Edited");
-    });
 
     it("autosaves a corrected prose field when all fields in the section are editable", async () => {
       correctMock.mockResolvedValue(undefined);

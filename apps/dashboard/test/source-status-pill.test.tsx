@@ -26,10 +26,10 @@ describe("SourcePipelinePill", () => {
     return container.querySelector('[data-slot="status-badge"]') as HTMLElement;
   };
 
-  it("tells Ingestion and Ready apart, with no scoring or production stage any more", async () => {
-    expect((await pillOf({ status: "ready" })).textContent).toBe("Ready");
+  it("shows Ingestion and no badge for Ready, the normal state, with no scoring or production stage any more", async () => {
+    expect(await pillOf({ status: "ready" })).toBeNull();
     expect((await pillOf({ status: "processing" })).textContent).toBe("Ingestion");
     // A Source that still carries an old score or old production fields is simply Ready (ADR-101).
-    expect((await pillOf({ status: "ready", scoring: { productFit: 0.7 }, selectedAt: 1, productionMissionId: "mission-1" } as never)).textContent).toBe("Ready");
+    expect(await pillOf({ status: "ready", scoring: { productFit: 0.7 }, selectedAt: 1, productionMissionId: "mission-1" } as never)).toBeNull();
   });
 });

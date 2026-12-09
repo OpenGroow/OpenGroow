@@ -18,7 +18,6 @@ import { PageHeader } from "@/components/opengroow/page-header";
 import { StatTile } from "@/components/opengroow/stat-tile";
 import { Card } from "@/components/ui/card";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests, type SourcePlatform } from "@/src/components/source-visuals";
-import { agentLabel } from "@/src/lib/mission-type";
 import type { FunctionReturnType } from "convex/server";
 import { isFiltered, SourceExplorationControls, SourceViews, type SourceExploration, type SourceSort } from "@/src/components/source-exploration";
 import { useExploredSources } from "@/src/hooks/use-explored-sources";
@@ -399,11 +398,12 @@ function SourceCard({
           <div className="flex flex-wrap items-center gap-2">
             <FormatBadge source={source} platform={platform} />
           </div>
-          <SourceViews performance={source.performance} sort={sort} />
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <SourcePipelinePill source={source} />
-            <span className="truncate">{agentLabel(source.templateId)}</span>
-            <span className="tabular-nums">{formatSourceDate(source.createdAt)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <SourceViews performance={source.performance} sort={sort} />
+            <span className="flex items-center gap-2">
+              <SourcePipelinePill source={source} />
+              <span className="tabular-nums">{formatSourceDate(source.createdAt)}</span>
+            </span>
           </div>
         </div>
       </Card>

@@ -5,12 +5,15 @@ import { use, useCallback, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
-import { AtSign, Ban, Bookmark, Check, Circle, CircleCheck, Eye, FileText, Heart, Link2, ListChecks, MessageCircle, Pencil, Share2, Sparkles, X, Zap } from "lucide-react";
+import { AtSign, Ban, BookOpen, Bookmark, Check, CircleCheck, Clapperboard, Eye, FileText, Heart, Lightbulb, Link2, ListChecks, MessageCircle, Pencil, Share2, Sparkles, Users, X, Zap } from "lucide-react";
+import { IconChip, type IconComponent, type IconTone } from "@/src/components/icon-chip";
+import { capitalize, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
+import { CreativeFeaturesPanel } from "@/src/components/source-creative-features";
 import { SchemaFields, SchemaValue, type JsonSchema } from "@/src/components/schema-value";
 import { AddMarketingField, hasMarketingValue, MarketingFields, type MarketingKey } from "@/src/components/source-marketing-fields";
 import { formatSourceDate, SourceStatusPill } from "@/src/components/source-status-pill";
@@ -69,7 +72,6 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   const playbookGuideFields = creativeMarketing.filter((field) => field === "reproducibleElements" || field === "topicSpecificElements");
   const playbookPatternFields = creativeMarketing.filter((field) => field === "contentPatterns");
   const playbookFields = [...playbookGuideFields, ...playbookPatternFields];
-  const corrected = source.correctedMarketingFields ?? [];
   const creativeMechanic = withData(analysis, ["creativeMechanic"]);
   const creativeMetadata = withData(analysis, ["structureType", "cta", "informationCarrier"]);
   const narrativeAnalysis = withData(analysis, ["narrativeStructure", "pacing", "frameRefs"]);
@@ -136,9 +138,9 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
               {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
-            <div className="grid gap-2">
+            <div className="mt-2 grid gap-2">
               {editingMessaging ? (
-                <MarketingFields sourceId={source._id} marketing={marketing} fields={messagingEditableFields.slice(0, 1)} corrected={corrected} editing onPendingChange={onPendingChange} />
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={messagingEditableFields.slice(0, 1)} editing onPendingChange={onPendingChange} />
               ) : (
                 <h1 className="m-0 text-sm font-normal leading-relaxed break-words text-foreground"><span className="text-muted-foreground">Résumé :</span> {marketing.summary ?? source.origin}</h1>
               )}
@@ -155,8 +157,8 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
         <div className="grid min-w-0 gap-4">
           {hook || payoff ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              {hook ? <HighlightCard icon={<Zap aria-hidden="true" />} title="Hook" value={hook} /> : null}
-              {payoff ? <HighlightCard icon={<Sparkles aria-hidden="true" />} title="Payoff" value={payoff} /> : null}
+              {hook ? <HighlightCard icon={Zap} tone="orange" title="Hook" value={hook} /> : null}
+              {payoff ? <HighlightCard icon={Sparkles} tone="violet" title="Payoff" value={payoff} /> : null}
             </div>
           ) : null}
 
@@ -165,32 +167,28 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               <Section
                 id="creative"
                 title="Creative intelligence"
+                titleIcon={<IconChip icon={Lightbulb} tone="violet" />}
               >
                 {creativeMechanic ? <SchemaFields value={creativeMechanic} schema={analysisSchema as JsonSchema | null} /> : null}
                 {creativeMetadata ? <CreativeMetadataRow value={creativeMetadata} schema={analysisSchema as JsonSchema | null} /> : null}
-                {creativeTopFields.length > 0 ? <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeTopFields} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} /> : null}
+                {creativeTopFields.length > 0 ? <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeTopFields} editing={editingCreative} onPendingChange={onPendingChange} /> : null}
               </Section>
             ) : null}
             {audienceFields.length > 0 ? (
               <Section
                 id="audience"
                 title="Audience and messaging"
+                titleIcon={<IconChip icon={Users} tone="cyan" />}
                 action={<MarketingEditButton label="Audience and messaging" editing={editingMessaging} pending={messagingEditableFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingMessaging((current) => !current)} />}
               >
-                <MarketingFields sourceId={source._id} marketing={marketing} fields={audienceFields} corrected={corrected} editing={editingMessaging} onPendingChange={onPendingChange} />
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={audienceFields} editing={editingMessaging} onPendingChange={onPendingChange} />
               </Section>
             ) : null}
           </div>
 
-          {narrativeAnalysis || creativeFeatures ? (
-            <Section id="narrative" title="Narrative structure and pacing">
-              {narrativeAnalysis ? <SchemaFields value={narrativeAnalysis} schema={analysisSchema as JsonSchema | null} /> : null}
-              {creativeFeatures ? (
-                <details className="rounded-xl border border-border bg-background/60 px-4 py-3">
-                  <summary className="cursor-pointer text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Creative features</summary>
-                  <div className="pt-3"><SchemaFields value={creativeFeatures} schema={(analysisSchema as JsonSchema | null)?.properties?.creativeFeatures} /></div>
-                </details>
-              ) : null}
+          {creativeFeatures ? (
+            <Section id="creative-features" title="Creative features" titleIcon={<IconChip icon={Clapperboard} tone="orange" />}>
+              <CreativeFeaturesPanel value={creativeFeatures} schema={(analysisSchema as JsonSchema | null)?.properties?.creativeFeatures} />
             </Section>
           ) : null}
 
@@ -198,14 +196,20 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             <Section
               id="playbook"
               title="Playbook and guardrails"
-              titleIcon={<ListChecks aria-hidden="true" className="size-5 text-primary" />}
+              titleIcon={<IconChip icon={ListChecks} tone="green" />}
               action={playbookFields.length > 0 ? <MarketingEditButton label="Playbook and guardrails" editing={editingCreative} pending={creativeMarketing.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
             >
               {editingCreative ? (
-                <MarketingFields sourceId={source._id} marketing={marketing} fields={playbookFields} corrected={corrected} editing onPendingChange={onPendingChange} />
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={playbookFields} editing onPendingChange={onPendingChange} />
               ) : (
                 <PlaybookContent marketing={marketing} guideFields={playbookGuideFields} patternFields={playbookPatternFields} />
               )}
+            </Section>
+          ) : null}
+
+          {narrativeAnalysis ? (
+            <Section id="narrative" title="Narrative structure and pacing" titleIcon={<IconChip icon={BookOpen} tone="blue" />}>
+              <SchemaFields value={narrativeAnalysis} schema={analysisSchema as JsonSchema | null} />
             </Section>
           ) : null}
 
@@ -264,36 +268,30 @@ function PerformanceSection({ performance, capturedAt }: { performance: SourcePe
   const counts = performanceCounts(performance);
   if (counts.every(({ value }) => value === null)) return null;
   const rows = [
-    { label: "Likes", icon: Heart, count: performance?.likes, rate: performance?.likeRate },
-    { label: "Comments", icon: MessageCircle, count: performance?.comments, rate: performance?.commentRate },
+    { label: "Likes", icon: Heart, color: "text-destructive", count: performance?.likes, rate: performance?.likeRate },
+    { label: "Comments", icon: MessageCircle, color: "text-brand-cyan", count: performance?.comments, rate: performance?.commentRate },
+    { label: "Shares", icon: Share2, color: "text-brand-violet", count: performance?.shares, rate: performance?.shareRate },
+    { label: "Saves", icon: Bookmark, color: "text-tone-orange", count: performance?.saves, rate: performance?.saveRate },
   ];
-  const sharesAndSavesTracked = performance?.shares !== undefined || performance?.saves !== undefined;
   return (
     <section aria-labelledby="performance" data-section="performance" className="grid gap-0 border-y border-border py-1">
       <h2 id="performance" className="sr-only">Performance</h2>
-      <dl className="m-0 grid">
-        <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border py-2 text-sm">
+      <dl className="m-0 grid divide-y divide-border">
+        <div className="flex min-w-0 items-center justify-between gap-2 py-2 text-sm">
           <dt className="flex min-w-0 items-center gap-2 text-muted-foreground"><Eye aria-hidden="true" className="size-4 shrink-0 text-primary" /><span>Total views</span></dt>
           <dd className="m-0 flex items-center gap-2 text-right tabular-nums"><CountValue value={performance?.views} label="Views" /><time dateTime={new Date(capturedAt).toISOString()} className="text-xs font-normal text-muted-foreground">{formatSourceDate(capturedAt)}</time></dd>
         </div>
-        {rows.map(({ label, icon: Icon, count, rate }) => (
-          <div key={label} className="flex min-w-0 items-center justify-between gap-2 border-b border-border py-2 text-sm">
-            <dt className="flex min-w-0 items-center gap-2 text-muted-foreground"><Icon aria-hidden="true" className="size-4 shrink-0" /><span>{label}</span></dt>
+        {rows.map(({ label, icon: Icon, color, count, rate }) => (
+          <div key={label} className="flex min-w-0 items-center justify-between gap-2 py-2 text-sm">
+            <dt className="flex min-w-0 items-center gap-2 text-muted-foreground"><Icon aria-hidden="true" className={`size-4 shrink-0 ${color}`} /><span>{label}</span></dt>
             <dd className="m-0 flex items-center gap-2 text-right tabular-nums">
               <CountValue value={count} label={label} />
               {rate !== undefined ? <span className="text-xs text-muted-foreground">{formatRate(rate)} rate</span> : null}
             </dd>
           </div>
         ))}
-        <div className="flex min-w-0 items-center justify-between gap-2 py-2 text-sm">
-          <dt className="flex min-w-0 items-center gap-2 text-muted-foreground"><span className="flex items-center"><Share2 aria-hidden="true" className="size-3.5" /><Bookmark aria-hidden="true" className="size-3.5" /></span><span>Shares &amp; saves</span></dt>
-          <dd className="m-0 flex items-center gap-2 text-right tabular-nums">
-            <span><CountValue value={performance?.shares} label="Shares" /> / <CountValue value={performance?.saves} label="Saves" /></span>
-            {!sharesAndSavesTracked ? <span className="text-xs text-muted-foreground">Not tracked</span> : null}
-          </dd>
-        </div>
         {performance?.engagementRate !== undefined ? (
-          <div className="flex items-center justify-between gap-2 border-t border-border py-2 text-sm">
+          <div className="flex items-center justify-between gap-2 py-2 text-sm">
             <dt className="text-muted-foreground">Engagement rate</dt>
             <dd className="m-0 font-semibold tabular-nums">{formatRate(performance.engagementRate)}</dd>
           </div>
@@ -311,10 +309,10 @@ function CountValue({ value, label, className = "font-semibold" }: { value: numb
   );
 }
 
-function HighlightCard({ icon, title, value }: { icon: React.ReactNode; title: string; value: string }) {
+function HighlightCard({ icon, tone, title, value }: { icon: IconComponent; tone: IconTone; title: string; value: string }) {
   return (
     <Card className="grid gap-3 p-4">
-      <h2 className="m-0 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{icon}{title}</h2>
+      <h2 className="m-0 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><IconChip icon={icon} tone={tone} />{title}</h2>
       <p className="m-0 text-sm leading-relaxed text-foreground">{value}</p>
     </Card>
   );
@@ -400,30 +398,32 @@ function PlaybookContent({
   const patterns = patternFields.includes("contentPatterns") ? marketingList(marketing.contentPatterns) : [];
   return (
     <div className="grid gap-5">
-      {reusable.length > 0 ? (
-        <div className="grid gap-3">
-          <h3 className="m-0 flex items-center gap-2 text-sm font-semibold text-status-success"><CircleCheck aria-hidden="true" className="size-4" />Reusable creative principles</h3>
-          <ul className="m-0 flex flex-wrap gap-2 p-0">
-            {reusable.map((item, index) => <li key={`${item}-${index}`} className="list-none rounded-full border border-status-success/50 bg-status-success/10 px-3 py-1.5 text-sm text-status-success">{item}</li>)}
-          </ul>
-        </div>
-      ) : null}
-      {topicSpecific.length > 0 ? (
-        <div className="grid gap-3">
-          <h3 className="m-0 flex items-center gap-2 text-sm font-semibold text-destructive"><Ban aria-hidden="true" className="size-4" />Topic-specific elements — must not be reused</h3>
-          <ul className="m-0 flex flex-wrap gap-2 p-0">
-            {topicSpecific.map((item, index) => <li key={`${item}-${index}`} className="list-none rounded-full border border-destructive/50 bg-destructive/10 px-3 py-1.5 text-sm text-destructive">{item}</li>)}
-          </ul>
+      {reusable.length > 0 || topicSpecific.length > 0 ? (
+        <div className={cn("grid items-start gap-5", reusable.length > 0 && topicSpecific.length > 0 && "md:grid-cols-2")}>
+          <PlaybookGroup icon={CircleCheck} className="text-status-success" title="Reusable creative principles" items={reusable} />
+          <PlaybookGroup icon={Ban} className="text-destructive" title="Topic-specific elements — must not be reused" items={topicSpecific} />
         </div>
       ) : null}
       {patterns.length > 0 ? (
         <div className="grid gap-3 border-t border-border pt-4">
           <h3 className="m-0 text-sm font-semibold text-muted-foreground">Content patterns</h3>
-          <ul className="m-0 grid gap-2 p-0">
-            {patterns.map((item, index) => <li key={`${item}-${index}`} className="flex items-start gap-3 text-sm leading-relaxed text-foreground"><Circle aria-hidden="true" className="mt-1 size-3 shrink-0 text-primary" />{item}</li>)}
+          <ul className="m-0 flex flex-wrap gap-1.5 p-0">
+            {patterns.map((item, index) => <li key={`${item}-${index}`} className="list-none"><Badge variant="secondary">{capitalize(item)}</Badge></li>)}
           </ul>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function PlaybookGroup({ icon: Icon, className, title, items }: { icon: IconComponent; className: string; title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="grid content-start gap-3">
+      <h3 className={cn("m-0 flex items-center gap-2 text-sm font-semibold", className)}><Icon aria-hidden="true" className="size-4" />{title}</h3>
+      <ul className="m-0 flex flex-wrap gap-2 p-0">
+        {items.map((item, index) => <li key={`${item}-${index}`} className="list-none rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm text-foreground">{item}</li>)}
+      </ul>
     </div>
   );
 }
@@ -442,7 +442,7 @@ function CreativeMetadataRow({ value, schema }: { value: Record<string, unknown>
   return (
     <dl className="m-0 grid gap-4 border-t border-border pt-4">
       {Object.entries(value).map(([key, fieldValue]) => (
-        <div key={key} className="grid content-start gap-1">
+        <div key={key} className="grid content-start gap-2">
           <dt className="text-xs font-semibold text-muted-foreground">{labels[key] ?? key}</dt>
           <dd className="m-0 text-sm leading-relaxed text-foreground">
             <SchemaValue value={fieldValue} schema={schema?.properties?.[key]} />
