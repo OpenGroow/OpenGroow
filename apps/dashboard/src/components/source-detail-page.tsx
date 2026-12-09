@@ -136,26 +136,23 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
               {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
-            {source.status === "processing" && source.retryRequested ? <p className="m-0 text-xs text-muted-foreground">Retry requested for the next run of the Agent&apos;s job.</p> : null}
-          </Card>
-        </aside>
-
-        <div className="grid min-w-0 gap-4">
-          <header className="flex min-w-0 items-start justify-between gap-4">
-            <div className="grid min-w-0 flex-1 gap-2">
+            <div className="grid gap-2">
               {editingMessaging ? (
                 <MarketingFields sourceId={source._id} marketing={marketing} fields={messagingEditableFields.slice(0, 1)} corrected={corrected} editing onPendingChange={onPendingChange} />
               ) : (
                 <h1 className="m-0 text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">{marketing.summary ?? source.origin}</h1>
               )}
               {audienceFields.length === 0 && messaging.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2">
-                <MarketingEditButton label="Source summary" editing={editingMessaging} pending={messagingEditableFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingMessaging((current) => !current)} />
+                <div className="flex items-center justify-end">
+                  <MarketingEditButton label="Source summary" editing={editingMessaging} pending={messagingEditableFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingMessaging((current) => !current)} />
                 </div>
               ) : null}
             </div>
-          </header>
+            {source.status === "processing" && source.retryRequested ? <p className="m-0 text-xs text-muted-foreground">Retry requested for the next run of the Agent&apos;s job.</p> : null}
+          </Card>
+        </aside>
 
+        <div className="grid min-w-0 gap-4">
           {hook || payoff ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {hook ? <HighlightCard icon={<Zap aria-hidden="true" />} title="Hook" value={hook} /> : null}
