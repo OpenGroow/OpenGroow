@@ -5,9 +5,10 @@ import { use, useCallback, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { AtSign, CalendarDays, Check, Link2, Pencil, Sparkles, Zap } from "lucide-react";
+import { AtSign, Bookmark, Check, Eye, FileText, Heart, Link2, MessageCircle, Pencil, Share2, Sparkles, X, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { SchemaFields, type JsonSchema } from "@/src/components/schema-value";
@@ -120,9 +121,9 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             ) : (
               <SourceThumbnail source={visual!} className="aspect-[3/4] w-full" />
             )}
+            <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               {account ? <span className="inline-flex min-w-0 items-center gap-1"><AtSign aria-hidden="true" className="size-3.5" /><span className="truncate">{account}</span></span> : null}
-              <span className="inline-flex items-center gap-1"><CalendarDays aria-hidden="true" className="size-3.5" />Observed {formatSourceDate(source.capturedAt)}</span>
               <span className="inline-flex min-w-0 items-center gap-1"><Link2 aria-hidden="true" className="size-3.5" />{isWebUrl(origin) ? <a href={origin} target="_blank" rel="noreferrer" title={origin} className="hover:underline">Original post</a> : <span className="truncate">{origin}</span>}</span>
             </div>
             {caption ? <p className="m-0 whitespace-pre-line break-words text-sm leading-relaxed text-foreground">{caption}</p> : null}
@@ -133,7 +134,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
             {source.status === "processing" && source.retryRequested ? <p className="m-0 text-xs text-muted-foreground">Retry requested for the next run of the Agent&apos;s job.</p> : null}
-            <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
+            {source.raw ? <div className="flex justify-end border-t border-border pt-3"><TranscriptDialog transcript={source.raw} /></div> : null}
           </Card>
         </aside>
 
@@ -264,33 +265,36 @@ function PerformanceSection({ performance, capturedAt }: { performance: SourcePe
   const counts = performanceCounts(performance);
   if (counts.every(({ value }) => value === null)) return null;
   const rows = [
-    { label: "Likes", count: performance?.likes, rate: performance?.likeRate },
-    { label: "Comments", count: performance?.comments, rate: performance?.commentRate },
-    { label: "Shares", count: performance?.shares, rate: performance?.shareRate },
-    { label: "Saves", count: performance?.saves, rate: performance?.saveRate },
+    { label: "Likes", icon: Heart, count: performance?.likes, rate: performance?.likeRate },
+    { label: "Comments", icon: MessageCircle, count: performance?.comments, rate: performance?.commentRate },
   ];
+  const sharesAndSavesTracked = performance?.shares !== undefined || performance?.saves !== undefined;
   return (
-    <section aria-labelledby="performance" data-section="performance" className="grid gap-2 border-t border-border pt-3">
+    <section aria-labelledby="performance" data-section="performance" className="grid gap-0 border-y border-border py-1">
       <h2 id="performance" className="sr-only">Performance</h2>
-      <div className="flex items-end justify-between gap-2 border-b border-border pb-2">
-        <div className="grid gap-0.5">
-          <span className="text-xs text-muted-foreground">Total views</span>
-          <CountValue value={performance?.views} className="text-xl font-semibold" label="Views" />
+      <dl className="m-0 grid">
+        <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border py-2 text-sm">
+          <dt className="flex min-w-0 items-center gap-2 text-muted-foreground"><Eye aria-hidden="true" className="size-4 shrink-0 text-primary" /><span>Total views</span></dt>
+          <dd className="m-0 flex items-center gap-2 text-right tabular-nums"><CountValue value={performance?.views} label="Views" /><time dateTime={new Date(capturedAt).toISOString()} className="text-xs font-normal text-muted-foreground">{formatSourceDate(capturedAt)}</time></dd>
         </div>
-        <time dateTime={new Date(capturedAt).toISOString()} className="pb-0.5 text-xs text-muted-foreground">{formatSourceDate(capturedAt)}</time>
-      </div>
-      <dl className="m-0 grid gap-1.5">
-        {rows.map(({ label, count, rate }) => (
-          <div key={label} className="flex min-w-0 items-center justify-between gap-2 text-sm">
-            <dt className="text-muted-foreground">{label}</dt>
+        {rows.map(({ label, icon: Icon, count, rate }) => (
+          <div key={label} className="flex min-w-0 items-center justify-between gap-2 border-b border-border py-2 text-sm">
+            <dt className="flex min-w-0 items-center gap-2 text-muted-foreground"><Icon aria-hidden="true" className="size-4 shrink-0" /><span>{label}</span></dt>
             <dd className="m-0 flex items-center gap-2 text-right tabular-nums">
               <CountValue value={count} label={label} />
               {rate !== undefined ? <span className="text-xs text-muted-foreground">{formatRate(rate)} rate</span> : null}
             </dd>
           </div>
         ))}
+        <div className="flex min-w-0 items-center justify-between gap-2 py-2 text-sm">
+          <dt className="flex min-w-0 items-center gap-2 text-muted-foreground"><span className="flex items-center"><Share2 aria-hidden="true" className="size-3.5" /><Bookmark aria-hidden="true" className="size-3.5" /></span><span>Shares &amp; saves</span></dt>
+          <dd className="m-0 flex items-center gap-2 text-right tabular-nums">
+            <span><CountValue value={performance?.shares} label="Shares" /> / <CountValue value={performance?.saves} label="Saves" /></span>
+            {!sharesAndSavesTracked ? <span className="text-xs text-muted-foreground">Not tracked</span> : null}
+          </dd>
+        </div>
         {performance?.engagementRate !== undefined ? (
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-1.5 text-sm">
+          <div className="flex items-center justify-between gap-2 border-t border-border py-2 text-sm">
             <dt className="text-muted-foreground">Engagement rate</dt>
             <dd className="m-0 font-semibold tabular-nums">{formatRate(performance.engagementRate)}</dd>
           </div>
@@ -314,6 +318,31 @@ function HighlightCard({ icon, title, value }: { icon: React.ReactNode; title: s
       <h2 className="m-0 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{icon}{title}</h2>
       <p className="m-0 text-sm leading-relaxed text-foreground">{value}</p>
     </Card>
+  );
+}
+
+function TranscriptDialog({ transcript }: { transcript: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <FileText aria-hidden="true" /> Transcript
+      </Button>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader className="flex items-start justify-between gap-4">
+          <div className="grid gap-2">
+            <DialogTitle>Transcript</DialogTitle>
+            <DialogDescription>Text captured from the original post.</DialogDescription>
+          </div>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Close transcript" onClick={() => setOpen(false)}>
+            <X aria-hidden="true" />
+          </Button>
+        </DialogHeader>
+        <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border p-4 text-sm leading-6 text-foreground">
+          <p className="m-0 whitespace-pre-wrap break-words">{transcript}</p>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
