@@ -230,7 +230,7 @@ const PERFORMANCE_ANALYSIS_FIELDS = ["viewCount", "likeCount", "commentCount", "
 const CREATIVE_ANALYSIS_FIELDS = ["hook", "payoff", "creativeMechanic", "structureType", "informationCarrier"];
 const NARRATIVE_ANALYSIS_FIELDS = ["narrativeStructure", "pacing", "cta", "frameRefs"];
 
-const MESSAGING_FIELDS: MarketingKey[] = ["summary", "audiences", "problem", "intent", "emotions", "topics"];
+const MESSAGING_FIELDS: MarketingKey[] = ["summary", "problem", "intent", "audiences", "emotions", "topics"];
 
 const CREATIVE_MARKETING_FIELDS: MarketingKey[] = [
   "performanceHypothesis",
