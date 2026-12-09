@@ -133,7 +133,8 @@ describe("list_generation_sources", () => {
     await source(PROJECT_A, "not given");
     await give(runId, [keep, processing, excluded]);
     const out = await call(token, "list_generation_sources");
-    expect(out.sources).toEqual([expect.objectContaining({ sourceId: keep, label: "keep", replicationScore: 0.7 })]);
+    expect(out.sources).toEqual([expect.objectContaining({ sourceId: keep, label: "keep" })]);
+    expect(out.sources[0]).not.toHaveProperty("replicationScore");
     expect(JSON.stringify(out)).not.toContain("hook of keep");
   });
 
@@ -143,7 +144,7 @@ describe("list_generation_sources", () => {
     expect((await call(token, "list_generation_sources")).sources).toEqual([]);
   });
 
-  it("sorts recent by default or by score, filters, and paginates with a cursor", async () => {
+  it("serves the newest first, ignores the retired score arguments, and paginates with a cursor", async () => {
     const { token, runId } = await seed(PROJECT_A);
     const given = [
       await source(PROJECT_A, "old-best", { capturedAt: 1000, replicationScore: 0.9 }),
@@ -153,8 +154,8 @@ describe("list_generation_sources", () => {
     await give(runId, given);
     const labels = (o: { sources: { label: string }[] }) => o.sources.map((s) => s.label);
     expect(labels(await call(token, "list_generation_sources"))).toEqual(["new-worst", "mid", "old-best"]);
-    expect(labels(await call(token, "list_generation_sources", { sort: "score" }))).toEqual(["old-best", "mid", "new-worst"]);
-    expect(labels(await call(token, "list_generation_sources", { minReplicationScore: 0.5 }))).toEqual(["mid", "old-best"]);
+    // An Agent installed before ADR-101 may still send them: they change nothing.
+    expect(labels(await call(token, "list_generation_sources", { sort: "score", minReplicationScore: 0.5 }))).toEqual(["new-worst", "mid", "old-best"]);
     const first = await call(token, "list_generation_sources", { limit: 2 });
     expect(labels(first)).toEqual(["new-worst", "mid"]);
     expect(first.nextCursor).toBeTypeOf("string");
@@ -179,7 +180,8 @@ describe("get_source", () => {
     const id = await source(PROJECT_A, "full", { replicationScore: 0.8 });
     await give(runId, [id]);
     const out = await call(token, "get_source", { sourceId: id });
-    expect(out).toMatchObject({ sourceId: id, label: "full", analysis: { hook: "hook of full" }, scoring: { replicationScore: 0.8 }, marketing: { summary: "about full" } });
+    expect(out).toMatchObject({ sourceId: id, label: "full", analysis: { hook: "hook of full" }, marketing: { summary: "about full" } });
+    expect(out).not.toHaveProperty("scoring");
   });
 
   it("refuses a Source that was not given, not ready, excluded, or of another Project, with a readable reason", async () => {
