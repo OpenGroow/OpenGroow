@@ -149,7 +149,7 @@ describe("the Source", () => {
 
     const context = await dispatchedContext();
 
-    expect(context).toContain("# Observation Production Source");
+    expect(context).toContain("# Inspiration Source");
     expect(context).toContain("- Source: Article 1");
     expect(context).toContain("- Link: https://example.com/article-1");
     expect(context).not.toContain("Source platform");

@@ -113,7 +113,7 @@ describe("Job sync after the routing removal", () => {
       await activate();
       await activate();
       const types = (await t.run((ctx) => ctx.db.query("jobs").collect())).map((job) => job.type);
-      expect(types).toEqual(["source_scoring"]);
+      expect(types).toEqual([]);
     } finally {
       restore();
     }

@@ -17,13 +17,12 @@ export const LOOP_PHASE_LABELS: Record<LoopPhase, string> = {
 export const JOB_TYPE_PHASES = {
   source_ingestion: "discover",
   source_enrichment: "understand",
-  source_scoring: "understand",
   strategic_review: "learn",
   content_planning: "plan",
 } as const satisfies Record<string, LoopPhase>;
 
 /** The Job types a Project runs one at a time, in loop order. `source_ingestion` is cumulative. */
-export const SINGLE_JOB_TYPES = ["source_enrichment", "source_scoring", "strategic_review", "content_planning"] as const;
+export const SINGLE_JOB_TYPES = ["source_enrichment", "strategic_review", "content_planning"] as const;
 export type SingleJobType = (typeof SINGLE_JOB_TYPES)[number];
 
 export function isSingleJobType(type: string): type is SingleJobType {
@@ -32,7 +31,6 @@ export function isSingleJobType(type: string): type is SingleJobType {
 
 export const SINGLE_JOB_TYPE_LABELS: Record<SingleJobType, string> = {
   source_enrichment: "Source enrichment",
-  source_scoring: "Source scoring",
   strategic_review: "Strategic Review",
   content_planning: "Content Planning",
 };

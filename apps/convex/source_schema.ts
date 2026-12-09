@@ -21,7 +21,8 @@ const MAX_RAW_LENGTH = 64 * 1024;
 
 // Marketing values are free text and bounded. Only the six list fields are
 // normalized (trimmed, case-folded) so they compare across Sources; the prose
-// fields (`summary`, `problem`, `intent`) are trimmed and bounded, case kept.
+// fields (`summary`, `problem`, `intent`, `performanceHypothesis`) are trimmed
+// and bounded, case kept.
 const marketingItem = z.string().trim().toLowerCase().min(1).max(MAX_ITEM_LENGTH);
 const marketingList = z.array(marketingItem).max(MAX_ITEMS);
 const marketingText = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
@@ -39,6 +40,8 @@ export const marketingSchema = z.strictObject({
   contentPatterns: marketingList.optional(),
   reproducibleElements: marketingList.optional(),
   topicSpecificElements: marketingList.optional(),
+  // What may explain how the post performed: a hypothesis, never a cause or a grade (ADR-101).
+  performanceHypothesis: marketingText.optional(),
 });
 
 export type SourceMarketing = z.output<typeof marketingSchema>;

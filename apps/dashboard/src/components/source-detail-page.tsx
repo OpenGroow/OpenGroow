@@ -190,7 +190,9 @@ const ORIGINAL_CONTENT_ANALYSIS_FIELDS = ["postUrl", "accountHandle", "caption"]
 const MESSAGING_FIELDS = ["summary", "audiences", "problem", "intent", "emotions", "topics"];
 
 // What the Source teaches about its form; the topic-specific elements belong to its subject, not to a reusable format.
+// The Performance Hypothesis says what may explain how it performed, never a cause or a grade (ADR-101).
 const CREATIVE_MARKETING_TITLES: Record<string, string> = {
+  performanceHypothesis: "Performance hypothesis",
   contentPatterns: "Content patterns",
   reproducibleElements: "Reusable creative principles",
   topicSpecificElements: "Topic-specific elements, must not be reused",
