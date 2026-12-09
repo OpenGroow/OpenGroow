@@ -10,6 +10,8 @@
     "./optional-plugins": "./src/optional-plugins.ts",
     "./strategic-review-period": "./src/strategic-review-period.ts",
     "./content-planning-config": "./src/content-planning-config.ts",
-    "./content-planning-pins": "./src/content-planning-pins.ts"
+    "./content-planning-pins": "./src/content-planning-pins.ts",
+    "./marketing-loop": "./src/marketing-loop.ts",
+    "./loop-view": "./src/loop-view.ts"
   }
 }

@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("convex/react", () => ({
   useAction: (...args: unknown[]) => useActionMock(...args),
+  useQuery: () => ({ timezone: "UTC" }),
   useMutation: (...args: unknown[]) => useMutationMock(...args),
 }));
 
@@ -27,6 +28,7 @@ vi.mock("@convex/_generated/api", () => ({
       getOpenClawStatus: "instances_node.getOpenClawStatus",
       getOpenClawLogs: "instances_node.getOpenClawLogs",
     },
+    project_timezone: { get: "project_timezone.get", set: "project_timezone.set" },
     instances: {
       renameInstance: "instances.renameInstance",
     },
@@ -123,6 +125,7 @@ describe("Project layout navigation", () => {
     const links = Array.from(nav.querySelectorAll("a"));
     expect(links.map((a) => a.textContent?.trim())).toEqual([
       "Overview",
+      "The Engine",
       "Strategic Memory",
       "Content Plans",
       "Editorial Calendar",
@@ -157,7 +160,7 @@ describe("Project layout navigation", () => {
       items: Array.from(group.querySelectorAll("a")).map((a) => a.textContent?.trim()),
     }));
     expect(sections).toEqual([
-      { label: "Strategy", heading: "Strategy", items: ["Strategic Memory", "Content Plans", "Editorial Calendar"] },
+      { label: "Strategy", heading: "Strategy", items: ["The Engine", "Strategic Memory", "Content Plans", "Editorial Calendar"] },
       { label: "Creative", heading: "Creative", items: ["Sources", "Creative Library", "Recipes"] },
       { label: "Operations", heading: "Operations", items: ["Missions", "Jobs", "Scheduler"] },
       { label: "Distribution", heading: "Distribution", items: ["Publishing", "Analytics"] },

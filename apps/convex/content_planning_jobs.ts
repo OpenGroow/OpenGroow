@@ -2,13 +2,17 @@ import { v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
-import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
+import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import { allChannels, projectPublishers } from "./project_publishers.js";
 import { standaloneInFlight } from "./recipe_generation_shared.js";
 import { startRun } from "./content_planning_runs.js";
 import { approvedCountsByContentType } from "./content_plan_counts.js";
+import { producibilityProblem } from "./producible_content.js";
+import { contentTypeOf } from "./planning_reads.js";
+import { chosenJobOf, jobsOfType } from "./marketing_loop_jobs.js";
+import { consumePlanningTrigger, followsStrategicReview, takePendingTrigger } from "./planning_cycle.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
 import { planningPeriodOf, remainingOf } from "@opengroow/protocol/content-planning-pins";
 import {
@@ -36,38 +40,52 @@ export function defaultContentPlanningConfig() {
   return { planningDays: planningDaysOf({}), productionTargets: [] };
 }
 
-/**
- * What the Project offers a production target: the formats (`publish.kind`) of the Mission types of its
- * active Agents (a Mission type with no `publish`, or hidden, is left out; no catalogue of our own) and
- * the keys of its Publish targets.
- */
-export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Promise<PlanningOptions> {
+/** Every publishing Mission type of the Project's active Agents, with why it cannot be produced when it cannot. */
+export async function publishingMissionTypesOf(ctx: QueryCtx, instanceId: string) {
   const agents = await ctx.db
     .query("projectAgents")
     .withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "active"))
     .take(100);
   const registry = getTemplateRegistry(ctx);
+  const templates = await Promise.all(agents.map((agent) => registry.resolve(instanceId, agent.templateId)));
+  return agents.flatMap((agent, index) => {
+    const manifest = templates[index]?.manifest;
+    return (manifest?.missionTypes ?? []).flatMap((missionType) => {
+      const format = missionType.publish?.kind;
+      if (!format) return [];
+      const problem = producibilityProblem(agent, manifest, missionType.type);
+      const { sourceRequired } = contentTypeOf(missionType, manifest!.contextProviders);
+      return [{ templateId: agent.templateId, agentName: manifest!.name, missionType: missionType.type, format, sourceRequired, problem }];
+    });
+  });
+}
+
+/**
+ * What the Project offers a production target: the formats (`publish.kind`) of the producible Mission types of its
+ * active Agents (no catalogue of our own) and the keys of its Publish targets. A format none of whose Mission types
+ * can be produced is listed as unavailable, with the reasons (issue #356).
+ */
+export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Promise<PlanningOptions> {
   const formats = new Set<string>();
-  const [templates, publishers] = await Promise.all([
-    Promise.all(agents.map((agent) => registry.resolve(instanceId, agent.templateId))),
-    projectPublishers(ctx, instanceId),
-  ]);
-  for (const [index, agent] of agents.entries()) {
-    const template = templates[index];
-    const hidden = new Set(agent.hiddenMissionTypes ?? []);
-    for (const missionType of template?.manifest.missionTypes ?? []) {
-      if (!hidden.has(missionType.type) && missionType.publish?.kind) formats.add(missionType.publish.kind);
-    }
+  const refused = new Map<string, string[]>();
+  const [missionTypes, publishers] = await Promise.all([publishingMissionTypesOf(ctx, instanceId), projectPublishers(ctx, instanceId)]);
+  for (const { format, problem } of missionTypes) {
+    if (problem === null) formats.add(format);
+    else refused.set(format, [...(refused.get(format) ?? []), problem.message]);
   }
   const publishTargets = allChannels(publishers).map((channel) => channel.target);
-  return { formats: [...formats].sort(), publishTargets };
+  const unavailable = [...refused]
+    .filter(([format]) => !formats.has(format))
+    .map(([format, reasons]) => ({ format, reasons }))
+    .sort((a, b) => a.format.localeCompare(b.format));
+  return { formats: [...formats].sort(), publishTargets, unavailable };
 }
 
 /** The options of the Jobs page form. */
 export const options = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
-    if ((await ownerIdsFor(ctx, args.instanceId)) === null) return { formats: [], publishTargets: [] };
+    if ((await ownerIdsFor(ctx, args.instanceId)) === null) return { formats: [], publishTargets: [], unavailable: [] };
     return await planningOptionsOf(ctx, args.instanceId);
   },
 });
@@ -96,16 +114,6 @@ export const setConfig = mutation({
     await ctx.db.patch(job._id, { config: checked.value, updatedAt: Date.now() });
   },
 });
-
-function frequencyOf(job: Doc<"jobs">): Frequency {
-  return {
-    unit: job.unit,
-    ...(job.dayOfWeek !== undefined ? { dayOfWeek: job.dayOfWeek } : {}),
-    ...(job.dayOfMonth !== undefined ? { dayOfMonth: job.dayOfMonth } : {}),
-    hour: job.hour,
-    minute: job.minute,
-  };
-}
 
 /** The runtime once the manual claim is consumed. */
 function consumedRuntime(job: Doc<"jobs">): Runtime {
@@ -169,7 +177,79 @@ async function pinsFor(
   };
 }
 
-/** Starts the due passes: scheduled ones of active Jobs and queued Run Now requests. */
+async function draftExists(ctx: MutationCtx, instanceId: string): Promise<boolean> {
+  return (await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "draft")).first()) !== null;
+}
+
+function nextRunPatch(job: Doc<"jobs">, now: number) {
+  return job.state === "active" ? { nextRunAt: computeNextRunAt(frequencyOf(job), job.timezone, now) } : {};
+}
+
+/** One pass of a Job: starts a Run, or records why there is nothing to run. */
+async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise<void> {
+  const manual = job.runNowAt !== undefined;
+  const restorePaused = manual && runtimeOf(job).runNowRestorePaused === true;
+  const settled = {
+    ...(manual ? { runNowAt: undefined, ...(restorePaused ? { state: "paused" as const } : {}) } : {}),
+    runtime: consumedRuntime(job),
+    updatedAt: now,
+    ...nextRunPatch(job, now),
+  };
+  if (!(await agentIsActive(ctx, job))) {
+    await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: "The Agent is not active." });
+    return;
+  }
+  const invalid = invalidStoredConfig(job.config);
+  if (invalid) {
+    await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: invalid });
+    return;
+  }
+  const { usable, ignored } = usableTargets(productionTargetsOf(job.config), await planningOptionsOf(ctx, job.instanceId));
+  if (usable.length === 0) {
+    await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(NO_TARGETS_SUMMARY, ignored), lastError: undefined });
+    return;
+  }
+  if (await hasRunInFlight(ctx, job)) {
+    await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: "a Content Planning Run is already in progress", lastError: undefined });
+    return;
+  }
+  if (await draftExists(ctx, job.instanceId)) {
+    await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(DRAFT_EXISTS_SUMMARY, ignored), lastError: undefined });
+    return;
+  }
+  const pins = await pinsFor(ctx, job, usable, ignored, now);
+  if (pins.targets.every((entry) => entry.remaining === 0)) {
+    await ctx.db.patch(job._id, { ...settled, lastOutcome: "succeeded", lastSummary: skipSummary(TARGETS_MET_SUMMARY, ignored), lastError: undefined });
+    return;
+  }
+  await startRun(ctx, job, pins, settled, now);
+}
+
+/** What makes a pending trigger wait: the pass is not made and nothing is written (ADR-099). */
+async function triggerMustWait(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
+  if (job.state === "paused" || (await draftExists(ctx, job.instanceId))) return true;
+  for (const planning of await jobsOfType(ctx, job.instanceId, CONTENT_PLANNING_JOB_TYPE)) {
+    if (await hasRunInFlight(ctx, planning)) return true;
+  }
+  return await standaloneInFlight(ctx, job.instanceId, job.templateId);
+}
+
+/** Makes the pass of each pending trigger; whatever it finds, a pass that is made consumes the trigger. */
+async function runTriggeredPasses(ctx: MutationCtx, now: number): Promise<void> {
+  const records = await ctx.db.query("marketingLoops").withIndex("by_pending_planning", (q) => q.eq("planningCycle.pending", true)).take(1000);
+  for (const record of records) {
+    if (!(await takePendingTrigger(ctx, record, now))) continue;
+    const job = await chosenJobOf(ctx, record.instanceId, CONTENT_PLANNING_JOB_TYPE);
+    if (!job || (await triggerMustWait(ctx, job))) continue;
+    if (!(await skipJobOnOutdatedTemplate(ctx, job, now))) await runPass(ctx, job, now);
+    await consumePlanningTrigger(ctx, record.instanceId);
+  }
+}
+
+/**
+ * Starts the due passes: scheduled ones of active Jobs, queued Run Now requests and the pending triggers of automated
+ * Projects.
+ */
 export const tick = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -182,45 +262,16 @@ export const tick = internalMutation({
     for (const job of due) {
       const manual = job.runNowAt !== undefined;
       if (job.state === "paused" && !manual) continue;
+      // The recurrence is not read (ADR-099); its date still moves on, so the Job does not stay in the due list.
+      if (!manual && (await followsStrategicReview(ctx, job))) {
+        await ctx.db.patch(job._id, nextRunPatch(job, now));
+        continue;
+      }
       if (await skipJobOnOutdatedTemplate(ctx, job, now)) continue;
       // A Standalone Run holds the Agent (ADR-087): postpone without writing, the Job stays due and a Run Now stays queued.
       if (await standaloneInFlight(ctx, job.instanceId, job.templateId)) continue;
-      const restorePaused = manual && runtimeOf(job).runNowRestorePaused === true;
-      const settled = {
-        ...(manual ? { runNowAt: undefined, ...(restorePaused ? { state: "paused" as const } : {}) } : {}),
-        runtime: consumedRuntime(job),
-        updatedAt: now,
-        ...(job.state === "active" ? { nextRunAt: computeNextRunAt(frequencyOf(job), job.timezone, now) } : {}),
-      };
-      if (!(await agentIsActive(ctx, job))) {
-        await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: "Strategy Agent is not active" });
-        continue;
-      }
-      const invalid = invalidStoredConfig(job.config);
-      if (invalid) {
-        await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: invalid });
-        continue;
-      }
-      const { usable, ignored } = usableTargets(productionTargetsOf(job.config), await planningOptionsOf(ctx, job.instanceId));
-      if (usable.length === 0) {
-        await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(NO_TARGETS_SUMMARY, ignored), lastError: undefined });
-        continue;
-      }
-      if (await hasRunInFlight(ctx, job)) {
-        await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: "a Content Planning Run is already in progress", lastError: undefined });
-        continue;
-      }
-      const draft = await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", job.instanceId).eq("status", "draft")).first();
-      if (draft) {
-        await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(DRAFT_EXISTS_SUMMARY, ignored), lastError: undefined });
-        continue;
-      }
-      const pins = await pinsFor(ctx, job, usable, ignored, now);
-      if (pins.targets.every((entry) => entry.remaining === 0)) {
-        await ctx.db.patch(job._id, { ...settled, lastOutcome: "succeeded", lastSummary: skipSummary(TARGETS_MET_SUMMARY, ignored), lastError: undefined });
-        continue;
-      }
-      await startRun(ctx, job, pins, settled, now);
+      await runPass(ctx, job, now);
     }
+    await runTriggeredPasses(ctx, now);
   },
 });

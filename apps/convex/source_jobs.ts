@@ -1,4 +1,5 @@
 import { openClawAgentSlug } from "@opengroow/agent-templates";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
@@ -22,7 +23,6 @@ import { feedbackOf, MAX_SOURCE_TRIES, type TryFeedback } from "./source_jobs/re
 
 // Activation default: daily at 06:00 UTC. The user edits it from the Jobs page.
 const DEFAULT_FREQUENCY: Frequency = { unit: "daily", hour: 6, minute: 0 };
-const DEFAULT_TIMEZONE = "UTC";
 
 const IN_FLIGHT_RUN_STATUSES: ReadonlySet<Doc<"runs">["status"]> = new Set([
   "pending",
@@ -155,6 +155,7 @@ export async function insertSourceIngestionJobForAgent(
   const instanceOwner = instance ? await ownerOfInstance(ctx, instance) : undefined;
   if (!instanceOwner) return false;
 
+  const timezone = await projectTimezoneOf(ctx, agent.instanceId);
   await ctx.db.insert("jobs", {
     ownerId: ownerSubjectOf(instanceOwner),
     instanceId: agent.instanceId,
@@ -166,8 +167,8 @@ export async function insertSourceIngestionJobForAgent(
     unit: DEFAULT_FREQUENCY.unit,
     hour: DEFAULT_FREQUENCY.hour,
     minute: DEFAULT_FREQUENCY.minute,
-    timezone: DEFAULT_TIMEZONE,
-    nextRunAt: computeNextRunAt(DEFAULT_FREQUENCY, DEFAULT_TIMEZONE, now),
+    timezone,
+    nextRunAt: computeNextRunAt(DEFAULT_FREQUENCY, timezone, now),
     createdAt: now,
     updatedAt: now,
   });
@@ -575,7 +576,7 @@ export const resumeAfterEnrichment = internalMutation({
       // Only a Source still awaiting its enrichment: never reopen a completed
       // one, nor settle one the Enrichment Agent now analyses (ADR-095).
       if (source?.status === "processing" && !(await isSharedSource(ctx, run.instanceId, source.sourceId))) {
-        await ctx.db.patch(args.sourceRef, { status: outcome.sourceStatus });
+        await ctx.db.patch(args.sourceRef, { status: outcome.sourceStatus, ...(outcome.sourceStatus === "failed" ? { analysisFailedAt: now } : {}) });
       }
       mustContinue = (await listAwaitingEnrichment(ctx, run.instanceId, run.templateId)).length > 0;
     }

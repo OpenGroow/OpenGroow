@@ -47,7 +47,8 @@ const insertArgs = {
 // ingestion of a SourceJob result, `source_jobs/ingest_sources.ts`).
 export async function insertSource(ctx: MutationCtx, args: ObjectType<typeof insertArgs>, platform?: SourcePlatformDeclaration) {
   const originKey = originKeyOf(args.origin, platform);
-  return await ctx.db.insert("sources", { ...args, ...(originKey !== undefined ? { originKey } : {}), createdAt: Date.now() });
+  const now = Date.now();
+  return await ctx.db.insert("sources", { ...args, ...(originKey !== undefined ? { originKey } : {}), ...(args.status === "ready" ? { analyzedAt: now } : {}), createdAt: now });
 }
 
 export const insert = internalMutation({
@@ -104,6 +105,7 @@ export async function completeSource(
     marketing: args.marketing,
     ...(args.raw !== undefined ? { raw: args.raw } : {}),
     analysis: args.analysis,
+    analyzedAt: Date.now(),
   });
   return { ok: true, id: docId };
 }
@@ -287,8 +289,8 @@ export const MAX_SOURCES_PER_REMOVAL = 100;
 
 /**
  * Permanently deletes Sources the caller owns (the Sources page's select mode).
- * Anything that points at a deleted Source keeps working: a Mission created
- * from it keeps its `sourceObservationId` but nothing reads it back. A Source
+ * Anything that points at a deleted Source keeps working: a Mission keeps its
+ * `sourceObservationId` and its next Runs just get no Source context. A Source
  * still `processing` may have an enrichment in flight; its result is then
  * rejected as "Source not found" instead of resurrecting the row. The same
  * post can be ingested again later as a new Source.

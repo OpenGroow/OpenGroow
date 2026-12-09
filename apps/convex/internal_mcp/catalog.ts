@@ -1,15 +1,13 @@
-import { isTemplateVersionRunnable, type InternalMcpToolName } from "@opengroow/agent-templates";
+import type { InternalMcpToolName } from "@opengroow/agent-templates";
 import { DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, listPublicationReadings, resolveWindow, summarizeProject } from "../analytics_summary.js";
 import { summarizeByRecipe } from "../analytics_recipe.js";
 import { recipeCatalog } from "../recipe_usage.js";
-import { listPlannedContents, listSources, missionTypeContentTypes, contentTypeOf } from "../planning_reads.js";
+import { contentPlanningRunning, listPlannedContents, listSources, missionTypeContentTypes } from "../planning_reads.js";
 import { getProductionRecipe, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads.js";
 import { getProductionManifest } from "../production_manifest_reads.js";
-import { isRecipeTarget } from "../production_recipe_rules.js";
 import { readStrategicMemory } from "../strategic_reviews.js";
-import { readEffectiveToolSchema } from "../mcp_tool_schemas.js";
-import { getTemplateRegistry } from "../template_registry.js";
 import type { QueryCtx } from "../_generated/server.js";
+import { listMissionTypes, producibleOnly } from "./mission_types.js";
 
 /**
  * The Internal MCP's tool catalog (ADR-080). One server, many tools: a Template
@@ -34,45 +32,6 @@ export type InternalMcpTool = {
 };
 
 const NO_ARGUMENTS = { type: "object", properties: {}, additionalProperties: false } as const;
-
-async function listMissionTypes(ctx: QueryCtx, scope: InternalMcpScope, args: Record<string, unknown>) {
-  const targeted = args.templateId !== undefined || args.missionType !== undefined;
-  if (targeted && (typeof args.templateId !== "string" || typeof args.missionType !== "string")) {
-    throw new Error("Specify both templateId and missionType to read the production input schema.");
-  }
-  const agents = await ctx.db
-    .query("projectAgents")
-    .withIndex("by_instance_status", (q) => q.eq("instanceId", scope.instanceId).eq("status", "active"))
-    .take(100);
-  const registry = getTemplateRegistry(ctx);
-  const types: ({ templateId: string; templateName: string; type: string; label: string; description: string; creative: boolean } & ReturnType<typeof contentTypeOf>)[] = [];
-  for (const agent of agents) {
-    if (targeted && args.templateId !== agent.templateId) continue;
-    const template = await registry.resolve(scope.instanceId, agent.templateId);
-    if (!template || !isTemplateVersionRunnable(template.manifest)) continue;
-    const hidden = new Set(agent.hiddenMissionTypes ?? []);
-    for (const missionType of template.manifest.missionTypes ?? []) {
-      if (hidden.has(missionType.type) || (targeted && missionType.type !== args.missionType)) continue;
-      const production = missionType.production;
-      const schema = targeted && production
-        ? await readEffectiveToolSchema(ctx, { instanceId: scope.instanceId, templateId: agent.templateId, server: production.server, tool: production.produceTool })
-        : null;
-      types.push({
-        templateId: agent.templateId,
-        templateName: template.manifest.name,
-        type: missionType.type,
-        label: missionType.label,
-        description: missionType.description ?? template.manifest.description,
-        creative: isRecipeTarget(template.manifest, missionType.type),
-        ...contentTypeOf(missionType as never),
-        ...(targeted && production ? {
-          production: { inputSchema: schema?.input ?? null, ...(production.idempotency ? { idempotencyArgument: production.idempotency.argument } : {}) },
-        } : {}),
-      });
-    }
-  }
-  return types.sort((a, b) => a.templateId.localeCompare(b.templateId) || a.type.localeCompare(b.type));
-}
 
 const MISSIONS_DEFAULT_LIMIT = 20;
 const MISSIONS_MAX_LIMIT = 50;
@@ -143,7 +102,7 @@ async function getBrandCore(ctx: QueryCtx, scope: InternalMcpScope) {
 export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> = {
   list_mission_types: {
     description:
-      "List the Mission types this Project can activate right now: the Mission types of its active Agents, minus the ones the operator hid. Each entry has the Template id, the Mission type, its label, a description of what it produces, its Content Type (contentType: video, image, carousel, article, or null when it declares no publishing and cannot be planned), the platforms it can publish to (empty: any) and sourceRequired (it needs a Source to be produced) and creative (a Mission of this type is creative: it requires a Production Recipe, and a recipe can target it; false means operational). Pass templateId and missionType together to read one type with its effective production input schema (null if discovery is pending) and its optional system-supplied idempotency argument.",
+      "List the Mission types this Project can activate right now: the Mission types of its active Agents, minus the ones the operator hid. Each entry has the Template id, the Mission type, its label, a description of what it produces, its Content Type (contentType: video, image, carousel, article, or null when it declares no publishing and cannot be planned), the platforms it can publish to (empty: any) and sourceRequired (it needs a Source to be produced) and creative (a Mission of this type is creative: it requires a Production Recipe, and a recipe can target it; false means operational). Pass templateId and missionType together to read one type with its effective production input schema (null if discovery is pending) and its optional system-supplied idempotency argument. During a Content Planning Run only the Mission types that can be produced and published are listed.",
     inputSchema: { type: "object", properties: { templateId: { type: "string" }, missionType: { type: "string" } }, additionalProperties: false },
     run: (ctx, scope, args) => listMissionTypes(ctx, scope, args),
   },
@@ -203,13 +162,16 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_production_recipes: {
     description:
-      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut.",
+      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut. During a Content Planning Run only the recipes of Mission types that can be produced and published are listed.",
     inputSchema: { type: "object", properties: { days: DAYS_PROPERTY, ...RANGE_PROPERTIES }, additionalProperties: false },
     run: async (ctx, scope, args) => {
       const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args));
       const contentTypeOfRecipe = missionTypeContentTypes(ctx, scope.instanceId);
+      const listed = (await contentPlanningRunning(ctx, scope.instanceId, scope.templateId))
+        ? await producibleOnly(ctx, scope.instanceId, catalog.recipes)
+        : catalog.recipes;
       const recipes = await Promise.all(
-        catalog.recipes.map(async (recipe) => {
+        listed.map(async (recipe) => {
           const { contentType, sourceRequired } = await contentTypeOfRecipe(recipe.templateId, recipe.missionType);
           return { ...recipe, contentType, sourceRequired };
         }),
@@ -268,13 +230,13 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_planned_contents: {
     description:
-      "The Project's Planned Contents (editorial calendar entries) whose planned date falls in a range, by date, bounded. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date, intent (explore or exploit), rationale and status (proposed, approved, rejected; all by default). truncated says more matched than limit.",
+      "The Project's Planned Contents (editorial calendar entries) whose planned date falls in a range, by date, bounded. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date, intent (explore or exploit), rationale and status (proposed, approved, rejected, cancelled; all by default). truncated says more matched than limit.",
     inputSchema: {
       type: "object",
       properties: {
         from: { type: "string", description: "First day of the range, YYYY-MM-DD (UTC). Needs to." },
         to: { type: "string", description: "Last day of the range (inclusive), YYYY-MM-DD. Needs from." },
-        status: { type: "string", enum: ["proposed", "approved", "rejected"], description: "Only Planned Contents of this status." },
+        status: { type: "string", enum: ["proposed", "approved", "rejected", "cancelled"], description: "Only Planned Contents of this status." },
         limit: { type: "integer", minimum: 1, maximum: 200, description: "At most this many (default 50)." },
       },
       additionalProperties: false,

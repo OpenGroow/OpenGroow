@@ -111,13 +111,24 @@ export async function assertSchedulable(
   targets: readonly string[],
   publishAt: number | undefined,
 ): Promise<void> {
-  if (publishAt === undefined || targets.length === 0) return;
+  if (publishAt === undefined) return;
+  const found = await unschedulablePublisher(ctx, publishers, targets);
+  if (!found) return;
+  const channels = targets.filter((t) => found.publisher.targets.some((entry) => entry.target === t)).map((t) => `"${t}"`).join(", ");
+  throw new Error(`${found.name} cannot schedule a post: remove the publication date (channel ${channels})`);
+}
+
+/** The first Publisher of these targets that cannot schedule (manifest `scheduling: false`), or undefined. */
+export async function unschedulablePublisher(
+  ctx: QueryCtx,
+  publishers: readonly ProjectPublisher[],
+  targets: readonly string[],
+): Promise<{ publisher: ProjectPublisher; name: string } | undefined> {
   for (const publisher of publishersOf(publishers, targets)) {
     const meta = await publisherMetaOf(ctx, publisher.adapter);
-    if (meta?.scheduling !== false) continue;
-    const channels = targets.filter((t) => publisher.targets.some((entry) => entry.target === t)).map((t) => `"${t}"`).join(", ");
-    throw new Error(`${meta.name} cannot schedule a post: remove the publication date (channel ${channels})`);
+    if (meta?.scheduling === false) return { publisher, name: meta.name };
   }
+  return undefined;
 }
 
 /** Same check on a Mission or Schedule payload: its `publishTargets` and its `publishAt`. */

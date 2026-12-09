@@ -138,7 +138,7 @@ describe("strategic_review Job: pins at dispatch", () => {
     await runNowAndTick(jobId);
     expect(await runsOf(jobId)).toHaveLength(0);
     const job = await t.run((ctx) => ctx.db.get(jobId));
-    expect(job).toMatchObject({ lastOutcome: "failed" });
+    expect(job).toMatchObject({ lastOutcome: "failed", lastError: "The Agent is not active." });
     expect(job).not.toHaveProperty("runNowAt");
   });
 

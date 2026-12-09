@@ -31,5 +31,5 @@ export async function failAttempt(ctx: MutationCtx, source: Doc<"sources">, reas
   const attempts = (source.enrichment?.attempts ?? 0) + 1;
   await ctx.db.patch(source._id, attempts < MAX_ENRICHMENT_ATTEMPTS
     ? { enrichment: { attempts, lastError: reason } }
-    : { status: "failed", ingestionError: reason, enrichment: undefined });
+    : { status: "failed", analysisFailedAt: Date.now(), ingestionError: reason, enrichment: undefined });
 }

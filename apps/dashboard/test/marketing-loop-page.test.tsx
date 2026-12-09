@@ -1,0 +1,356 @@
+/** @vitest-environment jsdom */
+
+import * as React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { ConvexError } from "convex/values";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MarketingLoopContent } from "../src/components/marketing-loop-page";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom has no PointerEvent, which the Base UI switch and checkbox dispatch on a click.
+globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
+
+const useQueryMock = vi.fn();
+const mutations: Record<string, ReturnType<typeof vi.fn>> = {
+  "marketing_loop.chooseJob": vi.fn(),
+  "jobs.runNow": vi.fn(),
+  "jobs.setFrequency": vi.fn(),
+  "production_start.start": vi.fn(),
+  "planned_content_cancel.cancel": vi.fn(),
+};
+
+vi.mock("convex/react", () => ({
+  useQuery: (...args: unknown[]) => useQueryMock(...args),
+  useMutation: (ref: string) => mutations[ref],
+}));
+
+vi.mock("@convex/_generated/api", () => ({
+  api: {
+    marketing_loop: {
+      get: "marketing_loop.get", chooseJob: "marketing_loop.chooseJob",
+    },
+    loop_phases: { get: "loop_phases.get" },
+    loop_outcomes: { get: "loop_outcomes.get" },
+    template_images: { agentImages: "template_images.agentImages" },
+    project_templates: { listForProject: "project_templates.listForProject" },
+    publisher_packages: { list: "publisher_packages.list" },
+    jobs: { runNow: "jobs.runNow", setFrequency: "jobs.setFrequency" },
+    production_start: { start: "production_start.start" },
+    planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
+  },
+}));
+
+const singleTypes = [
+  { type: "source_enrichment", phase: "understand", chosenJobId: null, jobs: [] },
+  {
+    type: "strategic_review",
+    phase: "learn",
+    chosenJobId: "job-a",
+    jobs: [
+      { _id: "job-a", templateId: "a", agentName: "Example Strategy", state: "active" },
+      { _id: "job-b", templateId: "b", agentName: "Other Strategy", state: "paused" },
+    ],
+  },
+];
+
+const phase = (name: string, over: Record<string, unknown> = {}) => ({
+  phase: name, required: true, readiness: "ready", activity: null, missing: [], blockers: [], waiting: [], operations: [], ...over,
+});
+const reviewOperation = {
+  id: "job-a", name: "Strategic Review", kind: "job", performers: ["Example Strategy"],
+  trigger: { recurrence: { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0, timezone: "UTC" } },
+  lastAt: Date.UTC(2030, 2, 4, 6), nextAt: Date.UTC(2030, 2, 11, 6),
+  job: { id: "job-a", templateId: "a", state: "active", running: false, error: "The Agent did not answer.", latestRunId: "run-1" },
+};
+const phases = [
+  phase("discover", { required: false, readiness: "not_configured" }),
+  phase("understand", { required: false, readiness: "not_configured" }),
+  phase("learn", { activity: "blocked", blockers: [{ message: "Strategic Review failed.", path: "jobs" }], operations: [reviewOperation] }),
+  phase("plan", { activity: "waiting", waiting: [{ message: "A Content Plan is waiting for your approval.", path: "content-plans" }] }),
+  phase("produce", { activity: "running" }),
+  phase("distribute", { readiness: "incomplete", missing: [{ message: "No Publisher is connected.", path: "publishers" }] }),
+  phase("measure"),
+];
+const overview = {
+  projectName: "Example", readiness: "incomplete", readyCount: 4, requiredCount: 5, phases,
+  nextReviewAt: Date.UTC(2030, 2, 11, 6), planningStopped: null, unavailableFormats: [], contents: [],
+  closed: false, coverage: [] as unknown[], coverageDays: 30, coveragePartial: false,
+};
+
+const figure = (label: string, short: string, value: number) => ({ label, short, value });
+const outcomes = {
+  window: { from: Date.UTC(2030, 2, 4, 6) } as { from: number; days?: number },
+  metrics: {
+    discover: [figure("New sources", "new", 12)],
+    understand: [figure("Sources analyzed", "ready", 9), figure("Awaiting analysis", "to analyse", 0)],
+    learn: [],
+    plan: [figure("Awaiting approval", "to approve", 3), figure("Planned", "planned", 11), figure("Approved", "approved", 8), figure("Not approved yet", "pending", 3)],
+    produce: [figure("To validate", "to validate", 2), figure("In production", "in production", 1), figure("Approved", "approved", 3)],
+    distribute: [figure("Published", "published", 5), figure("Scheduled", "scheduled", 0), figure("Failed", "failed", 1)],
+    measure: [figure("Publications measured", "measured", 4)],
+  },
+  discover: { byKind: [{ label: "social video", value: 12 }] },
+  understand: { patterns: [{ label: "handwritten note", value: 4 }, { label: "original poem", value: 2 }] },
+  learn: { reviewedAt: Date.UTC(2030, 2, 4, 6), learnings: ["Short videos performed best."] },
+  plan: { period: { start: "2030-03-07", end: "2030-03-14", status: "approved" }, targets: [] as unknown[] },
+  produce: { byFormat: [{ label: "video", value: 3 }], missed: 1 },
+  distribute: { byChannel: [{ label: "Example blog", value: 4 }, { label: "@example", value: 1 }] },
+  measure: { providers: [{ name: "Example Analytics", metrics: [{ label: "Views", value: 0, format: "number" }, { label: "Engagement rate", value: null, format: "percent" }] }] },
+};
+
+describe("MarketingLoopContent", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    useQueryMock.mockReset();
+    for (const fn of Object.values(mutations)) fn.mockReset().mockResolvedValue({ ok: true });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  async function render(overrides: Record<string, unknown> = {}, loop: Record<string, unknown> = {}) {
+    useQueryMock.mockImplementation((ref: string) => {
+      if (ref === "loop_outcomes.get") return outcomes;
+      if (ref === "template_images.agentImages") return { a: "https://example.com/agent.png" };
+      if (ref === "project_templates.listForProject") return [{ id: "a", name: "Example Strategy" }];
+      if (ref === "publisher_packages.list") return [];
+      return ref === "loop_phases.get" ? { ...overview, ...loop } : { singleTypes, pausedByMigration: [], ...overrides };
+    });
+    await act(async () => root.render(<MarketingLoopContent instanceId="instance-1" />));
+  }
+
+  const field = <T extends HTMLElement = HTMLInputElement>(name: string) => document.querySelector(`[name="${name}"]`) as T;
+  const button = (label: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.trim() === label)!;
+
+  async function change(element: HTMLInputElement | HTMLSelectElement, value: string) {
+    const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
+      element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+    });
+  }
+
+  const click = async (element: HTMLElement) => act(async () => element.click());
+
+  const section = (name: string) => container.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
+  const tiles = () => Array.from(container.querySelectorAll<HTMLButtonElement>('nav[aria-label="Loop phases"] button'));
+  const show = (name: string) => click(tiles().find((tile) => tile.textContent!.startsWith(name))!);
+
+  it("has no settings of its own: the Strategic Review's schedule is under Learn, with a link to its Job", async () => {
+    await render();
+    expect(Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim())).not.toContain("Settings");
+
+    await show("Learn");
+    for (const text of ["Strategic Review", "Weekly", "Every Monday at 06:00", "Next review"]) expect(section("Learn").textContent).toContain(text);
+    expect(linkIn(section("Learn"), "View job")).toBe("/projects/instance-1/jobs");
+  });
+  const linkIn = (element: HTMLElement, label: string) =>
+    Array.from(element.querySelectorAll("a")).find((a) => a.textContent?.trim() === label)?.getAttribute("href");
+
+  it("lays out the seven phases with what each accomplished and its state", async () => {
+    await render();
+
+    expect(tiles().map((tile) => tile.textContent)).toEqual([
+      "Discover12 newNot configured",
+      "Understand9 readyNot configured",
+      "LearnReviewed Mar 4Blocked",
+      "Plan3 to approveWaiting for approval",
+      "Produce2 to validateOperationalIn progress",
+      "Distribute5 publishedIncomplete configuration",
+      "Measure4 measuredOperational",
+    ]);
+    // The cycle runs from the latest Review to the next one.
+    const cycle = container.querySelector('[role="progressbar"]')!;
+    expect(cycle.parentElement!.textContent).toBe("Mar 4Mar 11");
+  });
+
+  it("summarises the selected phase: outcomes, what powers it and where to go, without the Job's controls", async () => {
+    await render();
+
+    // The first phase that needs the user is shown.
+    const learn = section("Learn");
+    for (const text of ["Blocked", "Strategic Review failed.", "Key learnings", "Short videos performed best.", "Powered by", "Example Strategy"]) {
+      expect(learn.textContent).toContain(text);
+    }
+    expect(learn.querySelector("img")?.getAttribute("src")).toBe("https://example.com/agent.png");
+    expect(linkIn(learn, "Explore Strategic Memory")).toBe("/projects/instance-1/memory");
+    for (const label of ["Run now", "Edit recurrence", "View logs", "View trace"]) expect(container.textContent).not.toContain(label);
+
+    await show("Distribute");
+    expect(section("Distribute").textContent).toContain("No Publisher is connected.");
+  });
+
+  it("says the state of a phase when its dot is hovered", async () => {
+    await render();
+    const dot = section("Learn").querySelector('[data-slot="tooltip-trigger"]')!;
+    await act(async () => {
+      for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointermove", "mousemove"]) {
+        dot.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+
+    expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Blocked");
+  });
+
+  it("shows how far the strategic cycle is", async () => {
+    vi.setSystemTime(new Date(2030, 2, 5, 12));
+    await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
+
+    expect(Number(container.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+    vi.useRealTimers();
+  });
+
+  it("says the current cycle in the header, or the rolling days without a scheduled Review", async () => {
+    vi.setSystemTime(new Date(2030, 2, 5, 12));
+    await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
+    expect(container.textContent).toContain("2/7Current cycleMar 4 – Mar 11");
+    vi.useRealTimers();
+    expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+
+    const cycle = outcomes.window;
+    outcomes.window = { from: cycle.from, days: 30 };
+    await render();
+    expect(container.textContent).toContain("Last 30 days · no scheduled review yet");
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    outcomes.window = cycle;
+  });
+
+  it("says when earlier analyses have no date, keeping the known count", async () => {
+    await render();
+    await show("Understand");
+    expect(section("Understand").textContent).not.toContain("Partial historical data");
+
+    const understand = outcomes.metrics.understand;
+    outcomes.metrics.understand = [{ ...understand[0]!, partial: true } as (typeof understand)[number], ...understand.slice(1)];
+    await render();
+    await show("Understand");
+    for (const text of ["9Sources analyzed", "Partial historical data"]) expect(section("Understand").textContent).toContain(text);
+    outcomes.metrics.understand = understand;
+  });
+
+  it("shows what Discover found, by type", async () => {
+    await render();
+    await show("Discover");
+
+    for (const text of ["12New sources discovered", "Discovered by type", "social videos12"]) expect(section("Discover").textContent).toContain(text);
+  });
+
+  it("draws the recurring patterns of Understand as bars against the most frequent one", async () => {
+    await render();
+    await show("Understand");
+
+    for (const text of ["9Sources analyzed", "Awaiting analysis0", "handwritten note4"]) expect(section("Understand").textContent).toContain(text);
+    expect(Array.from(section("Understand").querySelectorAll<HTMLElement>("dl [style]"), (bar) => bar.style.width)).toEqual(["100%", "50%"]);
+  });
+
+  it("draws what Distribute published as a ring, with every value in its legend", async () => {
+    await render();
+    await show("Distribute");
+
+    const distribute = section("Distribute");
+    for (const text of ["5Published", "Published5", "Failed1", "Scheduled now0", "2Channels", "Example blog4", "@example1"]) expect(distribute.textContent).toContain(text);
+    expect(Array.from(distribute.querySelectorAll("circle title"), (title) => title.textContent)).toEqual(["Published: 5", "Failed: 1", "@example: 1", "Example blog: 4"]);
+  });
+
+  it("chooses the Agent of a phase where several provide it", async () => {
+    await render();
+    const select = field<HTMLSelectElement>("strategic_review");
+    expect(select.value).toBe("job-a");
+    await change(select, "job-b");
+
+    expect(mutations["marketing_loop.chooseJob"]).toHaveBeenCalledWith({ jobId: "job-b" });
+  });
+
+  it("counts the issues and opens the phase of one on demand", async () => {
+    await render({ pausedByMigration: [{ jobId: "job-b", type: "strategic_review", agentName: "Other Strategy" }] });
+    expect(document.body.textContent).not.toContain("Paused by the upgrade");
+
+    await click(button("3 issues"));
+    expect(document.body.textContent).toContain("Strategic Review of Other Strategy");
+    await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "DistributeNo Publisher is connected.")!);
+
+    expect(section("Distribute")).not.toBeNull();
+  });
+
+  it("says in Learn when nothing will be planned", async () => {
+    await render({}, { nextReviewAt: null, planningStopped: { message: "Nothing will be planned automatically: the Strategic Review is paused.", path: "jobs" } });
+
+    expect(section("Learn").textContent).toContain("the Strategic Review is paused.");
+    expect(container.textContent).toContain("No review scheduled");
+  });
+
+  it("says why a format is unavailable", async () => {
+    await render({}, { unavailableFormats: [{ format: "carousel", reasons: ["No active Agent offers it."] }] });
+    await show("Plan");
+
+    expect(section("Plan").textContent).toContain("carousel is unavailable");
+    expect(section("Plan").textContent).toContain("No active Agent offers it.");
+  });
+
+  it("sums up production and leaves starting and cancelling to Content Plans", async () => {
+    await render();
+    await show("Produce");
+
+    const produce = section("Produce");
+    for (const text of ["3Approved",  "Videos3", "1 missed production start"]) expect(produce.textContent).toContain(text);
+    // What needs the user sits under the title, before the results.
+    expect(produce.textContent!.indexOf("1 missed production start")).toBeLessThan(produce.textContent!.indexOf("3Approved"));
+    expect(linkIn(produce, "1 missed production start")).toBe("/projects/instance-1/content-plans");
+    expect(linkIn(produce, "Review Missions (2)")).toBe("/projects/instance-1/missions");
+    // What is in production is not counted: the phase pulses instead.
+    expect(produce.textContent).not.toContain("In production");
+    expect(produce.querySelector('[data-slot="tooltip-trigger"]')?.textContent).toBe("Operational · In progress");
+    expect(tiles().find((tile) => tile.textContent?.startsWith("Produce"))!.querySelector(".animate-pulse.border-current")).not.toBeNull();
+    // Counted once, on the action.
+    expect(produce.textContent).not.toContain("To validate");
+    expect(produce.textContent).not.toContain("Start production");
+  });
+
+  it("tells a figure nothing was read for from a zero, and asks for production targets in Plan", async () => {
+    await render();
+    await show("Measure");
+    expect(section("Measure").textContent).toContain("4Publications measured");
+    expect(section("Measure").textContent).toContain("Views0");
+    expect(section("Measure").textContent).toContain("—Example AnalyticsEngagement rate");
+
+    await show("Plan");
+    for (const text of ["Current content plan · Mar 7 – Mar 14", "11Planned", "Approved8", "To approve3"]) expect(section("Plan").textContent).toContain(text);
+    expect(linkIn(section("Plan"), "Set production targetsWhat to produce, and how often.")).toBe("/projects/instance-1/jobs");
+  });
+
+  it("says per format and destination whether results are measured, with the last good date of a failing one", async () => {
+    await render({}, {
+      coverage: [
+        { format: "video", target: "social:example", destination: "Example channel", state: "failing", lastMeasuredAt: Date.UTC(2030, 2, 1, 6) },
+        { format: "article", target: "blog:example", destination: "Example blog", state: "not_measurable" },
+      ],
+    });
+    await show("Measure");
+
+    expect(tiles().at(-1)!.textContent).toContain("0/2 measured");
+    for (const text of ["video on Example channel", "Failing", "Last measured Mar 1, 2030", "article on Example blog", "Not measurable"]) {
+      expect(section("Measure").textContent).toContain(text);
+    }
+  });
+
+  it("says when the coverage was read in part", async () => {
+    await render({}, { coveragePartial: true });
+    await show("Measure");
+    expect(container.textContent).toContain("Too many publications or readings to check them all");
+  });
+
+  it("links to the production targets while there is no coverage to list", async () => {
+    await render();
+    await show("Measure");
+    expect(linkIn(section("Measure"), "Feedback coverageAdd a target to see what is measured.")).toBe("/projects/instance-1/jobs");
+  });
+});

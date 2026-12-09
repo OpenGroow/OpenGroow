@@ -100,6 +100,13 @@ describe("content_plan_edit.update", () => {
     expect(await row(id)).toMatchObject({ title: "New title", brief: "New brief", plannedAt: "2030-03-09", recipeId, publishTargets: ["social:example", "blog:example"], intent: "exploit" });
   });
 
+  it("edits the time, written HH:MM", async () => {
+    const id = await content(await plan());
+    await owner().mutation(api.content_plan_edit.update, { contentId: id, plannedTime: "07:45" });
+    expect(await row(id)).toMatchObject({ plannedAt: "2030-03-06", plannedTime: "07:45" });
+    await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, plannedTime: "25:00" })).rejects.toThrow(/HH:MM/);
+  });
+
   it("refuses an empty or too long title and brief", async () => {
     const id = await content(await plan());
     await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, title: "  " })).rejects.toThrow(/title/);

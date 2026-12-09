@@ -17,6 +17,9 @@ const TONES: Record<StatusTone, { pill: string; dot: string }> = {
   neutral: { pill: "border-border bg-muted/50", dot: "bg-status-paused" },
 }
 
+/** The dot of each tone, for a dot shown without its pill. */
+const STATUS_DOTS = Object.fromEntries(Object.entries(TONES).map(([tone, { dot }]) => [tone, dot])) as Record<StatusTone, string>
+
 function StatusBadge({
   tone,
   label,
@@ -43,4 +46,4 @@ function StatusBadge({
   )
 }
 
-export { StatusBadge, type StatusTone }
+export { STATUS_DOTS, StatusBadge, type StatusTone }

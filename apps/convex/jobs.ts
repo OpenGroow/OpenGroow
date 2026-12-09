@@ -1,4 +1,5 @@
 import type { JobTypeName } from "@opengroow/agent-templates";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
 import { v } from "convex/values";
@@ -13,11 +14,13 @@ import { DEFAULT_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-peri
 import { STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
 import { defaultContentPlanningConfig } from "./content_planning_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
+import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
+import { assertResumable, pinChosenJob } from "./marketing_loop_jobs.js";
+import { followsStrategicReview } from "./planning_cycle.js";
 
 const DEFAULT_FREQUENCY: Frequency = { unit: "daily", hour: 6, minute: 0 };
 // A Strategic Review learns from accumulated results: every 7 days (Monday), not every day.
 const STRATEGIC_REVIEW_DEFAULT_FREQUENCY: Frequency = { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0 };
-const DEFAULT_TIMEZONE = "UTC";
 
 const JOB_DISPLAY_ORDER: Record<string, number> = {
   source_ingestion: 0,
@@ -160,6 +163,9 @@ export async function syncJobsWithAgentStatus(
   const declarations = (await getTemplateRegistry(ctx).resolve(agent.instanceId, agent.templateId))?.manifest.jobTypes ?? [];
   for (const declaration of declarations) {
     if (!jobRunnerOf(declaration.type)) continue;
+    // A single type already has its chosen Job: a later one arrives paused (ADR-097).
+    const singleType = isSingleJobType(declaration.type) ? declaration.type : undefined;
+    const chosen = singleType ? await pinChosenJob(ctx, agent.instanceId, singleType) : null;
     const existing = await findJob(ctx, agent.instanceId, agent.templateId, declaration.type);
     if (existing) {
       if (existing.ownerId !== ownerId) {
@@ -170,12 +176,13 @@ export async function syncJobsWithAgentStatus(
 
     // Strategic Review and Content Planning learn from or plan against accumulated results: weekly, not daily.
     const frequency = declaration.type === STRATEGIC_REVIEW_JOB_TYPE || declaration.type === CONTENT_PLANNING_JOB_TYPE ? STRATEGIC_REVIEW_DEFAULT_FREQUENCY : DEFAULT_FREQUENCY;
+    const timezone = await projectTimezoneOf(ctx, agent.instanceId);
     await ctx.db.insert("jobs", {
       ownerId,
       instanceId: agent.instanceId,
       templateId: agent.templateId,
       type: declaration.type,
-      state: "active",
+      state: chosen ? "paused" : "active",
       config: declaration.type === STRATEGIC_REVIEW_JOB_TYPE
         ? { analysisDays: DEFAULT_ANALYSIS_DAYS }
         : declaration.type === CONTENT_PLANNING_JOB_TYPE ? defaultContentPlanningConfig() : {},
@@ -184,11 +191,12 @@ export async function syncJobsWithAgentStatus(
       ...(frequency.unit === "weekly" ? { dayOfWeek: frequency.dayOfWeek } : {}),
       hour: frequency.hour,
       minute: frequency.minute,
-      timezone: DEFAULT_TIMEZONE,
-      nextRunAt: computeNextRunAt(frequency, DEFAULT_TIMEZONE, now),
+      timezone,
+      nextRunAt: computeNextRunAt(frequency, timezone, now),
       createdAt: now,
       updatedAt: now,
     });
+    if (singleType && !chosen) await pinChosenJob(ctx, agent.instanceId, singleType);
   }
 }
 
@@ -240,6 +248,8 @@ export const listByInstance = query({
           minute: job.minute,
           timezone: job.timezone,
           nextRunAt: job.nextRunAt,
+          // ADR-099: the recurrence of this Job is not read, so there is no next date to show.
+          afterStrategicReview: job.type === CONTENT_PLANNING_JOB_TYPE && (await followsStrategicReview(ctx, job)),
           createdAt: job.createdAt,
           lastRunAt: job.lastRunAt,
           lastOutcome: job.lastOutcome,
@@ -292,6 +302,7 @@ export const resume = mutation({
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await loadOwnedJob(ctx, args.jobId);
+    await assertResumable(ctx, job);
     const now = Date.now();
     const runtime = runtimeOf(job);
     const hasQueuedRun = job.runNowAt !== undefined;

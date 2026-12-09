@@ -218,6 +218,7 @@ describe("the source_enrichment Job", () => {
 
     const source = await sourceOf(t, sourceId);
     expect(source).toMatchObject({ status: "ready", templateId: "@opengroow/source", origin: REEL("Ready1"), capturedAt: NOW });
+    expect(source.analyzedAt).toBe(Date.now());
     expect(source.marketing).toEqual({ topics: ["video"], summary: "A useful example" });
     expect(source.analysis).toEqual({ accountHandle: "example", postUrl: REEL("Ready1"), creativeFeatures: { mediaType: "video", format: "demo" } });
     expect(await job(t)).toMatchObject({ lastOutcome: "succeeded" });
@@ -277,6 +278,8 @@ describe("the source_enrichment Job", () => {
     await t.mutation(internal.runs.markFailed, { runId: last.runId, code: "runtime", message: "Session crashed" });
 
     expect(await sourceOf(t, sourceId)).toMatchObject({ status: "failed", ingestionError: "runtime: Session crashed" });
+    // Only the attempt that gives up is dated.
+    expect((await sourceOf(t, sourceId)).analysisFailedAt).toBe(Date.now());
     expect(await pendingRuns(t)).toHaveLength(0);
     expect(await job(t)).toMatchObject({ lastOutcome: "failed" });
   });
@@ -326,6 +329,7 @@ describe("the source_enrichment Job", () => {
     const run = await handOff(t);
     await endAnalysis(t, run.runId, { kind: "failed", sourceStatus: "unavailable", message: "The publication is private" });
     expect(await sourceOf(t, sourceId)).toMatchObject({ status: "unavailable", ingestionError: "The publication is private" });
+    expect((await sourceOf(t, sourceId)).analysisFailedAt).toBeUndefined();
     expect(await pendingRuns(t)).toHaveLength(0);
   });
 

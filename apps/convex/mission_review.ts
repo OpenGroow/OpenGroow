@@ -74,6 +74,8 @@ export type MissionPublishProjection = {
   unserved?: Array<{ target: string; reason: string }>;
   /** The date the human chose (epoch ms); absent = publish immediately. */
   publishAt?: number;
+  /** The `YYYY-MM-DD` the Planned Content this Mission produces is shown at. */
+  plannedAt?: string;
   publications: Array<{
     target: string;
     status: PublicationStatus;

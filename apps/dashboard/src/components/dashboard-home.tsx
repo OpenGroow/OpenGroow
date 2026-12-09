@@ -170,7 +170,7 @@ export function DashboardHome({
     setCreatePhase("creating");
 
     try {
-      const jobResult = await createJob({ displayName });
+      const jobResult = await createJob({ displayName, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       if (!jobResult.job) {
         throw new Error(jobResult.error ?? "Failed to create Project");
       }

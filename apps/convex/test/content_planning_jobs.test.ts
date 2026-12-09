@@ -28,7 +28,7 @@ const OTHER = { name: "Other", email: "other@example.com", tokenIdentifier: "tes
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const DAY = 86_400_000;
 
-const mission = (type: string, publish?: { kind: string }) => ({ type, label: type, agentsMd: `${type}.md`, ...(publish ? { publish } : {}) });
+const mission = (type: string, publish?: { kind: string }) => ({ type, label: type, agentsMd: `${type}.md`, kind: "creative", ...(publish ? { publish } : {}) });
 const producer = () => {
   const base = loadFixtureTemplate(TEMPLATE);
   return {
@@ -114,6 +114,7 @@ describe("options", () => {
     expect(await owner().query(api.content_planning_jobs.options, { instanceId: INSTANCE })).toEqual({
       formats: ["image", "video"],
       publishTargets: ["social:example", "blog:example"],
+      unavailable: [],
     });
   });
 
@@ -206,6 +207,13 @@ describe("Run Now", () => {
     expect(job.lastError).toMatch(/stored configuration is invalid/);
     expect(job.lastError).toMatch(message);
     expect(job.runNowAt).toBeUndefined();
+    expect(await runCount()).toBe(0);
+  });
+
+  it("names the inactive Agent without assuming which Template it comes from", async () => {
+    await activate(TEMPLATE, "inactive");
+    const job = await runNowAndTick();
+    expect(job).toMatchObject({ lastOutcome: "failed", lastError: "The Agent is not active." });
     expect(await runCount()).toBe(0);
   });
 

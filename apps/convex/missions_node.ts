@@ -18,6 +18,7 @@ import { RUNTIME_WORKSPACE_FILE_READ, RUNTIME_WORKSPACE_FILE_READ_RESULT, RUNTIM
 import { parseRuntimeOpenClawExecCancelPayload } from "./runtime_commands_node_parsers.js";
 import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
 import { publishThroughPublisher, recordAutoPublishFailure } from "./publisher_node.js";
+import { effectivePublishAt } from "./publish_at.js";
 import { errorMessage } from "./mission_dispatcher_node.js";
 import { refreshProducedVideo as askForFreshVideo, type RefreshedVideo } from "./mission_dispatcher/native_refresh_node.js";
 import {
@@ -627,14 +628,39 @@ export const performReviewAction = action({
     const { mission, template } = await loadMissionAndTemplate(ctx, args.missionId);
     if (mission.ownerId !== ownerId) throw new Error("Forbidden");
 
-    return executeReviewAction(ctx, {
+    const result = await executeReviewAction(ctx, {
       mission,
       template,
       actionKey: args.actionKey,
       input: args.input,
     });
+    if (args.actionKey === "approve") await schedulePlannedPublication(ctx, template, args.missionId);
+    return result;
   },
 });
+
+/**
+ * Approve and schedule (ADR-100): approving the Mission of a Planned Content also sends its publication, dated, to the
+ * Publisher. A date that has passed publishes nothing: the Mission stays `approved` for the user to publish.
+ */
+async function schedulePlannedPublication(ctx: ActionCtx, template: AgentTemplate, missionId: Id<"missions">): Promise<void> {
+  const mission = await ctx.runQuery(internal.missions.getByIdInternal, { missionId });
+  if (!mission?.plannedContentId || mission.status !== "approved" || !publishDeclarationFor(template.manifest, mission.type)) return;
+  if (effectivePublishAt(mission.payload, Date.now()) === undefined) return;
+  await publishApproved(ctx, template, mission);
+}
+
+/**
+ * A failed publication is not a failed approval: the Mission stays `approved`, with the error to retry from. With no
+ * channel to attach the failure to, `approved` still shows the channel picker, so a human picks one and publishes.
+ */
+async function publishApproved(ctx: ActionCtx, template: AgentTemplate, mission: Doc<"missions">): Promise<void> {
+  try {
+    await executeReviewAction(ctx, { mission, template, actionKey: "publish" });
+  } catch (err) {
+    await recordAutoPublishFailure(ctx, mission._id, err);
+  }
+}
 
 /**
  * Stop action (issue #482): kills the OpenClaw agent process for a Mission's
@@ -795,15 +821,7 @@ export const autoPublishChain = internalAction({
     // Publication carrying the error, retryable via `retryPublication`.
     const declaration = publishDeclarationFor(template.manifest, approvedMission.type);
     if (declaration) {
-      try {
-        await executeReviewAction(ctx, { mission: approvedMission, template, actionKey: "publish" });
-      } catch (err) {
-        // No channel to attach the failure to: the Mission stays `approved` instead of
-        // `failed`. `failed` would make the Publishing card read-only, leaving an approved
-        // Mission with no way to choose a channel; `approved` shows "Ready to publish" with
-        // the channel picker, so a human picks one and publishes.
-        await recordAutoPublishFailure(ctx, args.missionId, err);
-      }
+      await publishApproved(ctx, template, approvedMission);
       return;
     }
 

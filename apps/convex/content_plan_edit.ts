@@ -1,3 +1,4 @@
+import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx } from "./_generated/server.js";
@@ -5,6 +6,7 @@ import { isIsoDate, utcDateOf } from "@opengroow/protocol/content-planning-pins"
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { NO_PINS_MESSAGE, pinsOf, resolveItem } from "./content_plans.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
+import { projectProducibilityProblem } from "./producible_content.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 
 // Editing a draft Content Plan (ADR-086, issue #180). The user may change a title, a brief, a date, the Recipe (another
@@ -29,6 +31,7 @@ export const update = mutation({
     title: v.optional(v.string()),
     brief: v.optional(v.string()),
     plannedAt: v.optional(v.string()),
+    plannedTime: v.optional(v.string()),
     recipeId: v.optional(v.id("productionRecipes")),
     publishTargets: v.optional(v.array(v.string())),
   },
@@ -36,6 +39,13 @@ export const update = mutation({
     const { content, plan } = await editableContent(ctx, args.contentId);
     const L = CONTENT_PLAN_LIMITS;
     const patch: Partial<Doc<"plannedContents">> = {};
+
+    // A content that cannot be produced is only removed (issue #356). A new Recipe is checked by `resolveItem` below.
+    const current = args.recipeId === undefined ? await ctx.db.get(content.recipeId) : null;
+    if (current) {
+      const problem = await projectProducibilityProblem(ctx, content.instanceId, current.templateId, content.missionType);
+      if (problem) throw new Error(problem.message);
+    }
 
     if (args.title !== undefined) {
       if (args.title.trim() === "" || args.title.length > L.titleChars) throw new Error(`The title must be 1 to ${L.titleChars} characters.`);
@@ -52,6 +62,10 @@ export const update = mutation({
       }
       if (args.plannedAt < utcDateOf(Date.now())) throw new Error("The date is in the past.");
       patch.plannedAt = args.plannedAt;
+    }
+    if (args.plannedTime !== undefined) {
+      if (!isPublicationTime(args.plannedTime)) throw new Error("The time must be written HH:MM.");
+      patch.plannedTime = args.plannedTime;
     }
     if (args.recipeId !== undefined) {
       // The very rules of persistence and approval: Recipe, Agent, Source requirement, pinned Content Type, Publisher compatibility.

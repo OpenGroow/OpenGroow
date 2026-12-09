@@ -1,4 +1,5 @@
 import type { StatusTone } from "@/components/opengroow/status-badge"
+import type { CoverageState } from "@opengroow/protocol/loop-view"
 
 // Canonical UI terms of the Mission statuses (docs/domain/missions.md); the raw
 // enum value is never shown to the user.
@@ -44,4 +45,12 @@ export function toolCallStatus(status: string): { label: string; tone: StatusTon
 
 export function runStatus(status: string): { label: string; tone: StatusTone } {
   return RUN_STATUS[status] ?? { label: status, tone: "neutral" }
+}
+
+// The Feedback coverage of the Marketing Loop (docs/domain/marketing-engine.md).
+export const COVERAGE_STATUS: Record<CoverageState, { label: string; tone: StatusTone }> = {
+  measured: { label: "Measured", tone: "active" },
+  awaiting_data: { label: "Awaiting data", tone: "info" },
+  failing: { label: "Failing", tone: "error" },
+  not_measurable: { label: "Not measurable", tone: "neutral" },
 }

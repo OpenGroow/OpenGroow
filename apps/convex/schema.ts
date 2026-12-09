@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
+import { productionRecordV, startErrorV } from "./planned_content_schema.js";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
@@ -178,6 +179,8 @@ const runSharedFields = {
       periodStart: v.number(),
       periodEnd: v.number(),
       baseReviewId: v.optional(v.id("strategicReviews")),
+      // Set when the Job's recurrence started the Run, not a Run Now (ADR-099).
+      byRecurrence: v.optional(v.boolean()),
     }),
   ),
   // Content Planning Runs only (ADR-086, issue #175): everything the plan depends
@@ -336,6 +339,8 @@ export default defineSchema({
     projectId: v.optional(v.string()),
     ownerId: v.optional(v.string()),
     displayName: v.optional(v.string()),
+    // IANA zone of the Content Plans' days and times; UTC until saved.
+    timezone: v.optional(v.string()),
     // Per-Project settings (and, for the cloud, quotas / subscription). Free-form
     // for now; nothing reads it yet.
     settings: v.optional(v.record(v.string(), v.any())),
@@ -510,10 +515,11 @@ export default defineSchema({
     number: v.optional(v.number()),
     name: v.optional(v.string()),
     summary: v.optional(v.string()),
-    // Set for Missions created automatically from a Source's production
-    // pipeline. Kept optional for Missions created before this provenance
-    // marker existed and for manually-created Missions.
+    // The Source handed to the Mission's context (ADR-100): a Planned Content's, when its Mission type declares the
+    // Source context. Also kept on the Missions of the retired Source production pipeline.
     sourceObservationId: v.optional(v.id("sources")),
+    // The Planned Content this Mission produces (ADR-100); its `production` record points back here.
+    plannedContentId: v.optional(v.id("plannedContents")),
     // Opt-in to auto-chaining "approve" then "publish" once the Run reaches
     // `needs_human_review`, skipping the manual review step (issue #328,
     // PRD #326). Only meaningful for Templates whose review contract supports
@@ -719,10 +725,19 @@ export default defineSchema({
     brief: v.string(),
     // UTC `YYYY-MM-DD`.
     plannedAt: v.string(),
+    // `HH:MM` on that day, chosen by the planning Agent and editable until approval. Absent: 09:00.
+    plannedTime: v.optional(v.string()),
+    // The publication instant, fixed at approval: a later change of timezone moves nothing. Only a content that has
+    // one starts on its own, so one approved before production started at approval waits for the user (ADR-100).
+    publishAt: v.optional(v.number()),
     intent: v.union(v.literal("explore"), v.literal("exploit")),
     rationale: v.string(),
-    status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected")),
+    status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
     createdAt: v.number(),
+    cancelledAt: v.optional(v.number()),
+    // Production Start (ADR-100). A content with a record has started: it cannot be cancelled and outlives its Recipe.
+    production: v.optional(productionRecordV),
+    startError: v.optional(startErrorV),
   })
     // The contents of a plan.
     .index("by_plan", ["planId"])
@@ -730,6 +745,25 @@ export default defineSchema({
     .index("by_instance_status_plannedAt", ["instanceId", "status", "plannedAt"])
     // The contents still to be produced with a Recipe, before deleting it.
     .index("by_recipe_status_plannedAt", ["recipeId", "status", "plannedAt"]),
+  // The Marketing Loop of a Project, one record each (ADR-097).
+  marketingLoops: defineTable({
+    instanceId: v.string(),
+    // The Job that performs each single type; an id may outlive its Job (Agent deletion).
+    chosenJobs: v.object({
+      strategic_review: v.optional(v.id("jobs")),
+      content_planning: v.optional(v.id("jobs")),
+      source_enrichment: v.optional(v.id("jobs")),
+      source_scoring: v.optional(v.id("jobs")),
+    }),
+    // The latest scheduled Review persisted; `pending` until it is planned (ADR-099).
+    planningCycle: v.optional(v.object({ reviewId: v.id("strategicReviews"), recordedAt: v.number(), pending: v.boolean() })),
+    // The duplicate Jobs the upgrade paused, which the page reports.
+    migrationPausedJobIds: v.optional(v.array(v.id("jobs"))),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_instance", ["instanceId"])
+    // The Reviews still waiting for their Content Planning (ADR-099).
+    .index("by_pending_planning", ["planningCycle.pending"]),
   jobs: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),
@@ -1016,6 +1050,10 @@ export default defineSchema({
     manualIntake: v.optional(v.boolean()),
     // Why the Source is `failed` or `unavailable`.
     ingestionError: v.optional(v.string()),
+    // When the Source became `ready`, and when its analysis gave up (`failed`). Absent on rows that did either before
+    // these were recorded: no date is invented for them.
+    analyzedAt: v.optional(v.number()),
+    analysisFailedAt: v.optional(v.number()),
     // The failed attempts of the Enrichment Agent on this publication so far.
     enrichment: v.optional(v.object({ attempts: v.number(), lastError: v.string() })),
     // Set by `sources.retry`: the Source joins the next SourceJob batch
@@ -1087,6 +1125,8 @@ export default defineSchema({
     .index("by_instance_template_status_type", ["instanceId", "templateId", "status", "sourceId"])
     // The daily scoring job's "ready, within the lookback window" read (#487,
     // #535): the `capturedAt` bound is applied inside the index scan.
+    .index("by_instance_status_analyzedAt", ["instanceId", "status", "analyzedAt"])
+    .index("by_instance_status_analysisFailedAt", ["instanceId", "status", "analysisFailedAt"])
     .index("by_instance_status_capturedAt", ["instanceId", "status", "capturedAt"])
     // The next publication of a type the Enrichment Agent takes: fewest attempts, then oldest.
     .index("by_instance_status_type_attempts", ["instanceId", "status", "sourceId", "enrichment.attempts", "capturedAt"])

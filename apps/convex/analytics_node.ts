@@ -77,7 +77,7 @@ export const collectDue = internalAction({
 /**
  * "Refresh" on the Analytics page: reads every measured post of the Project now, outside the schedule.
  * What it reads is added as a Snapshot; the schedule is not advanced, and what it cannot read is
- * reported, not recorded (the next scheduled reading tries again).
+ * reported and only dated as a miss (the next scheduled reading tries again).
  */
 export const refresh = action({
   args: { instanceId: v.string() },
@@ -87,6 +87,7 @@ export const refresh = action({
     const items = await ctx.runQuery(internal.analytics.forRefresh, { instanceId: args.instanceId });
     const now = Date.now();
     const readings: Array<{ id: Item["id"]; metrics: Record<string, number> }> = [];
+    const misses: Array<{ id: Item["id"]; kind: "no_data" | "failed" | "post_unknown" }> = [];
     let unavailable = 0;
     let failed = 0;
     let error: string | undefined;
@@ -94,13 +95,14 @@ export const refresh = action({
     const thumbnails = fillThumbnails(ctx, args.instanceId).catch((error) => console.error("Looking for the articles' thumbnails failed", error));
     const outcomes = await readAll(ctx, items, now);
     for (const [i, outcome] of outcomes.entries()) {
+      if (outcome.kind === "failed" || outcome.kind === "no_data" || outcome.kind === "post_unknown") misses.push({ id: items[i].id, kind: outcome.kind });
       if (outcome.kind === "taken") readings.push({ id: items[i].id, metrics: outcome.metrics });
       else if (outcome.kind === "failed") {
         failed += 1;
         error ??= outcome.error;
       } else unavailable += 1;
     }
-    if (readings.length > 0) await ctx.runMutation(internal.analytics.recordRefreshed, { readings });
+    if (readings.length + misses.length > 0) await ctx.runMutation(internal.analytics.recordRefreshed, { readings, misses });
     await thumbnails;
     return { read: readings.length, unavailable, failed, ...(error ? { error } : {}) };
   },

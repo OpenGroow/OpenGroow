@@ -3,6 +3,8 @@ import { normalizePostUrl } from "./post_url.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { scheduleReadings } from "./analytics.js";
+import { plannedClockOf } from "./marketing_loop_jobs.js";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { publishableForPlatform, publishableOf } from "./publishable.js";
 import { assertChannelsSupportKind, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable, assertSchedulable, effectivePublishTargets, notConfiguredTargets, unknownChannelsMessage, unusableTargets } from "./publication_targets.js";
 import { allChannels, channelOf, projectPublishers, publishersOf, type PublisherChannelEntry } from "./project_publishers.js";
@@ -162,6 +164,7 @@ export const reviewState = internalQuery({
     if (!mission) throw new Error("Mission not found");
     const targets = effectivePublishTargets(mission.payload);
     const publishers = await projectPublishers(ctx, mission.instanceId);
+    const plannedContent = mission.plannedContentId ? await ctx.db.get(mission.plannedContentId) : null;
     // Not on a Publisher, not mapped, or missing a required channel option (ADR-075): publishing is disabled.
     const incomplete = new Set((await notConfiguredTargets(ctx, publishers, targets)).map((t) => t.target));
     const unmappedTargets = targets.filter((name) => !channelOf(publishers, name)?.channel.channelId || incomplete.has(name));
@@ -199,6 +202,8 @@ export const reviewState = internalQuery({
           ? publishersOf(publishers, targets).every((p) => Boolean(p.apiKey))
           : publishers.some((p) => Boolean(p.apiKey)),
       ...optionalPublishAt(mission.payload),
+      // The day its Planned Content was planned for (ADR-100): shown when the Mission carries no publication date.
+      ...(plannedContent ? { plannedAt: plannedClockOf(plannedContent, await projectTimezoneOf(ctx, plannedContent.instanceId)).plannedAt } : {}),
       publications: publications.map((p) => ({
         target: p.target,
         status: p.status,

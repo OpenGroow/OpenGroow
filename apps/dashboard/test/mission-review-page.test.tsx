@@ -416,6 +416,29 @@ describe("MissionReviewContent", () => {
       expect(document.querySelector('[data-testid="review-action-blocked"]')).toBeNull();
     });
 
+    it("says Approve and schedule for a planned content with a date to come (ADR-100)", async () => {
+      const mission = missionWithPublishable({ kind: "video", videoUrl: "https://cdn.example.com/v.mp4", caption: "c" });
+      let publishAt = Date.now() + 3_600_000;
+      useQueryMock.mockImplementation((key: string) =>
+        key === "missions.get" ? { ...mission, status: "to_validate", plannedContentId: "content-1", payload: { publishAt } } : undefined,
+      );
+      const base = getReviewMock.getMockImplementation()!;
+      getReviewMock.mockImplementation(async () => ({
+        ...(await base()),
+        content: null,
+        publish: { targets: [], mapped: true, unmappedTargets: [], publisherReady: true, publications: [] },
+      }));
+      const approve = () => document.querySelector('[data-testid="review-action-approve"]')!.textContent;
+      await render();
+      await act(async () => {});
+      expect(approve()).toBe("Approve and schedule");
+
+      publishAt = Date.now() - 1000;
+      await render();
+      await act(async () => {});
+      expect(approve()).not.toContain("schedule");
+    });
+
     it("shows a blocked Publish greyed with its reason, instead of hiding it", async () => {
       const mission = missionWithPublishable({ kind: "image", caption: "c", variants: { instagram: { imageUrl: "https://cdn.example.com/ig.png" } } });
       useQueryMock.mockImplementation((key: string) => (key === "missions.get" ? { ...mission, status: "approved" } : undefined));
@@ -515,6 +538,20 @@ describe("MissionReviewContent", () => {
       expect(card.querySelector('[data-testid="publish-at-readonly"]')?.textContent).toBe("Immediately");
       expect(card.querySelector('[data-testid="publish-channel-select"]')).toBeNull();
       expect(card.querySelector('[data-testid="publish-at"]')).toBeNull();
+    });
+
+    it.each(["to_validate", "done"])("shows the planned day and Publish manually on a %s Mission without a date (ADR-100)", async (status) => {
+      withPublish({ ...PUBLISH, plannedAt: "2030-03-06" });
+      setStatus(status);
+      await renderEmbedded();
+      expect(document.querySelector('[data-testid="publish-planned"]')?.textContent).toBe("Planned for Mar 6, 2030. Publish manually.");
+    });
+
+    it("shows no planned day once the Mission has a publication date", async () => {
+      withPublish({ ...PUBLISH, plannedAt: "2030-03-06", publishAt: Date.UTC(2030, 2, 6, 9) });
+      setStatus("to_validate");
+      await renderEmbedded();
+      expect(document.querySelector('[data-testid="publish-planned"]')).toBeNull();
     });
 
     it("is still the editor at the To publish step", async () => {

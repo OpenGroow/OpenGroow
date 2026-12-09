@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { internalQuery } from "./_generated/server.js";
 import type { Id } from "./_generated/dataModel.js";
 import { CONTEXT_PROVIDER_RENDERERS } from "./mission_dispatcher/context_providers.js";
@@ -8,7 +9,7 @@ import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins } from "
 // Run, which pins its own period and targets.
 
 /** The text a Content Planning Run reads: the pinned period and targets (context provider) and what to do with them. */
-export function buildContentPlanningRunFile(pins: ContentPlanningPins, feedback?: readonly string[]): string {
+export function buildContentPlanningRunFile(pins: ContentPlanningPins & { timezone?: string }, feedback?: readonly string[]): string {
   const section = CONTEXT_PROVIDER_RENDERERS["content-planning-targets"](pins);
   const lines = [
     "# Content Planning",
@@ -50,6 +51,7 @@ export const loadDispatchInputs = internalQuery({
       templateId: job.templateId,
       jobId: job._id,
       pins: run.contentPlanning,
+      timezone: await projectTimezoneOf(ctx, run.instanceId),
       // The reasons of the refused result, for a retry only.
       feedback: run.resumedFromRunId && Array.isArray(runtime.inFlightErrors) && runtime.inFlightRunId === run._id
         ? (runtime.inFlightErrors as string[])

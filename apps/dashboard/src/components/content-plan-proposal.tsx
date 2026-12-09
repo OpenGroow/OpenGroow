@@ -7,10 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/opengroow/status-badge";
+import { CancelContent } from "@/src/components/content-plan-cancel";
 import { ContentEditor } from "@/src/components/content-plan-edit";
+import { ContentProduction } from "@/src/components/content-plan-start";
 import { formatDay, intentLabel, type PlannedContentView } from "@/src/components/content-plan-types";
 
-// One proposed content of the draft Content Plan, as a nested card (ADR-086).
+// One Planned Content of a Content Plan, draft or decided, as a nested card (ADR-086).
 
 function Detail({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
@@ -47,9 +49,11 @@ function ProductionBrief({ brief }: { brief: string }) {
 
 export function PlannedContentCard({ content, period, readOnly = false }: { content: PlannedContentView; period: { periodStart: string; periodEnd: string }; readOnly?: boolean }) {
   const removed = content.status === "rejected";
+  const cancelled = content.status === "cancelled";
+  const cancellable = content.status === "approved" && !content.production;
   return (
     <li data-content={content._id} className="min-w-0">
-      <Card className={`grid min-w-0 gap-4 p-4 sm:p-5${removed ? " opacity-60" : ""}`}>
+      <Card className={`grid min-w-0 gap-4 p-4 sm:p-5${removed || cancelled ? " opacity-60" : ""}`}>
         <div className="flex items-start gap-3">
           <div aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <Film className="size-5" />
@@ -59,7 +63,9 @@ export function PlannedContentCard({ content, period, readOnly = false }: { cont
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <CalendarDays aria-hidden="true" className="size-4" />
-                {formatDay(content.plannedAt)}
+                <span title={content.timezone}>
+                  {formatDay(content.plannedAt)} · {content.plannedTime}
+                </span>
               </span>
               <StatusBadge tone={content.intent === "explore" ? "info" : "neutral"} label={intentLabel(content.intent)} />
               <Badge variant="tag" size="xs">
@@ -67,6 +73,7 @@ export function PlannedContentCard({ content, period, readOnly = false }: { cont
                 {content.contentType}
               </Badge>
               {removed ? <StatusBadge tone="neutral" label="Removed" /> : null}
+              {cancelled ? <StatusBadge tone="neutral" label="Cancelled" /> : null}
             </div>
           </div>
         </div>
@@ -112,6 +119,8 @@ export function PlannedContentCard({ content, period, readOnly = false }: { cont
         </div>
         <ProductionBrief brief={content.brief} />
         {removed || readOnly ? null : <ContentEditor content={content} period={period} />}
+        {content.status === "approved" ? <ContentProduction content={content} /> : null}
+        {cancellable ? <CancelContent contentId={content._id} title={content.title} /> : null}
       </Card>
     </li>
   );

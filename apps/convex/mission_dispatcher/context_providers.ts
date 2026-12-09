@@ -50,9 +50,12 @@ export function renderActiveAgentsSection(agents: ActiveAgentInfo[]): string | n
 // ─── Carousel planning source provider (issue #504) ─────────────────────────
 
 export type CarouselPlanningSourceInfo = {
+  label: string;
+  url: string;
   /** The platform the source Observation itself came from — the default the
-   * instruction file tells the Agent to prefer for `publish.platforms`. */
-  platform: string;
+   * instruction file tells the Agent to prefer for `publish.platforms`. Absent
+   * when its Template declares none. */
+  platform?: string;
   mediaType?: "video" | "image" | "carousel";
   /** `creativeFeatures.format`/`mediaStructure` (issue #455): the
    * most direct structural read the analysis MCP produces — how many beats the
@@ -101,8 +104,9 @@ export function renderCarouselPlanningSourceSection(info: CarouselPlanningSource
 
   const lines = ["# Observation Production Source", ""];
 
+  lines.push(`- Source: ${info.label}`, `- Link: ${info.url}`);
   if (info.mediaType) lines.push(`- Media type: \`${info.mediaType}\``);
-  lines.push(`- Source platform: \`${info.platform}\``);
+  if (info.platform) lines.push(`- Source platform: \`${info.platform}\``);
   if (info.format) lines.push(`- Format: ${info.format}`);
   if (info.mediaStructure) lines.push(`- Media structure: ${info.mediaStructure}`);
 
@@ -287,7 +291,7 @@ export function renderMissionBriefSection(brief: string | undefined): string | n
 // ─── Strategic Review period provider (ADR-085, issue #166) ────────────────
 
 /** The period OpenGroow pinned on a Strategic Review Run (epoch ms). */
-export type StrategicReviewPeriodInfo = { periodStart: number; periodEnd: number } | null;
+export type StrategicReviewPeriodInfo = { periodStart: number; periodEnd: number; timezone?: string } | null;
 
 /**
  * Pure renderer for the strategic-review-period provider: tells the Agent the
@@ -304,14 +308,16 @@ export function renderStrategicReviewPeriodSection(info: StrategicReviewPeriodIn
     "",
     "OpenGroow fixed this period when the Run started. Pass it unchanged as `from` and `to` (epoch milliseconds) to every analytics call (never `days`), so that every call of this Run reads the same window. Do not choose another period.",
     "",
+    `Publication timing is part of strategy: \`publishedAt\` (epoch milliseconds) of each Publication, read in the Project's timezone, ${info.timezone ?? "UTC"}, says when it went out. When the measurements support it, keep in the memory which days and times work per channel, and what is worth testing; claim nothing they do not show.`,
+    "",
   ].join("\n");
 }
 
 function renderStrategicReviewPeriodFromUnknown(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
-  const { periodStart, periodEnd } = data as Record<string, unknown>;
+  const { periodStart, periodEnd, timezone } = data as Record<string, unknown>;
   if (typeof periodStart !== "number" || typeof periodEnd !== "number") return null;
-  return renderStrategicReviewPeriodSection({ periodStart, periodEnd });
+  return renderStrategicReviewPeriodSection({ periodStart, periodEnd, ...(typeof timezone === "string" ? { timezone } : {}) });
 }
 
 // ─── Content Planning targets provider (ADR-086, issue #175) ────────────────
@@ -322,6 +328,8 @@ export type ContentPlanningTargetsInfo = {
   periodEnd: string;
   targets: { contentType: string; target: number; existing: number; remaining: number; publishTargets: string[] }[];
   ignored: string[];
+  /** The Project's timezone: every `plannedAt` and `plannedTime` is read in it. */
+  timezone?: string;
 } | null;
 
 /**
@@ -338,6 +346,8 @@ export function renderContentPlanningTargetsSection(info: ContentPlanningTargets
     "",
     "OpenGroow fixed the period and the quantities below when the Run started. Every `plannedAt` must be a date inside the period. Plan at most the remaining quantity of each Content Type and none for a Content Type whose remaining quantity is 0. Do not state Publish targets: OpenGroow takes them from this list, so choose Recipes compatible with every destination of the Content Type.",
     "",
+    `Choose when each content is published: its day (\`plannedAt\`) and its time (\`plannedTime\`, 24-hour \`HH:MM\`), both in the Project's timezone, ${info.timezone ?? "UTC"}. Weigh the channel, when its audience is active, what the Strategic Memory and the measured Publications say about timing, and what is worth testing; say what drove the choice in the item's rationale. With no relevant timing insight, use a usual time for that channel, or 09:00.`,
+    "",
     "| Content Type | Target | Already planned | Remaining | Publish targets |",
     "| --- | --- | --- | --- | --- |",
     ...info.targets.map((t) => `| ${singleLine(t.contentType)} | ${t.target} | ${t.existing} | ${t.remaining} | ${t.publishTargets.map(singleLine).join(", ")} |`),
@@ -351,11 +361,12 @@ export function renderContentPlanningTargetsSection(info: ContentPlanningTargets
 
 function renderContentPlanningTargetsFromUnknown(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
-  const { periodStart, periodEnd, targets, ignored } = data as Record<string, unknown>;
+  const { periodStart, periodEnd, targets, ignored, timezone } = data as Record<string, unknown>;
   if (typeof periodStart !== "string" || typeof periodEnd !== "string" || !Array.isArray(targets)) return null;
   return renderContentPlanningTargetsSection({
     periodStart, periodEnd, targets: targets as NonNullable<ContentPlanningTargetsInfo>["targets"],
     ignored: Array.isArray(ignored) ? (ignored as string[]) : [],
+    ...(typeof timezone === "string" ? { timezone } : {}),
   });
 }
 

@@ -20,9 +20,9 @@ import { pausedReasonLabel } from "@/src/lib/recipe-origin";
 import { OUTDATED_SCHEDULE_LABEL, OUTDATED_TEMPLATE_REASON, isTemplateOutdated } from "@/src/components/outdated-template-notice";
 import {
   missionTypesForManifest,
-  validateMissionPayload,
   visibleMissionTypes,
 } from "@/src/utils/mission-types";
+import { validateMissionPayload } from "@convex/template_manifest_contract";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";

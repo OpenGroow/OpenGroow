@@ -55,6 +55,13 @@ crons.interval(
   internal.content_planning_jobs.tick,
 );
 
+// Automatic Production Start (ADR-100): the contents entering their lead window, and the retries of refused starts.
+crons.interval(
+  "production-start-tick",
+  { minutes: 1 },
+  internal.automatic_start.tick,
+);
+
 // Issue #493: a WhatsApp channel stuck "configured but never linked" made
 // OpenClaw retry every ~30-40s forever, each retry re-running a full LLM
 // agent turn (946.9M tokens burned in a day). Probes such channels and

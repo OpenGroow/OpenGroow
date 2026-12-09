@@ -423,3 +423,47 @@ describe("the link of an immediate Publication", () => {
     expect((await owner.query(api.publications.listForMission, { missionId }))[0]!.externalUrl).toBe("https://instagram.com/p/abc");
   });
 });
+
+// ADR-100: approving the Mission of a Planned Content also schedules its publication.
+describe("approve and schedule", () => {
+  async function approve(publishAt: number, planned = true) {
+    const { t, owner, missionId } = await seed();
+    await t.run(async (ctx) => {
+      const payload = (await ctx.db.get(missionId))!.payload as { publishTargets: string[] };
+      await ctx.db.patch(missionId, { status: "to_validate", payload: { ...payload, publishAt } });
+      if (!planned) return;
+      const runId = await ctx.db.insert("runs", { missionId, ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: TEMPLATE_ID, agentName: "a", sessionKey: "s", status: "completed", createdAt: 1, updatedAt: 1 });
+      const planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, periodStart: "2030-01-01", periodEnd: "2030-01-07", rationale: "r", status: "approved", createdAt: 1 });
+      const recipeId = await ctx.db.insert("productionRecipes", { instanceId: INSTANCE_ID, templateId: TEMPLATE_ID, missionType: "make_image", name: "R", description: "d" });
+      const plannedContentId = await ctx.db.insert("plannedContents", {
+        ownerId: OWNER.subject, instanceId: INSTANCE_ID, planId, contentType: "image", missionType: "make_image", recipeId,
+        publishTargets: payload.publishTargets, title: "T", brief: "b", plannedAt: "2030-01-02", intent: "exploit", rationale: "w", status: "approved", createdAt: 1,
+      });
+      await ctx.db.patch(missionId, { plannedContentId });
+    });
+    const postiz = stubPostiz();
+    await owner.action(api.missions_node.performReviewAction, { missionId, actionKey: "approve" });
+    const mission = (await t.run((ctx) => ctx.db.get(missionId)))!;
+    return { postiz, status: mission.status, publications: await owner.query(api.publications.listForMission, { missionId }) };
+  }
+
+  it("sends a dated publication for a planned content", async () => {
+    const publishAt = Date.now() + 2 * HOUR;
+    const { postiz, publications } = await approve(publishAt);
+    expect(postedBody(postiz)).toMatchObject({ type: "schedule", date: new Date(publishAt).toISOString() });
+    expect(publications).toMatchObject([{ status: "scheduled" }]);
+  });
+
+  it("publishes nothing once the date has passed", async () => {
+    const { postiz, status, publications } = await approve(Date.now() - HOUR);
+    expect(postedBody(postiz)).toBeUndefined();
+    expect(status).toBe("approved");
+    expect(publications).toEqual([]);
+  });
+
+  it("leaves a Mission made by hand to its own Publish", async () => {
+    const { postiz, status } = await approve(Date.now() + HOUR, false);
+    expect(postedBody(postiz)).toBeUndefined();
+    expect(status).toBe("approved");
+  });
+});

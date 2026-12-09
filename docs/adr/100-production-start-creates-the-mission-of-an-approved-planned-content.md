@@ -8,8 +8,9 @@ An approved Planned Content leads nowhere: the user re-types it as a Mission. It
 
 ## Decision
 
-- **Production Start** is OpenGroow code that creates the Mission of an approved Planned Content: automatically a lead time (default 48 h) before its publication date when loop automation is on, or on the user's action at any time. It uses the ordinary Mission creation and its checks; there is no new Mission status. It is neither a Job nor a Schedule.
-- The **publication date** is the planned day at the Project's publication time (default 09:00) in the Project's IANA timezone. That timezone is used for nothing else: Planning periods and Jobs stay in UTC.
+- **Production Start** is OpenGroow code that creates the Mission of an approved Planned Content: automatically as soon as its Content Plan is approved, or on the user's action. It uses the ordinary Mission creation and its checks; there is no new Mission status. It is neither a Job nor a Schedule.
+- The **publication date** is the planned day and time, both chosen by the planning Agent and editable until approval (09:00 if it gave none), in the Project's IANA timezone. The instant is computed and stored at approval (`publishAt`): a later change of timezone moves nothing, and screens show it in the current one. Only a content holding one starts automatically, so a content approved before this decision waits for the user. Timing insights come from the Strategic Review and the Strategic Memory; nothing optimises it apart.
+- **Approve and schedule**: approving the deliverable of a Planned Content with a date to come also sends its dated publication. A passed date publishes nothing on its own.
 - The Mission takes the Recipe (latest version, snapshotted), the brief, the title as name, the destinations and `payload.publishAt`; `autoPublish` is not set. If a destination's Publisher cannot schedule, `publishAt` is left out and publishing stays manual.
 - **At most one Mission per Planned Content**, recorded on the content in the creating transaction. The record outlives the Mission: nothing automatic ever creates a second one. After the Mission is deleted, only the user can start the content again, and the record keeps the former start.
 - Past the publication date, nothing starts automatically (**Missed**); a manual start then sets no `publishAt`.
@@ -20,8 +21,8 @@ An approved Planned Content leads nowhere: the user re-types it as a Mission. It
 ## Considered options
 
 - **A Schedule per Planned Content.** Rejected: a Schedule is a recurrence the user owns.
-- **Create all Missions at approval.** Rejected: production would run a week early, against stale context and before the user can cancel.
-- **A publication time chosen by the Agent.** Rejected: timing of publication is the user's decision, like destinations (ADR-086).
+- **A publication time set once for the Project.** Rejected: when to publish is a strategic choice per content; the user keeps the last word at approval.
+- **A lead time before production.** Rejected: it delays work for nothing the user asked, and added a setting. The trade-off: a plan's contents are produced at once, from the context of that day, and only deleting or stopping a Mission takes one back.
 
 ## Consequences
 

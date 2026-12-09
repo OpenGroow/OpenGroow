@@ -99,6 +99,8 @@ export async function insertMissionAndDispatch(
     name?: string;
     autoPublish?: boolean;
     sourceObservationId?: Id<"sources">;
+    /** The Planned Content this Mission produces (ADR-100). */
+    plannedContentId?: Id<"plannedContents">;
     /** Pins this installed version instead of the current one (already checked by the caller). */
     templateVersion?: string;
     /** The explicit Production Recipe; required for a creative Mission type, refused for any other. */
@@ -136,6 +138,7 @@ export async function insertMissionAndDispatch(
     ...(args.sourceObservationId !== undefined
       ? { sourceObservationId: args.sourceObservationId }
       : {}),
+    ...(args.plannedContentId !== undefined ? { plannedContentId: args.plannedContentId } : {}),
     createdAt: now,
     updatedAt: now,
   });

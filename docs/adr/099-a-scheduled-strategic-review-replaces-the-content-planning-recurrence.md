@@ -1,4 +1,4 @@
-# ADR-099: With loop automation on, a scheduled Strategic Review replaces the Content Planning recurrence
+# ADR-099: A scheduled Strategic Review replaces the Content Planning recurrence
 
 **Status:** Proposed. Amends ADR-086 (recurrence of Content Planning).
 
@@ -8,12 +8,12 @@ Strategic Review and Content Planning are independent Jobs, both provisioned wee
 
 ## Decision
 
-- While automation is on, the chosen Content Planning Job's recurrence is not read. It stays stored. Run Now still works.
+- While the chosen Strategic Review Job is active, the chosen Content Planning Job's recurrence is not read. It stays stored. Run Now still works. With the Review paused or absent, Content Planning follows its own recurrence.
 - A **planning cycle** is one Strategic Review that was started by its recurrence and persisted. Persisting it records the cycle's pending trigger in the same mutation, keyed by the Review, so a repeated completion records nothing more. A Run Now Review, a failed Run and a memory conflict record nothing. "Started by its recurrence" is pinned on the Run and kept by its retries.
 - The pending trigger waits while a draft Content Plan exists, a Content Planning or Standalone Run is in flight, or the chosen planning Job is paused.
-- There is at most one: a newer cycle replaces it, it expires at the next scheduled date of the Strategic Review, and turning automation off drops it.
+- There is at most one: a newer cycle replaces it, and it expires at the next scheduled date of the Strategic Review.
 - It is consumed when a Content Planning Run starts, or when the pass ends with nothing to run (targets met, no usable target, Agent inactive). Retries of that Run belong to the same cycle. A Planning period is always resolved when the Run starts, so it is never in the past.
-- Turning automation off restores the recurrence. If the current cycle was already planned, the next planning date is the first occurrence at or after the next scheduled Review, otherwise the next occurrence from now. Turning it on starts nothing by itself.
+- No switch enables this. Pausing the planning Job stops planning; pausing the Review gives planning its recurrence back, whose next date has moved on meanwhile.
 
 ## Considered options
 
@@ -23,4 +23,4 @@ Strategic Review and Content Planning are independent Jobs, both provisioned wee
 
 ## Consequences
 
-- If the chosen Strategic Review Job is paused, missing or keeps failing, nothing is planned automatically; the Marketing Loop page must say so.
+- If the active Strategic Review keeps failing, nothing is planned automatically; The Engine page says so.

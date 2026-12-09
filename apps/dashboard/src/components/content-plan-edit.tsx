@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 
 // Edit controls of one proposal of a draft Content Plan (ADR-086): title, brief, date inside the period and not in
-// the past, another Recipe of the same Mission type, fewer Publish targets, or removal. The server revalidates
+// the past, time, another Recipe of the same Mission type, fewer Publish targets, or removal. The server revalidates
 // every edit; its refusal is shown as is.
 
 export type EditableContent = {
@@ -22,11 +22,12 @@ export type EditableContent = {
   title: string;
   brief: string;
   plannedAt: string;
+  plannedTime: string;
   recipe: { id: string; name: string } | null;
   publishTargets: Array<{ target: string }>;
 };
 
-type Changes = { title?: string; brief?: string; plannedAt?: string; recipeId?: Id<"productionRecipes">; publishTargets?: string[] };
+type Changes = { title?: string; brief?: string; plannedAt?: string; plannedTime?: string; recipeId?: Id<"productionRecipes">; publishTargets?: string[] };
 
 const messageOf = (caught: unknown) => extractConvexErrorMessage(caught, "The change was refused.");
 
@@ -85,6 +86,7 @@ function EditForm({ content, period, alert, onCancel, onSave }: {
   const [title, setTitle] = useState(content.title);
   const [brief, setBrief] = useState(content.brief);
   const [plannedAt, setPlannedAt] = useState(content.plannedAt);
+  const [plannedTime, setPlannedTime] = useState(content.plannedTime);
   const [recipeId, setRecipeId] = useState(content.recipe?.id ?? "");
   const [kept, setKept] = useState(() => content.publishTargets.map((entry) => entry.target));
   const today = utcDateOf(Date.now());
@@ -94,6 +96,7 @@ function EditForm({ content, period, alert, onCancel, onSave }: {
     if (title !== content.title) changes.title = title;
     if (brief !== content.brief) changes.brief = brief;
     if (plannedAt !== content.plannedAt) changes.plannedAt = plannedAt;
+    if (plannedTime !== content.plannedTime) changes.plannedTime = plannedTime;
     if (recipeId !== (content.recipe?.id ?? "")) changes.recipeId = recipeId as Id<"productionRecipes">;
     if (kept.length !== content.publishTargets.length) changes.publishTargets = kept;
     void onSave(changes);
@@ -107,6 +110,7 @@ function EditForm({ content, period, alert, onCancel, onSave }: {
         aria-label="Date" type="date" value={plannedAt} min={today > period.periodStart ? today : period.periodStart} max={period.periodEnd}
         onChange={(event) => setPlannedAt(event.target.value)}
       />
+      <Input aria-label="Time" type="time" value={plannedTime} onChange={(event) => setPlannedTime(event.target.value)} />
       <NativeSelect aria-label="Recipe" value={recipeId} onChange={(event) => setRecipeId(event.target.value)}>
         {content.recipe && !(recipes ?? []).some((recipe) => recipe.id === content.recipe!.id) ? <option value={content.recipe.id}>{content.recipe.name}</option> : null}
         {(recipes ?? []).map((recipe) => <option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}

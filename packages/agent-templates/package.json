@@ -31,7 +31,8 @@
     "./recipe-file-migration": "./src/recipe-file-migration.ts",
     "./technical-recipe-keys": "./src/technical-recipe-keys.ts",
     "./recipe-markers": "./src/recipe-markers.ts",
-    "./json-pointer": "./src/json-pointer.ts"
+    "./json-pointer": "./src/json-pointer.ts",
+    "./mission-payload": "./src/mission-payload.ts"
   },
   "dependencies": {
     "@opengroow/publisher-sdk": "workspace:*",

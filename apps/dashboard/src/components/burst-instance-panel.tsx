@@ -127,7 +127,8 @@ export function BurstInstancePanel({ instanceId }: BurstInstancePanelProps) {
     try {
       const data = (await createJob({
         nameSuffix: nameSuffix.trim() || undefined,
-        openClawImageRef: openClawImageRef.trim() || undefined
+        openClawImageRef: openClawImageRef.trim() || undefined,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
       })) as ApiResponse;
       if (data.error) {
         setError(data.error);

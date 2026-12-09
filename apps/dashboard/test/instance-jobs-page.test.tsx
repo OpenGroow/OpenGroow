@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { act } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstanceJobsContent } from "../src/components/instance-jobs-page";
@@ -79,9 +80,9 @@ describe("InstanceJobsContent", () => {
   });
 
 const planningOptions = { formats: ["image", "video"], publishTargets: ["social:example", "blog:example"] };
-  async function render(jobs: unknown) {
+  async function render(jobs: unknown, options: unknown = planningOptions) {
     useQueryMock.mockImplementation((ref: string) =>
-      ref === "jobs.listByInstance" ? jobs : ref === "content_planning_jobs.options" ? planningOptions : [],
+      ref === "jobs.listByInstance" ? jobs : ref === "content_planning_jobs.options" ? options : [],
     );
     await act(async () => {
       root.render(<InstanceJobsContent instanceId="instance-1" />);
@@ -105,6 +106,15 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
       }
     });
   }
+
+  it("says a planning Job that follows the Strategic Review has no next date (ADR-099)", async () => {
+    useQueryMock.mockReturnValue([makeJob({ type: "content_planning", label: "Content planning", afterStrategicReview: true })]);
+    await act(async () => {
+      root.render(<InstanceJobsContent instanceId="instance-1" />);
+    });
+    expect(container.textContent).toContain("After the Strategic Review");
+    expect(container.textContent).not.toContain("Next run Jun");
+  });
 
   it("shows loading then empty states", async () => {
     await render(undefined);
@@ -225,6 +235,17 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
     await openMenu();
     await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Resume"));
     expect(mutations["jobs.resume"]).toHaveBeenCalledWith({ jobId: "job-2" });
+  });
+
+  it("shows why a Job that is not chosen cannot be resumed", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    mutations["jobs.resume"]!.mockRejectedValue(new ConvexError("Choose this one on The Engine page first."));
+    await render([makeJob({ state: "paused" })]);
+    await openMenu();
+    await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent?.trim() === "Resume"));
+
+    expect(alert).toHaveBeenCalledWith("Choose this one on The Engine page first.");
+    alert.mockRestore();
   });
 
   it("runs a source job immediately", async () => {
@@ -406,6 +427,15 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
       await click(button("Save"));
       expect(document.body.textContent).toContain("Choose at least one Publish target");
       expect(mutations["content_planning_jobs.setConfig"]).not.toHaveBeenCalled();
+    });
+
+    it("says why a format is unavailable", async () => {
+      const reason = 'Mission type "make_article" cannot be produced: nothing fills the required field "keyword".';
+      await render([planning({})], { ...planningOptions, unavailable: [{ format: "article", reasons: [reason] }] });
+      await openForm();
+      expect(document.body.textContent).toContain("article is unavailable");
+      expect(document.body.textContent).toContain(reason);
+      expect(document.querySelector('[data-testid="format-article"]')).toBeNull();
     });
 
     it("shows a server refusal", async () => {

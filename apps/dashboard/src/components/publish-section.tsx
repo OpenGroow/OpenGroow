@@ -15,6 +15,7 @@ import { unschedulablePublisherName, useProjectChannels } from "@/src/hooks/use-
 import { CapabilityWarning, ChannelSelect, accountLabel, channelCapability } from "@/src/components/publish-channel-picker";
 import { DateTimePicker, formatDateTime } from "@/src/components/date-time-picker";
 import { UnschedulableDate } from "@/src/components/unschedulable-date";
+import { formatDay } from "@/src/components/content-plan-types";
 
 /**
  * Where a Mission will be published (ADR-069): the channels of the Project's
@@ -36,6 +37,8 @@ export type PublishProjection = {
   madeFor?: string[];
   /** The date the reviewer chose (epoch ms); absent = publish immediately. */
   publishAt?: number;
+  /** The UTC day of the Planned Content this Mission produces. */
+  plannedAt?: string;
   publications: Array<{
     target: string;
     status: "pending" | "submitting" | "uncertain" | "scheduled" | "published" | "failed";
@@ -122,6 +125,11 @@ export function PublishSection({
         <Send aria-hidden="true" className="size-5 text-muted-foreground" />
         Publishing
       </h2>
+      {publish.plannedAt && !hasDate ? (
+        <p data-testid="publish-planned" className="m-0 text-sm font-semibold text-foreground">
+          Planned for {formatDay(publish.plannedAt)}. Publish manually.
+        </p>
+      ) : null}
       {editable ? (
         <div className="grid gap-2">
           <span className="text-sm font-semibold text-muted-foreground">Channels</span>
