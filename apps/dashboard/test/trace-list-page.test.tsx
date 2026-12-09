@@ -34,7 +34,7 @@ const base = {
 };
 const items = [
   { ...base, runId: "run-m", kind: "mission", missionId: "mission-1", name: "create_article" },
-  { ...base, runId: "run-j", kind: "job", missionId: null, name: "source_scoring" },
+  { ...base, runId: "run-j", kind: "job", missionId: null, name: "source_enrichment" },
   { ...base, runId: "run-p", kind: "mission", missionId: "mission-2", name: "create_article", status: "pending", completedAt: null },
 ];
 

@@ -24,7 +24,6 @@ const modules = {
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
   "../commands_node.ts": () => import("../commands_node.js"),
 };
 

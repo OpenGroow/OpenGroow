@@ -20,7 +20,6 @@ const modules = {
   "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
   "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
 };
 
 const INSTANCE = "instance-producible";

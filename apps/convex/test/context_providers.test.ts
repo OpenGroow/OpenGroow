@@ -107,7 +107,7 @@ describe("renderCarouselPlanningSourceSection (issue #504)", () => {
   it("renders the heading, media type, and the create_carousel output line", () => {
     const section = renderCarouselPlanningSourceSection(carouselSource());
 
-    expect(section).toContain("# Observation Production Source");
+    expect(section).toContain("# Inspiration Source");
     expect(section).toContain("`carousel`");
     expect(section).toContain("`list_content_patterns`");
     expect(section).not.toContain("do_dont");
@@ -140,7 +140,7 @@ describe("renderCarouselPlanningSourceSection (issue #504)", () => {
       carouselSource({ producesCarousel: undefined }),
     );
 
-    expect(section).toContain("# Observation Production Source");
+    expect(section).toContain("# Inspiration Source");
     expect(section).not.toContain("list_content_patterns");
   });
 
@@ -214,7 +214,7 @@ describe("renderCarouselPlanningSourceSection for video (issue #513)", () => {
   it("renders the heading and media type for a video source", () => {
     const section = renderCarouselPlanningSourceSection(videoSource());
 
-    expect(section).toContain("# Observation Production Source");
+    expect(section).toContain("# Inspiration Source");
     expect(section).toContain("`video`");
   });
 

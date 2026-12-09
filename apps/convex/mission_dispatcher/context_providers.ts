@@ -102,7 +102,7 @@ export type CarouselPlanningSourceInfo = {
 export function renderCarouselPlanningSourceSection(info: CarouselPlanningSourceInfo): string | null {
   if (!info) return null;
 
-  const lines = ["# Observation Production Source", ""];
+  const lines = ["# Inspiration Source", ""];
 
   lines.push(`- Source: ${info.label}`, `- Link: ${info.url}`);
   if (info.mediaType) lines.push(`- Media type: \`${info.mediaType}\``);

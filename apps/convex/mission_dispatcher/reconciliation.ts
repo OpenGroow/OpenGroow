@@ -122,11 +122,11 @@ export type ReconcileDecision =
  */
 function decideInvalidOutput(
   message: string,
-  ctx: { retryableFailureCount: number; parent: RunParent; sourceIngestion?: boolean; sourceScoring?: boolean; sourceEnrichment?: boolean; strategicReview?: boolean; contentPlanning?: boolean; recipeGeneration?: boolean },
+  ctx: { retryableFailureCount: number; parent: RunParent; sourceIngestion?: boolean; sourceEnrichment?: boolean; strategicReview?: boolean; contentPlanning?: boolean; recipeGeneration?: boolean },
 ): ReconcileDecision {
   // A Job has no Mission to resume: the failure is settled on the Job,
   // which resumes its own execution with the error (bounded, #567).
-  if (ctx.sourceIngestion === true || ctx.sourceScoring === true || ctx.sourceEnrichment === true || ctx.strategicReview === true || ctx.contentPlanning === true || ctx.recipeGeneration === true) {
+  if (ctx.sourceIngestion === true || ctx.sourceEnrichment === true || ctx.strategicReview === true || ctx.contentPlanning === true || ctx.recipeGeneration === true) {
     return { type: "markFailed", code: "file_invalid", message, retryWithFeedback: true };
   }
   const decision = decideBoundedRetry(
@@ -274,7 +274,6 @@ export function decideReconciliation(
   ctx: {
     parent: RunParent;
     sourceIngestion?: boolean;
-    sourceScoring?: boolean;
     strategicReview?: boolean;
     contentPlanning?: boolean;
     recipeGeneration?: boolean;
@@ -499,9 +498,6 @@ export function decideReconciliation(
   // instead of polling it to completion. Park the run in `awaiting_job`;
   // the separate External Job polling loop takes it from here (issue #138).
   if (validation.data.status === "in_progress") {
-    if (ctx.sourceScoring === true) {
-      return decideInvalidOutput('status "in_progress" is not supported for Source scoring Job Runs', ctx);
-    }
     const draftError = draftPublishableError(ctx, validation.data.publishable, "the in_progress RunResult");
     if (draftError !== undefined) return decideInvalidOutput(draftError, ctx);
     return {
