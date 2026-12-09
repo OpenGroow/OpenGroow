@@ -168,7 +168,6 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               <Section
                 id="creative"
                 title="Creative intelligence"
-                action={creativeMarketing.length > 0 ? <MarketingEditButton label="Creative intelligence" editing={editingCreative} pending={creativeMarketing.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
               >
                 {creativeMechanic ? <SchemaFields value={creativeMechanic} schema={analysisSchema as JsonSchema | null} /> : null}
                 {creativeMetadata ? <CreativeMetadataRow value={creativeMetadata} schema={analysisSchema as JsonSchema | null} /> : null}
