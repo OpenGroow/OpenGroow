@@ -36,7 +36,6 @@ import { sharedTypesOf, writableSourcesOf } from "./source_enrichment.js";
 import { jobRunFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
 import { buildSourceJobRunFile } from "./source_jobs/source_job_context.js";
 import { pollEnrichmentJobRun, pollSourceEnrichmentRun } from "./source_jobs/enrichment_poll_node.js";
-import { buildSourceScoringRunFile } from "./source_scoring.js";
 import { buildStrategicReviewRunFile } from "./strategic_review_jobs.js";
 import { buildContentPlanningRunFile } from "./content_planning_dispatch.js";
 import { parentMissionId, type RunParent } from "./run_parent.js";
@@ -138,8 +137,7 @@ export const pollExternalJobs = internalAction({
       else if (r.parent.kind === "job"
         && await ctx.runQuery(internal.source_enrichment_jobs.isSourceEnrichmentRun, { runId: r._id })) await pollEnrichmentJobRun(ctx, r, opts);
       else if (r.parent.kind === "job"
-        && (await ctx.runQuery(internal.score_jobs.isSourceScoringRun, { runId: r._id })
-          || await ctx.runQuery(internal.strategic_review_jobs.isStrategicReviewRun, { runId: r._id })
+        && (await ctx.runQuery(internal.strategic_review_jobs.isStrategicReviewRun, { runId: r._id })
           || await ctx.runQuery(internal.content_planning_dispatch.isContentPlanningRun, { runId: r._id }))) continue;
       else await pollExternalJobRun(ctx, r, opts, registry);
     }
@@ -224,7 +222,6 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
     {
       parent: state.parent,
       sourceIngestion: state.sourceIngestion === true,
-      sourceScoring: state.sourceScoring === true,
       strategicReview: state.strategicReview === true,
       contentPlanning: state.contentPlanning === true,
       recipeGeneration: state.recipeGeneration === true,
@@ -390,11 +387,6 @@ export const dispatchPendingRuns = internalAction({
           await ctx.runMutation(internal.runs.markFailed, { runId: claimed.runId, code: "dispatch_inputs_missing", message: "The Enrichment Agent or the Source is no longer available." });
         }
         continue;
-      }
-
-      if (claimed.parent.kind === "job"
-        && await ctx.runQuery(internal.score_jobs.isSourceScoringRun, { runId: claimed.runId })) {
-        if (await dispatchSourceScoringRun(ctx, claimed.runId, claimed.parent)) continue;
       }
 
       if (claimed.parent.kind === "job"
@@ -730,54 +722,6 @@ async function dispatchSourceJobRun(
       code: "dispatch_failed",
       message: errorMessage(err),
     });
-  }
-  return true;
-}
-
-/** Dispatch a batched generic Source scoring Run. */
-async function dispatchSourceScoringRun(
-  ctx: ActionCtx,
-  runId: Id<"runs">,
-  parent: Extract<RunParent, { kind: "job" }>,
-): Promise<boolean> {
-  const inputs = await ctx.runQuery(internal.score_jobs.loadDispatchInputs, { runId });
-  if (!inputs) return false;
-  try {
-    const template = await getTemplateRegistry(ctx).resolve(inputs.instanceId, inputs.templateId);
-    const runMd = buildSourceScoringRunFile({ sources: inputs.sources, feedback: inputs.feedback });
-    const runPath = jobRunFilePath(parent.jobId);
-    const outputsPath = runOutputsFilePath(parent, runId);
-    const execTimeoutMs = runMaxMsFromSessionBudget(undefined);
-    const execResult = await ctx.runMutation(enqueueCommandMutation, {
-      instanceId: inputs.instanceId,
-      type: RUNTIME_OPENCLAW_EXEC,
-      payload: {
-        commandText: buildOpenClawExecCommandText({
-          agentName: inputs.run.agentName,
-          sessionKey: inputs.run.sessionKey,
-          runFilePath: runPath,
-          outputsFilePath: outputsPath,
-          timeoutMs: execTimeoutMs,
-        }),
-        timeoutMs: execTimeoutMs,
-        workspaceKey: inputs.workspaceKey,
-        filesToWrite: [
-          { filePath: runPath, content: runMd },
-          ...(template ? [{ filePath: "AGENTS.md", content: template.agentsMd }] : []),
-        ],
-        runFilePath: runPath,
-        outputsFilePath: outputsPath,
-        requiredMcpServers: requiredMcpServers(template),
-      },
-    });
-    await ctx.runMutation(internal.runs.markRunning, {
-      runId,
-      dispatchCommandId: execResult.commandId,
-      agentsMdSnapshot: template?.agentsMd,
-      contextMdSnapshot: runMd,
-    });
-  } catch (err) {
-    await ctx.runMutation(internal.runs.markFailed, { runId, code: "dispatch_failed", message: errorMessage(err) });
   }
   return true;
 }

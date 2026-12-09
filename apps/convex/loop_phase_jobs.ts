@@ -38,16 +38,16 @@ export async function discoverPhase(ctx: QueryCtx, { instanceId }: Loop, require
   });
 }
 
-/** Source scoring is shown and optional: nothing in the loop depends on its result (ADR-097). */
+/** Source Enrichment alone performs Understand (ADR-101). */
 export async function understandPhase(ctx: QueryCtx, loop: Loop, required: boolean): Promise<LoopPhaseView> {
-  const [enrichment, scoring] = await Promise.all([chosenFacts(ctx, loop, "source_enrichment"), chosenFacts(ctx, loop, "source_scoring")]);
+  const enrichment = await chosenFacts(ctx, loop, "source_enrichment");
   return phaseView({
     phase: "understand",
     required,
-    operations: [enrichment?.operation, scoring?.operation].filter((entry): entry is LoopOperation => entry !== undefined),
+    operations: enrichment ? [enrichment.operation] : [],
     missing: enrichment ? enrichment.problems : [noAgent(jobLabelOf("source_enrichment"))],
     blockers: [enrichment?.failure ?? null].filter(present),
-    running: [enrichment, scoring].some((entry) => entry?.operation.job!.running),
+    running: enrichment?.operation.job!.running,
   });
 }
 

@@ -61,25 +61,25 @@ describe("collectTemplateWorkspaceFiles", () => {
     ).toThrow(/Source "keyword_analysis".*sources\/keyword_analysis\.md/);
   });
 
-  it("materializes explicit scoring and review Job instruction files", () => {
+  it("materializes explicit enrichment and review Job instruction files", () => {
     const files = collectTemplateWorkspaceFiles({
       agentsMd: "# base",
       manifest: manifest({
         jobTypes: [
           { type: "source_ingestion", sourceTypes: ["keyword_analysis"] },
-          { type: "source_scoring", agentsMd: "jobs/source-scoring.md" },
+          { type: "source_enrichment", agentsMd: "jobs/source-enrichment.md" },
           { type: "strategic_review", agentsMd: "jobs/strategic-review.md" },
         ],
       }),
       missionAgentsMd: { do_it: "mission body" },
       sourceInstructions: { keyword_analysis: "source body" },
       jobInstructions: {
-        source_scoring: "scoring body",
+        source_enrichment: "enrichment body",
         strategic_review: "review body",
       },
     });
 
-    expect(files.get("jobs/source-scoring.md")).toBe("scoring body");
+    expect(files.get("jobs/source-enrichment.md")).toBe("enrichment body");
     expect(files.get("jobs/strategic-review.md")).toBe("review body");
   });
 });

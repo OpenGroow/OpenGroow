@@ -51,11 +51,6 @@ export function creativeFeaturesOf(source: Source): Record<string, unknown> | un
     : undefined;
 }
 
-/** A named entry of the Source's `scoring` record, `undefined` when unscored. */
-export function scoreOf(source: Source, key: string): number | undefined {
-  return source.scoring?.[key];
-}
-
 export function stringOf(source: Source, key: string): string | undefined {
   const value = analysisRecord(source)[key];
   return typeof value === "string" ? value : undefined;

@@ -24,7 +24,7 @@ describe("validateManifest — explicit Job capabilities", () => {
       ...baseManifest,
       jobTypes: [
         { type: "source_ingestion", sourceTypes: ["reel"] },
-        { type: "source_scoring", agentsMd: "jobs/source-scoring.md" },
+        { type: "source_enrichment", agentsMd: "jobs/source-enrichment.md" },
       ],
     });
 
@@ -51,10 +51,10 @@ describe("validateManifest — explicit Job capabilities", () => {
     if (!result.ok) expect(result.reason).toContain('unknown Source type "unknown"');
   });
 
-  it("requires a dedicated instruction file for scoring", () => {
+  it("requires a dedicated instruction file for enrichment", () => {
     const result = validateManifest({
       ...baseManifest,
-      jobTypes: [{ type: "source_scoring" }],
+      jobTypes: [{ type: "source_enrichment" }],
     });
 
     expect(result).toMatchObject({ ok: false });
