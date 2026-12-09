@@ -42,7 +42,7 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
   const destinations = (families ?? []).filter(isActiveFamily);
 
   return (
-    <div className="grid gap-8">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
       <div className="grid gap-4">
         <Link
           href={`/projects/${encodeURIComponent(instanceId)}/library`}
@@ -68,7 +68,7 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
               <Card className="flex flex-col gap-4 px-5 py-3 lg:flex-row lg:items-center">
                 <div className="flex min-w-0 flex-1 items-center gap-4">
                   <SourceThumbnail source={source} className="size-20" />
-                  <div className="grid min-w-0 gap-1">
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
                     <Link
                       href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(source._id)}`}
                       className="w-fit max-w-full truncate text-base font-semibold text-foreground"
