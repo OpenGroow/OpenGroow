@@ -4,8 +4,8 @@ import Link from "next/link";
 import { use, useCallback, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
-import type { Id } from "@convex/_generated/dataModel";
-import { AtSign, Bookmark, Check, Eye, FileText, Heart, Link2, MessageCircle, Pencil, Share2, Sparkles, X, Zap } from "lucide-react";
+import type { Doc, Id } from "@convex/_generated/dataModel";
+import { AtSign, Ban, Bookmark, Check, Circle, CircleCheck, Eye, FileText, Heart, Link2, ListChecks, MessageCircle, Pencil, Share2, Sparkles, X, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -59,6 +59,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   const analysis = (source.analysis ?? {}) as Record<string, unknown>;
   const account = typeof analysis.accountHandle === "string" ? analysis.accountHandle : undefined;
   const caption = typeof analysis.caption === "string" ? analysis.caption : undefined;
+  const transcript = source.raw || stringValue(analysis.transcript) || caption;
   const hashtags = stringArray(analysis.hashtags);
   const messaging = MESSAGING_FIELDS.filter((field) => hasMarketingValue(marketing, field));
   const audienceFields = messaging.filter((field) => field !== "summary");
@@ -126,7 +127,6 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               {account ? <span className="inline-flex min-w-0 items-center gap-1"><AtSign aria-hidden="true" className="size-3.5" /><span className="truncate">{account}</span></span> : null}
               <span className="inline-flex min-w-0 items-center gap-1"><Link2 aria-hidden="true" className="size-3.5" />{isWebUrl(origin) ? <a href={origin} target="_blank" rel="noreferrer" title={origin} className="hover:underline">Original post</a> : <span className="truncate">{origin}</span>}</span>
             </div>
-            {caption ? <p className="m-0 whitespace-pre-line break-words text-sm leading-relaxed text-foreground">{caption}</p> : null}
             {hashtags.length > 0 ? <div className="flex flex-wrap gap-1.5">{hashtags.map((tag, index) => <Badge key={`${tag}-${index}`} variant="outline">{tag.startsWith("#") ? tag : `#${tag}`}</Badge>)}</div> : null}
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
               {source.status !== "ready" ? <SourceStatusPill status={source.status} /> : null}
@@ -134,7 +134,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
             {source.status === "processing" && source.retryRequested ? <p className="m-0 text-xs text-muted-foreground">Retry requested for the next run of the Agent&apos;s job.</p> : null}
-            {source.raw ? <div className="flex justify-end border-t border-border pt-3"><TranscriptDialog transcript={source.raw} /></div> : null}
+            {transcript ? <div className="flex justify-end border-t border-border pt-3"><TranscriptDialog transcript={transcript} /></div> : null}
           </Card>
         </aside>
 
@@ -201,12 +201,14 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             <Section
               id="playbook"
               title="Playbook and guardrails"
-              action={!hasCreativeCard && creativeMarketing.length > 0 ? <MarketingEditButton label="Creative intelligence" editing={editingCreative} pending={creativeMarketing.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
+              titleIcon={<ListChecks aria-hidden="true" className="size-5 text-primary" />}
+              action={playbookFields.length > 0 ? <MarketingEditButton label="Playbook and guardrails" editing={editingCreative} pending={creativeMarketing.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
             >
-              <div className="grid items-start gap-4 md:grid-cols-2">
-                <MarketingFields sourceId={source._id} marketing={marketing} fields={playbookGuideFields} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} />
-                <MarketingFields sourceId={source._id} marketing={marketing} fields={playbookPatternFields} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} />
-              </div>
+              {editingCreative ? (
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={playbookFields} corrected={corrected} editing onPendingChange={onPendingChange} />
+              ) : (
+                <PlaybookContent marketing={marketing} guideFields={playbookGuideFields} patternFields={playbookPatternFields} />
+              )}
             </Section>
           ) : null}
 
@@ -370,7 +372,7 @@ function MarketingEditButton({ label, editing, pending, onClick }: { label: stri
   );
 }
 
-function Section({ id, title, action, children }: { id: string; title: string; action?: React.ReactNode; children: React.ReactNode }) {
+function Section({ id, title, titleIcon, action, children }: { id: string; title: string; titleIcon?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <Card
       aria-labelledby={id}
@@ -378,10 +380,57 @@ function Section({ id, title, action, children }: { id: string; title: string; a
       className="grid gap-4 p-6"
     >
       <header className="flex items-center justify-between gap-4">
-        <h2 id={id} className="m-0 text-base font-semibold tracking-tight text-foreground">{title}</h2>
+        <h2 id={id} className="m-0 flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">{titleIcon}{title}</h2>
         {action}
       </header>
       {children}
     </Card>
   );
+}
+
+function PlaybookContent({
+  marketing,
+  guideFields,
+  patternFields,
+}: {
+  marketing: Doc<"sources">["marketing"];
+  guideFields: readonly MarketingKey[];
+  patternFields: readonly MarketingKey[];
+}) {
+  const reusable = guideFields.includes("reproducibleElements") ? marketingList(marketing.reproducibleElements) : [];
+  const topicSpecific = guideFields.includes("topicSpecificElements") ? marketingList(marketing.topicSpecificElements) : [];
+  const patterns = patternFields.includes("contentPatterns") ? marketingList(marketing.contentPatterns) : [];
+  return (
+    <div className="grid gap-5">
+      {reusable.length > 0 ? (
+        <div className="grid gap-3">
+          <h3 className="m-0 flex items-center gap-2 text-sm font-semibold text-status-success"><CircleCheck aria-hidden="true" className="size-4" />Reusable creative principles</h3>
+          <ul className="m-0 flex flex-wrap gap-2 p-0">
+            {reusable.map((item, index) => <li key={`${item}-${index}`} className="list-none rounded-full border border-status-success/50 bg-status-success/10 px-3 py-1.5 text-sm text-status-success">{item}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {topicSpecific.length > 0 ? (
+        <div className="grid gap-3">
+          <h3 className="m-0 flex items-center gap-2 text-sm font-semibold text-destructive"><Ban aria-hidden="true" className="size-4" />Topic-specific elements — must not be reused</h3>
+          <ul className="m-0 flex flex-wrap gap-2 p-0">
+            {topicSpecific.map((item, index) => <li key={`${item}-${index}`} className="list-none rounded-full border border-destructive/50 bg-destructive/10 px-3 py-1.5 text-sm text-destructive">{item}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {patterns.length > 0 ? (
+        <div className="grid gap-3 border-t border-border pt-4">
+          <h3 className="m-0 text-sm font-semibold text-muted-foreground">Content patterns</h3>
+          <ul className="m-0 grid gap-2 p-0">
+            {patterns.map((item, index) => <li key={`${item}-${index}`} className="flex items-start gap-3 text-sm leading-relaxed text-foreground"><Circle aria-hidden="true" className="mt-1 size-3 shrink-0 text-primary" />{item}</li>)}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function marketingList(value: string | string[] | undefined): string[] {
+  if (Array.isArray(value)) return value.filter((item) => item.trim().length > 0);
+  return value?.trim() ? [value] : [];
 }
