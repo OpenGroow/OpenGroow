@@ -225,6 +225,14 @@ describe("SourceJob ingestion of the result file's Sources (#564)", () => {
     expect(sources.find((s) => s.originKey === "instagram/DfMymnjh1v0")?.capturedAt).toBe(1_700_000_000_000);
   });
 
+  it("derives the Source Performance of an inserted Source from its collected counts", async () => {
+    const t = convexTest(schema, modules);
+    await runJob(t, success([{ ...reel(), analysis: { hook: "Watch this", viewCount: 400, likeCount: 40 } }, keyword()]));
+    const sources = await allSources(t);
+    expect(sources.find((s) => s.sourceId === "reel")!.performance).toEqual({ views: 400, likes: 40, likeRate: 0.1 });
+    expect(sources.find((s) => s.sourceId === "keyword")!.performance).toEqual({});
+  });
+
   it("stores the optional raw capture and normalizes the topics", async () => {
     const t = convexTest(schema, modules);
     await runJob(t, success([keyword({ common: { ...keyword().common, raw: "full transcript" } })]));
@@ -270,11 +278,12 @@ describe("SourceJob ingestion of the result file's Sources (#564)", () => {
       label: "Video post", family: "social-video", status: "processing",
       origin: "https://example.com/reel/1", capturedAt: 1, marketing: {}, analysis: { hook: "shallow" },
     });
-    await runJob(t, success([{ ...reel(), id, analysis: { hook: "Watch this, deeply analyzed" } }]));
+    await runJob(t, success([{ ...reel(), id, analysis: { hook: "Watch this, deeply analyzed", viewCount: 50, commentCount: 5 } }]));
 
     const sources = await allSources(t);
     expect(sources).toHaveLength(1);
     expect(sources[0]).toMatchObject({ _id: id, status: "ready", analysis: { hook: "Watch this, deeply analyzed" } });
+    expect(sources[0]!.performance).toEqual({ views: 50, comments: 5, commentRate: 0.1 });
     expect(await getJob(t)).toMatchObject({ lastOutcome: "succeeded" });
   });
 

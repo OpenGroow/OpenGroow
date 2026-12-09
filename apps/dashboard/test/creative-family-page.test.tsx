@@ -193,9 +193,9 @@ describe("CreativeFamilyContent", () => {
     expect(text()).toContain("newest 500 Sources");
   });
 
-  it("lists each Source with thumbnail, platform, original link, date and the metrics collected", async () => {
+  it("lists each Source with thumbnail, platform, original link, date and the counts of its Source Performance", async () => {
     await render({
-      sources: [makeSource({ analysis: { viewCount: 12000, likeCount: 300, postUrl: "https://example.com/original", creativeFeatures: { mediaType: "video" } } })],
+      sources: [makeSource({ analysis: { postUrl: "https://example.com/original", creativeFeatures: { mediaType: "video" } }, performance: { views: 12000, likes: 300, likeRate: 0.025 } })],
     });
     const row = document.body.querySelector("li") as HTMLElement;
     expect(row.textContent).toContain("A reaction clip");
@@ -209,7 +209,7 @@ describe("CreativeFamilyContent", () => {
   });
 
   it("shows a missing metric as unknown, never 0", async () => {
-    await render({ sources: [makeSource({ analysis: { viewCount: 0 } })] });
+    await render({ sources: [makeSource({ performance: { views: 0 } })] });
     const row = document.body.querySelector("li") as HTMLElement;
     expect(row.textContent).toContain("Views0");
     expect(row.textContent).toContain("LikesUnknown");

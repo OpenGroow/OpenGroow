@@ -15,7 +15,8 @@ import { FamilyMoreMenu } from "@/src/components/family-more-menu";
 import { formatSourceDate } from "@/src/components/source-status-pill";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests, type SourcePlatform } from "@/src/components/source-visuals";
 import { useSelection } from "@/src/hooks/use-selection";
-import { isActiveFamily, metricsOf, postUrlOf, sourceTitle } from "@/src/lib/creative-library";
+import { isActiveFamily, postUrlOf, sourceTitle } from "@/src/lib/creative-library";
+import { performanceCounts, type SourcePerformance } from "@/src/lib/source-performance";
 import { isWebUrl } from "@/src/lib/web-url";
 import { AddSourceButton, useRemoveSources } from "@/src/components/creative-family-source-actions";
 
@@ -37,6 +38,7 @@ type FamilySource = {
   createdAt: number;
   marketing: { summary?: string };
   analysis?: unknown;
+  performance?: SourcePerformance;
   thumbnailUrl?: string | null;
   thumbnailTriedAt?: number;
 };
@@ -219,7 +221,7 @@ function FamilySourceRow({
           </div>
         </div>
         <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          {metricsOf(source.analysis).map(({ label, value }) => (
+          {performanceCounts(source.performance).map(({ label, value }) => (
             <div key={label} className="grid">
               <dt className="text-muted-foreground">{label}</dt>
               <dd className="m-0 text-foreground tabular-nums">{value === null ? "Unknown" : number(value)}</dd>

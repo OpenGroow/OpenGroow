@@ -227,6 +227,16 @@ describe("list_sources", () => {
     expect(out.sources[0]).not.toHaveProperty("selected");
   });
 
+  it("carries each Source's Performance as data, and nothing for a Source without one", async () => {
+    const token = await seedProject(PROJECT_A);
+    const measured = await source(PROJECT_A, "measured", { capturedAt: 20 });
+    await t.run((ctx) => ctx.db.patch(measured, { performance: { views: 100, likes: 5, likeRate: 0.05 } }));
+    await source(PROJECT_A, "unmeasured", { capturedAt: 10 });
+    const out = await call(token, "list_sources");
+    expect(out.sources.find((s: { label: string }) => s.label === "measured").performance).toEqual({ views: 100, likes: 5, likeRate: 0.05 });
+    expect(out.sources.find((s: { label: string }) => s.label === "unmeasured")).not.toHaveProperty("performance");
+  });
+
   it("filters by status (ready by default)", async () => {
     const token = await seedProject(PROJECT_A);
     await source(PROJECT_A, "ready one");

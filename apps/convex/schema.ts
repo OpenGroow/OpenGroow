@@ -25,6 +25,7 @@ import { artifactV, runResultV } from "./run_result.js";
 import { indexingOutcomeV } from "./indexing.js";
 import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import { sourceMarketingV, sourceStatusV } from "./source_schema.js";
+import { sourcePerformanceV } from "./source_performance.js";
 import { sourceJobOutcomeV, sourceJobStateV } from "./validators.js";
 
 // Job/provisioning metadata produced by the remote control-plane
@@ -1033,6 +1034,9 @@ export default defineSchema({
     // Optional verbatim capture, <= 64 KB (enforced at the route).
     raw: v.optional(v.string()),
     analysis: v.any(),
+    // Source Performance (ADR-102): derived from `analysis` by `sourcePerformanceOf` whenever `analysis` is written,
+    // never by an Agent. Absent only on rows written before it existed, until `backfillSourcePerformance` has run.
+    performance: v.optional(sourcePerformanceV),
     // Computed by OpenGroow, never written by an Agent. Retained for validating
     // pre-#601 rows while generic Job reconciliation owns active scoring.
     scoring: v.optional(v.record(v.string(), v.number())),
@@ -1117,6 +1121,11 @@ export default defineSchema({
       "creativeFamilyId",
       "createdAt",
     ])
+    // The four performance sorts of the Sources page, descending (ADR-102); a Source without the value sorts last.
+    .index("by_instance_owner_views", ["instanceId", "ownerId", "performance.views"])
+    .index("by_instance_owner_engagementRate", ["instanceId", "ownerId", "performance.engagementRate"])
+    .index("by_instance_owner_shareRate", ["instanceId", "ownerId", "performance.shareRate"])
+    .index("by_instance_owner_saveRate", ["instanceId", "ownerId", "performance.saveRate"])
     .index("by_instance_template_retry", ["instanceId", "templateId", "retryRequested"])
     // A Source already written from the same report entry (same post, same
     // capture): a batch re-read after a failed execution does not add it again.

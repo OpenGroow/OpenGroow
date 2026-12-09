@@ -98,6 +98,7 @@ export async function listSources(ctx: Pick<QueryCtx, "db">, instanceId: string,
       status: s.status,
       capturedAt: s.capturedAt,
       ...(s.marketing?.summary ? { summary: s.marketing.summary } : {}),
+      ...(s.performance ? { performance: s.performance } : {}),
       ...(creativeFamily ? { creativeFamily } : {}),
     });
   }

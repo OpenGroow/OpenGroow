@@ -2,6 +2,8 @@ import type { Doc } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import { resolveSource } from "../source_enrichment.js";
 import { analysisEntrySchema, validateSourceWrite } from "../source_schema.js";
+import { engagementCountsOf } from "../sources_social.js";
+import { sourcePerformanceOf } from "../source_performance.js";
 
 // How the Enrichment Agent's entry completes a Source: it only adds to what the writer stored (ADR-095).
 
@@ -20,6 +22,11 @@ function merge(stored: unknown, added: unknown): unknown {
   const out: Record<string, unknown> = { ...stored };
   for (const [key, value] of Object.entries(added)) out[key] = key in out ? merge(out[key], value) : value;
   return out;
+}
+
+/** The counts already collected on the Source: an Enrichment may fill a missing one, never change these (ADR-102). */
+function storedCountsOf(source: Doc<"sources">): Record<string, number> {
+  return Object.fromEntries(Object.entries(engagementCountsOf(source)).filter(([, value]) => value !== undefined)) as Record<string, number>;
 }
 
 /** Completes the Source with the Agent's entry, or says why it cannot. */
@@ -41,7 +48,7 @@ export async function writeAnalysis(ctx: MutationCtx, source: Doc<"sources">, en
       marketing: { ...source.marketing, ...parsed.data.marketing },
       ...(raw !== undefined ? { raw } : {}),
     },
-    analysis: merge(source.analysis ?? {}, parsed.data.analysis ?? {}),
+    analysis: { ...(merge(source.analysis ?? {}, parsed.data.analysis ?? {}) as Record<string, unknown>), ...storedCountsOf(source) },
   });
   if (!validation.ok) return validation.errors.join("; ");
   const { common, analysis } = validation.value;
@@ -51,6 +58,7 @@ export async function writeAnalysis(ctx: MutationCtx, source: Doc<"sources">, en
     analyzedAt: Date.now(),
     marketing: common.marketing,
     analysis,
+    performance: sourcePerformanceOf(analysis),
     ...(common.raw !== undefined ? { raw: common.raw } : {}),
     enrichment: undefined,
     ingestionError: undefined,

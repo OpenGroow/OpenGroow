@@ -24,7 +24,7 @@ A **Source** is one dated, machine-written record of something an Agent saw in t
 
 ### Source Performance
 
-*Target (ADR-102, not implemented).* What a Source's collected counts objectively say about the post: the counts (views, likes, comments, shares, saves) and the rates derived from them, Engagement Rate, Share Rate, Save Rate, Comment Rate and Like Rate, all over views. It is a projection of `analysis` that OpenGroow derives on every write, never a second record, and never written or computed by an Agent.
+*ADR-102.* What a Source's collected counts objectively say about the post: the counts (views, likes, comments, shares, saves) and the rates derived from them, Engagement Rate, Share Rate, Save Rate, Comment Rate and Like Rate, all over views. It is a projection of `analysis` that OpenGroow derives on every write, never a second record, and never written or computed by an Agent.
 
 - **Missing is not zero**: a count not collected is unknown, and a rate exists only when its count and a positive view count are known.
 - **Strict Engagement Rate**: (likes + comments + shares + saves) / views, only when all four are known; never over a subset, never capped.

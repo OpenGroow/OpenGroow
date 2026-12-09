@@ -138,6 +138,17 @@ describe("list_generation_sources", () => {
     expect(JSON.stringify(out)).not.toContain("hook of keep");
   });
 
+  it("carries each given Source's Performance as data", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    const measured = await source(PROJECT_A, "measured");
+    await t.run((ctx) => ctx.db.patch(measured, { performance: { views: 40, shares: 2, shareRate: 0.05 } }));
+    const unmeasured = await source(PROJECT_A, "unmeasured");
+    await give(runId, [measured, unmeasured]);
+    const out = await call(token, "list_generation_sources");
+    expect(out.sources.find((s: { label: string }) => s.label === "measured").performance).toEqual({ views: 40, shares: 2, shareRate: 0.05 });
+    expect(out.sources.find((s: { label: string }) => s.label === "unmeasured")).not.toHaveProperty("performance");
+  });
+
   it("is empty for a generation started from an idea alone", async () => {
     const { token } = await seed(PROJECT_A);
     await source(PROJECT_A, "not given");

@@ -51,6 +51,7 @@ export async function listGenerationSources(ctx: Pick<QueryCtx, "db">, scope: Sc
       origin: s.origin,
       capturedAt: s.capturedAt,
       ...(s.marketing?.summary ? { summary: s.marketing.summary } : {}),
+      ...(s.performance ? { performance: s.performance } : {}),
     })),
     total: kept.length,
     ...(next < kept.length ? { nextCursor: String(next) } : {}),

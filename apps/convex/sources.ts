@@ -9,6 +9,7 @@ import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
 import { sourceMarketingV } from "./source_schema.js";
 import { originKeyOf } from "./source_origin.js";
 import { declaredPlatformOf } from "./source_platform.js";
+import { sourcePerformanceOf } from "./source_performance.js";
 
 /** A Source's thumbnail is a stored file: the URL a page can load, or null. */
 async function thumbnailUrlOf(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<string | null> {
@@ -48,7 +49,7 @@ const insertArgs = {
 export async function insertSource(ctx: MutationCtx, args: ObjectType<typeof insertArgs>, platform?: SourcePlatformDeclaration) {
   const originKey = originKeyOf(args.origin, platform);
   const now = Date.now();
-  return await ctx.db.insert("sources", { ...args, ...(originKey !== undefined ? { originKey } : {}), ...(args.status === "ready" ? { analyzedAt: now } : {}), createdAt: now });
+  return await ctx.db.insert("sources", { ...args, performance: sourcePerformanceOf(args.analysis), ...(originKey !== undefined ? { originKey } : {}), ...(args.status === "ready" ? { analyzedAt: now } : {}), createdAt: now });
 }
 
 export const insert = internalMutation({
@@ -105,6 +106,7 @@ export async function completeSource(
     marketing: args.marketing,
     ...(args.raw !== undefined ? { raw: args.raw } : {}),
     analysis: args.analysis,
+    performance: sourcePerformanceOf(args.analysis),
     analyzedAt: Date.now(),
   });
   return { ok: true, id: docId };
