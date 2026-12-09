@@ -140,7 +140,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               {editingMessaging ? (
                 <MarketingFields sourceId={source._id} marketing={marketing} fields={messagingEditableFields.slice(0, 1)} corrected={corrected} editing onPendingChange={onPendingChange} />
               ) : (
-                <h1 className="m-0 text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">{marketing.summary ?? source.origin}</h1>
+                <h1 className="m-0 text-sm font-normal leading-relaxed break-words text-foreground"><span className="text-muted-foreground">Résumé :</span> {marketing.summary ?? source.origin}</h1>
               )}
               {audienceFields.length === 0 && messaging.length > 0 ? (
                 <div className="flex items-center justify-end">
