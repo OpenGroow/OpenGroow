@@ -196,7 +196,7 @@ describe("SourceDetailContent", () => {
     });
   });
 
-  it("shows the Source Performance: counts, the available rates as percentages, the Observed date, and that it is no score", async () => {
+  it("shows Source Performance with total views, dated counters, available rates, and no score", async () => {
     await render({
       source: makeSource({ performance: { views: 12000, likes: 600, comments: 0, shareRate: 0.0125, likeRate: 0.05, commentRate: 0, shares: 150 } }),
       analysisSchema: null,
@@ -204,24 +204,28 @@ describe("SourceDetailContent", () => {
     const section = document.querySelector("[aria-labelledby='performance']");
     expect(section).not.toBeNull();
     const performance = section!.textContent ?? "";
-    expect(performance).toContain("Views12,000");
+    expect(performance).toContain("Total views12,000");
     expect(performance).toContain("Likes600");
     expect(performance).toContain("Comments0");
     expect(performance).toContain("Like Rate5%");
     expect(performance).toContain("Share Rate1.25%");
     expect(performance).toContain("Comment Rate0%");
-    expect(section?.querySelectorAll("dd > div > svg")).toHaveLength(3);
     expect(performance).toContain("SavesUnknown");
     expect(performance).not.toContain("Engagement Rate");
-    expect(performance).toContain(`Observed on ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15))}`);
+    expect(section?.querySelector("time")?.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15)));
+    expect(section?.querySelectorAll("svg")).toHaveLength(5);
     expect(performance).toMatch(/observations, not a .*score/i);
   });
 
-  it("keeps a rate above 100 %, and shows no Performance section without collected counts", async () => {
+  it("keeps rates above 100 %, shows unknown views as unavailable, and hides empty Performance", async () => {
     await render({ source: makeSource({ performance: { views: 10, likes: 30, comments: 0, shares: 0, saves: 0, engagementRate: 3, likeRate: 3 } }), analysisSchema: null });
-    expect(document.querySelector("[aria-labelledby='performance']")?.textContent).toContain("Engagement Rate300%");
+    const performance = document.querySelector("[aria-labelledby='performance']");
+    expect(performance?.textContent).toContain("Engagement Rate300%");
+    expect(performance?.textContent).toContain("Total views10");
     await render({ source: makeSource({ performance: {} }), analysisSchema: null });
     expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
+    await render({ source: makeSource({ performance: { likes: 1 } }), analysisSchema: null });
+    expect(document.querySelector("[aria-labelledby='performance']")?.textContent).toContain("Total viewsUnknown");
     await render({ source: makeSource(), analysisSchema: null });
     expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
   });

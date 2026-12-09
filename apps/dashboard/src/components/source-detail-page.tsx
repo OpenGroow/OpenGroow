@@ -5,7 +5,7 @@ import { use } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { AtSign, CalendarDays, Link2 } from "lucide-react";
+import { AtSign, Bookmark, CalendarDays, Heart, Link2, MessageCircle, Share2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { refusalMessage } from "@/src/lib/convex-error";
@@ -18,7 +18,6 @@ import { formatSourceDate, SourceStatusPill } from "@/src/components/source-stat
 import { Card } from "@/components/ui/card";
 import { postUrlOf } from "@/src/lib/creative-library";
 import { isWebUrl } from "@/src/lib/web-url";
-import { RateIndicator } from "@/src/components/marketing-loop-ring";
 import { formatCount, formatRate, performanceCounts, performanceRates, type SourcePerformance } from "@/src/lib/source-performance";
 
 export { deriveSourcePipelineState } from "@/src/lib/source-pipeline";
@@ -260,30 +259,54 @@ function PerformanceSection({ performance, capturedAt }: { performance: SourcePe
   const counts = performanceCounts(performance);
   if (counts.every(({ value }) => value === null)) return null;
   const rates = performanceRates(performance);
+  const views = performance?.views ?? null;
+  const otherCounts = [
+    { label: "Likes", value: performance?.likes ?? null, Icon: Heart },
+    { label: "Comments", value: performance?.comments ?? null, Icon: MessageCircle },
+    { label: "Shares", value: performance?.shares ?? null, Icon: Share2 },
+    { label: "Saves", value: performance?.saves ?? null, Icon: Bookmark },
+  ];
   return (
-    <Section id="performance" title="Performance">
-      <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
-        {counts.map(({ label, value }) => (
-          <div key={label} className="grid">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="m-0 text-foreground tabular-nums">{value === null ? "Unknown" : formatCount(value)}</dd>
+    <Card aria-labelledby="performance" data-section="performance" className="grid gap-5 p-6">
+      <header className="flex items-center justify-between gap-4">
+        <h2 id="performance" className="m-0 text-base font-semibold tracking-tight text-foreground">Performance</h2>
+        <p className="m-0 inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
+          <CalendarDays aria-hidden="true" className="size-3.5" />
+          <time dateTime={new Date(capturedAt).toISOString()}>{formatSourceDate(capturedAt)}</time>
+        </p>
+      </header>
+      <dl className="m-0 grid gap-1">
+        <dt className="text-sm text-muted-foreground">Total views</dt>
+        <dd aria-label={views === null ? "Views: Unknown" : undefined} className="m-0 text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+          {views === null ? <><span aria-hidden="true">—</span><span className="sr-only">Unknown</span></> : formatCount(views)}
+        </dd>
+      </dl>
+      <div role="separator" aria-orientation="horizontal" className="h-px bg-border" />
+      <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+        {otherCounts.map(({ label, value, Icon }) => (
+          <div key={label} className="grid gap-2">
+            <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Icon aria-hidden="true" className="size-3.5" />
+              {label}
+            </dt>
+            <dd aria-label={value === null ? `${label}: Unknown` : undefined} className="m-0 text-lg font-semibold text-foreground tabular-nums">
+              {value === null ? <><span aria-hidden="true">—</span><span className="sr-only">Unknown</span></> : formatCount(value)}
+            </dd>
           </div>
         ))}
       </dl>
       {rates.length > 0 ? (
-        <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <dl className="m-0 flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-4 text-sm">
           {rates.map(({ label, value }) => (
-            <div key={label} className="grid justify-items-center gap-2 rounded-xl bg-background/60 p-3">
-              <dt className="text-center text-sm text-muted-foreground">{label}</dt>
-              <dd className="m-0"><RateIndicator ratio={value} value={formatRate(value)} /></dd>
+            <div key={label} className="flex gap-1.5">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="m-0 font-semibold text-foreground tabular-nums">{formatRate(value)}</dd>
             </div>
           ))}
         </dl>
       ) : null}
-      <p className="m-0 text-sm text-muted-foreground">
-        Observed on {formatSourceDate(capturedAt)}. These are observations, not a quality score.
-      </p>
-    </Section>
+      <p className="m-0 text-sm text-muted-foreground">These are observations, not a quality score.</p>
+    </Card>
   );
 }
 
