@@ -12,7 +12,6 @@ const modules = {
   "../jobs.ts": () => import("../jobs.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
 };
 
 const INSTANCE = "instance-review-recurrence";

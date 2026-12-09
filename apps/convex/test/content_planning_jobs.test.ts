@@ -16,7 +16,6 @@ const modules = {
   "../runs.ts": () => import("../runs.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
 };
 
 const INSTANCE = "instance-cp-job";

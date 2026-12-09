@@ -2,9 +2,15 @@ import type { Doc } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import { resolveSource } from "../source_enrichment.js";
 import { analysisEntrySchema, validateSourceWrite } from "../source_schema.js";
-import { hasUsableMarketing } from "../source_scoring.js";
 
 // How the Enrichment Agent's entry completes a Source: it only adds to what the writer stored (ADR-095).
+
+/** A marketing representation with nothing in it cannot complete a Source. */
+function hasUsableMarketing(marketing: Doc<"sources">["marketing"]): boolean {
+  return Object.values(marketing).some((value) =>
+    Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0,
+  );
+}
 
 /** Merges nested objects; any other new value replaces the stored one. */
 function merge(stored: unknown, added: unknown): unknown {

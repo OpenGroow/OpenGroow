@@ -531,6 +531,38 @@ export const chooseLoopJobs = migrations.define({
   },
 });
 
+/** ADR-101: Source Scoring is removed. Clears the stored scores and the retired score Mission claim of every Source. Idempotent. */
+export const clearSourceScores = migrations.define({
+  table: "sources",
+  migrateOne: async (ctx, source) => {
+    if (source.scoring === undefined && source.scoreMissionId === undefined) return;
+    await ctx.db.patch(source._id, { scoring: undefined, scoreMissionId: undefined });
+  },
+});
+
+/**
+ * ADR-101: deletes the `source_scoring` Jobs with their Runs, in-flight ones included so nothing restarts, and those
+ * Runs' reconcile events. Idempotent.
+ */
+export const deleteSourceScoringJobs = migrations.define({
+  table: "jobs",
+  migrateOne: async (ctx, job) => {
+    if (job.type !== "source_scoring") return;
+    await deleteRunsWithEvents(ctx, (take) => ctx.db.query("runs").withIndex("by_job", (q) => q.eq("jobId", job._id)).take(take));
+    await ctx.db.delete(job._id);
+  },
+});
+
+/** ADR-101: removes the scoring choice from every Marketing Loop; the other choices stay. Idempotent. */
+export const dropLoopScoringChoice = migrations.define({
+  table: "marketingLoops",
+  migrateOne: async (ctx, loop) => {
+    if (loop.chosenJobs.source_scoring === undefined) return;
+    const { source_scoring: _retired, ...chosenJobs } = loop.chosenJobs;
+    await ctx.db.patch(loop._id, { chosenJobs });
+  },
+});
+
 const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.deleteEnrichObservationsMissions,
   internal.migrations.cleanEnrichObservationsSchedules,
@@ -560,6 +592,9 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.retireRecipeScheduleState,
   internal.migrations.clearRetiredRecipeSchemaCache,
   internal.migrations.chooseLoopJobs,
+  internal.migrations.clearSourceScores,
+  internal.migrations.deleteSourceScoringJobs,
+  internal.migrations.dropLoopScoringChoice,
 ];
 
 // `migrations.runSerially` (mutation-only) just schedules batches to run

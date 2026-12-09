@@ -19,7 +19,6 @@ const modules = {
   "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
 };
 
 const INSTANCE = "instance-cp-continuous";
