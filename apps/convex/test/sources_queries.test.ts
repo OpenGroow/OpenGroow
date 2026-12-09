@@ -154,20 +154,21 @@ describe("sources.listByInstance sorts (ADR-102)", () => {
     expect(pages[0]).toHaveLength(2);
   });
 
-  it.each(["collected", "views"] as const)("applies the status, Source type and Agent filters across pages when sorted by %s", async (sort) => {
+  it.each(["collected", "views", "engagementRate", "shareRate", "saveRate"] as const)("applies the status, Source type and Agent filters across pages when sorted by %s", async (sort) => {
     const t = convexTest(schema, modules);
     const match = { status: "failed", sourceId: "instagram-reel", templateId: "@opengroow/social" };
+    const value = (n: number) => ({ performance: { [sort === "collected" ? "views" : sort]: n } });
     await seed(t, [
-      { ...match, origin: "m1", performance: { views: 10 } },
-      { ...match, status: "ready", origin: "wrong-status", performance: { views: 99 } },
-      { ...match, sourceId: "tiktok-post", origin: "wrong-type", performance: { views: 98 } },
-      { ...match, templateId: "@opengroow/seo", origin: "wrong-agent", performance: { views: 97 } },
-      { ...match, origin: "m2", performance: { views: 30 } },
-      { ...match, ownerId: STRANGER.subject, origin: "theirs", performance: { views: 96 } },
-      { ...match, origin: "m3", performance: { views: 20 } },
+      { ...match, origin: "m1", ...value(10) },
+      { ...match, status: "ready", origin: "wrong-status", ...value(99) },
+      { ...match, sourceId: "tiktok-post", origin: "wrong-type", ...value(98) },
+      { ...match, templateId: "@opengroow/seo", origin: "wrong-agent", ...value(97) },
+      { ...match, origin: "m2", ...value(30) },
+      { ...match, ownerId: STRANGER.subject, origin: "theirs", ...value(96) },
+      { ...match, origin: "m3", ...value(20) },
     ]);
     const origins = (await allPages(t, { sort, ...match })).flat();
-    expect(origins).toEqual(sort === "views" ? ["m2", "m3", "m1"] : ["m3", "m2", "m1"]);
+    expect(origins).toEqual(sort === "collected" ? ["m3", "m2", "m1"] : ["m2", "m3", "m1"]);
   });
 
   it("returns short and empty pages before the end when a filter skips most rows, and isDone only at the end", async () => {

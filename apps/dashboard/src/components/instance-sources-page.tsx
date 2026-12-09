@@ -5,7 +5,7 @@ import Link from "next/link";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
-import type { Doc, Id } from "@convex/_generated/dataModel";
+import type { Id } from "@convex/_generated/dataModel";
 import { Ban, CircleCheck, CircleX, ExternalLink, Layers, ListChecks, Plus, Trash2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,8 +19,9 @@ import { StatTile } from "@/components/opengroow/stat-tile";
 import { Card } from "@/components/ui/card";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests, type SourcePlatform } from "@/src/components/source-visuals";
 import { agentLabel } from "@/src/lib/mission-type";
-import type { SourcePerformance } from "@/src/lib/source-performance";
-import { isFiltered, SourceExplorationControls, SourceViews, useExploredSources, type SourceExploration, type SourceSort } from "@/src/components/source-exploration";
+import type { FunctionReturnType } from "convex/server";
+import { isFiltered, SourceExplorationControls, SourceViews, type SourceExploration, type SourceSort } from "@/src/components/source-exploration";
+import { useExploredSources } from "@/src/hooks/use-explored-sources";
 import { cn } from "@/lib/utils";
 
 // Matches the server's `COUNT_CAP` (`sources.counts`): a status with that many Sources shows "5000+".
@@ -35,21 +36,7 @@ export function InstanceSourcesPage({ params }: Props) {
   return <InstanceSourcesContent instanceId={decodeURIComponent(instanceId)} />;
 }
 
-// `_id` stays a plain string so fixtures stay lightweight.
-type SourceRow = Pick<
-  Doc<"sources">,
-  | "label"
-  | "family"
-  | "status"
-  | "origin"
-  | "templateId"
-  | "createdAt"
-  | "marketing"
-  | "excluded"
-  | "sourceId"
-  | "analysis"
-  | "thumbnailTriedAt"
-> & { _id: string; thumbnailUrl?: string | null; performance?: SourcePerformance };
+type SourceListItem = FunctionReturnType<typeof api.sources.listByInstance>["page"][number];
 
 const PAGE_SIZE = 50;
 
@@ -58,7 +45,7 @@ const TOOLBAR_SELECT = "h-11 sm:w-44";
 export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
   const [addSourceOpen, setAddSourceOpen] = useState(false);
   const [exploration, setExploration] = useState<SourceExploration>({});
-  const { results: sources, loading, hasMore, loadingMore, loadMore } = useExploredSources<SourceRow>(
+  const { results: sources, loading, hasMore, loadingMore, loadMore } = useExploredSources(
     api.sources.listByInstance,
     { instanceId, ...exploration },
     PAGE_SIZE,
@@ -113,7 +100,7 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
                     source={source}
                     instanceId={instanceId}
                     platform={platformFor(source)}
-                    sort={exploration.sort}
+                    sort={exploration.search ? undefined : exploration.sort}
                     selecting={selection.selecting}
                     selected={selection.selected.has(source._id)}
                     onToggle={() => selection.toggleOne(source._id)}
@@ -208,7 +195,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
 }
 
 /** Select mode: checkboxes on every row, then one permanent deletion; `visible` is the list on screen. */
-function useSourceSelection(visible: SourceRow[]) {
+function useSourceSelection(visible: SourceListItem[]) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
@@ -358,7 +345,7 @@ function SourceCard({
   onToggle,
   sort,
 }: {
-  source: SourceRow;
+  source: SourceListItem;
   instanceId: string;
   platform?: SourcePlatform;
   selecting: boolean;

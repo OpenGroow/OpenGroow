@@ -1,17 +1,8 @@
+import type { Doc } from "@convex/_generated/dataModel";
+
 // Display rules of Source Performance (ADR-102): the dashboard reads what OpenGroow derived and computes nothing.
 
-export type SourcePerformance = {
-  views?: number;
-  likes?: number;
-  comments?: number;
-  shares?: number;
-  saves?: number;
-  engagementRate?: number;
-  likeRate?: number;
-  commentRate?: number;
-  shareRate?: number;
-  saveRate?: number;
-};
+export type SourcePerformance = NonNullable<Doc<"sources">["performance"]>;
 
 const COUNTS = [
   { key: "views", label: "Views" },

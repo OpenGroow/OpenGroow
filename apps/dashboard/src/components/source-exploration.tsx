@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { usePaginatedQuery, useQuery } from "convex/react";
-import type { FunctionReference } from "convex/server";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useQuery } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { api } from "@convex/_generated/api";
+import type { SourceStatus } from "@/src/components/source-status-pill";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -15,11 +16,10 @@ import { formatCount, formatRate, type SourcePerformance } from "@/src/lib/sourc
 // keeps loading until it has a page's worth of rows or the server says it is done. A search of the summaries comes by
 // relevance, with the same filters: the sort is disabled while it is active.
 
-export type SourceSort = "collected" | "views" | "engagementRate" | "shareRate" | "saveRate";
-type SourceStatus = "processing" | "ready" | "failed" | "unavailable";
+export type SourceExploration = Omit<FunctionArgs<typeof api.sources.listByInstance>, "instanceId" | "paginationOpts">;
+export type SourceSort = NonNullable<SourceExploration["sort"]>;
 
-/** What the server is asked for; a filter left out matches everything. */
-export type SourceExploration = { sort?: SourceSort; status?: SourceStatus; sourceId?: string; templateId?: string; search?: string };
+const SEARCH_DELAY_MS = 250;
 
 const SORTS: ReadonlyArray<{ id: SourceSort; label: string; rate?: { key: keyof SourcePerformance; label: string } }> = [
   { id: "collected", label: "Recently collected" },
@@ -49,7 +49,8 @@ function choice<T extends string>(value: string): T | undefined {
 
 function withChoice(exploration: SourceExploration, key: keyof SourceExploration, value: string | undefined): SourceExploration {
   const next = { ...exploration };
-  if (value === undefined || value === "" || (key === "sort" && value === "collected")) delete next[key];
+  // A blank search is no search: the server trims it too.
+  if (value === undefined || value.trim() === "" || (key === "sort" && value === "collected")) delete next[key];
   else Object.assign(next, { [key]: value });
   return next;
 }
@@ -63,11 +64,25 @@ export function SourceExplorationControls({
 }: {
   instanceId: string;
   value: SourceExploration;
-  onChange: (next: SourceExploration) => void;
+  onChange: Dispatch<SetStateAction<SourceExploration>>;
   className: string;
 }) {
-  const platforms = (useQuery(api.source_platforms.forInstance, { instanceId }) ?? []) as Array<{ sourceId: string; name: string }>;
-  const agents = (useQuery(api.project_agents.listByInstance, { instanceId }) ?? []) as Array<{ templateId: string }>;
+  const [searchInput, setSearchInput] = useState(value.search ?? "");
+  const search = searchInput.trim() || undefined;
+  useEffect(() => {
+    if (search === value.search) return;
+    if (search === undefined) {
+      onChange((previous) => withChoice(previous, "search", undefined));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      onChange((previous) => withChoice(previous, "search", search));
+    }, SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [search, value.search, onChange]);
+
+  const platforms = useQuery(api.source_platforms.forInstance, { instanceId }) ?? [];
+  const agents = useQuery(api.project_agents.listByInstance, { instanceId }) ?? [];
   const types = [...new Map(platforms.map((platform) => [platform.sourceId, platform.name])).entries()];
   // Two Source types of the same platform would read the same: the type tells them apart.
   const typeLabel = ([sourceId, name]: [string, string]) =>
@@ -82,11 +97,11 @@ export function SourceExplorationControls({
           aria-label="Search summaries"
           placeholder="Search summaries"
           className="h-11 pl-9"
-          value={value.search ?? ""}
-          onChange={(event) => onChange(withChoice(value, "search", event.target.value))}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
         />
       </div>
-      <NativeSelect aria-label="Sort sources" title={value.search === undefined ? undefined : "Search results come by relevance"} disabled={value.search !== undefined} className={className} value={value.sort ?? "collected"} onChange={(event) => onChange(withChoice(value, "sort", event.target.value))}>
+      <NativeSelect aria-label="Sort sources" title={search === undefined ? undefined : "Search results come by relevance"} disabled={search !== undefined} className={className} value={value.sort ?? "collected"} onChange={(event) => onChange(withChoice(value, "sort", event.target.value))}>
         {SORTS.map((sort) => (
           <option key={sort.id} value={sort.id}>{sort.label}</option>
         ))}
@@ -111,39 +126,6 @@ export function SourceExplorationControls({
       </NativeSelect>
     </>
   );
-}
-
-/**
- * A paginated Source list explored with `exploration`. `loading` is true while nothing is shown yet but the server
- * has not said it is done: an empty page before the end is never "no results".
- */
-export function useExploredSources<Row>(
-  query: FunctionReference<"query">,
-  args: Record<string, unknown>,
-  pageSize: number,
-): { results: Row[]; loading: boolean; hasMore: boolean; loadingMore: boolean; loadMore: () => void } {
-  const { results, status, loadMore } = usePaginatedQuery(query, args, { initialNumItems: pageSize }) as {
-    results: Row[];
-    status: string;
-    loadMore: (numItems: number) => void;
-  };
-  // The rows wanted on screen; reset when the sort or a filter changes (the query starts over).
-  const key = JSON.stringify(args);
-  const [wanted, setWanted] = useState({ key, rows: pageSize });
-  const wantedRows = wanted.key === key ? wanted.rows : pageSize;
-  useEffect(() => {
-    if (status === "CanLoadMore" && results.length < wantedRows) loadMore(pageSize);
-  }, [status, results.length, wantedRows, loadMore, pageSize]);
-  return {
-    results,
-    loading: status === "LoadingFirstPage" || (results.length === 0 && status !== "Exhausted"),
-    hasMore: status === "CanLoadMore" || status === "LoadingMore",
-    loadingMore: status === "LoadingMore",
-    loadMore: () => {
-      setWanted({ key, rows: results.length + pageSize });
-      loadMore(pageSize);
-    },
-  };
 }
 
 /** The views of a Source, always shown so a rate reads against its audience, and the rate it is sorted by. */

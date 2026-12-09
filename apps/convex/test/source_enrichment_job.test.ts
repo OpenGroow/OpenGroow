@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
+import { makeFunctionReference } from "convex/server";
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
+import type { MarketingField } from "../source_schema";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
 
@@ -484,8 +486,8 @@ async function startProducer(t: Harness) {
   return runId;
 }
 
-const correct = (t: Harness, sourceId: Id<"sources">, field: string, value: unknown) =>
-  t.withIdentity(OWNER).mutation(api.sources.correctMarketing, { sourceId, field, value: value as string | string[] | undefined });
+const correct = (t: Harness, sourceId: Id<"sources">, field: MarketingField, value?: string | string[]) =>
+  t.withIdentity(OWNER).mutation(api.sources.correctMarketing, { sourceId, field, value });
 
 /** The daily run of the Enrichment Job picks up what waits. */
 async function startAgain(t: Harness) {
@@ -502,21 +504,26 @@ async function reanalyse(t: Harness, url: string, marketing: Record<string, unkn
 }
 
 describe("correcting a Source's marketing representation", () => {
-  it("keeps a corrected field through a new Enrichment and still updates the others", async () => {
+  it("keeps corrected and newly added fields through a new Enrichment and still updates the others", async () => {
     const t = await harness();
     const { sourceId } = await add(t, REEL("Correct1"));
     await analyse(t, REEL("Correct1"));
     await correct(t, sourceId, "summary", "  What the post really says  ");
+    await correct(t, sourceId, "performanceHypothesis", "The opening question may have drawn attention.");
     expect(await sourceOf(t, sourceId)).toMatchObject({
-      marketing: { summary: "What the post really says" },
-      correctedMarketingFields: ["summary"],
+      marketing: { summary: "What the post really says", performanceHypothesis: "The opening question may have drawn attention." },
+      correctedMarketingFields: ["summary", "performanceHypothesis"],
     });
 
     await t.run((ctx) => ctx.db.patch(sourceId, { status: "processing" }));
     await startAgain(t);
-    await reanalyse(t, REEL("Correct1"), { summary: "The AI reading", topics: ["Letters"] });
+    await reanalyse(t, REEL("Correct1"), { summary: "The AI reading", topics: ["Letters"], performanceHypothesis: "The closing line may have drawn attention." });
 
-    expect((await sourceOf(t, sourceId)).marketing).toEqual({ summary: "What the post really says", topics: ["letters"] });
+    expect((await sourceOf(t, sourceId)).marketing).toEqual({
+      summary: "What the post really says",
+      topics: ["letters"],
+      performanceHypothesis: "The opening question may have drawn attention.",
+    });
   });
 
   it("keeps a correction through a retry, a removed field included", async () => {
@@ -556,7 +563,10 @@ describe("correcting a Source's marketing representation", () => {
     await analyse(t, REEL("Correct4"));
     await expect(correct(t, sourceId, "summary", "x".repeat(501))).rejects.toThrow(/summary/);
     await expect(correct(t, sourceId, "summary", ["a list"])).rejects.toThrow(/summary/);
-    await expect(correct(t, sourceId, "caption", "A caption")).rejects.toThrow(/not a marketing field/);
+    const invalidField = t.withIdentity(OWNER).mutation(makeFunctionReference<"mutation">("sources:correctMarketing"), {
+      sourceId, field: "caption", value: "A caption",
+    });
+    await expect(invalidField).rejects.toThrow(/validator/i);
     expect((await sourceOf(t, sourceId)).marketing).toEqual({ summary: "A useful example" });
   });
 

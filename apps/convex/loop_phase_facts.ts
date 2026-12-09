@@ -64,7 +64,7 @@ export function phaseView({ phase, required = true, operations, missing = [], bl
 }
 
 export type JobFacts = {
-  operation: LoopOperation;
+  operation: LoopOperation & { kind: "job"; job: NonNullable<LoopOperation["job"]> };
   /** Why it will not run by itself. */
   problems: LoopItem[];
   /** Why its last execution failed, while it is meant to run. */

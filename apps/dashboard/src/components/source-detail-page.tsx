@@ -12,7 +12,7 @@ import { refusalMessage } from "@/src/lib/convex-error";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { SchemaFields, type JsonSchema } from "@/src/components/schema-value";
-import { MarketingFields } from "@/src/components/source-marketing-fields";
+import { AddMarketingField, hasMarketingValue, MarketingFields, type MarketingKey } from "@/src/components/source-marketing-fields";
 import { SOURCE_PIPELINE_STAGES, deriveSourcePipelineState, type SourcePipelineState } from "@/src/lib/source-pipeline";
 import { formatSourceDate, SourceStatusPill } from "@/src/components/source-status-pill";
 import { Card } from "@/components/ui/card";
@@ -43,13 +43,13 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   if (result === null) return <Message>Source not found.</Message>;
 
   const { source, analysisSchema, workspaceKey } = result;
-  const marketing = source.marketing as Record<string, unknown>;
+  const { marketing } = source;
   const analysis = (source.analysis ?? {}) as Record<string, unknown>;
   const pipeline = deriveSourcePipelineState(source);
   const account = typeof analysis.accountHandle === "string" ? analysis.accountHandle : undefined;
   const caption = typeof analysis.caption === "string" ? analysis.caption : undefined;
-  const messaging = withData(marketing, MESSAGING_FIELDS);
-  const creativeMarketing = withData(marketing, Object.keys(CREATIVE_MARKETING_TITLES));
+  const messaging = MESSAGING_FIELDS.filter((field) => hasMarketingValue(marketing, field));
+  const creativeMarketing = CREATIVE_MARKETING_FIELDS.filter((field) => hasMarketingValue(marketing, field));
   const corrected = source.correctedMarketingFields ?? [];
   const sourceAnalysis = withData(analysis, Object.keys(analysis).filter((key) => !ORIGINAL_CONTENT_ANALYSIS_FIELDS.includes(key)));
 
@@ -81,6 +81,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             <div className="flex flex-wrap items-center gap-2">
               <SourceStatusPill status={source.status} />
               <FormatBadge source={source} platform={platformFor(source)} />
+              <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
               {source.status === "failed" ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>
                   Retry
@@ -127,13 +128,13 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 
       <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
 
-      {messaging ? (
+      {messaging.length > 0 ? (
         <Section id="audience" title="Audience and messaging">
-          <MarketingFields sourceId={source._id} marketing={messaging} corrected={corrected} />
+          <MarketingFields sourceId={source._id} marketing={marketing} fields={messaging} corrected={corrected} />
         </Section>
       ) : null}
 
-      {sourceAnalysis || creativeMarketing ? (
+      {sourceAnalysis || creativeMarketing.length > 0 ? (
         <Section id="creative" title="Creative intelligence">
           {sourceAnalysis ? (
             <div className="grid gap-3">
@@ -141,8 +142,8 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               <SchemaFields value={sourceAnalysis} schema={analysisSchema as JsonSchema | null} />
             </div>
           ) : null}
-          {creativeMarketing ? (
-            <MarketingFields sourceId={source._id} marketing={creativeMarketing} corrected={corrected} titles={CREATIVE_MARKETING_TITLES} />
+          {creativeMarketing.length > 0 ? (
+            <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeMarketing} corrected={corrected} />
           ) : null}
         </Section>
       ) : null}
@@ -187,16 +188,14 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 // Original content shown in the header, not again in the Source analysis.
 const ORIGINAL_CONTENT_ANALYSIS_FIELDS = ["postUrl", "accountHandle", "caption"];
 
-const MESSAGING_FIELDS = ["summary", "audiences", "problem", "intent", "emotions", "topics"];
+const MESSAGING_FIELDS: MarketingKey[] = ["summary", "audiences", "problem", "intent", "emotions", "topics"];
 
-// What the Source teaches about its form; the topic-specific elements belong to its subject, not to a reusable format.
-// The Performance Hypothesis says what may explain how it performed, never a cause or a grade (ADR-101).
-const CREATIVE_MARKETING_TITLES: Record<string, string> = {
-  performanceHypothesis: "Performance hypothesis",
-  contentPatterns: "Content patterns",
-  reproducibleElements: "Reusable creative principles",
-  topicSpecificElements: "Topic-specific elements, must not be reused",
-};
+const CREATIVE_MARKETING_FIELDS: MarketingKey[] = [
+  "performanceHypothesis",
+  "contentPatterns",
+  "reproducibleElements",
+  "topicSpecificElements",
+];
 
 /** The given fields that carry a value, or `undefined` when none does (the section is then hidden). */
 function withData(record: Record<string, unknown>, keys: string[]): Record<string, unknown> | undefined {
@@ -255,11 +254,12 @@ function SourcePipelineStepper({ state }: { state: SourcePipelineState }) {
 
 /** The collected counts and the rates OpenGroow derived (ADR-102); not shown when nothing was collected. */
 function PerformanceSection({ performance, capturedAt }: { performance: SourcePerformance | undefined; capturedAt: number }) {
+  const counts = performanceCounts(performance);
+  if (counts.every(({ value }) => value === null)) return null;
   const figures = [
-    ...performanceCounts(performance).flatMap(({ label, value }) => (value === null ? [] : [{ label, value: formatCount(value) }])),
+    ...counts.map(({ label, value }) => ({ label, value: value === null ? "Unknown" : formatCount(value) })),
     ...performanceRates(performance).map(({ label, value }) => ({ label, value: formatRate(value) })),
   ];
-  if (figures.length === 0) return null;
   return (
     <Section id="performance" title="Performance">
       <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">

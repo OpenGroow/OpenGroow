@@ -46,6 +46,7 @@ export const marketingSchema = z.strictObject({
 
 export type SourceMarketing = z.output<typeof marketingSchema>;
 export type MarketingField = keyof SourceMarketing;
+export const marketingFieldV = zodToConvex(marketingSchema.keyof());
 
 /** Whether a marketing representation says anything: neither an Enrichment nor a correction leaves it empty. */
 export function hasUsableMarketing(marketing: SourceMarketing): boolean {

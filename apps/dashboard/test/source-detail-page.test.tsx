@@ -203,7 +203,7 @@ describe("SourceDetailContent", () => {
     expect(performance).toContain("Like Rate5%");
     expect(performance).toContain("Share Rate1.25%");
     expect(performance).toContain("Comment Rate0%");
-    expect(performance).not.toContain("Saves");
+    expect(performance).toContain("SavesUnknown");
     expect(performance).not.toContain("Engagement Rate");
     expect(performance).toContain(`Observed on ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15))}`);
     expect(performance).toMatch(/observations, not a .*score/i);
@@ -477,6 +477,23 @@ describe("SourceDetailContent", () => {
       correctMock.mockResolvedValue(undefined);
       await render({ source: makeSource({ marketing: { performanceHypothesis: "A strong hook" } }), analysisSchema: null });
       await click(button("Edit Performance hypothesis"));
+      await type("A question in the first second");
+      await save();
+      expect(correctMock).toHaveBeenCalledWith({ sourceId: "src-1", field: "performanceHypothesis", value: "A question in the first second" });
+    });
+
+    it("adds a missing Performance Hypothesis even when the creative section is empty", async () => {
+      correctMock.mockResolvedValue(undefined);
+      await render({ source: makeSource({ marketing: { summary: "A useful example" }, analysis: {} }), analysisSchema: null });
+      expect(section("creative")).toBeNull();
+      await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Add marketing field")!);
+      const select = document.querySelector<HTMLSelectElement>("[role='dialog'] select")!;
+      expect(Array.from(select.options).some((option) => option.value === "summary")).toBe(false);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "performanceHypothesis");
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(document.querySelector("textarea")?.value).toBe("");
       await type("A question in the first second");
       await save();
       expect(correctMock).toHaveBeenCalledWith({ sourceId: "src-1", field: "performanceHypothesis", value: "A question in the first second" });

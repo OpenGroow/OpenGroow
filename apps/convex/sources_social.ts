@@ -1,10 +1,6 @@
 import type { Doc } from "./_generated/dataModel.js";
 
-// Read paths of the scoring / selection / production pipeline over Sources
-// (issue #535). The pipeline was written against `observations` rows; a
-// social Source carries the same information in `analysis` (social fields) and
-// `scoring` (rubric and engagement scores), and these accessors are the only
-// place that knows where.
+// Accessors for the social publication fields stored in a Source's analysis.
 
 type Source = Doc<"sources">;
 

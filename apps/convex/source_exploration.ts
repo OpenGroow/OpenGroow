@@ -33,12 +33,16 @@ export const PAGE_MAX_BYTES_READ = 4 * 1024 * 1024;
 
 export type SourceListItem = Omit<Doc<"sources">, "raw" | "rawData"> & { thumbnailUrl: string | null };
 
+/** A Source's thumbnail is a stored file: the URL a page can load, or null. */
+export async function thumbnailUrlOf(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<string | null> {
+  return source.thumbnailStorageId ? await ctx.storage.getUrl(source.thumbnailStorageId) : null;
+}
+
 /** A Source without its large raw capture fields, with a loadable thumbnail URL. */
 export async function sourceListItem(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<SourceListItem> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { raw, rawData, ...rest } = source;
-  const thumbnailUrl = source.thumbnailStorageId ? await ctx.storage.getUrl(source.thumbnailStorageId) : null;
-  return { ...rest, thumbnailUrl };
+  return { ...rest, thumbnailUrl: await thumbnailUrlOf(ctx, source) };
 }
 
 type Exploration = {
@@ -61,6 +65,16 @@ const PERFORMANCE_INDEXES = {
   saveRate: "by_instance_owner_saveRate",
 } as const;
 
+/** The Sources of one Creative Family, or the unclassified Sources, newest first. */
+export function familySources(ctx: QueryCtx, instanceId: string, ownerId: string, familyId: Id<"creativeFamilies"> | undefined) {
+  return ctx.db
+    .query("sources")
+    .withIndex("by_instance_owner_creativeFamily_createdAt", (q) =>
+      q.eq("instanceId", instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", familyId),
+    )
+    .order("desc");
+}
+
 /** The Sources an Exploration selects in its sort order: a missing value is the lowest, so it comes last. */
 function sorted(ctx: QueryCtx, exploration: Exploration) {
   const { instanceId, ownerId, sort = "collected", family } = exploration;
@@ -68,13 +82,7 @@ function sorted(ctx: QueryCtx, exploration: Exploration) {
   if (sort !== "collected") {
     return sources.withIndex(PERFORMANCE_INDEXES[sort], (q) => q.eq("instanceId", instanceId).eq("ownerId", ownerId)).order("desc");
   }
-  if (family) {
-    return sources
-      .withIndex("by_instance_owner_creativeFamily_createdAt", (q) =>
-        q.eq("instanceId", instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", family.id),
-      )
-      .order("desc");
-  }
+  if (family) return familySources(ctx, instanceId, ownerId, family.id);
   return sources.withIndex("by_instance_owner_createdAt", (q) => q.eq("instanceId", instanceId).eq("ownerId", ownerId)).order("desc");
 }
 
@@ -95,11 +103,17 @@ function searched(ctx: QueryCtx, exploration: Exploration, search: string) {
 export async function exploreSources(ctx: QueryCtx, exploration: Exploration, paginationOpts: PaginationOptions) {
   const { status, sourceId, templateId, family } = exploration;
   const search = exploration.search?.trim();
+  const boundedPage = {
+    ...paginationOpts,
+    maximumRowsRead: Math.min(paginationOpts.maximumRowsRead ?? PAGE_MAX_ROWS_READ, PAGE_MAX_ROWS_READ),
+    maximumBytesRead: Math.min(paginationOpts.maximumBytesRead ?? PAGE_MAX_BYTES_READ, PAGE_MAX_BYTES_READ),
+  };
   if (search) {
-    const result = await searched(ctx, exploration, search).paginate(paginationOpts);
+    const result = await searched(ctx, exploration, search).paginate(boundedPage);
     return { ...result, page: await Promise.all(result.page.map((source) => sourceListItem(ctx, source))) };
   }
-  // The family is in the index only for the collection sort.
+  // ADR-102 applies optional filters on the selected sort index to keep global order with four performance indexes.
+  // The family is already in the index for the collection sort.
   const familyFilter = family && (exploration.sort ?? "collected") !== "collected" ? family : undefined;
   const filtered = sorted(ctx, exploration).filter((q) =>
     q.and(
@@ -109,10 +123,6 @@ export async function exploreSources(ctx: QueryCtx, exploration: Exploration, pa
       familyFilter === undefined ? true : q.eq(q.field("creativeFamilyId"), familyFilter.id),
     ),
   );
-  const result = await filtered.paginate({
-    ...paginationOpts,
-    maximumRowsRead: Math.min(paginationOpts.maximumRowsRead ?? PAGE_MAX_ROWS_READ, PAGE_MAX_ROWS_READ),
-    maximumBytesRead: Math.min(paginationOpts.maximumBytesRead ?? PAGE_MAX_BYTES_READ, PAGE_MAX_BYTES_READ),
-  });
+  const result = await filtered.paginate(boundedPage);
   return { ...result, page: await Promise.all(result.page.map((source) => sourceListItem(ctx, source))) };
 }

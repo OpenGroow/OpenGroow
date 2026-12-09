@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { exploreSources, sourceFilterArgs, sourceListItem, sourceSortV } from "./source_exploration.js";
+import { exploreSources, familySources, sourceFilterArgs, sourceListItem, sourceSortV } from "./source_exploration.js";
 
 // Read side of the Creative Library (ADR-082): a Creative Family is a list the
 // user curates, and its `description` states the mechanic its Sources share.
@@ -22,20 +22,6 @@ const EMPTY_PAGE = { page: [], isDone: true, continueCursor: "" };
 /** `creativeFamilyId` of a Source that belongs to no family. */
 const UNCLASSIFIED = undefined;
 
-function familySources(
-  ctx: QueryCtx,
-  instanceId: string,
-  ownerId: string,
-  familyId: Id<"creativeFamilies"> | typeof UNCLASSIFIED,
-) {
-  return ctx.db
-    .query("sources")
-    .withIndex("by_instance_owner_creativeFamily_createdAt", (q) =>
-      q.eq("instanceId", instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", familyId),
-    )
-    .order("desc");
-}
-
 /** The fields of a family shown by `list` and `get`. */
 function familyView(family: Doc<"creativeFamilies">) {
   return {
@@ -43,7 +29,7 @@ function familyView(family: Doc<"creativeFamilies">) {
     slug: family.slug,
     name: family.name,
     description: family.description,
-    status: isActiveFamily(family) ? "active" : "archived",
+    status: family.status ?? ("active" as const),
     mergedIntoId: family.mergedIntoId,
   };
 }
@@ -120,13 +106,14 @@ export const listSources = query({
   },
 });
 
-/** The Sources that belong to no family, newest first, paginated. */
+/** The Sources that belong to no family, paginated, with the sorts and filters of All Sources. */
 export const listUnclassified = query({
-  args: { instanceId: v.string(), paginationOpts: paginationOptsValidator },
+  args: { instanceId: v.string(), sort: v.optional(sourceSortV), ...sourceFilterArgs, paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return EMPTY_PAGE;
-    return await exploreSources(ctx, { instanceId: args.instanceId, ownerId, family: { id: UNCLASSIFIED } }, args.paginationOpts);
+    const { paginationOpts, ...exploration } = args;
+    return await exploreSources(ctx, { ...exploration, ownerId, family: { id: UNCLASSIFIED } }, paginationOpts);
   },
 });
 

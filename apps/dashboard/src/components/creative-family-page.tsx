@@ -4,6 +4,7 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
+import type { FunctionReturnType } from "convex/server";
 import type { Id } from "@convex/_generated/dataModel";
 import { ArrowLeft, ExternalLink, Layers, Eye, TrendingUp, Trophy } from "lucide-react";
 import { PageHeader } from "@/components/opengroow/page-header";
@@ -16,34 +17,21 @@ import { formatSourceDate } from "@/src/components/source-status-pill";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests, type SourcePlatform } from "@/src/components/source-visuals";
 import { useSelection } from "@/src/hooks/use-selection";
 import { isActiveFamily, postUrlOf, sourceTitle } from "@/src/lib/creative-library";
-import { performanceCounts, type SourcePerformance } from "@/src/lib/source-performance";
+import { performanceCounts } from "@/src/lib/source-performance";
 import { isWebUrl } from "@/src/lib/web-url";
 import { AddSourceButton, useRemoveSources } from "@/src/components/creative-family-source-actions";
-import { isFiltered, SourceExplorationControls, useExploredSources, type SourceExploration } from "@/src/components/source-exploration";
+import { isFiltered, SourceExplorationControls, type SourceExploration } from "@/src/components/source-exploration";
+import { useExploredSources } from "@/src/hooks/use-explored-sources";
 
 // One Creative Family (ADR-082, ADR-088): a group of Sources, with its statistics over external views.
+
+type FamilySource = FunctionReturnType<typeof api.creative_families.listSources>["page"][number];
 
 const PAGE_SIZE = 25;
 // Matches the server's `STATS_SOURCE_CAP` (`creative_families.stats`).
 const STATS_CAP = 500;
 
-type FamilyDetail = { _id: string; name: string; description: string; status: "active" | "archived"; mergedIntoId?: string };
-type FamilyStats = { sourceCount: number; withViewsCount: number; medianViews: number | null; maxViews: number | null; truncated: boolean };
-type FamilySource = {
-  _id: string;
-  templateId: string;
-  sourceId: string;
-  label: string;
-  family: string;
-  origin: string;
-  createdAt: number;
-  marketing: { summary?: string };
-  analysis?: unknown;
-  performance?: SourcePerformance;
-  thumbnailUrl?: string | null;
-  thumbnailTriedAt?: number;
-};
-
+type FamilyStats = NonNullable<FunctionReturnType<typeof api.creative_families.stats>>;
 const number = (value: number): string => new Intl.NumberFormat("en-US").format(value);
 /** A figure the server could not compute is unknown, never zero. */
 const figure = (value: number | null): string => (value === null ? "Unknown" : number(value));
@@ -57,10 +45,10 @@ export function CreativeFamilyPage({ params }: Props) {
 
 export function CreativeFamilyContent({ instanceId, familyId }: { instanceId: string; familyId: string }) {
   const id = familyId as Id<"creativeFamilies">;
-  const family = useQuery(api.creative_families.get, { instanceId, familyId: id }) as FamilyDetail | null | undefined;
-  const stats = useQuery(api.creative_families.stats, { instanceId, familyId: id }) as FamilyStats | null | undefined;
+  const family = useQuery(api.creative_families.get, { instanceId, familyId: id });
+  const stats = useQuery(api.creative_families.stats, { instanceId, familyId: id });
   const [exploration, setExploration] = useState<SourceExploration>({});
-  const { results, loading, hasMore, loadingMore, loadMore } = useExploredSources<FamilySource>(
+  const { results, loading, hasMore, loadingMore, loadMore } = useExploredSources(
     api.creative_families.listSources,
     { instanceId, familyId: id, ...exploration },
     PAGE_SIZE,

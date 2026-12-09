@@ -128,4 +128,15 @@ describe("manual Source URL intake", () => {
     await expect(t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: "https://instagram.com.evil.example/reel/ManualPost123/" })).rejects.toThrow(/supported publication URL/i);
     expect(await allSources(t)).toHaveLength(0);
   });
+
+  // ADR-102: the intake collects no count yet, so its Source Performance is empty: nothing is written as zero.
+  it("writes the Source Performance of a Processing Source, empty until a count is collected", async () => {
+    const t = convexTest(schema, modulesForTest);
+    await seedInstance(t);
+    await activate(t);
+    const { sourceId } = await t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: URL });
+    const source = await t.run((ctx) => ctx.db.get(sourceId));
+    expect(source).toMatchObject({ status: "processing", manualIntake: true });
+    expect(source?.performance).toEqual({});
+  });
 });

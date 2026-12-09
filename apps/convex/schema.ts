@@ -873,7 +873,7 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_run_created", ["runId", "createdAt"]),
   // A named, reusable creative pattern for an Instance (issue #486), curated
-  // by the user (ADR-082): scoring no longer creates or assigns families.
+  // by the user (ADR-082).
   // `sources.creativeFamilyId` is the only link to its Sources.
   creativeFamilies: defineTable({
     instanceId: v.string(),
@@ -1014,8 +1014,7 @@ export default defineSchema({
   // from the writing Agent.
   // `marketing` and `status` are derived from the single zod definition in
   // `source_schema.ts`; `analysis` is validated against the Template's
-  // declared JSON Schema before insertion. No scoring fields yet: OpenGroow
-  // computes them, never an Agent.
+  // declared JSON Schema before insertion.
   sources: defineTable({
     instanceId: v.string(),
     // Only known at write time (from the signing key's registry entry).
@@ -1039,8 +1038,7 @@ export default defineSchema({
     // Source Performance (ADR-102): derived from `analysis` by `sourcePerformanceOf` whenever `analysis` is written,
     // never by an Agent. Absent only on rows written before it existed, until `backfillSourcePerformance` has run.
     performance: v.optional(sourcePerformanceV),
-    // Computed by OpenGroow, never written by an Agent. Retained for validating
-    // pre-#601 rows while generic Job reconciliation owns active scoring.
+    // Legacy values accepted until retireSourceScoring has run on every deployment (ADR-101).
     scoring: v.optional(v.record(v.string(), v.number())),
     // Migration-only claim from the retired score Mission path.
     scoreMissionId: v.optional(v.id("missions")),
@@ -1066,12 +1064,7 @@ export default defineSchema({
     // regardless of the cursor; cleared when that batch succeeds.
     retryRequested: v.optional(v.boolean()),
     // ─── Legacy Observation columns (issue #535) ─────────────────────────
-    // Present on rows migrated from the former `observations` table (and on the fields
-    // the scoring/selection/production pipeline still writes). Flagged legacy:
-    // they stay on the row, with the same meaning as before, until ADR-051's
-    // later lift-out. The numeric rubric/engagement scores live in `scoring`
-    // (`productFit`, `replicability`, `creativeStrength`, `rawEngagementScore`,
-    // `engagementScore`, `replicationScore`).
+    // Fields retained for rows migrated from the former `observations` table (ADR-051).
     //
     // The id of the (since removed) `observations` row this Source was
     // migrated from. Kept only so existing rows keep validating; nothing reads it.
@@ -1139,8 +1132,7 @@ export default defineSchema({
     .index("by_instance_template_origin_capturedAt", ["instanceId", "templateId", "origin", "capturedAt"])
     // The Sources of an Agent still waiting on their enrichment (`processing`).
     .index("by_instance_template_status_type", ["instanceId", "templateId", "status", "sourceId"])
-    // The daily scoring job's "ready, within the lookback window" read (#487,
-    // #535): the `capturedAt` bound is applied inside the index scan.
+    // Source outcome windows for the Marketing Loop (ADR-097).
     .index("by_instance_status_analyzedAt", ["instanceId", "status", "analyzedAt"])
     .index("by_instance_status_analysisFailedAt", ["instanceId", "status", "analysisFailedAt"])
     .index("by_instance_status_capturedAt", ["instanceId", "status", "capturedAt"])

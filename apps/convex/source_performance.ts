@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import type { Doc } from "./_generated/dataModel.js";
 import { engagementCountsOf } from "./sources_social.js";
 
 // Source Performance (ADR-102): the counts a Source collected and the rates derived from them over views. OpenGroow
@@ -39,4 +40,9 @@ export function sourcePerformanceOf(analysis: unknown): SourcePerformance {
   };
   for (const [key, value] of Object.entries(rates)) if (value !== undefined) performance[key as keyof typeof rates] = value;
   return performance;
+}
+
+/** The counts already collected on a Source: a later write of `analysis` may fill a missing one, never change these. */
+export function storedCountsOf(source: Pick<Doc<"sources">, "analysis">): Record<string, number> {
+  return Object.fromEntries(Object.entries(engagementCountsOf(source)).filter(([, value]) => value !== undefined)) as Record<string, number>;
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
+import type { FunctionArgs } from "convex/server";
 import { api } from "../_generated/api";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
@@ -262,6 +263,20 @@ describe("creativeFamilies.listUnclassified", () => {
       cursor = res.continueCursor;
     }
     expect(seen).toEqual(["u4", "u3", "u2", "u1", "u0"]);
+  });
+
+  it("takes the sorts and filters of All Sources, and the summary search", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstances(t);
+    const f = await family(t);
+    await source(t, { origin: "mid", performance: { saveRate: 0.2 }, marketing: { summary: "Pricing anchors" } });
+    await source(t, { origin: "classified", creativeFamilyId: f, performance: { saveRate: 0.9 }, marketing: { summary: "Pricing pages" } });
+    await source(t, { origin: "failed", status: "failed", performance: { saveRate: 0.8 }, marketing: { summary: "Morning light" } });
+    await source(t, { origin: "top", performance: { saveRate: 0.5 }, marketing: { summary: "Morning routine" } });
+    const list = (args: Omit<FunctionArgs<typeof api.creative_families.listUnclassified>, "instanceId" | "paginationOpts">) =>
+      t.withIdentity(OWNER).query(api.creative_families.listUnclassified, { instanceId: INSTANCE_ID, ...args, paginationOpts: FIRST_PAGE });
+    expect((await list({ sort: "saveRate", status: "ready" })).page.map((s: { origin: string }) => s.origin)).toEqual(["top", "mid"]);
+    expect((await list({ search: "pricing" })).page.map((s: { origin: string }) => s.origin)).toEqual(["mid"]);
   });
 
   it("is empty for a stranger", async () => {

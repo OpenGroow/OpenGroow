@@ -248,16 +248,39 @@ describe("InstanceSourcesContent", () => {
   });
 
   it("searches the summaries with the filters, and disables the sort while a search is active", async () => {
+    vi.useFakeTimers();
+    try {
+      await render([makeSource({ performance: { views: 100, shareRate: 0.05 } })]);
+      const field = document.querySelector<HTMLInputElement>("input[type='search']")!;
+      expect(field.getAttribute("aria-label")).toBe("Search summaries");
+      expect(field.placeholder).toBe("Search summaries");
+      await choose("Sort sources", "shareRate");
+      await choose("Filter by status", "ready");
+      expect(document.body.textContent).toContain("Share Rate 5%");
+
+      await type(field, "pri");
+      await act(async () => vi.advanceTimersByTime(200));
+      await type(field, "pricing pages");
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(lastArgs()).not.toHaveProperty("search");
+      expect(select("Sort sources").disabled).toBe(true);
+      await act(async () => vi.advanceTimersByTime(50));
+
+      expect(lastArgs()).toEqual({ instanceId: "instance-1", sort: "shareRate", status: "ready", search: "pricing pages" });
+      expect(document.body.textContent).not.toContain("Share Rate 5%");
+      expect(document.body.textContent).toContain("100 views");
+      await type(field, "   ");
+      expect(lastArgs()).not.toHaveProperty("search");
+      expect(select("Sort sources").disabled).toBe(false);
+      expect(document.body.textContent).toContain("Share Rate 5%");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("treats a blank search as no search, like the server", async () => {
     await render([makeSource()]);
-    const field = document.querySelector<HTMLInputElement>("input[type='search']")!;
-    expect(field.getAttribute("aria-label")).toBe("Search summaries");
-    expect(field.placeholder).toBe("Search summaries");
-    await choose("Sort sources", "views");
-    await choose("Filter by status", "ready");
-    await type(field, "pricing");
-    expect(lastArgs()).toEqual({ instanceId: "instance-1", sort: "views", status: "ready", search: "pricing" });
-    expect(select("Sort sources").disabled).toBe(true);
-    await type(field, "");
+    await type(document.querySelector<HTMLInputElement>("input[type='search']")!, "   ");
     expect(lastArgs()).not.toHaveProperty("search");
     expect(select("Sort sources").disabled).toBe(false);
   });

@@ -4,18 +4,13 @@ import { ConvexError, v, type ObjectType } from "convex/values";
 import { isSharedSource, resolveSource } from "./source_enrichment.js";
 import { retryEnrichment } from "./source_enrichment_jobs.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
-import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
-import { hasUsableMarketing, keepingCorrections, marketingSchema, sourceMarketingV } from "./source_schema.js";
+import { hasUsableMarketing, keepingCorrections, marketingFieldV, marketingSchema, sourceMarketingV } from "./source_schema.js";
 import { originKeyOf } from "./source_origin.js";
 import { declaredPlatformOf } from "./source_platform.js";
-import { sourcePerformanceOf } from "./source_performance.js";
-import { exploreSources, sourceFilterArgs, sourceSortV } from "./source_exploration.js";
-
-/** A Source's thumbnail is a stored file: the URL a page can load, or null. */
-async function thumbnailUrlOf(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<string | null> {
-  return source.thumbnailStorageId ? await ctx.storage.getUrl(source.thumbnailStorageId) : null;
-}
+import { sourcePerformanceOf, storedCountsOf } from "./source_performance.js";
+import { exploreSources, sourceFilterArgs, sourceSortV, thumbnailUrlOf } from "./source_exploration.js";
 
 /** Deletes a Source and the thumbnail file it owns. */
 export async function deleteSource(ctx: MutationCtx, source: Doc<"sources">): Promise<void> {
@@ -99,6 +94,9 @@ export async function completeSource(
     return { ok: false, error: `id: Source "${args.id}" is ${source.status}, only a processing Source can be completed` };
   }
   const originKey = originKeyOf(args.origin, platform);
+  // Like an Enrichment (`writeAnalysis`), the completion never changes a count already collected (ADR-102).
+  const storedCounts = storedCountsOf(source);
+  const analysis: unknown = Object.keys(storedCounts).length === 0 ? args.analysis : { ...args.analysis, ...storedCounts };
   await ctx.db.patch(docId, {
     status: "ready",
     origin: args.origin,
@@ -106,8 +104,8 @@ export async function completeSource(
     capturedAt: args.capturedAt,
     marketing: keepingCorrections(args.marketing, source.marketing, source.correctedMarketingFields),
     ...(args.raw !== undefined ? { raw: args.raw } : {}),
-    analysis: args.analysis,
-    performance: sourcePerformanceOf(args.analysis),
+    analysis,
+    performance: sourcePerformanceOf(analysis),
     analyzedAt: Date.now(),
   });
   return { ok: true, id: docId };
@@ -268,15 +266,14 @@ export const retry = mutation({
 export const correctMarketing = mutation({
   args: {
     sourceId: v.id("sources"),
-    field: v.string(),
+    field: marketingFieldV,
     value: v.optional(v.union(v.string(), v.array(v.string()))),
   },
   handler: async (ctx, { sourceId, field, value }) => {
     const source = await ctx.db.get(sourceId);
     if (!source) throw new Error("Source not found");
     await requireOwnedRow(ctx, source);
-    if (!marketingSchema.keyof().safeParse(field).success) throw new ConvexError(`${field} is not a marketing field`);
-    const { [field as keyof typeof source.marketing]: _previous, ...others } = source.marketing;
+    const { [field]: _previous, ...others } = source.marketing;
     const parsed = marketingSchema.safeParse(value === undefined ? others : { ...others, [field]: value });
     if (!parsed.success) throw new ConvexError(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
     if (!hasUsableMarketing(parsed.data)) throw new ConvexError("A Source must keep at least one marketing field");
