@@ -18,12 +18,13 @@ export const sourceSortV = v.union(
 );
 export type SourceSort = Infer<typeof sourceSortV>;
 
-/** The filters every Source list takes: processing status, Source type (the platform) and the Agent that wrote it.
- * A summary search index declares the same fields as its filter fields. */
+/** The filters every Source list takes: processing status, Source type (the platform) and the Agent that wrote it,
+ * and a search of the marketing summary. The summary search index declares the same fields as its filter fields. */
 export const sourceFilterArgs = {
   status: v.optional(sourceStatusV),
   sourceId: v.optional(v.string()),
   templateId: v.optional(v.string()),
+  search: v.optional(v.string()),
 };
 
 /** The most rows and bytes one page reads, whatever the client asks. */
@@ -47,6 +48,8 @@ type Exploration = {
   status?: Doc<"sources">["status"];
   sourceId?: string;
   templateId?: string;
+  /** Words searched in the marketing summary: the results come by relevance and the sort is ignored. */
+  search?: string;
   /** Only the Sources of this Creative Family; `{ id: undefined }` is the unclassified ones. */
   family?: { id: Id<"creativeFamilies"> | undefined };
 };
@@ -75,9 +78,27 @@ function sorted(ctx: QueryCtx, exploration: Exploration) {
   return sources.withIndex("by_instance_owner_createdAt", (q) => q.eq("instanceId", instanceId).eq("ownerId", ownerId)).order("desc");
 }
 
+/** The Sources whose summary matches `search`, by relevance, with the filters in the search index. */
+function searched(ctx: QueryCtx, exploration: Exploration, search: string) {
+  const { instanceId, ownerId, status, sourceId, templateId, family } = exploration;
+  return ctx.db.query("sources").withSearchIndex("search_marketing_summary", (q) => {
+    let query = q.search("marketing.summary", search).eq("instanceId", instanceId).eq("ownerId", ownerId);
+    if (status !== undefined) query = query.eq("status", status);
+    if (sourceId !== undefined) query = query.eq("sourceId", sourceId);
+    if (templateId !== undefined) query = query.eq("templateId", templateId);
+    if (family) query = query.eq("creativeFamilyId", family.id);
+    return query;
+  });
+}
+
 /** One bounded page of the Sources an Exploration selects. */
 export async function exploreSources(ctx: QueryCtx, exploration: Exploration, paginationOpts: PaginationOptions) {
   const { status, sourceId, templateId, family } = exploration;
+  const search = exploration.search?.trim();
+  if (search) {
+    const result = await searched(ctx, exploration, search).paginate(paginationOpts);
+    return { ...result, page: await Promise.all(result.page.map((source) => sourceListItem(ctx, source))) };
+  }
   // The family is in the index only for the collection sort.
   const familyFilter = family && (exploration.sort ?? "collected") !== "collected" ? family : undefined;
   const filtered = sorted(ctx, exploration).filter((q) =>

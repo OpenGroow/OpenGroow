@@ -198,6 +198,33 @@ describe("sources.listByInstance sorts (ADR-102)", () => {
   });
 });
 
+describe("sources.listByInstance summary search (ADR-102)", () => {
+  it("finds matching summaries across several pages, with the status, Source type and Agent filters, for the owner only", async () => {
+    const t = convexTest(schema, modules);
+    const match = { status: "failed", sourceId: "instagram-reel", templateId: "@opengroow/social" };
+    const about = (summary: string) => ({ marketing: { summary } });
+    await seed(t, [
+      { ...match, origin: "m1", ...about("A pricing teardown for founders") },
+      { ...match, origin: "other-topic", ...about("A morning routine") },
+      { ...match, status: "ready", origin: "wrong-status", ...about("pricing") },
+      { ...match, sourceId: "tiktok-post", origin: "wrong-type", ...about("pricing") },
+      { ...match, templateId: "@opengroow/seo", origin: "wrong-agent", ...about("pricing") },
+      { ...match, ownerId: STRANGER.subject, origin: "theirs", ...about("pricing") },
+      { ...match, origin: "m2", ...about("Pricing pages that convert") },
+      { ...match, origin: "m3", ...about("Why pricing anchors work") },
+    ]);
+    const pages = await allPages(t, { search: "pricing", sort: "views", ...match });
+    expect(pages.length).toBeGreaterThan(1);
+    expect(new Set(pages.flat())).toEqual(new Set(["m1", "m2", "m3"]));
+  });
+
+  it("lists in the chosen sort when the search is blank", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [{ origin: "old" }, { origin: "new" }]);
+    expect((await allPages(t, { search: "  " })).flat()).toEqual(["new", "old"]);
+  });
+});
+
 describe("sources.listFamilies", () => {
   it("lists the distinct families of the owner's Sources, sorted", async () => {
     const t = convexTest(schema, modules);

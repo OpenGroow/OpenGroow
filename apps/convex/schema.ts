@@ -1126,6 +1126,11 @@ export default defineSchema({
     .index("by_instance_owner_engagementRate", ["instanceId", "ownerId", "performance.engagementRate"])
     .index("by_instance_owner_shareRate", ["instanceId", "ownerId", "performance.shareRate"])
     .index("by_instance_owner_saveRate", ["instanceId", "ownerId", "performance.saveRate"])
+    // The summary search of the Sources and Creative Family pages, with the filters of `source_exploration.ts` (ADR-102).
+    .searchIndex("search_marketing_summary", {
+      searchField: "marketing.summary",
+      filterFields: ["instanceId", "ownerId", "status", "sourceId", "templateId", "creativeFamilyId"],
+    })
     .index("by_instance_template_retry", ["instanceId", "templateId", "retryRequested"])
     // A Source already written from the same report entry (same post, same
     // capture): a batch re-read after a failed execution does not add it again.

@@ -214,6 +214,13 @@ describe("InstanceSourcesContent", () => {
       element.dispatchEvent(new Event("change", { bubbles: true }));
     });
   }
+  async function type(element: HTMLInputElement, value: string) {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(element, value);
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
   const lastArgs = () => usePaginatedQueryMock.mock.calls.at(-1)![1];
   const options = (label: string) => Array.from(select(label).querySelectorAll("option")).map((o) => o.textContent);
 
@@ -238,6 +245,21 @@ describe("InstanceSourcesContent", () => {
     expect(lastArgs()).toEqual({ instanceId: "instance-1", sort: "engagementRate", status: "failed", sourceId: "tiktok-post", templateId: "@opengroow/social" });
     await choose("Filter by status", "all");
     expect(lastArgs()).not.toHaveProperty("status");
+  });
+
+  it("searches the summaries with the filters, and disables the sort while a search is active", async () => {
+    await render([makeSource()]);
+    const field = document.querySelector<HTMLInputElement>("input[type='search']")!;
+    expect(field.getAttribute("aria-label")).toBe("Search summaries");
+    expect(field.placeholder).toBe("Search summaries");
+    await choose("Sort sources", "views");
+    await choose("Filter by status", "ready");
+    await type(field, "pricing");
+    expect(lastArgs()).toEqual({ instanceId: "instance-1", sort: "views", status: "ready", search: "pricing" });
+    expect(select("Sort sources").disabled).toBe(true);
+    await type(field, "");
+    expect(lastArgs()).not.toHaveProperty("search");
+    expect(select("Sort sources").disabled).toBe(false);
   });
 
   it("offers the five sorts, every status, the platforms and the Agents", async () => {

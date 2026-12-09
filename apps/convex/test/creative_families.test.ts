@@ -205,6 +205,21 @@ describe("creativeFamilies.listSources", () => {
     expect(origins).toEqual(["top", "mid", "unknown"]);
   });
 
+  it("searches the summaries of the family's Sources only", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstances(t);
+    const f = await family(t);
+    const other = await family(t);
+    await source(t, { creativeFamilyId: f, origin: "match", marketing: { summary: "Pricing anchors" } });
+    await source(t, { creativeFamilyId: f, origin: "off-topic", marketing: { summary: "Morning routine" } });
+    await source(t, { creativeFamilyId: other, origin: "elsewhere", marketing: { summary: "Pricing pages" } });
+    await source(t, { origin: "unclassified", marketing: { summary: "Pricing teardown" } });
+    const result = await t
+      .withIdentity(OWNER)
+      .query(api.creative_families.listSources, { instanceId: INSTANCE_ID, familyId: f, search: "pricing", paginationOpts: FIRST_PAGE });
+    expect(result.page.map((s) => s.origin)).toEqual(["match"]);
+  });
+
   it("is empty for a stranger and for a family of another Instance", async () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);
