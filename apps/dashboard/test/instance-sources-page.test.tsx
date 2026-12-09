@@ -52,7 +52,7 @@ function makeSource(overrides: Partial<Record<string, unknown>> = {}) {
     sourceId: "keyword",
     label: "Search keyword",
     family: "search",
-    status: "ready",
+    status: "processing",
     origin: "https://example.com/serp",
     createdAt: Date.UTC(2026, 0, 15),
     marketing: {},
@@ -245,34 +245,20 @@ describe("InstanceSourcesContent", () => {
     expect(badge.textContent).toBe("Reddit");
   });
 
-  it("shows an hourglass with the way to score a Source that is not scored yet", async () => {
-    await render([
-      makeSource({ _id: "a" }), // analysed, no score
-      makeSource({ _id: "b", status: "failed" }),
-    ]);
-    const hints = document.querySelectorAll("[data-testid='not-scored-hint']");
-    expect(hints).toHaveLength(1);
-    expect(hints[0]!.getAttribute("aria-label")).toBe("Not scored yet. Run the Source scoring job to score it.");
-    // The row's full-size link must not sit over it, or the tooltip never opens on hover.
-    expect(hints[0]!.className).toContain("z-10");
-  });
-
-  it("offers a short list of statuses, without Scored, Published or Excluded", async () => {
+  it("offers a short list of statuses, without Ready, Published or Excluded", async () => {
     await render([makeSource()]);
     const options = Array.from(document.querySelectorAll("select")[0]!.querySelectorAll("option")).map((o) => o.textContent);
-    expect(options).toEqual(["All statuses", "Processing", "Not scored yet", "Failed"]);
+    expect(options).toEqual(["All statuses", "Processing", "Failed"]);
   });
 
-  it("keeps the Scored Sources on the Ready tab, out of Other", async () => {
+  it("keeps the Ready Sources on the Ready tab, out of Other", async () => {
     await render([
-      makeSource({ _id: "a", marketing: { summary: "alpha reel" }, scoring: { productFit: 1 } }),
-      makeSource({ _id: "b", status: "processing", marketing: { summary: "beta reel" } }),
+      makeSource({ _id: "a", status: "ready", marketing: { summary: "alpha reel" } }),
+      makeSource({ _id: "b", marketing: { summary: "beta reel" } }),
     ]);
     expect(links()).toEqual(["beta reel"]);
     await choose(0, "processing");
     expect(links()).toEqual(["beta reel"]);
-    await choose(0, "not-scored");
-    expect(links()).toEqual([]);
   });
 
   it("counts the loaded sources by status", async () => {
@@ -287,7 +273,7 @@ describe("InstanceSourcesContent", () => {
   it("shows the server's real counts, not the number of rows loaded so far", async () => {
     await render([makeSource({ _id: "a" })], {
       status: "CanLoadMore",
-      counts: { total: 312, processing: 5, ready: 290, failed: 12, unavailable: 5, scored: 270, other: 42, capped: false },
+      counts: { total: 312, processing: 5, ready: 290, failed: 12, unavailable: 5, readyTab: 270, other: 42, capped: false },
     });
     const tile = (label: string) =>
       Array.from(document.querySelectorAll("[data-slot=stat-tile]")).find((t) => t.textContent?.includes(label))?.textContent;
@@ -297,11 +283,11 @@ describe("InstanceSourcesContent", () => {
     expect(tile("Failed")).toContain("12");
     expect(tile("Unavailable")).toContain("5");
     const tabs = Array.from(document.querySelectorAll("button[aria-pressed]")).map((b) => b.textContent);
-    expect(tabs).toEqual(["Scored270", "Other42"]);
+    expect(tabs).toEqual(["Ready270", "Other42"]);
   });
 
   it("marks a status the server stopped counting with a plus", async () => {
-    await render([makeSource()], { counts: { total: 5300, processing: 0, ready: 5000, failed: 300, unavailable: 0, scored: 0, other: 5000, capped: true } });
+    await render([makeSource()], { counts: { total: 5300, processing: 0, ready: 5000, failed: 300, unavailable: 0, readyTab: 0, other: 5000, capped: true } });
     const tile = Array.from(document.querySelectorAll("[data-slot=stat-tile]")).find((t) => t.textContent?.includes("Ready"))?.textContent;
     expect(tile).toContain("5000+");
   });
@@ -318,19 +304,18 @@ describe("InstanceSourcesContent", () => {
     expect(loadMore).toHaveBeenCalledWith(50);
   });
 
-  it("lists on the Other tab only the Sources that are not Scored", async () => {
+  it("lists on the Other tab only the Sources that are not Ready", async () => {
     await render([
       makeSource({ _id: "a", status: "processing" }),
-      makeSource({ _id: "b", status: "ready" }),
-      makeSource({ _id: "c", status: "ready", scoring: { productFit: 0.75 } }),
+      makeSource({ _id: "c", status: "ready", marketing: { summary: "on the Ready tab" } }),
       makeSource({ _id: "h", status: "failed" }),
       makeSource({ _id: "i", status: "unavailable" }),
       makeSource({ _id: "j", status: "ready", excluded: true }),
     ]);
-    // The rows only: the Scored tab label is on the page too.
     const text = Array.from(document.querySelectorAll("ul li")).map((row) => row.textContent).join(" ");
-    expect(text).not.toContain("Scored");
-    for (const label of ["Ingestion", "Ready", "Failed", "Unavailable", "Excluded"]) {
+    expect(text).not.toContain("on the Ready tab");
+    expect(text).not.toContain("Score");
+    for (const label of ["Ingestion", "Failed", "Unavailable", "Excluded"]) {
       expect(text).toContain(label);
     }
   });
@@ -399,24 +384,27 @@ describe("InstanceSourcesContent", () => {
   });
 
   describe("Ready tab", () => {
-    const scored = { productFit: 0.9, replicability: 0.9, creativeStrength: 0.9 };
     const reel = (overrides: Partial<Record<string, unknown>> = {}) =>
-      makeSource({ _id: "s-reel", sourceId: "instagram-reel", family: "social-video", marketing: { summary: "A Christmas reel" }, analysis: { creativeFeatures: { mediaType: "video" } }, scoring: { ...scored, replicationScore: 0.92 }, ...overrides });
+      makeSource({ _id: "s-reel", status: "ready", sourceId: "instagram-reel", family: "social-video", marketing: { summary: "A Christmas reel" }, analysis: { creativeFeatures: { mediaType: "video" } }, ...overrides });
 
-    it("lists the scored Sources by score with their format, and no production action", async () => {
+    it("lists the Ready Sources newest first with their format, no score and no production action (ADR-101)", async () => {
       await render(
-        [reel(), makeSource({ _id: "s-low", marketing: { summary: "Lower" }, scoring: { ...scored, replicationScore: 0.5 } }), makeSource({ _id: "s-new", marketing: { summary: "Not scored yet" } })],
+        [
+          reel({ createdAt: 2, scoring: { replicationScore: 0.92 } }),
+          reel({ _id: "s-new", createdAt: 3, marketing: { summary: "Newest" } }),
+          makeSource({ _id: "s-wait", marketing: { summary: "Still processing" } }),
+        ],
         { tab: "ready" },
       );
       const rows = Array.from(document.body.querySelectorAll("[aria-label='Ready sources'] li"));
       expect(rows).toHaveLength(2);
-      expect(rows[0]!.textContent).toContain("A Christmas reel");
-      expect(rows[0]!.textContent).toContain("Instagram Reel");
-      expect(rows[0]!.textContent).toContain("Score 92");
-      expect(rows[0]!.textContent).not.toContain("Produce");
-      expect(rows[0]!.textContent).not.toContain("Routed to");
-      expect(rows[0]!.querySelector("select")).toBeNull();
-      expect(document.body.textContent).not.toContain("Not scored yet");
+      expect(rows[0]!.textContent).toContain("Newest");
+      expect(rows[1]!.textContent).toContain("A Christmas reel");
+      expect(rows[1]!.textContent).toContain("Instagram Reel");
+      expect(rows[1]!.textContent).not.toContain("Score");
+      expect(rows[1]!.textContent).not.toContain("Produce");
+      expect(rows[1]!.querySelector("select")).toBeNull();
+      expect(document.querySelector("[aria-label='Sort ready sources']")).toBeNull();
     });
 
     it("shows the platform logo and a media icon instead of the words", async () => {
@@ -491,7 +479,7 @@ describe("InstanceSourcesContent", () => {
       expect(removeManyMock).toHaveBeenCalledWith({ instanceId: "instance-1", sourceIds: ["s-none"] });
     });
 
-    it("puts Load more on the right of the Scored tab", async () => {
+    it("puts Load more on the right of the Ready tab", async () => {
       await render([reel()], { tab: "ready", status: "CanLoadMore" });
       const button = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Load more")!;
       expect(button.parentElement!.className).toContain("justify-end");

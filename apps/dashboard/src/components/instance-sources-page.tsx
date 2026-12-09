@@ -21,9 +21,7 @@ import { PageHeader } from "@/components/opengroow/page-header";
 import { FilterChips, SearchField } from "@/components/opengroow/filter-bar";
 import { StatTile } from "@/components/opengroow/stat-tile";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { sourceScore } from "@/src/lib/source-score";
-import { FormatBadge, NotScoredHint, SourceThumbnail, useSourcePlatforms, useThumbnailRequests, type SourcePlatform } from "@/src/components/source-visuals";
+import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests, type SourcePlatform } from "@/src/components/source-visuals";
 import { agentLabel } from "@/src/lib/mission-type";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +47,6 @@ type SourceRow = Pick<
   | "templateId"
   | "createdAt"
   | "marketing"
-  | "scoring"
   | "excluded"
   | "sourceId"
   | "analysis"
@@ -63,16 +60,15 @@ const TOOLBAR_ROW = "flex flex-col justify-between gap-4 lg:flex-row lg:items-ce
 const TOOLBAR_SEARCH = "lg:w-52";
 const TOOLBAR_SELECT = "h-11 sm:w-40";
 
-// The Scored tab lists the Sources the pipeline calls Scored: analysed and scored.
-const READY_TAB_STAGE = "Scored";
+// The Ready tab lists the Sources the pipeline calls Ready: analysed and not excluded.
+const READY_TAB_STAGE = "Ready";
 
 // The Status of a Source is its pipeline stage, derived from the Source facts
 // (`deriveSourcePipelineState`), never stored, so no index serves the filter
-// and it works on the loaded rows. A Scored Source is on the Scored tab and is not
+// and it works on the loaded rows. A Ready Source is on the Ready tab and is not
 // listed in Other. Nothing sets `excluded` any more.
 const STATUS_FILTERS = [
   { id: "processing", label: "Processing", stages: ["Ingestion"] },
-  { id: "not-scored", label: "Not scored yet", stages: ["Ready"] },
   { id: "failed", label: "Failed", stages: ["Failed", "Unavailable"] },
 ] as const;
 
@@ -128,7 +124,7 @@ export function InstanceSourcesContent({ instanceId }: { instanceId: string }) {
         value={tab}
         onChange={(id) => setTab(id === "other" ? "other" : "ready")}
         options={[
-          { id: "ready", label: "Scored", count: totals?.scored ?? count((source) => stageOf(source) === READY_TAB_STAGE) },
+          { id: "ready", label: "Ready", count: totals?.readyTab ?? count((source) => stageOf(source) === READY_TAB_STAGE) },
           { id: "other", label: "Other", count: totals?.other ?? others.length },
         ]}
       />
@@ -324,7 +320,7 @@ function AddSourceDialog({ instanceId, open, onOpenChange }: { instanceId: strin
 }
 
 /** Select mode: checkboxes on every row, then one permanent deletion. Shared by
- * the Scored and Other tabs; `visible` is the list on screen. */
+ * the Ready and Other tabs; `visible` is the list on screen. */
 function useSourceSelection(visible: SourceRow[]) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -463,9 +459,9 @@ const DELETE_CHUNK = 100;
 const GALLERY = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 /**
- * A Source in the gallery: its image, then its title with the format and the score below (never over the image, which
+ * A Source in the gallery: its image, then its title with the format below (never over the image, which
  * often carries text of its own). `showStatus`
- * (the Other tab) adds the pipeline status, the Agent and the date, since those Sources are not scored yet.
+ * (the Other tab) adds the pipeline status, the Agent and the date, since those Sources are not ready yet.
  */
 function SourceCard({
   source,
@@ -486,7 +482,6 @@ function SourceCard({
 }) {
   // What the Source teaches is the most readable title; the origin is the fallback.
   const title = source.marketing.summary ?? source.origin;
-  const score = sourceScore(source.scoring);
   return (
     <li>
       <Card
@@ -530,12 +525,10 @@ function SourceCard({
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <FormatBadge source={source} platform={platform} />
-            {score !== undefined ? <Badge variant="outline" className="tabular-nums">Score {score}</Badge> : null}
           </div>
           {showStatus ? (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <SourcePipelinePill source={source} />
-              {stageOf(source) === "Ready" ? <NotScoredHint /> : null}
               <span className="truncate">{agentLabel(source.templateId)}</span>
               <span className="tabular-nums">{formatSourceDate(source.createdAt)}</span>
             </div>
@@ -546,8 +539,6 @@ function SourceCard({
   );
 }
 
-type ReadySort = "score" | "newest";
-
 function ReadySources({ tabs, sources, instanceId, hasMore, loadingMore, onLoadMore }: {
   tabs: React.ReactNode;
   sources: SourceRow[];
@@ -556,7 +547,6 @@ function ReadySources({ tabs, sources, instanceId, hasMore, loadingMore, onLoadM
   loadingMore: boolean;
   onLoadMore: () => void;
 }) {
-  const [sort, setSort] = useState<ReadySort>("score");
   const [agent, setAgent] = useState("all");
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
@@ -564,7 +554,7 @@ function ReadySources({ tabs, sources, instanceId, hasMore, loadingMore, onLoadM
     .filter((source) => stageOf(source) === READY_TAB_STAGE)
     .filter((source) => agent === "all" || source.templateId === agent)
     .filter((source) => needle === "" || `${source.marketing.summary ?? ""} ${source.origin}`.toLowerCase().includes(needle))
-    .sort((a, b) => (sort === "score" ? (sourceScore(b.scoring) ?? -1) - (sourceScore(a.scoring) ?? -1) : b.createdAt - a.createdAt));
+    .sort((a, b) => b.createdAt - a.createdAt);
   const agents = [...new Set(sources.filter((source) => stageOf(source) === READY_TAB_STAGE).map((source) => source.templateId))].sort();
   const selection = useSourceSelection(ready);
   useThumbnailRequests(instanceId, ready);
@@ -576,10 +566,6 @@ function ReadySources({ tabs, sources, instanceId, hasMore, loadingMore, onLoadM
         {tabs}
         <div className="flex flex-col gap-3 sm:flex-row">
           <SearchField value={search} onChange={setSearch} label="Search ready sources" placeholder="Search sources…" className={TOOLBAR_SEARCH} />
-          <NativeSelect aria-label="Sort ready sources" className={TOOLBAR_SELECT} value={sort} onChange={(event) => setSort(event.target.value === "newest" ? "newest" : "score")}>
-            <option value="score">Highest score</option>
-            <option value="newest">Newest first</option>
-          </NativeSelect>
           <NativeSelect aria-label="Filter ready sources by agent" className={TOOLBAR_SELECT} value={agent} onChange={(event) => setAgent(event.target.value)}>
             <option value="all">All agents</option>
             {agents.map((templateId) => (
@@ -593,7 +579,7 @@ function ReadySources({ tabs, sources, instanceId, hasMore, loadingMore, onLoadM
       <SelectionBar selection={selection} />
 
       {ready.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No scored Sources yet.</p>
+        <p className="text-sm text-muted-foreground">No ready Sources yet.</p>
       ) : (
         <ul className={GALLERY}>
             {ready.map((source) => (
