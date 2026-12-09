@@ -210,6 +210,7 @@ describe("SourceDetailContent", () => {
     expect(performance).toContain("Like Rate5%");
     expect(performance).toContain("Share Rate1.25%");
     expect(performance).toContain("Comment Rate0%");
+    expect(section?.querySelectorAll("dd > div > svg")).toHaveLength(3);
     expect(performance).toContain("SavesUnknown");
     expect(performance).not.toContain("Engagement Rate");
     expect(performance).toContain(`Observed on ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15))}`);

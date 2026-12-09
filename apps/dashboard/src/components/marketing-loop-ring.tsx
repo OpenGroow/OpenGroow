@@ -66,20 +66,27 @@ type MeterProps = {
   rows: ReadonlyArray<readonly [string, string]>;
 };
 
+/** Displays the exact rate inside a ring whose fill represents up to 100%. */
+export function RateIndicator({ ratio, value }: Pick<MeterProps, "ratio" | "value">) {
+  return (
+    <div className="relative size-20 shrink-0">
+      <svg aria-hidden="true" viewBox="0 0 100 100" className="size-full -rotate-90" fill="none" strokeWidth={9}>
+        <circle cx="50" cy="50" r="45" stroke="currentColor" className="text-muted" />
+        {/* Square ends: round ones would make a small rate look several times larger. */}
+        {ratio ? (
+          <circle cx="50" cy="50" r="45" pathLength={100} stroke="currentColor" strokeDasharray={`${Math.min(ratio, 1) * 100} 100`} className="text-tone-green" />
+        ) : null}
+      </svg>
+      <p className="absolute inset-0 m-0 grid place-content-center text-base font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}
+
 /** A rate as the filled share of a small ring, beside figures that are not parts of one whole. */
 export function RateRing({ title, ratio, value, label, rows }: MeterProps) {
   return (
     <div className="flex items-center gap-4 rounded-xl bg-background/60 p-4">
-      <div className="relative size-20 shrink-0">
-        <svg aria-hidden="true" viewBox="0 0 100 100" className="size-full -rotate-90" fill="none" strokeWidth={9}>
-          <circle cx="50" cy="50" r="45" stroke="currentColor" className="text-muted" />
-          {/* Square ends: round ones would make a small rate look several times larger. */}
-          {ratio ? (
-            <circle cx="50" cy="50" r="45" pathLength={100} stroke="currentColor" strokeDasharray={`${Math.min(ratio, 1) * 100} 100`} className="text-tone-green" />
-          ) : null}
-        </svg>
-        <p className="absolute inset-0 m-0 grid place-content-center text-base font-semibold tabular-nums">{value}</p>
-      </div>
+      <RateIndicator ratio={ratio} value={value} />
       <div className="grid min-w-0 flex-1 gap-1 text-sm">
         <h3 className="m-0 truncate text-base font-semibold">{title}</h3>
         <p className="m-0 truncate text-muted-foreground">{label}</p>

@@ -18,6 +18,7 @@ import { formatSourceDate, SourceStatusPill } from "@/src/components/source-stat
 import { Card } from "@/components/ui/card";
 import { postUrlOf } from "@/src/lib/creative-library";
 import { isWebUrl } from "@/src/lib/web-url";
+import { RateIndicator } from "@/src/components/marketing-loop-ring";
 import { formatCount, formatRate, performanceCounts, performanceRates, type SourcePerformance } from "@/src/lib/source-performance";
 
 export { deriveSourcePipelineState } from "@/src/lib/source-pipeline";
@@ -258,20 +259,27 @@ function SourcePipelineStepper({ state }: { state: SourcePipelineState }) {
 function PerformanceSection({ performance, capturedAt }: { performance: SourcePerformance | undefined; capturedAt: number }) {
   const counts = performanceCounts(performance);
   if (counts.every(({ value }) => value === null)) return null;
-  const figures = [
-    ...counts.map(({ label, value }) => ({ label, value: value === null ? "Unknown" : formatCount(value) })),
-    ...performanceRates(performance).map(({ label, value }) => ({ label, value: formatRate(value) })),
-  ];
+  const rates = performanceRates(performance);
   return (
     <Section id="performance" title="Performance">
       <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
-        {figures.map(({ label, value }) => (
+        {counts.map(({ label, value }) => (
           <div key={label} className="grid">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="m-0 text-foreground tabular-nums">{value}</dd>
+            <dd className="m-0 text-foreground tabular-nums">{value === null ? "Unknown" : formatCount(value)}</dd>
           </div>
         ))}
       </dl>
+      {rates.length > 0 ? (
+        <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {rates.map(({ label, value }) => (
+            <div key={label} className="grid justify-items-center gap-2 rounded-xl bg-background/60 p-3">
+              <dt className="text-center text-sm text-muted-foreground">{label}</dt>
+              <dd className="m-0"><RateIndicator ratio={value} value={formatRate(value)} /></dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       <p className="m-0 text-sm text-muted-foreground">
         Observed on {formatSourceDate(capturedAt)}. These are observations, not a quality score.
       </p>
