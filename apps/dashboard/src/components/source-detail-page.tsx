@@ -103,10 +103,23 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
         ← Sources
       </Link>
       {source.ingestionError ? <p role="alert" className="m-0 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{source.ingestionError}</p> : null}
-      <div className="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 md:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="grid min-w-0 gap-4">
           <Card data-section="original" className="grid gap-3 p-3">
-            <SourceThumbnail source={visual!} className="aspect-[3/4] w-full" />
+            {isWebUrl(origin) ? (
+              <a
+                href={origin}
+                target="_blank"
+                rel="noreferrer noopener"
+                aria-label="Open original post"
+                data-testid="source-thumbnail-link"
+                className="block overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <SourceThumbnail source={visual!} className="aspect-[3/4] w-full transition-opacity hover:opacity-90" />
+              </a>
+            ) : (
+              <SourceThumbnail source={visual!} className="aspect-[3/4] w-full" />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               {account ? <span className="inline-flex min-w-0 items-center gap-1"><AtSign aria-hidden="true" className="size-3.5" /><span className="truncate">{account}</span></span> : null}
               <span className="inline-flex items-center gap-1"><CalendarDays aria-hidden="true" className="size-3.5" />Observed {formatSourceDate(source.capturedAt)}</span>
@@ -115,7 +128,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             {caption ? <p className="m-0 whitespace-pre-line break-words text-sm leading-relaxed text-foreground">{caption}</p> : null}
             {hashtags.length > 0 ? <div className="flex flex-wrap gap-1.5">{hashtags.map((tag, index) => <Badge key={`${tag}-${index}`} variant="outline">{tag.startsWith("#") ? tag : `#${tag}`}</Badge>)}</div> : null}
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <SourceStatusPill status={source.status} />
+              {source.status !== "ready" ? <SourceStatusPill status={source.status} /> : null}
               <FormatBadge source={source} platform={platformFor(source)} />
               {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
@@ -133,7 +146,6 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
                 <h1 className="m-0 text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">{marketing.summary ?? source.origin}</h1>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                <SourceStatusPill status={source.status} />
                 <FormatBadge source={source} platform={platformFor(source)} />
                 <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
                 {audienceFields.length === 0 && messaging.length > 0 ? (

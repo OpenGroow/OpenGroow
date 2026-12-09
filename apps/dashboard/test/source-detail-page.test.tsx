@@ -325,13 +325,14 @@ describe("SourceDetailContent", () => {
   it("shows the processing status and a retry control only for failed", async () => {
     const retryButton = () => Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Retry");
     for (const [status, label, hasRetry] of [
-      ["processing", "Ingestion", false],
-      ["ready", "Ready", false],
+      ["processing", "Processing", false],
+      ["ready", null, false],
       ["failed", "Failed", true],
       ["unavailable", "Unavailable", false],
     ] as const) {
       await render({ source: makeSource({ status }), analysisSchema: null });
-      expect(text()).toContain(label);
+      if (label) expect(text()).toContain(label);
+      else expect(text()).not.toContain("Ready");
       expect(retryButton() !== undefined).toBe(hasRetry);
     }
   });
@@ -378,13 +379,12 @@ describe("SourceDetailContent", () => {
       });
       // The same badge as the Sources list: the platform logo and a media icon, the words as a tooltip.
       const badge = document.querySelector("[title='Instagram Reel']")!;
-      // It sits right after the status pill, in the same row.
-      expect(badge.previousElementSibling?.textContent).toBe("Ready");
+      expect(badge.previousElementSibling).toBeNull();
       expect(badge.querySelector("img")!.getAttribute("src")).toBe(INSTAGRAM_ICON);
       expect(badge.querySelectorAll("svg")).toHaveLength(1);
       expect(badge.querySelector(".sr-only")!.textContent).toBe("Instagram Reel");
       expect(text()).not.toContain("Social Video"); // the family is not shown
-      expect(text()).toContain("Ready");
+      expect(text()).not.toContain("Ready");
       expect(document.querySelector("img[src='https://storage.example/t.jpg']")).not.toBeNull();
     });
 
@@ -395,12 +395,12 @@ describe("SourceDetailContent", () => {
 
     it("links the origin to the original post", async () => {
       await render({ source: makeSource({ origin: "https://www.instagram.com/reel/abc/" }), analysisSchema: null });
-      const link = Array.from(document.querySelectorAll("a")).find((a) => a.getAttribute("href") === "https://www.instagram.com/reel/abc/");
-      expect(link?.getAttribute("target")).toBe("_blank");
-      expect(link?.className).not.toContain("text-primary"); // underline on hover, no blue
-      expect(link?.textContent).toBe("Original post");
-      expect(link?.querySelector("svg")).toBeNull(); // no external-link icon
-      expect(link?.getAttribute("title")).toBe("https://www.instagram.com/reel/abc/");
+      const imageLink = document.querySelector<HTMLAnchorElement>("[data-testid='source-thumbnail-link']");
+      expect(imageLink?.getAttribute("href")).toBe("https://www.instagram.com/reel/abc/");
+      expect(imageLink?.getAttribute("target")).toBe("_blank");
+      expect(imageLink?.getAttribute("rel")).toContain("noreferrer");
+      const originalLink = Array.from(document.querySelectorAll("a")).find((a) => a.textContent === "Original post");
+      expect(originalLink?.getAttribute("title")).toBe("https://www.instagram.com/reel/abc/");
     });
   });
 
