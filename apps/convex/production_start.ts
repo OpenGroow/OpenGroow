@@ -1,3 +1,4 @@
+import { START_FIXES } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -28,6 +29,15 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /** A refusal and where it is fixed, carried out of the nested mutation. */
 const refusal = (message: string, fix?: StartError["fix"]) => new ConvexError({ message, ...(fix ? { fix } : {}) });
+
+/** What to keep of a failed start, whatever was thrown: only a refusal of this file says where it is fixed. */
+export function startErrorOf(error: unknown): StartError {
+  const data: unknown = error instanceof ConvexError ? error.data : undefined;
+  if (typeof data === "string") return { message: data };
+  const { message, fix } = (data ?? {}) as Record<string, unknown>;
+  if (typeof message !== "string") return { message: messageOf(error) };
+  return { message, ...(typeof fix === "string" && fix in START_FIXES ? { fix: fix as StartError["fix"] } : {}) };
+}
 
 /** Runs a check of the ordinary Mission creation and says where its refusal is fixed. */
 async function fixedOn<T>(fix: NonNullable<StartError["fix"]>, check: () => Promise<T>): Promise<T> {
@@ -114,8 +124,11 @@ export async function startProduction(ctx: MutationCtx, contentId: Id<"plannedCo
     const missionId: Id<"missions"> = await ctx.runMutation(internal.production_start.createMission, { contentId, trigger });
     return { ok: true, missionId };
   } catch (error) {
-    const startError = error instanceof ConvexError ? (error.data as StartError) : { message: messageOf(error) };
-    await ctx.db.patch(contentId, { startError });
+    const startError = startErrorOf(error);
+    // A refused start is retried every pass: the same reason is not written again.
+    if (content.startError?.message !== startError.message || content.startError.fix !== startError.fix) {
+      await ctx.db.patch(contentId, { startError });
+    }
     return { ok: false, ...startError };
   }
 }

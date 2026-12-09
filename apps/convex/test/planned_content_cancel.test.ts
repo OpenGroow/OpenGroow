@@ -102,7 +102,7 @@ describe("the production record", () => {
       startedAt: NOW, missionId, trigger: "manual" as const,
       previous: [{ startedAt: NOW - 5000, missionId, trigger: "automatic" as const }],
     };
-    await content({ production, autoStartExcluded: true, startError: { message: "The Agent is not active.", fix: "agent" } });
+    await content({ production, startError: { message: "The Agent is not active.", fix: "agent" } });
     expect(await detail()).toMatchObject([{ production }]);
   });
 });

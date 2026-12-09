@@ -80,6 +80,12 @@ function wallClockAt(timezone: string, instant: number): number {
   return Date.UTC(parts.year!, parts.month! - 1, parts.day, parts.hour, parts.minute);
 }
 
+/** The day (`YYYY-MM-DD`) and time (`HH:MM`) of an instant in a timezone. */
+export function publicationClock(instant: number, timezone: string): { day: string; time: string } {
+  const clock = new Date(wallClockAt(timezone, instant)).toISOString();
+  return { day: clock.slice(0, 10), time: clock.slice(11, 16) };
+}
+
 /**
  * The publication date of a content (ADR-100): the day (`YYYY-MM-DD`) at the time (`HH:MM`) in the Project's timezone.
  * A time skipped by a clock change moves forward; a repeated one is its first occurrence.

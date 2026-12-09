@@ -104,6 +104,28 @@ describe("the outcomes of the loop", () => {
     expect(partial.map((metric) => [metric.value, metric.partial])).toEqual([[1, true], [0, undefined], [1, true]]);
   });
 
+  it("keeps the recent analyses past the read cap", async () => {
+    await completeReview(await scheduledReview(), "- Learning.");
+    const from = Date.now();
+    await t.run(async (ctx) => {
+      const source = (index: number, status: "failed" | "processing", at: number) =>
+        ctx.db.insert("sources", {
+          instanceId: INSTANCE, ownerId: "owner-cycle", templateId: "strategy-capable", sourceId: "s", label: "S", family: "social_video",
+          status, origin: `https://example.com/${status}-${index}`, capturedAt: at, createdAt: at, marketing: {}, analysis: {},
+          ...(status === "failed" ? { analysisFailedAt: at } : {}),
+        } as never);
+      for (let index = 0; index < 1001; index++) {
+        await source(index, "failed", from - DAY);
+        await source(index, "processing", from - DAY);
+      }
+      await source(1001, "failed", from + 1);
+      await source(1001, "processing", from + 1);
+    });
+
+    expect((await valuesOf("understand"))["Failed analyses"]).toBe(1);
+    expect((await valuesOf("discover"))["New sources"]).toBe(2);
+  });
+
   it("counts in Produce the outputs approved in the cycle, published or not", async () => {
     await completeReview(await scheduledReview(), "- Learning.");
     const from = Date.now();

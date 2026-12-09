@@ -1,13 +1,17 @@
+import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { v } from "convex/values";
 import { query } from "./_generated/server.js";
 import { channelLabel } from "./content_plan_review.js";
 import { readOwnerId } from "./instance_ownership.js";
+import { plannedClockOf } from "./marketing_loop_jobs.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
+import { projectTimezoneOf } from "./project_timezone.js";
 
 // The Editorial Calendar read (ADR-086, issue #182): the approved Planned Contents of every Content Plan of a Project
 // within a date range. Owner-scoped and read-only. Nothing is stored for the calendar: it is the contents by date.
 
 const MAX_CONTENTS = 500;
+const dayFrom = (day: string, days: number) => utcDateOf(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000);
 
 export const range = query({
   args: { instanceId: v.string(), from: v.string(), to: v.string() },
@@ -15,10 +19,15 @@ export const range = query({
     if ((await readOwnerId(ctx, args.instanceId)) === null) return { items: [], truncated: false };
     const found = await ctx.db
       .query("plannedContents")
-      .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", args.instanceId).eq("status", "approved").gte("plannedAt", args.from).lte("plannedAt", args.to))
+      // A change of timezone can show a content a day away from the day it was planned for.
+      .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", args.instanceId).eq("status", "approved").gte("plannedAt", dayFrom(args.from, -1)).lte("plannedAt", dayFrom(args.to, 1)))
       .take(MAX_CONTENTS + 1);
+    const timezone = await projectTimezoneOf(ctx, args.instanceId);
+    const shown = found
+      .map((row) => ({ ...row, plannedAt: plannedClockOf(row, timezone).plannedAt }))
+      .filter((row) => row.plannedAt >= args.from && row.plannedAt <= args.to);
     const truncated = found.length > MAX_CONTENTS;
-    const rows = found.slice(0, MAX_CONTENTS);
+    const rows = shown.slice(0, MAX_CONTENTS);
     const planIds = [...new Set(rows.map((row) => row.planId))];
     const recipeIds = [...new Set(rows.map((row) => row.recipeId))];
     const [planDocs, recipeDocs, publishers] = await Promise.all([

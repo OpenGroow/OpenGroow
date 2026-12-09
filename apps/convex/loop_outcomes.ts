@@ -58,26 +58,32 @@ async function sourceOutcomes(ctx: QueryCtx, instanceId: string, from: number) {
     ctx.db
       .query("sources")
       .withIndex("by_instance_status_capturedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("capturedAt", at))
+      // Newest first: past the cap, what is left out is the oldest.
+      .order("desc")
       .take(CAP + 1);
-  const [processing, ready, failed, unavailable, feeds, analyzedRows] = await Promise.all([
+  const [processing, ready, failed, unavailable, feeds, analyzedRows, failedRows] = await Promise.all([
     since("processing", 0),
     since("ready", from),
-    // A Source collected before the window can fail inside it.
-    since("failed", 0),
+    since("failed", from),
     since("unavailable", from),
     ctx.db.query("jobs").withIndex("by_instance_type_template", (q) => q.eq("instanceId", instanceId).eq("type", "source_ingestion")).take(100),
     ctx.db
       .query("sources")
       .withIndex("by_instance_status_analyzedAt", (q) => q.eq("instanceId", instanceId).eq("status", "ready").gte("analyzedAt", from))
       .take(CAP + 1),
+    // By when it failed: a Source collected before the window can fail inside it.
+    ctx.db
+      .query("sources")
+      .withIndex("by_instance_status_analysisFailedAt", (q) => q.eq("instanceId", instanceId).eq("status", "failed").gte("analysisFailedAt", from))
+      .take(CAP + 1),
   ]);
   const inWindow = (source: Doc<"sources">) => source.capturedAt >= from;
-  const captured = [...processing.filter(inWindow), ...ready, ...failed.filter(inWindow), ...unavailable];
+  const captured = [...processing.filter(inWindow), ...ready, ...failed, ...unavailable];
   // Proven incomplete only: an undated analysis of a Source collected in the window happened in it.
   const partial = (rows: Doc<"sources">[], date: "analyzedAt" | "analysisFailedAt") =>
     rows.some((source) => inWindow(source) && source[date] === undefined) ? { partial: true } : {};
   const analyzed = counted(analyzedRows);
-  const failures = counted(failed.filter((source) => (source.analysisFailedAt ?? 0) >= from));
+  const failures = counted(failedRows);
   return {
     metrics: {
       discover: [

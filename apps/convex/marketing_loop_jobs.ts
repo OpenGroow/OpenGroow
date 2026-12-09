@@ -1,6 +1,7 @@
 import {
   DEFAULT_PUBLICATION_TIME,
   isSingleJobType,
+  publicationClock,
   publicationInstant,
   SINGLE_JOB_TYPE_LABELS,
   type SingleJobType,
@@ -15,12 +16,22 @@ export async function loopRecordOf(ctx: QueryCtx, instanceId: string): Promise<D
   return await ctx.db.query("marketingLoops").withIndex("by_instance", (q) => q.eq("instanceId", instanceId)).unique();
 }
 
-/** When a content is published: its day and time, in the timezone it was approved in, else the Project's (ADR-100). */
+/** When a content is published: as fixed at approval, else its day and time in the Project's timezone (ADR-100). */
 export function publicationAtOf(
-  { plannedAt, plannedTime, publishTimezone }: Pick<Doc<"plannedContents">, "plannedAt" | "plannedTime" | "publishTimezone">,
+  { plannedAt, plannedTime, publishAt }: Pick<Doc<"plannedContents">, "plannedAt" | "plannedTime" | "publishAt">,
   timezone: string,
 ): number {
-  return publicationInstant(plannedAt, plannedTime ?? DEFAULT_PUBLICATION_TIME, publishTimezone ?? timezone);
+  return publishAt ?? publicationInstant(plannedAt, plannedTime ?? DEFAULT_PUBLICATION_TIME, timezone);
+}
+
+/** The day and time a content is shown at: once approved, its instant read in the Project's current timezone. */
+export function plannedClockOf(
+  { plannedAt, plannedTime = DEFAULT_PUBLICATION_TIME, publishAt }: Pick<Doc<"plannedContents">, "plannedAt" | "plannedTime" | "publishAt">,
+  timezone: string,
+): { plannedAt: string; plannedTime: string } {
+  if (publishAt === undefined) return { plannedAt, plannedTime };
+  const { day, time } = publicationClock(publishAt, timezone);
+  return { plannedAt: day, plannedTime: time };
 }
 
 /** The Project's record, created with the defaults when it has none. */

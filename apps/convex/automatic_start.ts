@@ -3,9 +3,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type QueryCtx } from "./_generated/server.js";
-import { publicationAtOf } from "./marketing_loop_jobs.js";
 import { startProduction } from "./production_start.js";
-import { projectTimezoneOf } from "./project_timezone.js";
 
 // Automatic Production Start (ADR-100, PRD marketing-loop-v1 §5): an approved content starts at once; the Runs then
 // queue like any other. It is a pass over the contents, not a Job or a Schedule: a refused start is retried by the
@@ -13,9 +11,9 @@ import { projectTimezoneOf } from "./project_timezone.js";
 
 const DAY_MS = 86_400_000;
 
-function isDue(content: Doc<"plannedContents">, timezone: string, now: number): boolean {
-  if (content.status !== "approved" || content.production || content.autoStartExcluded) return false;
-  return now < publicationAtOf(content, timezone);
+/** Approved with a publication instant still to come. A content approved before ADR-100 has none: only the user starts it. */
+function isDue(content: Doc<"plannedContents">, now: number): boolean {
+  return content.status === "approved" && !content.production && content.publishAt !== undefined && now < content.publishAt;
 }
 
 /** The contents of a Project to start now, by date. */
@@ -25,8 +23,7 @@ async function dueContents(ctx: QueryCtx, instanceId: string, now: number): Prom
     .query("plannedContents")
     .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("plannedAt", utcDateOf(now - DAY_MS)))
     .take(1000);
-  const timezone = await projectTimezoneOf(ctx, instanceId);
-  return rows.filter((content) => isDue(content, timezone, now));
+  return rows.filter((content) => isDue(content, now));
 }
 
 /** Every Project with a Marketing Loop record; approving a Content Plan creates it. */
@@ -47,7 +44,7 @@ export const startContent = internalMutation({
   handler: async (ctx, { contentId }): Promise<null> => {
     const content = await ctx.db.get(contentId);
     if (!content) return null;
-    if (isDue(content, await projectTimezoneOf(ctx, content.instanceId), Date.now())) await startProduction(ctx, contentId, "automatic");
+    if (isDue(content, Date.now())) await startProduction(ctx, contentId, "automatic");
     return null;
   },
 });

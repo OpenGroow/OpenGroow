@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { content, missions, owner, planId, setUpProduction, t, tearDownProduction } from "./helpers/production.helpers";
+import { content, missions, owner, planId, setUpProduction, t, tearDownProduction, reload } from "./helpers/production.helpers";
 
 // Issue #359: what does not wait for the next pass.
 
@@ -27,5 +27,7 @@ describe("starting at once", () => {
     await scheduled();
 
     expect(await missions()).toMatchObject([{ plannedContentId: contentId }]);
+    // 18:30 in Paris, fixed at approval.
+    expect((await reload(contentId)).publishAt).toBe(Date.UTC(2030, 2, 11, 17, 30));
   });
 });

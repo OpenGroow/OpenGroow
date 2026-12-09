@@ -727,8 +727,9 @@ export default defineSchema({
     plannedAt: v.string(),
     // `HH:MM` on that day, chosen by the planning Agent and editable until approval. Absent: 09:00.
     plannedTime: v.optional(v.string()),
-    // Set at approval: a later change of the Project's timezone moves nothing already approved.
-    publishTimezone: v.optional(v.string()),
+    // The publication instant, fixed at approval: a later change of timezone moves nothing. Only a content that has
+    // one starts on its own, so one approved before production started at approval waits for the user (ADR-100).
+    publishAt: v.optional(v.number()),
     intent: v.union(v.literal("explore"), v.literal("exploit")),
     rationale: v.string(),
     status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
@@ -736,8 +737,6 @@ export default defineSchema({
     cancelledAt: v.optional(v.number()),
     // Production Start (ADR-100). A content with a record has started: it cannot be cancelled and outlives its Recipe.
     production: v.optional(productionRecordV),
-    // The user's choice to keep this content out of automatic starts.
-    autoStartExcluded: v.optional(v.boolean()),
     startError: v.optional(startErrorV),
   })
     // The contents of a plan.
@@ -746,16 +745,9 @@ export default defineSchema({
     .index("by_instance_status_plannedAt", ["instanceId", "status", "plannedAt"])
     // The contents still to be produced with a Recipe, before deleting it.
     .index("by_recipe_status_plannedAt", ["recipeId", "status", "plannedAt"]),
-  // The Marketing Loop settings of a Project, one record each (ADR-097).
+  // The Marketing Loop of a Project, one record each (ADR-097).
   marketingLoops: defineTable({
-    // `automation`, `publicationTime`, `leadTimeHours` and `timezone` were written by pre-release builds; none is read.
     instanceId: v.string(),
-    automation: v.optional(v.boolean()),
-    // IANA. Absent until the user first saves the settings: a record can be created without a browser.
-    timezone: v.optional(v.string()),
-    // Local `HH:MM` in `timezone`.
-    publicationTime: v.optional(v.string()),
-    leadTimeHours: v.optional(v.number()),
     // The Job that performs each single type; an id may outlive its Job (Agent deletion).
     chosenJobs: v.object({
       strategic_review: v.optional(v.id("jobs")),
@@ -763,14 +755,14 @@ export default defineSchema({
       source_enrichment: v.optional(v.id("jobs")),
       source_scoring: v.optional(v.id("jobs")),
     }),
-    // The latest scheduled Review persisted while automation was on; `pending` until it is planned (ADR-099).
+    // The latest scheduled Review persisted; `pending` until it is planned (ADR-099).
     planningCycle: v.optional(v.object({ reviewId: v.id("strategicReviews"), recordedAt: v.number(), pending: v.boolean() })),
     // The duplicate Jobs the upgrade paused, which the page reports.
     migrationPausedJobIds: v.optional(v.array(v.id("jobs"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_instance", ["instanceId"])
-    // The Projects the automatic Production Start pass visits (ADR-100).
+    // The Reviews still waiting for their Content Planning (ADR-099).
     .index("by_pending_planning", ["planningCycle.pending"]),
   jobs: defineTable({
     ownerId: v.string(),
@@ -1134,6 +1126,7 @@ export default defineSchema({
     // The daily scoring job's "ready, within the lookback window" read (#487,
     // #535): the `capturedAt` bound is applied inside the index scan.
     .index("by_instance_status_analyzedAt", ["instanceId", "status", "analyzedAt"])
+    .index("by_instance_status_analysisFailedAt", ["instanceId", "status", "analysisFailedAt"])
     .index("by_instance_status_capturedAt", ["instanceId", "status", "capturedAt"])
     // The next publication of a type the Enrichment Agent takes: fewest attempts, then oldest.
     .index("by_instance_status_type_attempts", ["instanceId", "status", "sourceId", "enrichment.attempts", "capturedAt"])

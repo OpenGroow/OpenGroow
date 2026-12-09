@@ -1,3 +1,4 @@
+import { publicationInstant } from "@opengroow/protocol/marketing-loop";
 import { vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../../schema";
@@ -19,7 +20,7 @@ const modules = {
   "../../loop_phases.ts": () => import("../../loop_phases.js"),
   "../../marketing_loop.ts": () => import("../../marketing_loop.js"),
   "../../project_timezone.ts": () => import("../../project_timezone.js"),
-  "../../migrations.ts": () => import("../../migrations.js"),
+  "../../editorial_calendar.ts": () => import("../../editorial_calendar.js"),
   "../../production_start.ts": () => import("../../production_start.js"),
   "../../content_plan_decision.ts": () => import("../../content_plan_decision.js"),
   "../../content_plan_review.ts": () => import("../../content_plan_review.js"),
@@ -114,14 +115,17 @@ export function tearDownProduction() {
 
 export const owner = () => t.withIdentity(OWNER);
 
+/** As the approval leaves it, `publishAt` included; `{ publishAt: undefined }` is one approved before ADR-100. */
 export const content = (over: Partial<Doc<"plannedContents">> = {}) =>
-  t.run((ctx) =>
-    ctx.db.insert("plannedContents", {
+  t.run((ctx) => {
+    const planned = { plannedAt: "2030-03-06", plannedTime: "18:30" as string | undefined, status: "approved" as Doc<"plannedContents">["status"], ...over };
+    const publishAt = planned.status === "approved" ? publicationInstant(planned.plannedAt, planned.plannedTime ?? "09:00", "Europe/Paris") : undefined;
+    return ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: ["social:example"], title: "Reaction to article 1", brief: "Film a reaction.", plannedAt: "2030-03-06", plannedTime: "18:30",
-      intent: "exploit", rationale: "W", status: "approved", createdAt: 1, ...over,
-    }),
-  );
+      publishTargets: ["social:example"], title: "Reaction to article 1", brief: "Film a reaction.",
+      intent: "exploit", rationale: "W", createdAt: 1, publishAt, ...planned,
+    });
+  });
 
 export const missions = () => t.run((ctx) => ctx.db.query("missions").collect());
 export const reload = async (contentId: Id<"plannedContents">) => (await t.run((ctx) => ctx.db.get(contentId)))!;

@@ -7,7 +7,7 @@ import { approvedCountsByContentType, countByContentType } from "./content_plan_
 import { contentsOf } from "./content_plan_review.js";
 import { NO_PINS_MESSAGE, pinsOf, resolveItem } from "./content_plans.js";
 import { ownerIdFor } from "./instance_ownership.js";
-import { ensureLoopRecord } from "./marketing_loop_jobs.js";
+import { ensureLoopRecord, publicationAtOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 
@@ -79,8 +79,8 @@ export const approve = mutation({
     if (overs.length > 0) return refuse("over_quota", overs.join(" "));
 
     const now = Date.now();
-    const publishTimezone = await projectTimezoneOf(ctx, plan.instanceId);
-    for (const content of retained) await ctx.db.patch(content._id, { status: "approved", publishTimezone });
+    const timezone = await projectTimezoneOf(ctx, plan.instanceId);
+    for (const content of retained) await ctx.db.patch(content._id, { status: "approved", publishAt: publicationAtOf(content, timezone) });
     await ctx.db.patch(plan._id, { status: "approved", approvedAt: now });
     // Production starts at approval (ADR-100); the record is what the passes that retry a refused start read.
     await ensureLoopRecord(ctx, plan.instanceId);

@@ -68,11 +68,11 @@ No field is mapped to the brief, the Recipe or the Source by guesswork, and no m
 
 ## 5. Production Start (ADR-100)
 
-**Data.** `plannedContents`: status gains `cancelled`; new `plannedTime`, `publishTimezone` (set at approval), `production` (`startedAt`, `missionId`, `trigger: automatic | manual`), `autoStartExcluded`, `startError`, `cancelledAt`. `missions`: new `plannedContentId`.
+**Data.** `plannedContents`: status gains `cancelled`; new `plannedTime`, `publishAt` (set at approval), `production` (`startedAt`, `missionId`, `trigger: automatic | manual`), `startError`, `cancelledAt`. `missions`: new `plannedContentId`.
 
-**Eligibility (automatic).** Content `approved`; no `production`; not excluded; `now < publishAt`. Approving a plan therefore starts it at once; the Runs queue like any other (one active Run per Project).
+**Eligibility (automatic).** Content `approved`; no `production`; `publishAt` set and `now < publishAt`. Approving a plan therefore starts it at once; the Runs queue like any other (one active Run per Project).
 
-**Publication date.** The planned day and time in the timezone the content was approved in. A local time skipped by a clock change moves forward; a repeated one takes the first occurrence. A later change of timezone moves nothing approved; the date stays editable on the Mission.
+**Publication date.** The planned day and time in the Project's timezone, computed and stored at approval. A local time skipped by a clock change moves forward; a repeated one takes the first occurrence. A later change of timezone moves nothing approved, which is then shown in the new one; the date stays editable on the Mission.
 
 **Approve and schedule.** Approving the Mission of a Planned Content whose `publishAt` is to come also sends the publication, dated, to the Publisher. Once the date has passed nothing is sent: the Mission stays `approved` for the user to publish. A failed send leaves it `approved` with the error.
 
@@ -93,7 +93,7 @@ No field is mapped to the brief, the Recipe or the Source by guesswork, and no m
 ## 6. Stopping production, and upgrading
 
 - There is no global switch. Before approval, a content is removed from the draft. After it, a Mission that is queued is deleted and one that runs is stopped; neither is created again. A content whose start was refused is cancelled. Nothing pauses a queued Mission.
-- Contents approved before production started at approval are never started automatically (`autoStartExcluded`, set by a migration); the user starts or cancels them.
+- Contents approved before production started at approval have no `publishAt`: they are never started automatically, and the user starts or cancels them.
 
 ## 7. Readiness and coverage (derived on read, never stored)
 

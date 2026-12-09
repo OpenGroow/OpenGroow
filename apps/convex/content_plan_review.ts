@@ -1,11 +1,10 @@
 import { v } from "convex/values";
 import type { capabilityFor } from "@opengroow/publisher-sdk";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
-import { DEFAULT_PUBLICATION_TIME } from "@opengroow/protocol/marketing-loop";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { publicationAtOf } from "./marketing_loop_jobs.js";
+import { plannedClockOf, publicationAtOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { countByContentType } from "./content_plan_counts.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers.js";
@@ -104,17 +103,16 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, instanceId, missionType, title, brief, plannedAt, intent, rationale, status, production, startError } = content;
+  const { _id, instanceId, missionType, title, brief, intent, rationale, status, production, startError } = content;
   return {
     // A started content whose Mission is gone can be started again by hand (ADR-100).
     missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
     instanceId, startError,
     // An approved content not started by then is "Missed" (ADR-100).
     publicationAt: publicationAtOf(content, await timezoneOf(instanceId)),
-    // The wall clock of that instant, as the user edits it.
-    plannedTime: content.plannedTime ?? DEFAULT_PUBLICATION_TIME,
-    timezone: content.publishTimezone ?? (await timezoneOf(instanceId)),
-    _id, contentType: content.contentType, missionType, title, brief, plannedAt, intent, rationale, status, production, publishTargets,
+    ...plannedClockOf(content, await timezoneOf(instanceId)),
+    timezone: await timezoneOf(instanceId),
+    _id, contentType: content.contentType, missionType, title, brief, intent, rationale, status, production, publishTargets,
     recipe: recipe ? { id: recipe._id, name: recipe.name } : null,
     source: source ? { id: source._id, label: source.label } : null,
   };

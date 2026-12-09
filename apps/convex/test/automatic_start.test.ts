@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runToCompletion } from "@convex-dev/migrations";
-import migrationsComponent from "@convex-dev/migrations/test";
-import { api, components, internal } from "../_generated/api";
+import { ConvexError } from "convex/values";
+import { api, internal } from "../_generated/api";
+import { startErrorOf } from "../production_start";
 import type { Doc } from "../_generated/dataModel";
 import {
   content, INSTANCE, missions, NOW, owner, reload, setUpProduction, STRANGER, t, tearDownProduction,
@@ -33,7 +33,7 @@ describe("the pass", () => {
     await due({ status: "cancelled" });
     await due({ status: "proposed" });
     await due({ status: "rejected" });
-    await due({ autoStartExcluded: true });
+    await due({ publishAt: undefined }); // approved before production started at approval
     await due({ plannedAt: "2030-03-03" }); // its date has passed
     await due({ plannedAt: "2030-03-04", plannedTime: "09:00" }); // earlier today
 
@@ -133,9 +133,18 @@ describe("the publication instant", () => {
     expect(await publishAt()).toBe(Date.UTC(2030, 2, 6, 8, 0));
   });
 
-  it("does not move when the Project's timezone changes after the approval", async () => {
-    await content({ publishTimezone: "Europe/Paris" });
+  it("does not move when the Project's timezone changes after the approval, and is shown in the new one", async () => {
+    const contentId = await content();
     await owner().mutation(api.project_timezone.set, { instanceId: INSTANCE, timezone: "Asia/Tokyo" });
+
+    const { planId } = await reload(contentId);
+    // 17:30 UTC on the 6th is 02:30 on the 7th in Tokyo.
+    const shown = { plannedAt: "2030-03-07", plannedTime: "02:30" };
+    expect(await owner().query(api.content_plan_review.planDetail, { planId })).toMatchObject([{ ...shown, timezone: "Asia/Tokyo" }]);
+    const calendar = (from: string, to: string) => owner().query(api.editorial_calendar.range, { instanceId: INSTANCE, from, to });
+    expect((await calendar("2030-03-07", "2030-03-07")).items).toMatchObject([{ plannedAt: "2030-03-07" }]);
+    expect((await calendar("2030-03-06", "2030-03-06")).items).toEqual([]);
+
     await tick();
     expect(await publishAt()).toBe(Date.UTC(2030, 2, 6, 17, 30));
   });
@@ -155,17 +164,32 @@ describe("the Project's timezone", () => {
   });
 });
 
-describe("contents approved before production started at approval", () => {
-  it("are left for the user to start", async () => {
-    migrationsComponent.register(t);
-    const approved = await due();
-    const proposed = await due({ status: "proposed" });
+describe("a content approved before production started at approval", () => {
+  const start = (contentId: Doc<"plannedContents">["_id"]) => owner().mutation(api.production_start.start, { contentId });
+  const payload = async () => (await missions())[0]!.payload as { publishAt?: number };
 
-    await t.run((ctx) => runToCompletion(ctx, components.migrations, internal.migrations.keepApprovedContentsManual));
+  it("never starts on its own, and starts by hand with its day in the Project's timezone", async () => {
+    const contentId = await due({ publishAt: undefined });
     await tick();
-
     expect(await missions()).toEqual([]);
-    expect(await reload(approved)).toMatchObject({ autoStartExcluded: true });
-    expect(await reload(proposed)).not.toHaveProperty("autoStartExcluded");
+
+    expect(await start(contentId)).toMatchObject({ ok: true });
+    expect(await payload()).toMatchObject({ publishAt: Date.UTC(2030, 2, 5, 17, 30) });
+  });
+
+  it("starts by hand once its date has passed, with nothing to publish on its own", async () => {
+    const contentId = await due({ publishAt: undefined, plannedAt: "2030-03-03" });
+    expect(await start(contentId)).toMatchObject({ ok: true });
+    expect(await payload()).not.toHaveProperty("publishAt");
+  });
+});
+
+describe("a refusal", () => {
+  it("is kept as a message whatever was thrown", () => {
+    expect(startErrorOf(new ConvexError("Plain text"))).toEqual({ message: "Plain text" });
+    expect(startErrorOf(new ConvexError({ message: "No Agent", fix: "agent" }))).toEqual({ message: "No Agent", fix: "agent" });
+    expect(startErrorOf(new ConvexError({ message: "Other", fix: "elsewhere" }))).toEqual({ message: "Other" });
+    expect(startErrorOf(new Error("Boom"))).toEqual({ message: "Boom" });
+    expect(startErrorOf(new ConvexError({ code: 1 })).message).toContain("code");
   });
 });
