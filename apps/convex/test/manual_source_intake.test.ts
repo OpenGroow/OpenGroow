@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
@@ -21,8 +20,6 @@ const modules = {
   "../source_jobs.ts": () => import("../source_jobs.js"),
   "../runs.ts": () => import("../runs.js"),
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
-  "../source_scoring.ts": () => import("../source_scoring.js"),
 };
 
 const INSTANCE = "project-manual-source";
@@ -130,20 +127,5 @@ describe("manual Source URL intake", () => {
     await expect(t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: "http://instagram.com/reel/ManualPost123/" })).rejects.toThrow(/HTTPS/i);
     await expect(t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: "https://instagram.com.evil.example/reel/ManualPost123/" })).rejects.toThrow(/supported publication URL/i);
     expect(await allSources(t)).toHaveLength(0);
-  });
-
-  it("includes an analysed manual Source in the existing Project scoring Job", async () => {
-    const t = convexTest(schema, modulesForTest);
-    await seedInstance(t);
-    await activate(t);
-    const submitted = await t.withIdentity(OWNER).mutation(api.manual_source_intake.submitManualUrl, { instanceId: INSTANCE, url: URL });
-    await t.run((ctx) => ctx.db.patch(submitted.sourceId, { status: "ready", marketing: { summary: "A useful example" }, analysis: { postUrl: URL } }));
-    await activate(t, "@opengroow/source");
-
-    const job = await t.run(async (ctx) => (await ctx.db.query("jobs").collect()).find((row) => row.type === "source_scoring") ?? null);
-    expect(job).not.toBeNull();
-    await t.withIdentity(OWNER).mutation(api.score_jobs.runNow, { jobId: job!._id });
-    const scored = await t.run((ctx) => ctx.db.get(job!._id));
-    expect((scored?.runtime as { inFlightBatch?: { sourceIds: Id<"sources">[] } }).inFlightBatch?.sourceIds).toEqual([submitted.sourceId]);
   });
 });

@@ -20,7 +20,6 @@ const modules = {
   "../project_agents.ts": () => import("../../project_agents.js"),
   "../runs.ts": () => import("../../runs.js"),
   "../source_jobs.ts": () => import("../../source_jobs.js"),
-  "../score_jobs.ts": () => import("../../score_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../../strategic_review_jobs.js"),
 };
 

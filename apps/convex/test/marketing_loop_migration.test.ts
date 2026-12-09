@@ -77,8 +77,8 @@ describe("Marketing Loop migration", () => {
 
   it("stops reporting a paused duplicate once it runs again", async () => {
     const t = await setup();
-    await seed(t, "source_scoring", "a", "active", 1);
-    const duplicate = await seed(t, "source_scoring", "b", "active", 2);
+    await seed(t, "source_enrichment", "a", "active", 1);
+    const duplicate = await seed(t, "source_enrichment", "b", "active", 2);
     await migrate(t);
 
     await t.run((ctx) => ctx.db.patch(duplicate, { state: "active" }));

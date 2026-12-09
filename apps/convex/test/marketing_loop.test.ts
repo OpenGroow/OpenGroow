@@ -11,10 +11,10 @@ const modules = {
   "../instances.ts": () => import("../instances.js"),
   "../jobs.ts": () => import("../jobs.js"),
   "../marketing_loop.ts": () => import("../marketing_loop.js"),
+  "../loop_phases.ts": () => import("../loop_phases.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
 };
 
 const INSTANCE = "instance-loop";
@@ -155,16 +155,20 @@ describe("changing the chosen Job", () => {
     expect((await jobOf(t, "job-capable", "source_ingestion")).state).toBe("active");
   });
 
-  it("applies the same refusal to the Source Scoring controls", async () => {
+});
+
+describe("Understand", () => {
+  it("lists Source Enrichment alone, and nothing about scoring, even with a scoring Job left from before ADR-101", async () => {
     const t = await setup();
     await activate(t, "job-capable");
-    const scoring = await jobOf(t, "job-capable", "source_scoring");
-    const other = await t.run(async (ctx) => {
-      const { _id, _creationTime, ...row } = (await ctx.db.get(scoring._id))!;
-      return await ctx.db.insert("jobs", { ...row, templateId: "other-scorer", state: "paused", createdAt: row.createdAt + 1 });
-    });
+    const { _id, _creationTime, ...enrichment } = await jobOf(t, "job-capable", "source_enrichment");
+    await t.run((ctx) => ctx.db.insert("jobs", { ...enrichment, type: "source_scoring", lastOutcome: "failed", lastError: "scoring failed" }));
 
-    await expect(asOwner(t).mutation(api.score_jobs.resume, { jobId: other })).rejects.toThrow(/The Engine page/);
+    const understand = (await asOwner(t).query(api.loop_phases.get, { instanceId: INSTANCE }))!.phases.find((entry) => entry.phase === "understand")!;
+
+    expect(understand.operations.map((operation) => operation.name)).toEqual(["Source enrichment"]);
+    expect(JSON.stringify([understand.missing, understand.blockers, understand.waiting])).not.toMatch(/scor/i);
+    expect((await loop(t)).singleTypes.map((entry) => entry.type)).not.toContain("source_scoring");
   });
 });
 

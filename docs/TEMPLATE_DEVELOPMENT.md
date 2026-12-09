@@ -155,7 +155,7 @@ externalJobsBySource:    # one contract per publication type it can analyse
 ```
 
 - The keys of `externalJobsBySource` are Source types of the Source Agent: do **not** declare them in `sources`. A type without a contract is not analysed: **Add source** refuses its URLs, and Sources already written wait.
-- `agentsMd` is required, and the file is listed in `workspace.files` of `CLAW.md`. Do not declare the `source_ingestion` or `source_scoring` Jobs for this purpose, and do not set `category: system` outside the `@opengroow` scope.
+- `agentsMd` is required, and the file is listed in `workspace.files` of `CLAW.md`. Do not declare the `source_ingestion` Job for this purpose, and do not set `category: system` outside the `@opengroow` scope.
 - OpenGroow polls the job with the Agent's `apiKey` as a Bearer token, using the contract's `mcpTool`.
 
 The Job runs daily and at once on **Add source** or **Retry** (even when paused). One Run handles one publication, and the next one starts until none is waiting. Each Run reads `jobs/<job>/run.md` (the publication URL, what is already stored, the contract, and on a retry why the previous attempt failed) and writes its result file in one of two steps:
@@ -172,7 +172,7 @@ The Job runs daily and at once on **Add source** or **Retry** (even when paused)
    { "status": "success", "summary": "...", "sources": [{ "id": "<source id>", "marketing": { "summary": "..." }, "analysis": { "postUrl": "..." }, "raw": "optional" }] }
    ```
 
-   `marketing` and `analysis` are merged over what is stored (nested objects too); the writer, the URL and the capture time never change. The merged `analysis` must match the schema of the Source (given in the run file, no other field allowed), and the merged `marketing` must not be empty, or the Source could not be scored.
+   `marketing` and `analysis` are merged over what is stored (nested objects too); the writer, the URL and the capture time never change. The merged `analysis` must match the schema of the Source (given in the run file, no other field allowed), and the merged `marketing` must not be empty.
 
 Either step may instead return `{ "status": "failed", "summary": "...", "error": { "code": "...", "message": "..." } }`.
 

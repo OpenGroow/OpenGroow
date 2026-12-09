@@ -177,13 +177,13 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
   it("filters by status with counts and searches by name", async () => {
     await render([
       makeJob({ running: true }),
-      makeJob({ _id: "job-2", label: "Source scoring", agentName: "Source scoring", state: "paused" }),
+      makeJob({ _id: "job-2", label: "Source enrichment", agentName: "Source enrichment", state: "paused" }),
       makeJob({ _id: "job-3", label: "Source routing", agentName: "Source routing", lastOutcome: "failed" }),
     ]);
     const chips = Array.from(document.querySelectorAll("[aria-pressed]"));
     expect(chips.map((c) => c.textContent)).toEqual(["All3", "Running1", "Paused1", "Failed1"]);
     await click(chips[2]);
-    expect(document.body.textContent).toContain("Source scoring");
+    expect(document.body.textContent).toContain("Source enrichment");
     expect(document.body.textContent).not.toContain("Source routing");
     await click(chips[0]);
     const search = document.querySelector('input[type="search"]') as HTMLInputElement;

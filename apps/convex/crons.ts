@@ -25,14 +25,6 @@ crons.interval(
   internal.source_jobs.tick,
 );
 
-// Generic Job scheduling (issue #595): Source scoring is provisioned from the
-// Source Agent manifest and dispatched by the generic Job dispatcher.
-crons.interval(
-  "score-job-tick",
-  { minutes: 1 },
-  internal.score_jobs.tick,
-);
-
 // Source enrichment Job (ADR-095): the daily pass over the publications waiting in `processing`.
 crons.interval(
   "source-enrichment-job-tick",
