@@ -10,6 +10,7 @@ import { sourceMarketingV } from "./source_schema.js";
 import { originKeyOf } from "./source_origin.js";
 import { declaredPlatformOf } from "./source_platform.js";
 import { sourcePerformanceOf } from "./source_performance.js";
+import { exploreSources, sourceFilterArgs, sourceSortV } from "./source_exploration.js";
 
 /** A Source's thumbnail is a stored file: the URL a page can load, or null. */
 async function thumbnailUrlOf(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<string | null> {
@@ -130,39 +131,17 @@ export const getForEnrichment = internalQuery({
 const MAX_FAMILIES = 100;
 
 /**
- * Recent Sources of every Agent in a Project, most-recently-added first,
- * paginated by cursor. Ownership-scoped like `observations.listByInstance`
- * (an empty finished page for a stranger or an unowned instance). Ownership
- * and the optional family filter are both served by indexes, never a
- * `.filter()` (`_generated/ai/guidelines.md`, "Query guidelines").
+ * All Sources of a Project for their owner (the Sources page), in one of the five sorts, with the status, Source type
+ * and Agent filters applied on the server (`source_exploration.ts`). A page is bounded in rows and bytes read, so it
+ * may be short or empty before the end. An empty finished page for a stranger or an unowned instance.
  */
 export const listByInstance = query({
-  args: { instanceId: v.string(), family: v.optional(v.string()), paginationOpts: paginationOptsValidator },
+  args: { instanceId: v.string(), sort: v.optional(sourceSortV), ...sourceFilterArgs, paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return { page: [], isDone: true, continueCursor: "" };
-    const { family } = args;
-    const result =
-      family !== undefined
-        ? await ctx.db
-            .query("sources")
-            .withIndex("by_instance_owner_family_createdAt", (q) =>
-              q.eq("instanceId", args.instanceId).eq("ownerId", ownerId).eq("family", family),
-            )
-            .order("desc")
-            .paginate(args.paginationOpts)
-        : await ctx.db
-            .query("sources")
-            .withIndex("by_instance_owner_createdAt", (q) => q.eq("instanceId", args.instanceId).eq("ownerId", ownerId))
-            .order("desc")
-            .paginate(args.paginationOpts);
-    // The thumbnail is stored as a file: hand the page a URL it can load.
-    return {
-      ...result,
-      page: await Promise.all(
-        result.page.map(async (source) => ({ ...source, thumbnailUrl: await thumbnailUrlOf(ctx, source) })),
-      ),
-    };
+    const { paginationOpts, ...exploration } = args;
+    return await exploreSources(ctx, { ...exploration, ownerId }, paginationOpts);
   },
 });
 
@@ -170,16 +149,14 @@ export const listByInstance = query({
 export const COUNT_CAP = 5000;
 
 /**
- * The real number of Sources of an Instance (the Sources page's tiles and tab
- * counts), not the number loaded so far. Convex has no `count()`, so each status
- * is read through its index, at most `COUNT_CAP` rows; `capped` says a status
- * had more. `readyTab` and `other` are the two tabs (ready and not excluded, and
- * everything else).
+ * The real number of Sources of an Instance (the Sources page's tiles), not the
+ * number loaded so far. Convex has no `count()`, so each status is read through
+ * its index, at most `COUNT_CAP` rows; `capped` says a status had more.
  */
 export const counts = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
-    const out = { total: 0, processing: 0, ready: 0, failed: 0, unavailable: 0, readyTab: 0, other: 0, capped: false };
+    const out = { total: 0, processing: 0, ready: 0, failed: 0, unavailable: 0, capped: false };
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return out;
     for (const status of ["processing", "ready", "failed", "unavailable"] as const) {
@@ -192,8 +169,6 @@ export const counts = query({
         if (source.ownerId !== ownerId) continue;
         out[status] += 1;
         out.total += 1;
-        if (status === "ready" && source.excluded !== true) out.readyTab += 1;
-        else out.other += 1;
       }
     }
     return out;

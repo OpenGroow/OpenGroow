@@ -1,8 +1,9 @@
-import { paginationOptsValidator, type PaginationOptions } from "convex/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
+import { exploreSources, sourceFilterArgs, sourceListItem, sourceSortV } from "./source_exploration.js";
 
 // Read side of the Creative Library (ADR-082): a Creative Family is a list the
 // user curates, and its `description` states the mechanic its Sources share.
@@ -21,16 +22,6 @@ const EMPTY_PAGE = { page: [], isDone: true, continueCursor: "" };
 /** `creativeFamilyId` of a Source that belongs to no family. */
 const UNCLASSIFIED = undefined;
 
-type SourceWithThumbnailUrl = Omit<Doc<"sources">, "raw" | "rawData"> & { thumbnailUrl: string | null };
-
-/** A Source without its large raw capture fields, with a loadable thumbnail URL. */
-async function sourceWithThumbnailUrl(ctx: QueryCtx, source: Doc<"sources">): Promise<SourceWithThumbnailUrl> {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { raw, rawData, ...rest } = source;
-  const thumbnailUrl = source.thumbnailStorageId ? await ctx.storage.getUrl(source.thumbnailStorageId) : null;
-  return { ...rest, thumbnailUrl };
-}
-
 function familySources(
   ctx: QueryCtx,
   instanceId: string,
@@ -43,18 +34,6 @@ function familySources(
       q.eq("instanceId", instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", familyId),
     )
     .order("desc");
-}
-
-/** One page of a family's Sources (or the unclassified ones), newest first. */
-async function paginateSources(
-  ctx: QueryCtx,
-  instanceId: string,
-  ownerId: string,
-  familyId: Id<"creativeFamilies"> | typeof UNCLASSIFIED,
-  paginationOpts: PaginationOptions,
-) {
-  const result = await familySources(ctx, instanceId, ownerId, familyId).paginate(paginationOpts);
-  return { ...result, page: await Promise.all(result.page.map((s) => sourceWithThumbnailUrl(ctx, s))) };
 }
 
 /** The fields of a family shown by `list` and `get`. */
@@ -104,7 +83,7 @@ export const list = query({
           ...familyView(family),
           sourceCount: Math.min(sources.length, FAMILY_COUNT_CAP),
           sourceCountCapped: sources.length > FAMILY_COUNT_CAP,
-          recentSources: await Promise.all(sources.slice(0, RECENT_SOURCES).map((s) => sourceWithThumbnailUrl(ctx, s))),
+          recentSources: await Promise.all(sources.slice(0, RECENT_SOURCES).map((s) => sourceListItem(ctx, s))),
         };
       }),
     );
@@ -123,14 +102,21 @@ export const get = query({
   },
 });
 
-/** A family's Sources, newest first, paginated. */
+/** A family's Sources, paginated, with the sorts and filters of All Sources (`source_exploration.ts`). */
 export const listSources = query({
-  args: { instanceId: v.string(), familyId: v.id("creativeFamilies"), paginationOpts: paginationOptsValidator },
+  args: {
+    instanceId: v.string(),
+    familyId: v.id("creativeFamilies"),
+    sort: v.optional(sourceSortV),
+    ...sourceFilterArgs,
+    paginationOpts: paginationOptsValidator,
+  },
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return EMPTY_PAGE;
     if (!(await ownedFamily(ctx, args.instanceId, args.familyId))) return EMPTY_PAGE;
-    return await paginateSources(ctx, args.instanceId, ownerId, args.familyId, args.paginationOpts);
+    const { paginationOpts, familyId, ...exploration } = args;
+    return await exploreSources(ctx, { ...exploration, ownerId, family: { id: familyId } }, paginationOpts);
   },
 });
 
@@ -140,7 +126,7 @@ export const listUnclassified = query({
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return EMPTY_PAGE;
-    return await paginateSources(ctx, args.instanceId, ownerId, UNCLASSIFIED, args.paginationOpts);
+    return await exploreSources(ctx, { instanceId: args.instanceId, ownerId, family: { id: UNCLASSIFIED } }, args.paginationOpts);
   },
 });
 

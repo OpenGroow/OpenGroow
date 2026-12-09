@@ -115,20 +115,86 @@ describe("sources.listByInstance", () => {
     expect(third.isDone).toBe(true);
   });
 
-  it("filters by family in the index, keeping ownership scoping", async () => {
+});
+
+/** Every page of `listByInstance` from the first, two rows at a time. */
+async function allPages(t: ReturnType<typeof convexTest>, args: Record<string, unknown>, paginationOpts: Record<string, unknown> = {}) {
+  const pages: string[][] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const result: { page: Array<{ origin: string }>; isDone: boolean; continueCursor: string } = await t.withIdentity(OWNER).query(api.sources.listByInstance, {
+      instanceId: INSTANCE_ID,
+      ...args,
+      paginationOpts: { numItems: 2, cursor, ...paginationOpts },
+    } as never);
+    pages.push(result.page.map((r) => r.origin));
+    if (result.isDone) return pages;
+    cursor = result.continueCursor;
+  }
+}
+
+describe("sources.listByInstance sorts (ADR-102)", () => {
+  it.each([
+    ["views", "views"],
+    ["engagementRate", "engagementRate"],
+    ["shareRate", "shareRate"],
+    ["saveRate", "saveRate"],
+  ] as const)("orders by %s, highest first, beyond the first page, missing values last", async (sort, key) => {
     const t = convexTest(schema, modules);
     await seed(t, [
-      { origin: "kw1", family: "search" },
-      { origin: "reel1", family: "social-video" },
-      { origin: "kw2", family: "search" },
-      { origin: "theirs", family: "search", ownerId: STRANGER.subject },
+      { origin: "mid", performance: { [key]: 5 } },
+      { origin: "none", performance: {} },
+      { origin: "top", performance: { [key]: 30 } },
+      { origin: "unprojected" },
+      { origin: "low", performance: { [key]: 0 } },
     ]);
-    const result = await t.withIdentity(OWNER).query(api.sources.listByInstance, {
-      instanceId: INSTANCE_ID,
-      family: "search",
-      paginationOpts: FIRST_PAGE,
-    });
-    expect(result.page.map((r) => r.origin)).toEqual(["kw2", "kw1"]);
+    const pages = await allPages(t, { sort });
+    expect(pages.flat().slice(0, 3)).toEqual(["top", "mid", "low"]);
+    expect(new Set(pages.flat().slice(3))).toEqual(new Set(["none", "unprojected"]));
+    expect(pages[0]).toHaveLength(2);
+  });
+
+  it.each(["collected", "views"] as const)("applies the status, Source type and Agent filters across pages when sorted by %s", async (sort) => {
+    const t = convexTest(schema, modules);
+    const match = { status: "failed", sourceId: "instagram-reel", templateId: "@opengroow/social" };
+    await seed(t, [
+      { ...match, origin: "m1", performance: { views: 10 } },
+      { ...match, status: "ready", origin: "wrong-status", performance: { views: 99 } },
+      { ...match, sourceId: "tiktok-post", origin: "wrong-type", performance: { views: 98 } },
+      { ...match, templateId: "@opengroow/seo", origin: "wrong-agent", performance: { views: 97 } },
+      { ...match, origin: "m2", performance: { views: 30 } },
+      { ...match, ownerId: STRANGER.subject, origin: "theirs", performance: { views: 96 } },
+      { ...match, origin: "m3", performance: { views: 20 } },
+    ]);
+    const origins = (await allPages(t, { sort, ...match })).flat();
+    expect(origins).toEqual(sort === "views" ? ["m2", "m3", "m1"] : ["m3", "m2", "m1"]);
+  });
+
+  it("returns short and empty pages before the end when a filter skips most rows, and isDone only at the end", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [
+      { origin: "match-old", status: "failed" },
+      ...Array.from({ length: 6 }, (_, i) => ({ origin: `ready-${i}` })),
+      { origin: "match-new", status: "failed" },
+    ]);
+    const pages = await allPages(t, { status: "failed" }, { maximumRowsRead: 3 });
+    expect(pages.flat()).toEqual(["match-new", "match-old"]);
+    expect(pages.slice(0, -1).some((page) => page.length === 0)).toBe(true);
+  });
+
+  it("serves no raw capture in a page", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [{ raw: "x", rawData: "y" }]);
+    const [row] = (await t.withIdentity(OWNER).query(api.sources.listByInstance, { instanceId: INSTANCE_ID, paginationOpts: FIRST_PAGE })).page;
+    expect(row).not.toHaveProperty("raw");
+    expect(row).not.toHaveProperty("rawData");
+    expect(row).toHaveProperty("thumbnailUrl", null);
+  });
+
+  it("orders by collection date by default", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [{ origin: "old", performance: { views: 100 } }, { origin: "new", performance: { views: 1 } }]);
+    expect((await allPages(t, {})).flat()).toEqual(["new", "old"]);
   });
 });
 

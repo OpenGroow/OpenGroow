@@ -177,6 +177,34 @@ describe("creativeFamilies.listSources", () => {
     expect(result.page[0]).toHaveProperty("thumbnailUrl", null);
   });
 
+  it("offers the sorts and filters of All Sources within the family, across pages", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstances(t);
+    const f = await family(t);
+    const other = await family(t);
+    await source(t, { creativeFamilyId: f, origin: "mid", performance: { shareRate: 0.2 } });
+    await source(t, { creativeFamilyId: f, origin: "unknown", performance: {} });
+    await source(t, { creativeFamilyId: other, origin: "elsewhere", performance: { shareRate: 0.9 } });
+    await source(t, { origin: "unclassified", performance: { shareRate: 0.8 } });
+    await source(t, { creativeFamilyId: f, origin: "top", performance: { shareRate: 0.5 } });
+    await source(t, { creativeFamilyId: f, origin: "failed", status: "failed", performance: { shareRate: 0.7 } });
+    const origins: string[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const result: { page: Array<{ origin: string }>; isDone: boolean; continueCursor: string } = await t.withIdentity(OWNER).query(api.creative_families.listSources, {
+        instanceId: INSTANCE_ID,
+        familyId: f,
+        sort: "shareRate",
+        status: "ready",
+        paginationOpts: { numItems: 1, cursor },
+      });
+      origins.push(...result.page.map((s) => s.origin));
+      if (result.isDone) break;
+      cursor = result.continueCursor;
+    }
+    expect(origins).toEqual(["top", "mid", "unknown"]);
+  });
+
   it("is empty for a stranger and for a family of another Instance", async () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);

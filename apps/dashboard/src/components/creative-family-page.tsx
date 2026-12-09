@@ -1,8 +1,8 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
-import { usePaginatedQuery, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { ArrowLeft, ExternalLink, Layers, Eye, TrendingUp, Trophy } from "lucide-react";
@@ -19,6 +19,7 @@ import { isActiveFamily, postUrlOf, sourceTitle } from "@/src/lib/creative-libra
 import { performanceCounts, type SourcePerformance } from "@/src/lib/source-performance";
 import { isWebUrl } from "@/src/lib/web-url";
 import { AddSourceButton, useRemoveSources } from "@/src/components/creative-family-source-actions";
+import { isFiltered, SourceExplorationControls, useExploredSources, type SourceExploration } from "@/src/components/source-exploration";
 
 // One Creative Family (ADR-082, ADR-088): a group of Sources, with its statistics over external views.
 
@@ -58,11 +59,12 @@ export function CreativeFamilyContent({ instanceId, familyId }: { instanceId: st
   const id = familyId as Id<"creativeFamilies">;
   const family = useQuery(api.creative_families.get, { instanceId, familyId: id }) as FamilyDetail | null | undefined;
   const stats = useQuery(api.creative_families.stats, { instanceId, familyId: id }) as FamilyStats | null | undefined;
-  const { results, status, loadMore } = usePaginatedQuery(
+  const [exploration, setExploration] = useState<SourceExploration>({});
+  const { results, loading, hasMore, loadingMore, loadMore } = useExploredSources<FamilySource>(
     api.creative_families.listSources,
-    { instanceId, familyId: id },
-    { initialNumItems: PAGE_SIZE },
-  ) as { results: FamilySource[]; status: string; loadMore: (numItems: number) => void };
+    { instanceId, familyId: id, ...exploration },
+    PAGE_SIZE,
+  );
   const { selecting, selected, start: startSelecting, stop: stopSelecting, toggle } = useSelection();
   const { removeMany, error: removeError, pending: removing } = useRemoveSources(instanceId);
   const platformFor = useSourcePlatforms(instanceId);
@@ -77,7 +79,6 @@ export function CreativeFamilyContent({ instanceId, familyId }: { instanceId: st
       </div>
     );
   }
-  const hasMore = status === "CanLoadMore" || status === "LoadingMore";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
       <div className="grid gap-4">
@@ -112,10 +113,13 @@ export function CreativeFamilyContent({ instanceId, familyId }: { instanceId: st
       {stats ? <Statistics stats={stats} /> : null}
 
       <section aria-label="Family Sources" className="grid gap-3">
-        {status === "LoadingFirstPage" ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:justify-end">
+          <SourceExplorationControls instanceId={instanceId} value={exploration} onChange={setExploration} className="h-11 sm:w-44" />
+        </div>
+        {loading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : results.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No Sources in this family.</p>
+          <p className="text-sm text-muted-foreground">{isFiltered(exploration) ? "No Sources match these filters." : "No Sources in this family."}</p>
         ) : (
           <ul className="grid gap-3">
             {results.map((source) => (
@@ -130,7 +134,7 @@ export function CreativeFamilyContent({ instanceId, familyId }: { instanceId: st
           </ul>
         )}
         {hasMore ? (
-          <Button type="button" variant="outline" className="w-fit justify-self-end" disabled={status === "LoadingMore"} onClick={() => loadMore(PAGE_SIZE)}>
+          <Button type="button" variant="outline" className="w-fit justify-self-end" disabled={loadingMore} onClick={loadMore}>
             Load more
           </Button>
         ) : null}

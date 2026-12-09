@@ -244,6 +244,7 @@ import type * as source_enrichment_jobs_chain from "../source_enrichment_jobs/ch
 import type * as source_enrichment_jobs_queue from "../source_enrichment_jobs/queue.js";
 import type * as source_enrichment_jobs_run_outcomes from "../source_enrichment_jobs/run_outcomes.js";
 import type * as source_enrichment_jobs_write_analysis from "../source_enrichment_jobs/write_analysis.js";
+import type * as source_exploration from "../source_exploration.js";
 import type * as source_jobs from "../source_jobs.js";
 import type * as source_jobs_enrichment_poll_node from "../source_jobs/enrichment_poll_node.js";
 import type * as source_jobs_enrichment_run_file from "../source_jobs/enrichment_run_file.js";
@@ -535,6 +536,7 @@ declare const fullApi: ApiFromModules<{
   "source_enrichment_jobs/queue": typeof source_enrichment_jobs_queue;
   "source_enrichment_jobs/run_outcomes": typeof source_enrichment_jobs_run_outcomes;
   "source_enrichment_jobs/write_analysis": typeof source_enrichment_jobs_write_analysis;
+  source_exploration: typeof source_exploration;
   source_jobs: typeof source_jobs;
   "source_jobs/enrichment_poll_node": typeof source_jobs_enrichment_poll_node;
   "source_jobs/enrichment_run_file": typeof source_jobs_enrichment_run_file;
