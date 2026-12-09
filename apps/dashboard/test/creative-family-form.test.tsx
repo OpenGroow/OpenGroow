@@ -30,6 +30,8 @@ vi.mock("convex/react", () => ({
     key === "creative_family_details.create" ? createMock : key === "creative_family_details.update" ? updateMock : otherMutation,
 }));
 
+vi.mock("@/src/hooks/use-source-filter-options", () => ({ useSourceFilterOptions: () => [] }));
+
 vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_families: { list: "creative_families.list", get: "creative_families.get", stats: "creative_families.stats", listSources: "creative_families.listSources" },
@@ -39,6 +41,7 @@ vi.mock("@convex/_generated/api", () => ({
     production_recipes: { list: "production_recipes.list", create: "production_recipes.create", listTargets: "production_recipes.listTargets" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
+    project_agents: { listByInstance: "project_agents.listByInstance" },
     recipe_generation: { generateRecipe: "recipe_generation.generateRecipe" },
     recipe_generation_views: { listGenerations: "recipe_generation_views.listGenerations" },
   },

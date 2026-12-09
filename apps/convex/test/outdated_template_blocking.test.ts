@@ -4,7 +4,6 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { failScoringRun } from "../score_jobs";
 import { failStrategicReviewRun } from "../strategic_review_jobs";
 import { failContentPlanningRun } from "../content_planning_runs";
 import { failRecipeGenerationRun } from "../recipe_generation";
@@ -23,7 +22,6 @@ const modules = {
   "../schedules.ts": () => import("../schedules.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
@@ -216,12 +214,6 @@ describe("Jobs and Recipe Generation", () => {
       expect(ended.lastError).toMatch(/outdated.*update/i);
       expect((ended.runtime as Record<string, unknown>).inFlightRunId).toBeUndefined();
     };
-
-    it("Source scoring inserts no Run and fails the Job with the reason", async () => {
-      const { jobId, run } = await jobWithRunInFlight("source_scoring", {}, { inFlightBatch: { sourceIds: [] } });
-      await t.run((ctx) => failScoringRun(ctx, { _id: run._id, agentName: run.agentName, jobId }, "timeout", true));
-      await expectEndedWithoutRun(jobId);
-    });
 
     it("a Strategic Review inserts no Run and fails the Job with the reason", async () => {
       const { jobId, run } = await jobWithRunInFlight("strategic_review", { strategicReview: { periodStart: NOW - 1, periodEnd: NOW } });

@@ -5,6 +5,7 @@ import schema from "../schema";
 import { generateAgentToken } from "../internal_mcp/agent_token";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
+import { api } from "../_generated/api";
 
 // Issue #178: the Internal MCP's read tools for Content Planning, over HTTP.
 
@@ -23,6 +24,7 @@ const modules = {
   "../internal_mcp/server.ts": () => import("../internal_mcp/server.js"),
   "../internal_mcp/http.ts": () => import("../internal_mcp/http.js"),
   "../instances.ts": () => import("../instances.js"),
+  "../sources.ts": () => import("../sources.js"),
 };
 
 const PROJECT_A = "project-a";
@@ -204,12 +206,11 @@ describe("list_sources", () => {
   it("returns the documented fields without the full analysis", async () => {
     const token = await seedProject(PROJECT_A);
     const f = await family(PROJECT_A, "Hooks");
-    const id = await source(PROJECT_A, "Post one", { scoring: { replicationScore: 0.8, productFit: 0.9, replicability: 0.7, creativeStrength: 0.6 }, creativeFamilyId: f, summary: "A short summary" });
+    const id = await source(PROJECT_A, "Post one", { scoring: { replicationScore: 0.8, productFit: 0.9 }, creativeFamilyId: f, summary: "A short summary" });
     const out = await call(token, "list_sources");
     expect(out.sources).toEqual([
       {
         sourceId: id, label: "Post one", origin: "https://example.com/p", status: "ready", capturedAt: 1000,
-        replicationScore: 0.8, scores: { productFit: 0.9, replicability: 0.7, creativeStrength: 0.6 },
         summary: "A short summary", creativeFamily: { id: f, name: "Hooks" },
       },
     ]);
@@ -217,15 +218,33 @@ describe("list_sources", () => {
     expect(JSON.stringify(out)).not.toContain("payload");
   });
 
-  it("serves the best Replication Score first, then the newest", async () => {
+  it("serves the newest captured first, whatever an old score says (ADR-101)", async () => {
     const token = await seedProject(PROJECT_A);
-    await source(PROJECT_A, "low", { scoring: { replicationScore: 0.2 }, capturedAt: 20 });
-    await source(PROJECT_A, "high", { scoring: { replicationScore: 0.7 }, capturedAt: 10 });
-    await source(PROJECT_A, "high newer", { scoring: { replicationScore: 0.7 }, capturedAt: 30 });
+    await source(PROJECT_A, "middle", { capturedAt: 20 });
+    await source(PROJECT_A, "old scored", { scoring: { replicationScore: 0.9 }, capturedAt: 10 });
+    await source(PROJECT_A, "newest", { capturedAt: 30 });
     const out = await call(token, "list_sources");
-    expect(out.sources.map((s: { label: string }) => s.label)).toEqual(["high newer", "high", "low"]);
+    expect(out.sources.map((s: { label: string }) => s.label)).toEqual(["newest", "middle", "old scored"]);
     expect(out.sources[0]).not.toHaveProperty("produced");
     expect(out.sources[0]).not.toHaveProperty("selected");
+  });
+
+  it("serves the summary the owner corrected (ADR-101)", async () => {
+    const token = await seedProject(PROJECT_A);
+    const id = await source(PROJECT_A, "corrected", { summary: "The AI reading" });
+    await t.run((ctx) => ctx.db.patch(id, { ownerId: OWNER.tokenIdentifier }));
+    await t.withIdentity(OWNER).mutation(api.sources.correctMarketing, { sourceId: id, field: "summary", value: "What the post really says" });
+    expect((await call(token, "list_sources")).sources[0].summary).toBe("What the post really says");
+  });
+
+  it("carries each Source's Performance as data, and nothing for a Source without one", async () => {
+    const token = await seedProject(PROJECT_A);
+    const measured = await source(PROJECT_A, "measured", { capturedAt: 20 });
+    await t.run((ctx) => ctx.db.patch(measured, { performance: { views: 100, likes: 5, likeRate: 0.05 } }));
+    await source(PROJECT_A, "unmeasured", { capturedAt: 10 });
+    const out = await call(token, "list_sources");
+    expect(out.sources.find((s: { label: string }) => s.label === "measured").performance).toEqual({ views: 100, likes: 5, likeRate: 0.05 });
+    expect(out.sources.find((s: { label: string }) => s.label === "unmeasured")).not.toHaveProperty("performance");
   });
 
   it("filters by status (ready by default)", async () => {

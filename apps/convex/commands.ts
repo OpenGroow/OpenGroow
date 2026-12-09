@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { commandStatusV } from "./validators.js";
 import type { DatabaseReader } from "./_generated/server.js";
-import type { Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 import {
   COMMAND_COALESCE_WINDOW_MS,
   MAX_COALESCE_BATCH,
@@ -40,13 +40,12 @@ async function insertQueuedCommand(ctx: MutationCtx, args: CommandPayload) {
  * The queued commands that are still dispatchable (not already folded into a
  * pending batch), oldest first, bounded to `MAX_COALESCE_BATCH`.
  */
-function queryDispatchableQueued(ctx: { db: DatabaseReader }, instanceId: string) {
+function dispatchableQueued(ctx: { db: DatabaseReader }, instanceId: string) {
   return ctx.db
     .query("commands")
     .withIndex("by_instance_and_status_and_deferred", (q) =>
       q.eq("instanceId", instanceId).eq("status", "queued").eq("deferred", false),
-    )
-    .take(MAX_COALESCE_BATCH);
+    );
 }
 
 /**
@@ -55,7 +54,7 @@ function queryDispatchableQueued(ctx: { db: DatabaseReader }, instanceId: string
  * transaction.
  */
 export async function enqueueCommand(ctx: MutationCtx, args: CommandPayload) {
-  const [dispatchableHead] = await queryDispatchableQueued(ctx, args.instanceId);
+  const dispatchableHead = await dispatchableQueued(ctx, args.instanceId).first();
   const result = await insertQueuedCommand(ctx, args);
 
   // Every enqueue schedules a liveness signal for the dispatchable queue
@@ -70,6 +69,18 @@ export async function enqueueCommand(ctx: MutationCtx, args: CommandPayload) {
   );
 
   return result;
+}
+
+/**
+ * Prevent the command from being dispatched or retried. Returns true only if
+ * the command was never claimed, so the caller can omit a remote cancellation.
+ */
+export async function cancelQueuedCommand(ctx: MutationCtx, command: Doc<"commands">): Promise<boolean> {
+  if (command.status !== "queued") return false;
+  await ctx.db.patch(command._id, { status: "failed", cancelled: true });
+  const next = await dispatchableQueued(ctx, command.instanceId).first();
+  if (next) await ctx.scheduler.runAfter(0, internal.commands_node.dispatch, { commandId: next._id });
+  return command.deferred === false && command.attempts === 0;
 }
 
 export const enqueue = mutation({
@@ -143,7 +154,7 @@ export const getQueuedBatch = internalQuery({
 export const listQueuedByInstance = internalQuery({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
-    return queryDispatchableQueued(ctx, args.instanceId);
+    return dispatchableQueued(ctx, args.instanceId).take(MAX_COALESCE_BATCH);
   },
 });
 
@@ -190,6 +201,8 @@ export const updateCommand = internalMutation({
     status: commandStatusV
   },
   handler: async (ctx, args) => {
+    const command = await ctx.db.get(args.commandId);
+    if (!command || command.cancelled) return { commandId: args.commandId };
     await ctx.db.patch(args.commandId, {
       attempts: args.attempts,
       lastAttemptAt: args.lastAttemptAt,
@@ -211,6 +224,8 @@ export const updateBatch = internalMutation({
   },
   handler: async (ctx, args) => {
     for (const update of args.updates) {
+      const command = await ctx.db.get(update.commandId);
+      if (!command || command.cancelled) continue;
       await ctx.db.patch(update.commandId, {
         attempts: update.attempts,
         lastAttemptAt: update.lastAttemptAt,

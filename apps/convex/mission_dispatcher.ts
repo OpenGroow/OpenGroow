@@ -116,7 +116,6 @@ export const listRunsToReconcile = internalQuery({
           templateId: r.templateId,
           parent: runParent(r),
           sourceIngestion: jobType === "source_ingestion",
-          sourceScoring: jobType === "source_scoring",
           strategicReview: r.strategicReview !== undefined,
           contentPlanning: r.contentPlanning !== undefined,
           recipeGeneration: "recipeGeneration" in r && r.recipeGeneration !== undefined,
@@ -220,7 +219,6 @@ export const loadReconcileState = internalQuery({
       runId: run._id,
       parent: runParent(run),
       sourceIngestion: jobType === "source_ingestion",
-      sourceScoring: jobType === "source_scoring",
       strategicReview: run.strategicReview !== undefined,
       contentPlanning: run.contentPlanning !== undefined,
       recipeGeneration: "recipeGeneration" in run && run.recipeGeneration !== undefined,
@@ -285,6 +283,8 @@ export const setFinalReadCommandId = internalMutation({
 export const recordReconcileDecision = internalMutation({
   args: { runId: v.id("runs"), missionId: v.optional(v.id("missions")), decision: reconcileDecisionLogV },
   handler: async (ctx, args) => {
+    // Reconciliation can finish after a maintenance migration deletes its Run.
+    if (!(await ctx.db.get(args.runId))) return null;
     if (args.decision.type === "wait") {
       const last = await ctx.db
         .query("runReconcileEvents")

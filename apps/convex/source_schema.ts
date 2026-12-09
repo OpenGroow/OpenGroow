@@ -21,7 +21,8 @@ const MAX_RAW_LENGTH = 64 * 1024;
 
 // Marketing values are free text and bounded. Only the six list fields are
 // normalized (trimmed, case-folded) so they compare across Sources; the prose
-// fields (`summary`, `problem`, `intent`) are trimmed and bounded, case kept.
+// fields (`summary`, `problem`, `intent`, `performanceHypothesis`) are trimmed
+// and bounded, case kept.
 const marketingItem = z.string().trim().toLowerCase().min(1).max(MAX_ITEM_LENGTH);
 const marketingList = z.array(marketingItem).max(MAX_ITEMS);
 const marketingText = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
@@ -39,7 +40,38 @@ export const marketingSchema = z.strictObject({
   contentPatterns: marketingList.optional(),
   reproducibleElements: marketingList.optional(),
   topicSpecificElements: marketingList.optional(),
+  // What may explain how the post performed: a hypothesis, never a cause or a grade (ADR-101).
+  performanceHypothesis: marketingText.optional(),
 });
+
+export type SourceMarketing = z.output<typeof marketingSchema>;
+export type MarketingField = keyof SourceMarketing;
+export const marketingFieldV = zodToConvex(marketingSchema.keyof());
+
+/** Whether a marketing representation says anything: neither an Enrichment nor a correction leaves it empty. */
+export function hasUsableMarketing(marketing: SourceMarketing): boolean {
+  return Object.values(marketing).some((value) =>
+    Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0,
+  );
+}
+
+/**
+ * The marketing representation a new write leaves on a Source: `incoming`, except the fields the user corrected,
+ * which keep their stored value, or stay absent when the correction removed them (ADR-101).
+ */
+export function keepingCorrections(
+  incoming: SourceMarketing,
+  stored: SourceMarketing,
+  corrected: readonly string[] | undefined,
+): SourceMarketing {
+  const out: Record<string, unknown> = { ...incoming };
+  for (const field of corrected ?? []) {
+    const value = (stored as Record<string, unknown>)[field];
+    if (value === undefined) delete out[field];
+    else out[field] = value;
+  }
+  return out as SourceMarketing;
+}
 
 export const commonSchema = z.strictObject({
   // Where the Source was seen: a URL, a provider name…

@@ -226,10 +226,11 @@ describe("production server isolation (ADR-092)", () => {
     await seedLegacyRuntime();
     const before = await readServers();
 
+    const updateRequired = { status: "error", errorMessage: expect.stringContaining("Install its version 4 update.") };
     expect(await t.withIdentity(OWNER).action(api.project_agents_node.activateProjectAgent, { instanceId: PROJECT, templateId: TEMPLATE }))
-      .toMatchObject({ status: "error", errorMessage: expect.stringContaining("retired production") });
+      .toMatchObject(updateRequired);
     expect(await t.action(internal.project_agents_node.reconcileInstanceAgents, { instanceId: PROJECT }))
-      .toEqual([{ templateId: TEMPLATE, status: "error", errorMessage: expect.stringContaining("retired production") }]);
+      .toEqual([{ templateId: TEMPLATE, ...updateRequired }]);
     await t.action(internal.project_agents_node.pushMcpServers, { instanceId: PROJECT, templateId: TEMPLATE });
     expect(runtime.commands).toEqual([]);
     expect(await readServers()).toEqual(before);

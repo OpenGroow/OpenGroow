@@ -1,9 +1,9 @@
-import { paginationOptsValidator, type PaginationOptions } from "convex/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { engagementCountsOf } from "./sources_social.js";
+import { exploreSources, familySources, sourceFilterArgs, sourceListItem, sourceSortV } from "./source_exploration.js";
 
 // Read side of the Creative Library (ADR-082): a Creative Family is a list the
 // user curates, and its `description` states the mechanic its Sources share.
@@ -22,42 +22,6 @@ const EMPTY_PAGE = { page: [], isDone: true, continueCursor: "" };
 /** `creativeFamilyId` of a Source that belongs to no family. */
 const UNCLASSIFIED = undefined;
 
-type SourceWithThumbnailUrl = Omit<Doc<"sources">, "raw" | "rawData"> & { thumbnailUrl: string | null };
-
-/** A Source without its large raw capture fields, with a loadable thumbnail URL. */
-async function sourceWithThumbnailUrl(ctx: QueryCtx, source: Doc<"sources">): Promise<SourceWithThumbnailUrl> {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { raw, rawData, ...rest } = source;
-  const thumbnailUrl = source.thumbnailStorageId ? await ctx.storage.getUrl(source.thumbnailStorageId) : null;
-  return { ...rest, thumbnailUrl };
-}
-
-function familySources(
-  ctx: QueryCtx,
-  instanceId: string,
-  ownerId: string,
-  familyId: Id<"creativeFamilies"> | typeof UNCLASSIFIED,
-) {
-  return ctx.db
-    .query("sources")
-    .withIndex("by_instance_owner_creativeFamily_createdAt", (q) =>
-      q.eq("instanceId", instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", familyId),
-    )
-    .order("desc");
-}
-
-/** One page of a family's Sources (or the unclassified ones), newest first. */
-async function paginateSources(
-  ctx: QueryCtx,
-  instanceId: string,
-  ownerId: string,
-  familyId: Id<"creativeFamilies"> | typeof UNCLASSIFIED,
-  paginationOpts: PaginationOptions,
-) {
-  const result = await familySources(ctx, instanceId, ownerId, familyId).paginate(paginationOpts);
-  return { ...result, page: await Promise.all(result.page.map((s) => sourceWithThumbnailUrl(ctx, s))) };
-}
-
 /** The fields of a family shown by `list` and `get`. */
 function familyView(family: Doc<"creativeFamilies">) {
   return {
@@ -65,7 +29,7 @@ function familyView(family: Doc<"creativeFamilies">) {
     slug: family.slug,
     name: family.name,
     description: family.description,
-    status: isActiveFamily(family) ? "active" : "archived",
+    status: family.status ?? ("active" as const),
     mergedIntoId: family.mergedIntoId,
   };
 }
@@ -105,7 +69,7 @@ export const list = query({
           ...familyView(family),
           sourceCount: Math.min(sources.length, FAMILY_COUNT_CAP),
           sourceCountCapped: sources.length > FAMILY_COUNT_CAP,
-          recentSources: await Promise.all(sources.slice(0, RECENT_SOURCES).map((s) => sourceWithThumbnailUrl(ctx, s))),
+          recentSources: await Promise.all(sources.slice(0, RECENT_SOURCES).map((s) => sourceListItem(ctx, s))),
         };
       }),
     );
@@ -124,24 +88,32 @@ export const get = query({
   },
 });
 
-/** A family's Sources, newest first, paginated. */
+/** A family's Sources, paginated, with the sorts and filters of All Sources (`source_exploration.ts`). */
 export const listSources = query({
-  args: { instanceId: v.string(), familyId: v.id("creativeFamilies"), paginationOpts: paginationOptsValidator },
+  args: {
+    instanceId: v.string(),
+    familyId: v.id("creativeFamilies"),
+    sort: v.optional(sourceSortV),
+    ...sourceFilterArgs,
+    paginationOpts: paginationOptsValidator,
+  },
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return EMPTY_PAGE;
     if (!(await ownedFamily(ctx, args.instanceId, args.familyId))) return EMPTY_PAGE;
-    return await paginateSources(ctx, args.instanceId, ownerId, args.familyId, args.paginationOpts);
+    const { paginationOpts, familyId, ...exploration } = args;
+    return await exploreSources(ctx, { ...exploration, ownerId, family: { id: familyId } }, paginationOpts);
   },
 });
 
-/** The Sources that belong to no family, newest first, paginated. */
+/** The Sources that belong to no family, paginated, with the sorts and filters of All Sources. */
 export const listUnclassified = query({
-  args: { instanceId: v.string(), paginationOpts: paginationOptsValidator },
+  args: { instanceId: v.string(), sort: v.optional(sourceSortV), ...sourceFilterArgs, paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return EMPTY_PAGE;
-    return await paginateSources(ctx, args.instanceId, ownerId, UNCLASSIFIED, args.paginationOpts);
+    const { paginationOpts, ...exploration } = args;
+    return await exploreSources(ctx, { ...exploration, ownerId, family: { id: UNCLASSIFIED } }, paginationOpts);
   },
 });
 
@@ -154,7 +126,7 @@ function medianOf(sorted: number[]): number {
 /**
  * A family's statistics, computed at read time (nothing is stored) over its
  * newest Sources, at most STATS_SOURCE_CAP, with a flag when it was cut short.
- * Median and maximum cover only the Sources with views; a missing metric is
+ * Median and maximum cover only the Sources with views in their Source Performance; a missing metric is
  * unknown (`null`), never zero. Null for a stranger or a family of another Instance.
  */
 export const stats = query({
@@ -166,7 +138,7 @@ export const stats = query({
     const fetched = await familySources(ctx, args.instanceId, ownerId, args.familyId).take(STATS_SOURCE_CAP + 1);
     const sources = fetched.slice(0, STATS_SOURCE_CAP);
     const views = sources
-      .map((s) => engagementCountsOf(s).viewCount)
+      .map((s) => s.performance?.views)
       .filter((n): n is number => n !== undefined)
       .sort((a, b) => a - b);
     return {

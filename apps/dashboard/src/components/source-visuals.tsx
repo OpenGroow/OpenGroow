@@ -4,9 +4,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { Hourglass, Image as ImageIcon, ImageOff, Images, Music2, Video } from "lucide-react";
+import { Image as ImageIcon, ImageOff, Images, Music2, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 // What the pieces below read from a Source: both the Sources list and the
@@ -117,25 +116,5 @@ export function FormatBadge({ source, platform }: { source: VisualSource; platfo
       {MediaIcon ? <MediaIcon aria-hidden="true" className="size-4" /> : null}
       <span className={named ? undefined : "sr-only"}>{named ? platform.name : label}</span>
     </Badge>
-  );
-}
-
-const NOT_SCORED_HINT = "Not scored yet. Run the Source scoring job to score it.";
-
-// Stands where the score will be: hover (or focus) it to read what to do.
-export function NotScoredHint() {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        delay={100}
-        aria-label={NOT_SCORED_HINT}
-        data-testid="not-scored-hint"
-        // Above the row's full-size link, or that link takes the hover.
-        render={<span tabIndex={0} className="relative z-10 inline-flex text-muted-foreground" />}
-      >
-        <Hourglass className="size-4" />
-      </TooltipTrigger>
-      <TooltipContent>{NOT_SCORED_HINT}</TooltipContent>
-    </Tooltip>
   );
 }

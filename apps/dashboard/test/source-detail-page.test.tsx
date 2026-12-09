@@ -12,16 +12,17 @@ import { deriveSourcePipelineState, SourceDetailContent } from "../src/component
 const useQueryMock = vi.fn();
 const retryMock = vi.fn();
 const requestThumbnailsMock = vi.fn();
+const correctMock = vi.fn();
 
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   useMutation: (ref: string) =>
-    ({ "source_thumbnails.request": requestThumbnailsMock })[ref] ?? retryMock,
+    ({ "source_thumbnails.request": requestThumbnailsMock, "sources.correctMarketing": correctMock })[ref] ?? retryMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    sources: { get: "sources.get", retry: "sources.retry" },
+    sources: { get: "sources.get", retry: "sources.retry", correctMarketing: "sources.correctMarketing" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
   },
@@ -51,6 +52,7 @@ describe("SourceDetailContent", () => {
   beforeEach(() => {
     useQueryMock.mockReset();
     retryMock.mockReset();
+    correctMock.mockReset();
     requestThumbnailsMock.mockReset().mockResolvedValue(undefined);
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -84,12 +86,156 @@ describe("SourceDetailContent", () => {
     expect(text()).toContain("Source not found");
   });
 
-  it("renders what this teaches from the marketing layer, topics as chips", async () => {
+  const section = (id: string) => document.querySelector(`[aria-labelledby='${id}']`);
+
+  it("renders the audience and messaging from the marketing layer, topics as chips", async () => {
     await render({ source: makeSource(), analysisSchema: null });
-    expect(text()).toContain("What this teaches");
-    expect(text()).toContain("running shoes trend");
-    const chips = Array.from(document.querySelectorAll("[data-chip]")).map((c) => c.textContent);
+    const audience = section("audience")!;
+    expect(audience.textContent).toContain("Audience and messaging");
+    expect(document.querySelector("h1")?.textContent).toContain("running shoes trend");
+    const chips = Array.from(audience.querySelectorAll("[data-chip]")).map((c) => c.textContent);
     expect(chips).toEqual(["running", "shoes"]);
+  });
+
+  describe("organized around what the Source teaches", () => {
+    const fullSource = () =>
+      makeSource({
+        sourceId: "instagram-reel",
+        origin: "https://www.instagram.com/reel/abc/",
+        performance: { views: 1000, likes: 10 },
+        marketing: {
+          summary: "a morning routine that hooks",
+          audiences: ["runners"],
+          problem: "no time to train",
+          intent: "inspire",
+          emotions: ["pride"],
+          topics: ["running"],
+          contentPatterns: ["before and after"],
+          reproducibleElements: ["question in the first second"],
+          topicSpecificElements: ["the brand's shoe"],
+        },
+        analysis: {
+          postUrl: "https://www.instagram.com/reel/abc/",
+          accountHandle: "example_runner",
+          caption: "Five minutes, every morning.",
+          hashtags: ["#morningroutine", "running"],
+          hook: "A ringing alarm",
+          payoff: "A calmer morning",
+          creativeMechanic: "Contrast before and after",
+          structureType: "narrative",
+          informationCarrier: ["text", "visuals"],
+          narrativeStructure: "Hook, build, payoff",
+          pacing: "One beat per scene",
+        },
+        raw: "transcript",
+        runId: "run-1",
+      });
+
+    it("lays out the original post, performance and intelligence sections", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      const order = Array.from(document.querySelectorAll("[data-testid='source-detail'] [data-section]"))
+        .map((el) => el.getAttribute("data-section"))
+        .filter((name) => name !== null);
+      expect(order).toEqual(["original", "performance", "creative", "audience", "playbook", "narrative"]);
+    });
+
+    it("shows the account and the caption with the original content, not again in the analysis", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      const original = document.querySelector("[data-section='original']")!.textContent ?? "";
+      expect(original).toContain("example_runner");
+      expect(original).toContain("Five minutes, every morning.");
+      expect(original).toContain("#morningroutine");
+      const creative = section("creative")!.textContent ?? "";
+      expect(creative).not.toContain("example_runner");
+      expect(creative).not.toContain("Five minutes");
+      expect(text()).toContain("A ringing alarm");
+    });
+
+    it("links to the publication when the Source origin is not a URL", async () => {
+      const source = { ...fullSource(), origin: "Example source provider" };
+      await render({ source, analysisSchema: null });
+      expect(document.querySelector("[data-section='original'] a[target='_blank']")?.getAttribute("href"))
+        .toBe("https://www.instagram.com/reel/abc/");
+    });
+
+    it("keeps the messaging fields out of the creative intelligence and the creative ones out of the messaging", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      const audience = section("audience")!.textContent ?? "";
+      for (const value of ["runners", "no time to train", "inspire", "pride", "running"]) expect(audience).toContain(value);
+      expect(document.querySelector("h1")?.textContent).toContain("a morning routine that hooks");
+      expect(audience).not.toContain("before and after");
+      const creative = section("creative")!.textContent ?? "";
+      expect(creative).toContain("Contrast before and after");
+      expect(creative).not.toContain("no time to train");
+    });
+
+    it("labels reproducible elements as reusable creative principles and topic-specific elements as never to reuse", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      const playbook = section("playbook")!.textContent ?? "";
+      expect(playbook).toContain("Reusable creative principles");
+      expect(playbook).toContain("question in the first second");
+      expect(playbook).not.toContain("Reproducible");
+      expect(playbook).toMatch(/Topic-specific elements.*not be reused/);
+      expect(playbook).toContain("the brand's shoe");
+    });
+
+    it("shows the Performance Hypothesis in the creative intelligence, labelled as a hypothesis", async () => {
+      const hypothesis = "The question in the first second may have kept viewers watching.";
+      await render({ source: makeSource({ marketing: { performanceHypothesis: hypothesis }, analysis: {} }), analysisSchema: null });
+      const creative = section("creative")!.textContent ?? "";
+      expect(creative).toContain("Performance hypothesis");
+      expect(creative).toContain(hypothesis);
+      expect(section("audience")).toBeNull();
+    });
+
+    it("omits the technical details and pipeline section", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      expect(text()).not.toContain("Technical details");
+      expect(text()).not.toContain("Pipeline");
+      expect(text()).not.toContain("Raw data");
+    });
+
+    it("hides a section with no data", async () => {
+      await render({ source: makeSource({ marketing: {}, analysis: {} }), analysisSchema: null });
+      expect(section("audience")).toBeNull();
+      expect(section("creative")).toBeNull();
+      expect(section("performance")).toBeNull();
+      expect(text()).not.toContain("Reusable creative principles");
+      expect(text()).not.toContain("Topic-specific");
+    });
+  });
+
+  it("shows Source Performance with total views, dated counters, available rates, and no score", async () => {
+    await render({
+      source: makeSource({ performance: { views: 12000, likes: 600, comments: 0, shareRate: 0.0125, likeRate: 0.05, commentRate: 0, shares: 150 } }),
+      analysisSchema: null,
+    });
+    const section = document.querySelector("[aria-labelledby='performance']");
+    expect(section).not.toBeNull();
+    const performance = section!.textContent ?? "";
+    expect(performance).toContain("Total views12,000");
+    expect(performance).toContain("Likes600");
+    expect(performance).toContain("Comments0");
+    expect(performance).toContain("5% rate");
+    expect(performance).toContain("1.25% rate");
+    expect(performance).toContain("0% rate");
+    expect(performance).toContain("SavesUnknown");
+    expect(performance).not.toContain("Engagement rate");
+    expect(section?.querySelector("time")?.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15)));
+    expect(section?.querySelectorAll("svg")).toHaveLength(5);
+  });
+
+  it("keeps rates above 100 %, shows unknown views as unavailable, and hides empty Performance", async () => {
+    await render({ source: makeSource({ performance: { views: 10, likes: 30, comments: 0, shares: 0, saves: 0, engagementRate: 3, likeRate: 3 } }), analysisSchema: null });
+    const performance = document.querySelector("[aria-labelledby='performance']");
+    expect(performance?.textContent).toContain("Engagement rate300%");
+    expect(performance?.textContent).toContain("Total views10");
+    await render({ source: makeSource({ performance: {} }), analysisSchema: null });
+    expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
+    await render({ source: makeSource({ performance: { likes: 1 } }), analysisSchema: null });
+    expect(document.querySelector("[aria-labelledby='performance']")?.textContent).toContain("Total viewsUnknown");
+    await render({ source: makeSource(), analysisSchema: null });
+    expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
   });
 
   it("shows the Source processing failure reason", async () => {
@@ -97,79 +243,25 @@ describe("SourceDetailContent", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("The publication is private or deleted.");
   });
 
-  it("renders scoring only when OpenGroow computed some", async () => {
-    await render({ source: makeSource(), analysisSchema: null });
-    expect(text()).not.toContain("Scoring");
-    await render({ source: makeSource({ scoring: { engagementScore: 0.82 } }), analysisSchema: null });
-    expect(text()).toContain("Scoring details");
-    expect(text()).toContain("Engagement score");
-    expect(text()).toContain("0.82");
-    expect(document.querySelector("[data-testid='scoring-details']")?.hasAttribute("open")).toBe(false);
+  it("shows no score, even on a Source scored before ADR-101", async () => {
+    await render({ source: makeSource({ scoring: { productFit: 0.75, engagementScore: 0.8, replicationScore: 0.7 } }), analysisSchema: null });
+    expect(text()).not.toContain("Scor");
+    expect(text()).not.toContain("Replication");
   });
 
   it.each([
     ["processing", {}, "Ingestion"],
     ["ready", {}, "Ready"],
-    ["ready", { scoring: { productFit: 0.75 } }, "Scored"],
-  ] as const)("derives and renders the %s pipeline stage", async (status, fields, stage) => {
-    await render({ source: makeSource({ status, ...fields }), analysisSchema: null });
+  ] as const)("derives the %s pipeline stage", (status, fields, stage) => {
     expect(deriveSourcePipelineState({ status, ...fields })).toEqual({ kind: "stage", current: stage });
-    expect(document.querySelector(`[data-stage="${stage}"]`)?.getAttribute("aria-current")).toBe("step");
   });
 
   it.each([
     ["failed", {}, "Failed"],
     ["unavailable", {}, "Unavailable"],
     ["ready", { excluded: true }, "Excluded"],
-  ] as const)("renders %s as a terminal pipeline state", async (status, fields, label) => {
-    await render({ source: makeSource({ status, ...fields }), analysisSchema: null });
+  ] as const)("derives %s as a terminal pipeline state", (status, fields, label) => {
     expect(deriveSourcePipelineState({ status, ...fields })).toEqual({ kind: "terminal", label });
-    expect(document.querySelector("[data-testid='source-pipeline-terminal']")?.textContent).toContain(label);
-    expect(document.querySelector("[data-stage]")).toBeNull();
-  });
-
-  it("keeps all six numeric scores collapsed below the pipeline", async () => {
-    await render({
-      source: makeSource({
-        scoring: {
-          productFit: 0.75,
-          replicability: 0.5,
-          creativeStrength: 0.25,
-          rawEngagementScore: 12,
-          engagementScore: 0.8,
-          replicationScore: 0.7,
-        },
-      }),
-      analysisSchema: null,
-    });
-    const details = document.querySelector("[data-testid='scoring-details']") as HTMLDetailsElement;
-    expect(details.open).toBe(false);
-    for (const label of ["Product fit", "Replicability", "Creative strength", "Raw engagement score", "Engagement score", "Replication score"]) {
-      expect(details.textContent).toContain(label);
-    }
-  });
-
-  it("shows a collapsed Raw section only when the Source carries a raw capture", async () => {
-    await render({ source: makeSource(), analysisSchema: null });
-    expect(text()).not.toContain("Raw");
-    expect(document.querySelector("details")).toBeNull();
-
-    await render({ source: makeSource({ raw: '{"html":"<b>hi</b>"}' }), analysisSchema: null });
-    const details = document.querySelector("details");
-    expect(details).not.toBeNull();
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toContain("Raw");
-    expect(details?.querySelector("pre")?.textContent).toBe('{"html":"<b>hi</b>"}');
-  });
-
-  it("links to the producing Run only when provenance exists, and never shows the SourceJob id", async () => {
-    await render({ source: makeSource(), analysisSchema: null, workspaceKey: "ws-1" });
-    expect(document.querySelector("[data-testid='source-run-link']")).toBeNull();
-
-    await render({ source: makeSource({ runId: "run-1", sourceJobId: "job-1" }), analysisSchema: null, workspaceKey: "ws-1" });
-    const link = document.querySelector("[data-testid='source-run-link']");
-    expect(link?.getAttribute("href")).toBe("/projects/instance-1/agents/%40opengroow%2Fseo/logs?runId=run-1");
-    expect(text()).not.toContain("job-1");
   });
 
   it("labels analysis fields from schema titles, falling back to humanized keys", async () => {
@@ -180,7 +272,7 @@ describe("SourceDetailContent", () => {
         properties: { search_volume: { type: "integer", title: "Monthly searches" } },
       },
     });
-    expect(text()).toContain("Source analysis");
+    expect(text()).toContain("Additional source analysis");
     expect(text()).toContain("Monthly searches");
     expect(text()).toContain("900");
     expect(text()).toContain("Monthly trend");
@@ -233,13 +325,14 @@ describe("SourceDetailContent", () => {
   it("shows the processing status and a retry control only for failed", async () => {
     const retryButton = () => Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Retry");
     for (const [status, label, hasRetry] of [
-      ["processing", "Ingestion", false],
-      ["ready", "Ready", false],
+      ["processing", "Processing", false],
+      ["ready", null, false],
       ["failed", "Failed", true],
       ["unavailable", "Unavailable", false],
     ] as const) {
       await render({ source: makeSource({ status }), analysisSchema: null });
-      expect(text()).toContain(label);
+      if (label) expect(text()).toContain(label);
+      else expect(text()).not.toContain("Ready");
       expect(retryButton() !== undefined).toBe(hasRetry);
     }
   });
@@ -277,47 +370,170 @@ describe("SourceDetailContent", () => {
     });
   });
 
-  describe("header", () => {
-    it("shows the platform, status and score like the Sources list", async () => {
+  describe("creative features", () => {
+    it("lays the key facts out as tiles, then format, text position and visual style", async () => {
       await render({
-        source: makeSource({ sourceId: "instagram-reel", family: "social-video", analysis: { creativeFeatures: { mediaType: "video" } }, scoring: { replicationScore: 0.92 } }),
+        source: makeSource({
+          analysis: {
+            creativeFeatures: {
+              duration: 16.518667,
+              mediaStructure: "0 cuts, single continuous shot",
+              mediaType: "video",
+              facecam: false,
+              hasTextOverlay: true,
+              textStrategy: { persistence: "changing", position: "top-left" },
+              format: "animated split-screen comparison",
+              visualStyle: ["illustrated", "candid"],
+            },
+          },
+        }),
+        analysisSchema: null,
+      });
+      const panel = document.querySelector("[data-testid='creative-features']")!;
+      const tiles = Array.from(panel.querySelectorAll("dl > div")).map((tile) => tile.textContent);
+      expect(tiles).toEqual(expect.arrayContaining(["Duration16.5s", "Cuts0Single continuous shot", "Media typeVideo", "FacecamNo", "Text overlayYes", "Text persistenceChanging"]));
+      expect(panel.textContent).toContain("Animated split-screen comparison");
+      expect(panel.textContent).toContain("Text positionTop-left");
+      expect(Array.from(panel.querySelectorAll("li")).map((item) => item.textContent)).toEqual(["Illustrated", "Candid"]);
+    });
+  });
+
+  describe("header", () => {
+    it("shows the platform and status like the Sources list", async () => {
+      await render({
+        source: makeSource({ sourceId: "instagram-reel", family: "social-video", analysis: { creativeFeatures: { mediaType: "video" } } }),
         analysisSchema: null,
         thumbnailUrl: "https://storage.example/t.jpg",
       });
       // The same badge as the Sources list: the platform logo and a media icon, the words as a tooltip.
       const badge = document.querySelector("[title='Instagram Reel']")!;
-      // It sits right after the status pill, in the same row.
-      expect(badge.previousElementSibling?.textContent).toBe("Ready");
+      expect(badge.previousElementSibling).toBeNull();
       expect(badge.querySelector("img")!.getAttribute("src")).toBe(INSTAGRAM_ICON);
       expect(badge.querySelectorAll("svg")).toHaveLength(1);
       expect(badge.querySelector(".sr-only")!.textContent).toBe("Instagram Reel");
       expect(text()).not.toContain("Social Video"); // the family is not shown
-      expect(text()).toContain("Ready");
-      expect(document.querySelector("[data-testid='source-score']")?.textContent).toContain("Score 92");
+      expect(text()).not.toContain("Ready");
       expect(document.querySelector("img[src='https://storage.example/t.jpg']")).not.toBeNull();
     });
 
-    it("shows nothing where the score would be when the Source is not scored, and asks for a missing thumbnail", async () => {
+    it("asks for a missing thumbnail", async () => {
       await render({ source: makeSource(), analysisSchema: null, thumbnailUrl: null });
-      expect(document.querySelector("[data-testid='source-score']")).toBeNull();
-      expect(document.querySelector("[data-testid='not-scored-hint']")).toBeNull();
       expect(requestThumbnailsMock).toHaveBeenCalledWith({ instanceId: "instance-1", sourceIds: ["src-1"] });
     });
 
     it("links the origin to the original post", async () => {
       await render({ source: makeSource({ origin: "https://www.instagram.com/reel/abc/" }), analysisSchema: null });
-      const link = Array.from(document.querySelectorAll("a")).find((a) => a.getAttribute("href") === "https://www.instagram.com/reel/abc/");
-      expect(link?.getAttribute("target")).toBe("_blank");
-      expect(link?.className).not.toContain("text-primary"); // underline on hover, no blue
-      expect(link?.textContent).toBe("Link"); // the URL itself is the tooltip
-      expect(link?.querySelector("svg")).toBeNull(); // no external-link icon
-      expect(link?.getAttribute("title")).toBe("https://www.instagram.com/reel/abc/");
+      const imageLink = document.querySelector<HTMLAnchorElement>("[data-testid='source-thumbnail-link']");
+      expect(imageLink?.getAttribute("href")).toBe("https://www.instagram.com/reel/abc/");
+      expect(imageLink?.getAttribute("target")).toBe("_blank");
+      expect(imageLink?.getAttribute("rel")).toContain("noreferrer");
+      const originalLink = Array.from(document.querySelectorAll("a")).find((a) => a.textContent === "Original post");
+      expect(originalLink?.getAttribute("title")).toBe("https://www.instagram.com/reel/abc/");
     });
   });
 
-  it("explains a retried Source waits for the next run of the Agent's job", async () => {
+  describe("correcting the marketing representation", () => {
+    const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label='${label}']`);
+    const click = async (element: HTMLElement | null) => {
+      await act(async () => {
+        element!.click();
+      });
+    };
+    async function type(value: string, label = "Summary") {
+      const textarea = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label='${label}']`)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    async function waitForAutosave() {
+      await act(async () => new Promise((resolve) => window.setTimeout(resolve, 550)));
+    }
+    const save = () => click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Save")!);
+
+    it("autosaves a corrected prose field when all fields in the section are editable", async () => {
+      correctMock.mockResolvedValue(undefined);
+      await render({ source: makeSource(), analysisSchema: null });
+      await click(button("Edit Audience and messaging"));
+      expect(document.querySelector("textarea")!.value).toBe("running shoes trend");
+      await type("  What the post really says ");
+      await waitForAutosave();
+      expect(correctMock).toHaveBeenCalledWith({ sourceId: "src-1", field: "summary", value: "What the post really says" });
+      await click(button("Finish editing Audience and messaging"));
+      expect(document.querySelector("textarea")).toBeNull();
+    });
+
+    it("autosaves list edits one item per line, and removes an emptied field", async () => {
+      correctMock.mockResolvedValue(undefined);
+      await render({ source: makeSource(), analysisSchema: null });
+      await click(button("Edit Audience and messaging"));
+      expect(document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Topics']")!.value).toBe("running\nshoes");
+      await type("running\n\n trail  \n", "Topics");
+      await waitForAutosave();
+      expect(correctMock).toHaveBeenLastCalledWith({ sourceId: "src-1", field: "topics", value: ["running", "trail"] });
+
+      await type("   ", "Topics");
+      await waitForAutosave();
+      expect(correctMock).toHaveBeenLastCalledWith({ sourceId: "src-1", field: "topics", value: undefined });
+      await click(button("Finish editing Audience and messaging"));
+    });
+
+    it("says why a correction is refused and keeps the edit open", async () => {
+      correctMock.mockRejectedValue(new ConvexError("A Source must keep at least one marketing field"));
+      await render({ source: makeSource({ marketing: { summary: "only one" } }), analysisSchema: null });
+      await click(button("Edit Source summary"));
+      await type("");
+      await waitForAutosave();
+      expect(document.querySelector("[role='alert']")?.textContent).toBe("A Source must keep at least one marketing field");
+      expect(document.querySelector("textarea")).not.toBeNull();
+    });
+
+    it("edits the Performance Hypothesis like any other field", async () => {
+      correctMock.mockResolvedValue(undefined);
+      await render({ source: makeSource({ marketing: { performanceHypothesis: "A strong hook" } }), analysisSchema: null });
+      await click(button("Edit Creative intelligence"));
+      await type("A question in the first second", "Performance hypothesis");
+      await waitForAutosave();
+      expect(correctMock).toHaveBeenCalledWith({ sourceId: "src-1", field: "performanceHypothesis", value: "A question in the first second" });
+    });
+
+    it("adds a missing Performance Hypothesis even when the creative section is empty", async () => {
+      correctMock.mockResolvedValue(undefined);
+      await render({ source: makeSource({ marketing: { summary: "A useful example" }, analysis: {} }), analysisSchema: null });
+      expect(section("creative")).toBeNull();
+      await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Add marketing field")!);
+      const select = document.querySelector<HTMLSelectElement>("[role='dialog'] select")!;
+      expect(Array.from(select.options).some((option) => option.value === "summary")).toBe(false);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "performanceHypothesis");
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(document.querySelector("textarea")?.value).toBe("");
+      await type("A question in the first second", "Performance hypothesis");
+      await save();
+      expect(correctMock).toHaveBeenCalledWith({ sourceId: "src-1", field: "performanceHypothesis", value: "A question in the first second" });
+    });
+
+    it("finishes editing without saving when no field changed", async () => {
+      await render({ source: makeSource(), analysisSchema: null });
+      await click(button("Edit Audience and messaging"));
+      await click(button("Finish editing Audience and messaging"));
+      expect(document.querySelector("textarea")).toBeNull();
+      expect(correctMock).not.toHaveBeenCalled();
+    });
+
+    it("offers no edit of the collected facts or of the Source analysis", async () => {
+      await render({
+        source: makeSource({ analysis: { accountHandle: "example", caption: "A caption", hook: "An opening" }, performance: { views: 10 } }),
+        analysisSchema: null,
+      });
+      const labels = Array.from(document.querySelectorAll("button[aria-label^='Edit ']")).map((b) => b.getAttribute("aria-label"));
+      expect(labels).toEqual(["Edit Audience and messaging"]);
+    });
+  });
+
+  it("explains that a retried Source waits for the next run of the Agent's job", async () => {
     await render({ source: makeSource({ status: "processing", retryRequested: true }), analysisSchema: null });
-    expect(text()).toContain("Ingestion");
     expect(text()).toContain("next run");
     await render({ source: makeSource({ status: "processing" }), analysisSchema: null });
     expect(text()).not.toContain("next run");

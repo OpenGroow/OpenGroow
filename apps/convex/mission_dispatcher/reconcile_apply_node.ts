@@ -9,7 +9,6 @@ export type ReconcileRun = {
   templateId: string;
   parent: RunParent;
   sourceIngestion?: boolean;
-  sourceScoring?: boolean;
   strategicReview?: boolean;
   contentPlanning?: boolean;
   recipeGeneration?: boolean;

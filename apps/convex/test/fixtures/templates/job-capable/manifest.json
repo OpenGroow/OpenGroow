@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "id": "job-capable",
   "name": "Job-capable fixture",
-  "description": "A fixture that explicitly declares all generic Jobs.",
+  "description": "A fixture that declares generic Jobs, and still the retired source_scoring (ADR-101), which creates no Job.",
   "category": "demo",
   "mcpServers": [],
   "sources": [
@@ -26,6 +26,10 @@
     {
       "type": "source_scoring",
       "agentsMd": "jobs/source-scoring.md"
+    },
+    {
+      "type": "source_enrichment",
+      "agentsMd": "jobs/source-enrichment.md"
     }
   ]
 }

@@ -5,6 +5,7 @@ import schema from "../schema";
 import { generateAgentToken } from "../internal_mcp/agent_token";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
+import { api } from "../_generated/api";
 
 // ADR-087 (ticket #190): the Internal MCP's Creative Family tools, locked to the running Recipe Generation.
 
@@ -23,6 +24,7 @@ const modules = {
   "../internal_mcp/server.ts": () => import("../internal_mcp/server.js"),
   "../internal_mcp/http.ts": () => import("../internal_mcp/http.js"),
   "../instances.ts": () => import("../instances.js"),
+  "../sources.ts": () => import("../sources.js"),
 };
 
 const PROJECT_A = "project-a";
@@ -133,8 +135,20 @@ describe("list_generation_sources", () => {
     await source(PROJECT_A, "not given");
     await give(runId, [keep, processing, excluded]);
     const out = await call(token, "list_generation_sources");
-    expect(out.sources).toEqual([expect.objectContaining({ sourceId: keep, label: "keep", replicationScore: 0.7 })]);
+    expect(out.sources).toEqual([expect.objectContaining({ sourceId: keep, label: "keep" })]);
+    expect(out.sources[0]).not.toHaveProperty("replicationScore");
     expect(JSON.stringify(out)).not.toContain("hook of keep");
+  });
+
+  it("carries each given Source's Performance as data", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    const measured = await source(PROJECT_A, "measured");
+    await t.run((ctx) => ctx.db.patch(measured, { performance: { views: 40, shares: 2, shareRate: 0.05 } }));
+    const unmeasured = await source(PROJECT_A, "unmeasured");
+    await give(runId, [measured, unmeasured]);
+    const out = await call(token, "list_generation_sources");
+    expect(out.sources.find((s: { label: string }) => s.label === "measured").performance).toEqual({ views: 40, shares: 2, shareRate: 0.05 });
+    expect(out.sources.find((s: { label: string }) => s.label === "unmeasured")).not.toHaveProperty("performance");
   });
 
   it("is empty for a generation started from an idea alone", async () => {
@@ -143,7 +157,7 @@ describe("list_generation_sources", () => {
     expect((await call(token, "list_generation_sources")).sources).toEqual([]);
   });
 
-  it("sorts recent by default or by score, filters, and paginates with a cursor", async () => {
+  it("serves the newest first, ignores the retired score arguments, and paginates with a cursor", async () => {
     const { token, runId } = await seed(PROJECT_A);
     const given = [
       await source(PROJECT_A, "old-best", { capturedAt: 1000, replicationScore: 0.9 }),
@@ -153,8 +167,8 @@ describe("list_generation_sources", () => {
     await give(runId, given);
     const labels = (o: { sources: { label: string }[] }) => o.sources.map((s) => s.label);
     expect(labels(await call(token, "list_generation_sources"))).toEqual(["new-worst", "mid", "old-best"]);
-    expect(labels(await call(token, "list_generation_sources", { sort: "score" }))).toEqual(["old-best", "mid", "new-worst"]);
-    expect(labels(await call(token, "list_generation_sources", { minReplicationScore: 0.5 }))).toEqual(["mid", "old-best"]);
+    // An Agent installed before ADR-101 may still send them: they change nothing.
+    expect(labels(await call(token, "list_generation_sources", { sort: "score", minReplicationScore: 0.5 }))).toEqual(["new-worst", "mid", "old-best"]);
     const first = await call(token, "list_generation_sources", { limit: 2 });
     expect(labels(first)).toEqual(["new-worst", "mid"]);
     expect(first.nextCursor).toBeTypeOf("string");
@@ -179,7 +193,17 @@ describe("get_source", () => {
     const id = await source(PROJECT_A, "full", { replicationScore: 0.8 });
     await give(runId, [id]);
     const out = await call(token, "get_source", { sourceId: id });
-    expect(out).toMatchObject({ sourceId: id, label: "full", analysis: { hook: "hook of full" }, scoring: { replicationScore: 0.8 }, marketing: { summary: "about full" } });
+    expect(out).toMatchObject({ sourceId: id, label: "full", analysis: { hook: "hook of full" }, marketing: { summary: "about full" } });
+    expect(out).not.toHaveProperty("scoring");
+  });
+
+  it("returns the marketing representation the owner corrected (ADR-101)", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    const id = await source(PROJECT_A, "corrected");
+    await t.run((ctx) => ctx.db.patch(id, { ownerId: "test|owner" }));
+    await t.withIdentity({ tokenIdentifier: "test|owner" }).mutation(api.sources.correctMarketing, { sourceId: id, field: "topics", value: ["Letters"] });
+    await give(runId, [id]);
+    expect((await call(token, "get_source", { sourceId: id })).marketing).toEqual({ summary: "about corrected", topics: ["letters"] });
   });
 
   it("refuses a Source that was not given, not ready, excluded, or of another Project, with a readable reason", async () => {

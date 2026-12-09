@@ -208,7 +208,7 @@ function ObjectFields({
         const child = value[key];
         const label = labelFor(key, childSchema);
         return (
-          <div key={key} className="grid gap-1">
+          <div key={key} className="grid gap-2">
             {isRecord(child) ? (
               <Collapsible title={label}>
                 <ObjectFields value={child} schema={childSchema} root={root} nested />

@@ -12,7 +12,7 @@ const modules = {
   "../jobs.ts": () => import("../jobs.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
+  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs.js"),
 };
 
 const INSTANCE = "instance-jobs";
@@ -63,15 +63,16 @@ async function rows(t: ReturnType<typeof convexTest>) {
 }
 
 describe("generic Jobs", () => {
-  it("provisions one stable Job per explicit capability with the default recurrence", async () => {
+  it("provisions one stable Job per capability with a runner, and none for the retired source_scoring", async () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);
     await activate(t);
 
     expect(await rows(t)).toMatchObject([
       { type: "source_ingestion", state: "active", unit: "daily", hour: 6, minute: 0, timezone: "UTC", config: {}, runtime: {} },
-      { type: "source_scoring", state: "active", unit: "daily", hour: 6, minute: 0, timezone: "UTC", config: {}, runtime: {} },
+      { type: "source_enrichment", state: "active", unit: "daily", hour: 6, minute: 0, timezone: "UTC" },
     ]);
+    expect((await rows(t)).map((job) => job.type)).not.toContain("source_scoring");
   });
 
   it("makes activation idempotent and does not implicitly resume a paused Job", async () => {
@@ -93,7 +94,7 @@ describe("generic Jobs", () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);
     await activate(t);
-    const job = (await rows(t)).find((row) => row.type === "source_scoring")!;
+    const job = (await rows(t)).find((row) => row.type === "source_enrichment")!;
 
     await t.withIdentity(OWNER).mutation(api.jobs.setFrequency, {
       jobId: job._id,
@@ -107,7 +108,7 @@ describe("generic Jobs", () => {
     expect(result).toEqual({ status: "queued" });
     expect(await t.withIdentity(OWNER).query(api.jobs.listByInstance, { instanceId: INSTANCE })).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: "source_scoring", unit: "weekly", dayOfWeek: 2, hour: 8, minute: 30, timezone: "Europe/Paris", state: "active" }),
+        expect.objectContaining({ type: "source_enrichment", unit: "weekly", dayOfWeek: 2, hour: 8, minute: 30, timezone: "Europe/Paris", state: "active" }),
       ]),
     );
     expect(await t.run((ctx) => ctx.db.get(job._id))).toMatchObject({ state: "active", runtime: { runNowRestorePaused: false } });
@@ -142,10 +143,10 @@ describe("generic Jobs", () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);
     await activate(t);
-    const scoring = (await rows(t)).find((row) => row.type === "source_scoring")!;
+    const enrichment = (await rows(t)).find((row) => row.type === "source_enrichment")!;
     await t.run(async (ctx) => {
       const runId = await ctx.db.insert("runs", {
-        jobId: scoring._id,
+        jobId: enrichment._id,
         ownerId: OWNER.subject,
         instanceId: INSTANCE,
         templateId: TEMPLATE,
@@ -155,13 +156,13 @@ describe("generic Jobs", () => {
         createdAt: NOW,
         updatedAt: NOW,
       });
-      await ctx.db.patch(scoring._id, { runtime: { inFlightRunId: runId }, latestRunId: runId });
+      await ctx.db.patch(enrichment._id, { runtime: { inFlightRunId: runId }, latestRunId: runId });
     });
 
     const result = await t.withIdentity(OWNER).query(api.jobs.listByInstance, { instanceId: INSTANCE });
     expect(result).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "source_ingestion", label: "Social source ingestion", running: false, workspaceKey: "workspace-jobs" }),
-      expect.objectContaining({ type: "source_scoring", label: "Source scoring", running: true, workspaceKey: "workspace-jobs" }),
+      expect.objectContaining({ type: "source_enrichment", label: "Source enrichment", running: true, workspaceKey: "workspace-jobs" }),
     ]));
     expect(JSON.stringify(result)).not.toContain("hidden-session-key");
   });
@@ -175,7 +176,7 @@ describe("generic Jobs", () => {
     await t.run(async (ctx) => {
       for (const job of jobRows) {
         await ctx.db.patch(job._id, {
-          updatedAt: job.type === "source_ingestion" ? NOW + 3 : job.type === "source_scoring" ? NOW + 1 : NOW + 2,
+          updatedAt: job.type === "source_ingestion" ? NOW + 3 : job.type === "source_enrichment" ? NOW + 1 : NOW + 2,
         });
       }
     });
@@ -183,7 +184,7 @@ describe("generic Jobs", () => {
     const result = await t.withIdentity(OWNER).query(api.jobs.listByInstance, { instanceId: INSTANCE });
     expect(result.map((job) => job.type)).toEqual([
       "source_ingestion",
-      "source_scoring",
+      "source_enrichment",
     ]);
   });
 

@@ -115,20 +115,156 @@ describe("sources.listByInstance", () => {
     expect(third.isDone).toBe(true);
   });
 
-  it("filters by family in the index, keeping ownership scoping", async () => {
+});
+
+/** Every page of `listByInstance` from the first, two rows at a time. */
+async function allPages(t: ReturnType<typeof convexTest>, args: Record<string, unknown>, paginationOpts: Record<string, unknown> = {}) {
+  const pages: string[][] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const result: { page: Array<{ origin: string }>; isDone: boolean; continueCursor: string } = await t.withIdentity(OWNER).query(api.sources.listByInstance, {
+      instanceId: INSTANCE_ID,
+      ...args,
+      paginationOpts: { numItems: 2, cursor, ...paginationOpts },
+    } as never);
+    pages.push(result.page.map((r) => r.origin));
+    if (result.isDone) return pages;
+    cursor = result.continueCursor;
+  }
+}
+
+describe("sources.listByInstance sorts (ADR-102)", () => {
+  it.each([
+    ["views", "views"],
+    ["engagementRate", "engagementRate"],
+    ["shareRate", "shareRate"],
+    ["saveRate", "saveRate"],
+  ] as const)("orders by %s, highest first, beyond the first page, missing values last", async (sort, key) => {
     const t = convexTest(schema, modules);
     await seed(t, [
-      { origin: "kw1", family: "search" },
-      { origin: "reel1", family: "social-video" },
-      { origin: "kw2", family: "search" },
-      { origin: "theirs", family: "search", ownerId: STRANGER.subject },
+      { origin: "mid", performance: { [key]: 5 } },
+      { origin: "none", performance: {} },
+      { origin: "top", performance: { [key]: 30 } },
+      { origin: "unprojected" },
+      { origin: "low", performance: { [key]: 0 } },
     ]);
-    const result = await t.withIdentity(OWNER).query(api.sources.listByInstance, {
-      instanceId: INSTANCE_ID,
-      family: "search",
-      paginationOpts: FIRST_PAGE,
+    const pages = await allPages(t, { sort });
+    expect(pages.flat().slice(0, 3)).toEqual(["top", "mid", "low"]);
+    expect(new Set(pages.flat().slice(3))).toEqual(new Set(["none", "unprojected"]));
+    expect(pages[0]).toHaveLength(2);
+  });
+
+  it.each(["collected", "views", "engagementRate", "shareRate", "saveRate"] as const)("applies the status, Source type and Agent filters across pages when sorted by %s", async (sort) => {
+    const t = convexTest(schema, modules);
+    const match = { status: "failed", sourceId: "instagram-reel", templateId: "@opengroow/social" };
+    const value = (n: number) => ({ performance: { [sort === "collected" ? "views" : sort]: n } });
+    await seed(t, [
+      { ...match, origin: "m1", ...value(10) },
+      { ...match, status: "ready", origin: "wrong-status", ...value(99) },
+      { ...match, sourceId: "tiktok-post", origin: "wrong-type", ...value(98) },
+      { ...match, templateId: "@opengroow/seo", origin: "wrong-agent", ...value(97) },
+      { ...match, origin: "m2", ...value(30) },
+      { ...match, ownerId: STRANGER.subject, origin: "theirs", ...value(96) },
+      { ...match, origin: "m3", ...value(20) },
+    ]);
+    const origins = (await allPages(t, { sort, ...match })).flat();
+    expect(origins).toEqual(sort === "collected" ? ["m3", "m2", "m1"] : ["m2", "m3", "m1"]);
+  });
+
+  it("returns short and empty pages before the end when a filter skips most rows, and isDone only at the end", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [
+      { origin: "match-old", status: "failed" },
+      ...Array.from({ length: 6 }, (_, i) => ({ origin: `ready-${i}` })),
+      { origin: "match-new", status: "failed" },
+    ]);
+    const pages = await allPages(t, { status: "failed" }, { maximumRowsRead: 3 });
+    expect(pages.flat()).toEqual(["match-new", "match-old"]);
+    expect(pages.slice(0, -1).some((page) => page.length === 0)).toBe(true);
+  });
+
+  it("serves no raw capture in a page", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [{ raw: "x", rawData: "y" }]);
+    const [row] = (await t.withIdentity(OWNER).query(api.sources.listByInstance, { instanceId: INSTANCE_ID, paginationOpts: FIRST_PAGE })).page;
+    expect(row).not.toHaveProperty("raw");
+    expect(row).not.toHaveProperty("rawData");
+    expect(row).toHaveProperty("thumbnailUrl", null);
+  });
+
+  it("orders by collection date by default", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [{ origin: "old", performance: { views: 100 } }, { origin: "new", performance: { views: 1 } }]);
+    expect((await allPages(t, {})).flat()).toEqual(["new", "old"]);
+  });
+});
+
+describe("sources.listByInstance summary search (ADR-102)", () => {
+  it("finds matching summaries across several pages, with the status, Source type and Agent filters, for the owner only", async () => {
+    const t = convexTest(schema, modules);
+    const match = { status: "failed", sourceId: "instagram-reel", templateId: "@opengroow/social" };
+    const about = (summary: string) => ({ marketing: { summary } });
+    await seed(t, [
+      { ...match, origin: "m1", ...about("A pricing teardown for founders") },
+      { ...match, origin: "other-topic", ...about("A morning routine") },
+      { ...match, status: "ready", origin: "wrong-status", ...about("pricing") },
+      { ...match, sourceId: "tiktok-post", origin: "wrong-type", ...about("pricing") },
+      { ...match, templateId: "@opengroow/seo", origin: "wrong-agent", ...about("pricing") },
+      { ...match, ownerId: STRANGER.subject, origin: "theirs", ...about("pricing") },
+      { ...match, origin: "m2", ...about("Pricing pages that convert") },
+      { ...match, origin: "m3", ...about("Why pricing anchors work") },
+    ]);
+    const pages = await allPages(t, { search: "pricing", sort: "views", ...match });
+    expect(pages.length).toBeGreaterThan(1);
+    expect(new Set(pages.flat())).toEqual(new Set(["m1", "m2", "m3"]));
+  });
+
+  it("caps a search page even when the client requests a larger page", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, Array.from({ length: 10 }, (_, index) => ({ origin: String(index), marketing: { summary: "Pricing" } })));
+    const args = { instanceId: INSTANCE_ID, search: "pricing" };
+    const q = t.withIdentity(OWNER);
+    const first = await q.query(api.sources.listByInstance, { ...args, paginationOpts: FIRST_PAGE });
+    expect(first.page).toHaveLength(4);
+    expect(first.isDone).toBe(false);
+    const second = await q.query(api.sources.listByInstance, { ...args, paginationOpts: { ...FIRST_PAGE, cursor: first.continueCursor } });
+    expect(second.page).toHaveLength(4);
+    expect(new Set([...first.page, ...second.page].map((row) => row._id)).size).toBe(8);
+    const requestedRange = await q.query(api.sources.listByInstance, {
+      ...args, paginationOpts: { ...FIRST_PAGE, endCursor: second.continueCursor },
     });
-    expect(result.page.map((r) => r.origin)).toEqual(["kw2", "kw1"]);
+    expect(requestedRange.page).toHaveLength(4);
+  });
+
+  it("lists in the chosen sort when the search is blank", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [{ origin: "old" }, { origin: "new" }]);
+    expect((await allPages(t, { search: "  " })).flat()).toEqual(["new", "old"]);
+  });
+});
+
+describe("sources.filterOptions", () => {
+  it("lists historical Agent and Source type identifiers once, scoped to the owner", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [
+      {},
+      { templateId: "retired-agent", sourceId: "retired-type" },
+      { templateId: "retired-agent", sourceId: "retired-type" },
+      { templateId: "other-owner", sourceId: "other-type", ownerId: STRANGER.subject },
+      { templateId: "other-project", sourceId: "outside-type", instanceId: "other-instance" },
+    ]);
+    const q = t.withIdentity(OWNER);
+    const options = { instanceId: INSTANCE_ID, field: "templateId" as const };
+    const first = await q.query(api.sources.filterOptions, { ...options, paginationOpts: { cursor: null, numItems: 1 } });
+    expect(first.page).toEqual(["retired-agent"]);
+    expect(first.isDone).toBe(false);
+    const second = await q.query(api.sources.filterOptions, { ...options, paginationOpts: { ...FIRST_PAGE, cursor: first.continueCursor } });
+    expect(second.page).toEqual([TEMPLATE_ID]);
+    expect(second.isDone).toBe(true);
+    const sourceTypes = await q.query(api.sources.filterOptions, { ...options, field: "sourceId", paginationOpts: FIRST_PAGE });
+    expect(sourceTypes.page).toEqual(["keyword", "retired-type"]);
+    const stranger = await t.withIdentity(STRANGER).query(api.sources.filterOptions, { ...options, paginationOpts: FIRST_PAGE });
+    expect(stranger.page).toEqual([]);
   });
 });
 

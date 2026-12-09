@@ -19,7 +19,6 @@ const modules = {
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
 };
 
 const INSTANCE = "instance-cp-dispatch";

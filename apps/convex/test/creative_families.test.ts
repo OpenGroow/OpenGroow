@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
+import type { FunctionArgs } from "convex/server";
 import { api } from "../_generated/api";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
@@ -177,6 +178,49 @@ describe("creativeFamilies.listSources", () => {
     expect(result.page[0]).toHaveProperty("thumbnailUrl", null);
   });
 
+  it("offers the sorts and filters of All Sources within the family, across pages", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstances(t);
+    const f = await family(t);
+    const other = await family(t);
+    await source(t, { creativeFamilyId: f, origin: "mid", performance: { shareRate: 0.2 } });
+    await source(t, { creativeFamilyId: f, origin: "unknown", performance: {} });
+    await source(t, { creativeFamilyId: other, origin: "elsewhere", performance: { shareRate: 0.9 } });
+    await source(t, { origin: "unclassified", performance: { shareRate: 0.8 } });
+    await source(t, { creativeFamilyId: f, origin: "top", performance: { shareRate: 0.5 } });
+    await source(t, { creativeFamilyId: f, origin: "failed", status: "failed", performance: { shareRate: 0.7 } });
+    const origins: string[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const result: { page: Array<{ origin: string }>; isDone: boolean; continueCursor: string } = await t.withIdentity(OWNER).query(api.creative_families.listSources, {
+        instanceId: INSTANCE_ID,
+        familyId: f,
+        sort: "shareRate",
+        status: "ready",
+        paginationOpts: { numItems: 1, cursor },
+      });
+      origins.push(...result.page.map((s) => s.origin));
+      if (result.isDone) break;
+      cursor = result.continueCursor;
+    }
+    expect(origins).toEqual(["top", "mid", "unknown"]);
+  });
+
+  it("searches the summaries of the family's Sources only", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstances(t);
+    const f = await family(t);
+    const other = await family(t);
+    await source(t, { creativeFamilyId: f, origin: "match", marketing: { summary: "Pricing anchors" } });
+    await source(t, { creativeFamilyId: f, origin: "off-topic", marketing: { summary: "Morning routine" } });
+    await source(t, { creativeFamilyId: other, origin: "elsewhere", marketing: { summary: "Pricing pages" } });
+    await source(t, { origin: "unclassified", marketing: { summary: "Pricing teardown" } });
+    const result = await t
+      .withIdentity(OWNER)
+      .query(api.creative_families.listSources, { instanceId: INSTANCE_ID, familyId: f, search: "pricing", paginationOpts: FIRST_PAGE });
+    expect(result.page.map((s) => s.origin)).toEqual(["match"]);
+  });
+
   it("is empty for a stranger and for a family of another Instance", async () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);
@@ -221,6 +265,20 @@ describe("creativeFamilies.listUnclassified", () => {
     expect(seen).toEqual(["u4", "u3", "u2", "u1", "u0"]);
   });
 
+  it("takes the sorts and filters of All Sources, and the summary search", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstances(t);
+    const f = await family(t);
+    await source(t, { origin: "mid", performance: { saveRate: 0.2 }, marketing: { summary: "Pricing anchors" } });
+    await source(t, { origin: "classified", creativeFamilyId: f, performance: { saveRate: 0.9 }, marketing: { summary: "Pricing pages" } });
+    await source(t, { origin: "failed", status: "failed", performance: { saveRate: 0.8 }, marketing: { summary: "Morning light" } });
+    await source(t, { origin: "top", performance: { saveRate: 0.5 }, marketing: { summary: "Morning routine" } });
+    const list = (args: Omit<FunctionArgs<typeof api.creative_families.listUnclassified>, "instanceId" | "paginationOpts">) =>
+      t.withIdentity(OWNER).query(api.creative_families.listUnclassified, { instanceId: INSTANCE_ID, ...args, paginationOpts: FIRST_PAGE });
+    expect((await list({ sort: "saveRate", status: "ready" })).page.map((s: { origin: string }) => s.origin)).toEqual(["top", "mid"]);
+    expect((await list({ search: "pricing" })).page.map((s: { origin: string }) => s.origin)).toEqual(["mid"]);
+  });
+
   it("is empty for a stranger", async () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);
@@ -236,12 +294,12 @@ describe("creativeFamilies.stats", () => {
   const stats = (t: T, identity: typeof OWNER, familyId: unknown) =>
     t.withIdentity(identity).query(api.creative_families.stats, { instanceId: INSTANCE_ID, familyId: familyId as never });
 
-  it("computes median and maximum over the Sources that have views only", async () => {
+  it("computes median and maximum over the Source Performance of the Sources that have views only", async () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);
     const f = await family(t);
-    for (const analysis of [{ viewCount: 100 }, { viewCount: 300 }, { viewCount: 200 }, { viewCount: 400 }, {}, { likeCount: 9 }]) {
-      await source(t, { creativeFamilyId: f, analysis });
+    for (const performance of [{ views: 100 }, { views: 300 }, { views: 200 }, { views: 400 }, {}, { likes: 9 }]) {
+      await source(t, { creativeFamilyId: f, analysis: { viewCount: 1 }, performance });
     }
     expect(await stats(t, OWNER, f)).toEqual({
       sourceCount: 6, withViewsCount: 4, medianViews: 250, maxViews: 400, truncated: false,
@@ -262,7 +320,7 @@ describe("creativeFamilies.stats", () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);
     const f = await family(t);
-    await source(t, { creativeFamilyId: f, analysis: { viewCount: 0 } });
+    await source(t, { creativeFamilyId: f, performance: { views: 0 } });
     expect(await stats(t, OWNER, f)).toMatchObject({ withViewsCount: 1, medianViews: 0, maxViews: 0 });
   });
 
@@ -275,7 +333,7 @@ describe("creativeFamilies.stats", () => {
         await ctx.db.insert("sources", {
           instanceId: INSTANCE_ID, ownerId: OWNER.subject, templateId: TEMPLATE_ID, sourceId: "keyword", label: "K",
           family: "search", status: "ready", origin: `o${i}`, capturedAt: 1, createdAt: i, marketing: {},
-          analysis: { viewCount: 1 }, creativeFamilyId: f,
+          analysis: { viewCount: 1 }, performance: { views: 1 }, creativeFamilyId: f,
         } as never);
       }
     });

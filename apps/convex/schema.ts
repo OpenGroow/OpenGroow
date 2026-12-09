@@ -25,6 +25,7 @@ import { artifactV, runResultV } from "./run_result.js";
 import { indexingOutcomeV } from "./indexing.js";
 import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import { sourceMarketingV, sourceStatusV } from "./source_schema.js";
+import { sourcePerformanceV } from "./source_performance.js";
 import { sourceJobOutcomeV, sourceJobStateV } from "./validators.js";
 
 // Job/provisioning metadata produced by the remote control-plane
@@ -302,6 +303,8 @@ export default defineSchema({
     ackedAt: v.optional(v.number()),
     createdAt: v.number(),
     deferred: v.optional(v.boolean()),
+    // A dispatch attempt already in progress may report a result after cancellation.
+    cancelled: v.optional(v.boolean()),
   })
     .index("by_instance_status", ["instanceId", "status"])
     // Coalescing reads only the *dispatchable* queue (deferred === false), so
@@ -872,7 +875,7 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_run_created", ["runId", "createdAt"]),
   // A named, reusable creative pattern for an Instance (issue #486), curated
-  // by the user (ADR-082): scoring no longer creates or assigns families.
+  // by the user (ADR-082).
   // `sources.creativeFamilyId` is the only link to its Sources.
   creativeFamilies: defineTable({
     instanceId: v.string(),
@@ -1013,8 +1016,7 @@ export default defineSchema({
   // from the writing Agent.
   // `marketing` and `status` are derived from the single zod definition in
   // `source_schema.ts`; `analysis` is validated against the Template's
-  // declared JSON Schema before insertion. No scoring fields yet: OpenGroow
-  // computes them, never an Agent.
+  // declared JSON Schema before insertion.
   sources: defineTable({
     instanceId: v.string(),
     // Only known at write time (from the signing key's registry entry).
@@ -1030,11 +1032,15 @@ export default defineSchema({
     capturedAt: v.number(),
     createdAt: v.number(),
     marketing: sourceMarketingV,
+    // The marketing fields the user corrected (ADR-101): edited in place, and left out of every later Enrichment.
+    correctedMarketingFields: v.optional(v.array(v.string())),
     // Optional verbatim capture, <= 64 KB (enforced at the route).
     raw: v.optional(v.string()),
     analysis: v.any(),
-    // Computed by OpenGroow, never written by an Agent. Retained for validating
-    // pre-#601 rows while generic Job reconciliation owns active scoring.
+    // Source Performance (ADR-102): derived from `analysis` by `sourcePerformanceOf` whenever `analysis` is written,
+    // never by an Agent. Absent only on rows written before it existed, until `backfillSourcePerformance` has run.
+    performance: v.optional(sourcePerformanceV),
+    // Legacy values accepted until migrations:runAll has cleared them on every deployment (ADR-101).
     scoring: v.optional(v.record(v.string(), v.number())),
     // Migration-only claim from the retired score Mission path.
     scoreMissionId: v.optional(v.id("missions")),
@@ -1060,12 +1066,7 @@ export default defineSchema({
     // regardless of the cursor; cleared when that batch succeeds.
     retryRequested: v.optional(v.boolean()),
     // ─── Legacy Observation columns (issue #535) ─────────────────────────
-    // Present on rows migrated from the former `observations` table (and on the fields
-    // the scoring/selection/production pipeline still writes). Flagged legacy:
-    // they stay on the row, with the same meaning as before, until ADR-051's
-    // later lift-out. The numeric rubric/engagement scores live in `scoring`
-    // (`productFit`, `replicability`, `creativeStrength`, `rawEngagementScore`,
-    // `engagementScore`, `replicationScore`).
+    // Fields retained for rows migrated from the former `observations` table (ADR-051).
     //
     // The id of the (since removed) `observations` row this Source was
     // migrated from. Kept only so existing rows keep validating; nothing reads it.
@@ -1117,14 +1118,25 @@ export default defineSchema({
       "creativeFamilyId",
       "createdAt",
     ])
+    .index("by_instanceId_ownerId_sourceId", ["instanceId", "ownerId", "sourceId"])
+    .index("by_instanceId_ownerId_templateId", ["instanceId", "ownerId", "templateId"])
+    // The four performance sorts of the Sources page, descending (ADR-102); a Source without the value sorts last.
+    .index("by_instanceId_ownerId_performance_views", ["instanceId", "ownerId", "performance.views"])
+    .index("by_instanceId_ownerId_performance_engagementRate", ["instanceId", "ownerId", "performance.engagementRate"])
+    .index("by_instanceId_ownerId_performance_shareRate", ["instanceId", "ownerId", "performance.shareRate"])
+    .index("by_instanceId_ownerId_performance_saveRate", ["instanceId", "ownerId", "performance.saveRate"])
+    // The summary search of the Sources and Creative Family pages, with the filters of `source_exploration.ts` (ADR-102).
+    .searchIndex("search_marketing_summary", {
+      searchField: "marketing.summary",
+      filterFields: ["instanceId", "ownerId", "status", "sourceId", "templateId", "creativeFamilyId"],
+    })
     .index("by_instance_template_retry", ["instanceId", "templateId", "retryRequested"])
     // A Source already written from the same report entry (same post, same
     // capture): a batch re-read after a failed execution does not add it again.
     .index("by_instance_template_origin_capturedAt", ["instanceId", "templateId", "origin", "capturedAt"])
     // The Sources of an Agent still waiting on their enrichment (`processing`).
     .index("by_instance_template_status_type", ["instanceId", "templateId", "status", "sourceId"])
-    // The daily scoring job's "ready, within the lookback window" read (#487,
-    // #535): the `capturedAt` bound is applied inside the index scan.
+    // Source outcome windows for the Marketing Loop (ADR-097).
     .index("by_instance_status_analyzedAt", ["instanceId", "status", "analyzedAt"])
     .index("by_instance_status_analysisFailedAt", ["instanceId", "status", "analysisFailedAt"])
     .index("by_instance_status_capturedAt", ["instanceId", "status", "capturedAt"])

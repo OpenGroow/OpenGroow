@@ -1,8 +1,8 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
-import { usePaginatedQuery, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/opengroow/page-header";
@@ -10,16 +10,16 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatSourceDate } from "@/src/components/source-status-pill";
-import { useAssignSource, type ClassifiableSource } from "@/src/components/creative-family-source-actions";
+import { useAssignSource } from "@/src/components/creative-family-source-actions";
 import { isActiveFamily, sourceTitle } from "@/src/lib/creative-library";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
+import { isFiltered, SourceExplorationControls, SourceViews, type SourceExploration } from "@/src/components/source-exploration";
+import { useExploredSources } from "@/src/hooks/use-explored-sources";
 
-// Sources that belong to no Creative Family, each with a family picker (ADR-082).
+// Sources that belong to no Creative Family, each with a family picker (ADR-082), with the sorts and filters of All
+// Sources (ADR-102).
 
 const PAGE_SIZE = 25;
-
-type FamilyOption = { _id: string; name: string; status: "active" | "archived" };
-type UnclassifiedSource = ClassifiableSource & { createdAt: number };
 
 type Props = { params: Promise<{ instanceId: string }> };
 
@@ -29,12 +29,13 @@ export function CreativeUnclassifiedPage({ params }: Props) {
 }
 
 export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string }) {
-  const families = useQuery(api.creative_families.list, { instanceId }) as FamilyOption[] | undefined;
-  const { results, status, loadMore } = usePaginatedQuery(
+  const families = useQuery(api.creative_families.list, { instanceId });
+  const [exploration, setExploration] = useState<SourceExploration>({});
+  const { results, loading, hasMore, loadingMore, loadMore } = useExploredSources(
     api.creative_families.listUnclassified,
-    { instanceId },
-    { initialNumItems: PAGE_SIZE },
-  ) as { results: UnclassifiedSource[]; status: string; loadMore: (numItems: number) => void };
+    { instanceId, ...exploration },
+    PAGE_SIZE,
+  );
   const { assign, error } = useAssignSource(instanceId);
   const platformFor = useSourcePlatforms(instanceId);
   useThumbnailRequests(instanceId, results);
@@ -53,10 +54,13 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
         <PageHeader title="Unclassified Sources" description="Sources that belong to no Creative Family yet." />
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
-      {status === "LoadingFirstPage" ? (
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:justify-end">
+        <SourceExplorationControls instanceId={instanceId} value={exploration} onChange={setExploration} className="h-11 sm:w-44" />
+      </div>
+      {loading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : results.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No unclassified Sources.</p>
+        <p className="text-sm text-muted-foreground">{isFiltered(exploration) ? "No Sources match these filters." : "No unclassified Sources."}</p>
       ) : (
         <ul className="grid gap-3">
           {results.map((source) => (
@@ -73,6 +77,7 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
                     </Link>
                     <div className="flex flex-wrap items-center gap-3">
                       <FormatBadge source={source} platform={platformFor(source)} />
+                      <SourceViews performance={source.performance} sort={exploration.search ? undefined : exploration.sort} />
                       <span className="text-sm text-muted-foreground tabular-nums">{formatSourceDate(source.createdAt)}</span>
                     </div>
                   </div>
@@ -99,8 +104,8 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
           ))}
         </ul>
       )}
-      {status === "CanLoadMore" ? (
-        <Button type="button" variant="outline" className="w-fit justify-self-end" onClick={() => loadMore(PAGE_SIZE)}>
+      {hasMore ? (
+        <Button type="button" variant="outline" className="w-fit justify-self-end" disabled={loadingMore} onClick={loadMore}>
           Load more
         </Button>
       ) : null}

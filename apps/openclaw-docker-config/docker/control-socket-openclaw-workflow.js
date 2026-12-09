@@ -92,6 +92,7 @@ function createOpenClawWorkflow(options = {}) {
   const log = options.log ?? (() => {});
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const cwd = options.cwd ?? process.cwd();
+  const retiredSessions = new Set();
   const scheduleGatewayContainerRestart =
     options.scheduleGatewayContainerRestart ??
     (() => setTimeout(() => process.kill(1, "SIGTERM"), 100));
@@ -309,6 +310,10 @@ function createOpenClawWorkflow(options = {}) {
       };
     }
 
+    if (agentSessionId && retiredSessions.has(agentSessionId)) {
+      return { status: 409, body: { ok: false, error: "This OpenClaw session was retired." } };
+    }
+
     let result;
     try {
       result = binary === "clawhub"
@@ -384,6 +389,8 @@ function createOpenClawWorkflow(options = {}) {
     // still alive, so report `ok: false` — cancelMission then throws instead
     // of marking the Run/Mission cancelled, keeping Stop retryable rather
     // than falsely confirming a kill that may not have happened.
+    // A retired session can have a dispatch already relayed but still preparing its workspace.
+    if (body.preventStart === true) retiredSessions.add(sessionId);
     const exitCode = await killAgentSession(sessionId);
     if (exitCode !== 0 && exitCode !== 1) {
       return {

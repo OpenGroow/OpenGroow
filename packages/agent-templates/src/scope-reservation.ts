@@ -1,7 +1,7 @@
 import { OFFICIAL_SCOPE } from "./official-scope";
 
-// What feeds and ranks a Project's Sources. Every other Job type is open to any Template (ADR-095, ADR-098).
-const RESERVED_JOB_TYPES: readonly string[] = ["source_ingestion", "source_scoring"];
+// What feeds a Project's Sources. Every other Job type is open to any Template (ADR-095, ADR-098).
+const RESERVED_JOB_TYPES: readonly string[] = ["source_ingestion"];
 
 /** Mirrors `templateOriginV` (apps/convex/validators.ts); the origin is never caller-chosen. */
 export type InstallOrigin = "local_folder" | "linked_folder" | "git" | "hub";

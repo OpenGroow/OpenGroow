@@ -24,17 +24,15 @@ const STRATEGIC_REVIEW_DEFAULT_FREQUENCY: Frequency = { unit: "weekly", dayOfWee
 
 const JOB_DISPLAY_ORDER: Record<string, number> = {
   source_ingestion: 0,
-  source_scoring: 1,
-  strategic_review: 2,
-  content_planning: 3,
-  source_enrichment: 4,
+  strategic_review: 1,
+  content_planning: 2,
+  source_enrichment: 3,
 };
 
 // The tick that runs each Job type. A Job type absent from here has no runner: the sync creates no Job for it, even
-// when an installed Template version still declares it (ADR-089: `source_routing`).
+// when an installed Template version still declares it (ADR-089: `source_routing`, ADR-101: `source_scoring`).
 const JOB_RUNNERS = {
   source_ingestion: internal.source_jobs.tick,
-  source_scoring: internal.score_jobs.tick,
   source_enrichment: internal.source_enrichment_jobs.tick,
   [STRATEGIC_REVIEW_JOB_TYPE]: internal.strategic_review_jobs.tick,
   [CONTENT_PLANNING_JOB_TYPE]: internal.content_planning_jobs.tick,
@@ -68,7 +66,6 @@ const IN_FLIGHT_RUN_STATUSES: ReadonlySet<Doc<"runs">["status"]> = new Set([
 function jobLabel(type: Doc<"jobs">["type"]): string {
   switch (type) {
     case "source_ingestion": return "Social source ingestion";
-    case "source_scoring": return "Source scoring";
     case "source_enrichment": return "Source enrichment";
     case "strategic_review": return "Strategic review";
     case "content_planning": return "Content planning";
