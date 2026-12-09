@@ -92,6 +92,35 @@ describe("SourceDetailContent", () => {
     expect(chips).toEqual(["running", "shoes"]);
   });
 
+  it("shows the Source Performance: counts, the available rates as percentages, the Observed date, and that it is no score", async () => {
+    await render({
+      source: makeSource({ performance: { views: 12000, likes: 600, comments: 0, shareRate: 0.0125, likeRate: 0.05, commentRate: 0, shares: 150 } }),
+      analysisSchema: null,
+    });
+    const section = document.querySelector("[aria-labelledby='performance']");
+    expect(section).not.toBeNull();
+    const performance = section!.textContent ?? "";
+    expect(performance).toContain("Views12,000");
+    expect(performance).toContain("Likes600");
+    expect(performance).toContain("Comments0");
+    expect(performance).toContain("Like Rate5%");
+    expect(performance).toContain("Share Rate1.25%");
+    expect(performance).toContain("Comment Rate0%");
+    expect(performance).not.toContain("Saves");
+    expect(performance).not.toContain("Engagement Rate");
+    expect(performance).toContain(`Observed on ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15))}`);
+    expect(performance).toMatch(/observations, not a .*score/i);
+  });
+
+  it("keeps a rate above 100 %, and shows no Performance section without collected counts", async () => {
+    await render({ source: makeSource({ performance: { views: 10, likes: 30, comments: 0, shares: 0, saves: 0, engagementRate: 3, likeRate: 3 } }), analysisSchema: null });
+    expect(document.querySelector("[aria-labelledby='performance']")?.textContent).toContain("Engagement Rate300%");
+    await render({ source: makeSource({ performance: {} }), analysisSchema: null });
+    expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
+    await render({ source: makeSource(), analysisSchema: null });
+    expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
+  });
+
   it("shows the Source processing failure reason", async () => {
     await render({ source: makeSource({ status: "failed", ingestionError: "The publication is private or deleted." }), analysisSchema: null });
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("The publication is private or deleted.");

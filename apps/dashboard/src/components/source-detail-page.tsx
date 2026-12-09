@@ -17,6 +17,7 @@ import { SOURCE_PIPELINE_STAGES, deriveSourcePipelineState, type SourcePipelineS
 import { formatSourceDate, SourceStatusPill } from "@/src/components/source-status-pill";
 import { Card } from "@/components/ui/card";
 import { isWebUrl } from "@/src/lib/web-url";
+import { formatCount, formatRate, performanceCounts, performanceRates, type SourcePerformance } from "@/src/lib/source-performance";
 
 export { deriveSourcePipelineState } from "@/src/lib/source-pipeline";
 
@@ -138,6 +139,8 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 
       <SourcePipelineStepper state={pipeline} />
 
+      <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
+
       <Section id="teaches" title="What this teaches">
         <SchemaFields value={marketing} />
       </Section>
@@ -217,6 +220,30 @@ function SourcePipelineStepper({ state }: { state: SourcePipelineState }) {
         </ol>
       )}
     </Card>
+  );
+}
+
+/** The collected counts and the rates OpenGroow derived (ADR-102); not shown when nothing was collected. */
+function PerformanceSection({ performance, capturedAt }: { performance: SourcePerformance | undefined; capturedAt: number }) {
+  const figures = [
+    ...performanceCounts(performance).flatMap(({ label, value }) => (value === null ? [] : [{ label, value: formatCount(value) }])),
+    ...performanceRates(performance).map(({ label, value }) => ({ label, value: formatRate(value) })),
+  ];
+  if (figures.length === 0) return null;
+  return (
+    <Section id="performance" title="Performance">
+      <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
+        {figures.map(({ label, value }) => (
+          <div key={label} className="grid">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="m-0 text-foreground tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="m-0 text-sm text-muted-foreground">
+        Observed on {formatSourceDate(capturedAt)}. These are observations, not a quality score.
+      </p>
+    </Section>
   );
 }
 

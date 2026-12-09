@@ -23,6 +23,7 @@ import { latestVersion } from "./production_recipe_reads.js";
 import { RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import { provisionCurrentTemplate } from "./bundled_recipes";
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
+import { sourcePerformanceOf } from "./source_performance.js";
 
 export const migrations = new Migrations(components.migrations, { schema });
 
@@ -531,6 +532,20 @@ export const chooseLoopJobs = migrations.define({
   },
 });
 
+/**
+ * ADR-102: writes the Source Performance of every Source, derived from its analysis as every write of `analysis` now
+ * does. A Source whose stored performance is already the derived one is left as it is. Idempotent.
+ */
+export const backfillSourcePerformance = migrations.define({
+  table: "sources",
+  migrateOne: async (ctx, source) => {
+    const performance = sourcePerformanceOf(source.analysis);
+    const canonical = (value: object | undefined) => (value === undefined ? undefined : JSON.stringify(Object.entries(value).sort()));
+    if (canonical(source.performance) === canonical(performance)) return;
+    await ctx.db.patch(source._id, { performance });
+  },
+});
+
 const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.deleteEnrichObservationsMissions,
   internal.migrations.cleanEnrichObservationsSchedules,
@@ -560,6 +575,7 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.retireRecipeScheduleState,
   internal.migrations.clearRetiredRecipeSchemaCache,
   internal.migrations.chooseLoopJobs,
+  internal.migrations.backfillSourcePerformance,
 ];
 
 // `migrations.runSerially` (mutation-only) just schedules batches to run

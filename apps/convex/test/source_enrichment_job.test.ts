@@ -225,6 +225,21 @@ describe("the source_enrichment Job", () => {
     expect(await pendingRuns(t)).toHaveLength(0);
   });
 
+  it("keeps a stored count whatever the analysis returns, fills a missing one, and derives Source Performance", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Counts1"));
+    await t.run((ctx) => ctx.db.patch(sourceId, { analysis: { viewCount: 1000, likeCount: 0 } }));
+    const first = await handOff(t);
+    await endAnalysis(t, first.runId, { kind: "completed", output: { transcript: "A useful transcript" } });
+    await write(t, REEL("Counts1"), {
+      analysis: { postUrl: REEL("Counts1"), viewCount: 5, likeCount: 70, commentCount: 10 },
+    });
+
+    const source = await sourceOf(t, sourceId);
+    expect(source.analysis).toMatchObject({ viewCount: 1000, likeCount: 0, commentCount: 10 });
+    expect(source.performance).toEqual({ views: 1000, likes: 0, comments: 10, likeRate: 0, commentRate: 0.01 });
+  });
+
   it("analyses one publication at a time and chains until none is waiting", async () => {
     const t = await harness();
     const first = await add(t, REEL("Chain1"));

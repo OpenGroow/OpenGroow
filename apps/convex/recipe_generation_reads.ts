@@ -63,6 +63,7 @@ export async function listGenerationSources(ctx: Pick<QueryCtx, "db">, scope: Sc
         ...(replicationScore !== undefined ? { replicationScore } : {}),
         ...(Object.keys(subScores).length ? { scores: subScores } : {}),
         ...(s.marketing?.summary ? { summary: s.marketing.summary } : {}),
+        ...(s.performance ? { performance: s.performance } : {}),
       };
     }),
     total: kept.length,

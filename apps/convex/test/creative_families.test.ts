@@ -236,12 +236,12 @@ describe("creativeFamilies.stats", () => {
   const stats = (t: T, identity: typeof OWNER, familyId: unknown) =>
     t.withIdentity(identity).query(api.creative_families.stats, { instanceId: INSTANCE_ID, familyId: familyId as never });
 
-  it("computes median and maximum over the Sources that have views only", async () => {
+  it("computes median and maximum over the Source Performance of the Sources that have views only", async () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);
     const f = await family(t);
-    for (const analysis of [{ viewCount: 100 }, { viewCount: 300 }, { viewCount: 200 }, { viewCount: 400 }, {}, { likeCount: 9 }]) {
-      await source(t, { creativeFamilyId: f, analysis });
+    for (const performance of [{ views: 100 }, { views: 300 }, { views: 200 }, { views: 400 }, {}, { likes: 9 }]) {
+      await source(t, { creativeFamilyId: f, analysis: { viewCount: 1 }, performance });
     }
     expect(await stats(t, OWNER, f)).toEqual({
       sourceCount: 6, withViewsCount: 4, medianViews: 250, maxViews: 400, truncated: false,
@@ -262,7 +262,7 @@ describe("creativeFamilies.stats", () => {
     const t = convexTest(schema, modules);
     await seedInstances(t);
     const f = await family(t);
-    await source(t, { creativeFamilyId: f, analysis: { viewCount: 0 } });
+    await source(t, { creativeFamilyId: f, performance: { views: 0 } });
     expect(await stats(t, OWNER, f)).toMatchObject({ withViewsCount: 1, medianViews: 0, maxViews: 0 });
   });
 
@@ -275,7 +275,7 @@ describe("creativeFamilies.stats", () => {
         await ctx.db.insert("sources", {
           instanceId: INSTANCE_ID, ownerId: OWNER.subject, templateId: TEMPLATE_ID, sourceId: "keyword", label: "K",
           family: "search", status: "ready", origin: `o${i}`, capturedAt: 1, createdAt: i, marketing: {},
-          analysis: { viewCount: 1 }, creativeFamilyId: f,
+          analysis: { viewCount: 1 }, performance: { views: 1 }, creativeFamilyId: f,
         } as never);
       }
     });

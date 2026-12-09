@@ -8,7 +8,7 @@ import type { Doc } from "./_generated/dataModel.js";
 
 type Source = Doc<"sources">;
 
-function analysisRecord(source: Source): Record<string, unknown> {
+function analysisRecord(source: Pick<Source, "analysis">): Record<string, unknown> {
   const analysis: unknown = source.analysis;
   return typeof analysis === "object" && analysis !== null && !Array.isArray(analysis)
     ? (analysis as Record<string, unknown>)
@@ -27,7 +27,7 @@ function count(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
-export function engagementCountsOf(source: Source): EngagementCounts {
+export function engagementCountsOf(source: Pick<Source, "analysis">): EngagementCounts {
   const analysis = analysisRecord(source);
   return {
     viewCount: count(analysis.viewCount),

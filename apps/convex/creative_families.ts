@@ -3,7 +3,6 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { engagementCountsOf } from "./sources_social.js";
 
 // Read side of the Creative Library (ADR-082): a Creative Family is a list the
 // user curates, and its `description` states the mechanic its Sources share.
@@ -154,7 +153,7 @@ function medianOf(sorted: number[]): number {
 /**
  * A family's statistics, computed at read time (nothing is stored) over its
  * newest Sources, at most STATS_SOURCE_CAP, with a flag when it was cut short.
- * Median and maximum cover only the Sources with views; a missing metric is
+ * Median and maximum cover only the Sources with views in their Source Performance; a missing metric is
  * unknown (`null`), never zero. Null for a stranger or a family of another Instance.
  */
 export const stats = query({
@@ -166,7 +165,7 @@ export const stats = query({
     const fetched = await familySources(ctx, args.instanceId, ownerId, args.familyId).take(STATS_SOURCE_CAP + 1);
     const sources = fetched.slice(0, STATS_SOURCE_CAP);
     const views = sources
-      .map((s) => engagementCountsOf(s).viewCount)
+      .map((s) => s.performance?.views)
       .filter((n): n is number => n !== undefined)
       .sort((a, b) => a - b);
     return {
