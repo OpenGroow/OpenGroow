@@ -1,19 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { use } from "react";
+import { use, useCallback, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { AtSign, Bookmark, CalendarDays, Heart, Link2, MessageCircle, Share2 } from "lucide-react";
+import { AtSign, Bookmark, CalendarDays, Check, Heart, Link2, MessageCircle, Pencil, Share2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
-import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { SchemaFields, type JsonSchema } from "@/src/components/schema-value";
 import { AddMarketingField, hasMarketingValue, MarketingFields, type MarketingKey } from "@/src/components/source-marketing-fields";
-import { SOURCE_PIPELINE_STAGES, deriveSourcePipelineState, type SourcePipelineState } from "@/src/lib/source-pipeline";
 import { formatSourceDate, SourceStatusPill } from "@/src/components/source-status-pill";
 import { Card } from "@/components/ui/card";
 import { postUrlOf } from "@/src/lib/creative-library";
@@ -36,6 +34,18 @@ export function SourceDetailPage({ params }: Props) {
 export function SourceDetailContent({ instanceId, sourceId }: { instanceId: string; sourceId: string }) {
   const result = useQuery(api.sources.get, { sourceId: sourceId as Id<"sources"> });
   const retry = useMutation(api.sources.retry);
+  const [editingMessaging, setEditingMessaging] = useState(false);
+  const [editingCreative, setEditingCreative] = useState(false);
+  const [pendingCorrections, setPendingCorrections] = useState<Set<MarketingKey>>(() => new Set());
+  const onPendingChange = useCallback((field: MarketingKey, pending: boolean) => {
+    setPendingCorrections((current) => {
+      if (current.has(field) === pending) return current;
+      const next = new Set(current);
+      if (pending) next.add(field);
+      else next.delete(field);
+      return next;
+    });
+  }, []);
   const visual = result ? { ...result.source, thumbnailUrl: result.thumbnailUrl } : undefined;
   useThumbnailRequests(instanceId, visual ? [visual] : []);
   const platformFor = useSourcePlatforms(instanceId);
@@ -43,10 +53,9 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   if (result === undefined) return <Message>Loading…</Message>;
   if (result === null) return <Message>Source not found.</Message>;
 
-  const { source, analysisSchema, workspaceKey } = result;
+  const { source, analysisSchema } = result;
   const { marketing } = source;
   const analysis = (source.analysis ?? {}) as Record<string, unknown>;
-  const pipeline = deriveSourcePipelineState(source);
   const account = typeof analysis.accountHandle === "string" ? analysis.accountHandle : undefined;
   const caption = typeof analysis.caption === "string" ? analysis.caption : undefined;
   const messaging = MESSAGING_FIELDS.filter((field) => hasMarketingValue(marketing, field));
@@ -131,13 +140,35 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
       <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
 
       {messaging.length > 0 ? (
-        <Section id="audience" title="Audience and messaging">
-          <MarketingFields sourceId={source._id} marketing={marketing} fields={messaging} corrected={corrected} />
+        <Section
+          id="audience"
+          title="Audience and messaging"
+          action={
+            <MarketingEditButton
+              label="Audience and messaging"
+              editing={editingMessaging}
+              pending={messaging.some((field) => pendingCorrections.has(field))}
+              onClick={() => setEditingMessaging((current) => !current)}
+            />
+          }
+        >
+          <MarketingFields sourceId={source._id} marketing={marketing} fields={messaging} corrected={corrected} editing={editingMessaging} onPendingChange={onPendingChange} />
         </Section>
       ) : null}
 
       {sourceAnalysis || creativeMarketing.length > 0 ? (
-        <Section id="creative" title="Creative intelligence">
+        <Section
+          id="creative"
+          title="Creative intelligence"
+          action={creativeMarketing.length > 0 ? (
+            <MarketingEditButton
+              label="Creative intelligence"
+              editing={editingCreative}
+              pending={creativeMarketing.some((field) => pendingCorrections.has(field))}
+              onClick={() => setEditingCreative((current) => !current)}
+            />
+          ) : null}
+        >
           {sourceAnalysis ? (
             <div className="grid gap-3">
               <h3 className="m-0 text-sm font-semibold text-foreground">Source analysis</h3>
@@ -145,44 +176,11 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             </div>
           ) : null}
           {creativeMarketing.length > 0 ? (
-            <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeMarketing} corrected={corrected} />
+            <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeMarketing} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} />
           ) : null}
         </Section>
       ) : null}
 
-      <details data-section="technical" data-testid="source-technical" className="rounded-xl border border-border bg-background p-6">
-        <summary className="cursor-pointer text-base font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-          Technical details
-        </summary>
-        <div className="mt-4 grid gap-6">
-          <SourcePipelineStepper state={pipeline} />
-          {source.runId && workspaceKey ? (
-            <p className="m-0 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-              <Link
-                data-testid="source-run-link"
-                href={runLogsHref(instanceId, source.templateId, source.runId)}
-                className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                View Run
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link
-                data-testid="source-run-trace-link"
-                href={runTraceHref(instanceId, source.templateId, source.runId)}
-                className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                View trace
-              </Link>
-            </p>
-          ) : null}
-          {source.raw ? (
-            <div className="grid gap-3">
-              <h3 className="m-0 text-sm font-semibold text-foreground">Raw data</h3>
-              <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-all text-xs text-foreground">{source.raw}</pre>
-            </div>
-          ) : null}
-        </div>
-      </details>
     </div>
   );
 }
@@ -206,52 +204,6 @@ function withData(record: Record<string, unknown>, keys: string[]): Record<strin
     return value === undefined || (Array.isArray(value) && value.length === 0) ? [] : [[key, value] as const];
   });
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
-}
-
-function SourcePipelineStepper({ state }: { state: SourcePipelineState }) {
-  return (
-    <Card
-      aria-labelledby="source-pipeline"
-      className="grid gap-4 p-6"
-    >
-      <h2 id="source-pipeline" className="m-0 text-base font-semibold tracking-tight text-foreground">
-        Pipeline
-      </h2>
-      {state.kind === "terminal" ? (
-        <p
-          data-testid="source-pipeline-terminal"
-          className="m-0 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 font-semibold text-destructive"
-          role="status"
-        >
-          Terminal state: {state.label}
-        </p>
-      ) : (
-        <ol aria-label="Source pipeline stages" className="m-0 grid gap-2 p-0 sm:grid-cols-3">
-          {SOURCE_PIPELINE_STAGES.map((stage, index) => {
-            const currentIndex = SOURCE_PIPELINE_STAGES.indexOf(state.current);
-            const status = index < currentIndex ? "Complete" : index === currentIndex ? "Current" : "Upcoming";
-            return (
-              <li
-                key={stage}
-                data-stage={stage}
-                aria-current={status === "Current" ? "step" : undefined}
-                className={`grid min-h-16 gap-1 rounded-xl border px-3 py-2 text-sm ${
-                  status === "Current"
-                    ? "border-primary bg-primary/15 text-primary"
-                    : status === "Complete"
-                      ? "border-border bg-card text-foreground"
-                      : "border-border text-muted-foreground"
-                }`}
-              >
-                <span className="font-semibold">{stage}</span>
-                <span className="text-xs">{status}</span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </Card>
-  );
 }
 
 /** The collected counts and the rates OpenGroow derived (ADR-102); not shown when nothing was collected. */
@@ -317,16 +269,33 @@ function Message({ children }: { children: string }) {
   );
 }
 
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+function MarketingEditButton({ label, editing, pending, onClick }: { label: string; editing: boolean; pending: boolean; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={editing ? `Finish editing ${label}` : `Edit ${label}`}
+      aria-pressed={editing}
+      disabled={editing && pending}
+      onClick={onClick}
+    >
+      {editing ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}
+    </Button>
+  );
+}
+
+function Section({ id, title, action, children }: { id: string; title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <Card
       aria-labelledby={id}
       data-section={id}
       className="grid gap-4 p-6"
     >
-      <h2 id={id} className="m-0 text-base font-semibold tracking-tight text-foreground">
-        {title}
-      </h2>
+      <header className="flex items-center justify-between gap-4">
+        <h2 id={id} className="m-0 text-base font-semibold tracking-tight text-foreground">{title}</h2>
+        {action}
+      </header>
       {children}
     </Card>
   );

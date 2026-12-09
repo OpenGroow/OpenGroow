@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,16 +41,28 @@ export function MarketingFields({
   marketing,
   fields,
   corrected,
+  editing = false,
+  onPendingChange,
 }: {
   sourceId: Id<"sources">;
   marketing: SourceMarketing;
   fields: readonly MarketingKey[];
   corrected: readonly string[];
+  editing?: boolean;
+  onPendingChange?: (field: MarketingKey, pending: boolean) => void;
 }) {
   return (
     <dl className="m-0 grid gap-4">
       {fields.map((field) => (
-        <MarketingField key={field} sourceId={sourceId} field={field} value={marketing[field]} edited={corrected.includes(field)} />
+        <MarketingField
+          key={field}
+          sourceId={sourceId}
+          field={field}
+          value={marketing[field]}
+          edited={corrected.includes(field)}
+          editable={editing}
+          onPendingChange={onPendingChange}
+        />
       ))}
     </dl>
   );
@@ -102,12 +114,16 @@ function MarketingField({
   field,
   value,
   edited,
+  editable = false,
+  onPendingChange,
   onFinish,
 }: {
   sourceId: Id<"sources">;
   field: MarketingKey;
   value?: string | string[];
   edited?: boolean;
+  editable?: boolean;
+  onPendingChange?: (field: MarketingKey, pending: boolean) => void;
   onFinish?: () => void;
 }) {
   const correct = useMutation(api.sources.correctMarketing);
@@ -115,42 +131,86 @@ function MarketingField({
   const [draft, setDraft] = useState<string | null>(onFinish ? "" : null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const latestDraft = useRef("");
+  const currentValue = useRef(value);
+  currentValue.current = value;
+  const isAdding = Boolean(onFinish);
 
-  async function save(text: string): Promise<void> {
+  useEffect(() => {
+    if (isAdding) return;
+    if (editable) {
+      const current = currentValue.current;
+      const initial = Array.isArray(current) ? current.join("\n") : current ?? "";
+      latestDraft.current = initial;
+      setDraft(initial);
+      setDirty(false);
+      setError(null);
+    } else {
+      setDraft(null);
+      setDirty(false);
+      setError(null);
+    }
+  }, [editable, isAdding]);
+
+  useEffect(() => {
+    onPendingChange?.(field, editable && (dirty || saving || Boolean(error)));
+  }, [dirty, editable, error, field, onPendingChange, saving]);
+
+  const save = useCallback(async (text: string, autosave = false): Promise<void> => {
     const items = text.split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
     const corrected = isList ? items : text.trim();
     setSaving(true);
     try {
       await correct({ sourceId, field, value: corrected.length > 0 ? corrected : undefined });
-      setDraft(null);
       setError(null);
-      onFinish?.();
+      if (autosave) {
+        if (latestDraft.current === text) setDirty(false);
+      } else {
+        setDraft(null);
+        onFinish?.();
+      }
     } catch (refusal: unknown) {
       setError(refusalMessage(refusal, "Failed to save the correction."));
     } finally {
       setSaving(false);
     }
-  }
+  }, [correct, field, isList, onFinish, sourceId]);
+
+  useEffect(() => {
+    if (!editable || draft === null || !dirty || saving || error) return;
+    const timer = window.setTimeout(() => void save(draft, true), 500);
+    return () => window.clearTimeout(timer);
+  }, [dirty, draft, editable, error, save, saving]);
 
   return (
     <div className="grid gap-1" data-field={field}>
       <dt className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
         {label}
         {edited ? <Badge data-edited variant="outline">Edited</Badge> : null}
-        {draft === null ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Edit ${label}`}
-            onClick={() => setDraft(Array.isArray(value) ? value.join("\n") : value ?? "")}
-          >
-            <Pencil aria-hidden="true" />
-          </Button>
-        ) : null}
       </dt>
       <dd className="m-0 text-sm leading-relaxed text-foreground">
-        {draft === null ? (
+        {editable && draft !== null ? (
+          <div className="grid gap-2">
+            <Textarea
+              aria-label={label}
+              value={draft}
+              onChange={(event) => {
+                latestDraft.current = event.target.value;
+                setDraft(event.target.value);
+                setDirty(true);
+                setError(null);
+              }}
+              onBlur={() => {
+                if (dirty && !saving) void save(draft, true);
+              }}
+              disabled={saving}
+            />
+            {isList ? <p className="m-0 text-xs text-muted-foreground">One item per line.</p> : null}
+            {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
+            {saving || dirty ? <p role="status" className="m-0 text-xs text-muted-foreground">{saving ? "Saving…" : "Changes will save automatically."}</p> : null}
+          </div>
+        ) : draft === null ? (
           <SchemaValue value={value} />
         ) : (
           <form
