@@ -134,7 +134,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
             {source.status === "processing" && source.retryRequested ? <p className="m-0 text-xs text-muted-foreground">Retry requested for the next run of the Agent&apos;s job.</p> : null}
-            {transcript ? <div className="flex justify-end border-t border-border pt-3"><TranscriptDialog transcript={transcript} /></div> : null}
+            <div className="flex justify-end border-t border-border pt-3"><TranscriptDialog transcript={transcript} /></div>
           </Card>
         </aside>
 
@@ -323,7 +323,7 @@ function HighlightCard({ icon, title, value }: { icon: React.ReactNode; title: s
   );
 }
 
-function TranscriptDialog({ transcript }: { transcript: string }) {
+function TranscriptDialog({ transcript }: { transcript: string | undefined }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -340,9 +340,11 @@ function TranscriptDialog({ transcript }: { transcript: string }) {
             <X aria-hidden="true" />
           </Button>
         </DialogHeader>
-        <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border p-4 text-sm leading-6 text-foreground">
-          <p className="m-0 whitespace-pre-wrap break-words">{transcript}</p>
-        </div>
+        {transcript ? (
+          <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border p-4 text-sm leading-6 text-foreground">
+            <p className="m-0 whitespace-pre-wrap break-words">{transcript}</p>
+          </div>
+        ) : <p className="m-0 text-sm text-muted-foreground">No transcript is available for this Source.</p>}
       </DialogContent>
     </Dialog>
   );
