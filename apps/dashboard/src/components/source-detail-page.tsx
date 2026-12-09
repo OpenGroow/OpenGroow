@@ -5,7 +5,7 @@ import { use, useCallback, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { AtSign, Bookmark, CalendarDays, Check, Heart, Link2, MessageCircle, Pencil, Share2 } from "lucide-react";
+import { AtSign, CalendarDays, Check, Link2, Pencil, Sparkles, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { refusalMessage } from "@/src/lib/convex-error";
@@ -16,7 +16,7 @@ import { formatSourceDate, SourceStatusPill } from "@/src/components/source-stat
 import { Card } from "@/components/ui/card";
 import { postUrlOf } from "@/src/lib/creative-library";
 import { isWebUrl } from "@/src/lib/web-url";
-import { formatCount, formatRate, performanceCounts, performanceRates, type SourcePerformance } from "@/src/lib/source-performance";
+import { formatCount, formatRate, performanceCounts, type SourcePerformance } from "@/src/lib/source-performance";
 
 export { deriveSourcePipelineState } from "@/src/lib/source-pipeline";
 
@@ -58,10 +58,30 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   const analysis = (source.analysis ?? {}) as Record<string, unknown>;
   const account = typeof analysis.accountHandle === "string" ? analysis.accountHandle : undefined;
   const caption = typeof analysis.caption === "string" ? analysis.caption : undefined;
+  const hashtags = stringArray(analysis.hashtags);
   const messaging = MESSAGING_FIELDS.filter((field) => hasMarketingValue(marketing, field));
+  const audienceFields = messaging.filter((field) => field !== "summary");
+  const messagingEditableFields = ["summary", ...audienceFields] as MarketingKey[];
   const creativeMarketing = CREATIVE_MARKETING_FIELDS.filter((field) => hasMarketingValue(marketing, field));
+  const creativeTopFields = creativeMarketing.filter((field) => field === "performanceHypothesis");
+  const playbookGuideFields = creativeMarketing.filter((field) => field === "reproducibleElements" || field === "topicSpecificElements");
+  const playbookPatternFields = creativeMarketing.filter((field) => field === "contentPatterns");
+  const playbookFields = [...playbookGuideFields, ...playbookPatternFields];
   const corrected = source.correctedMarketingFields ?? [];
-  const sourceAnalysis = withData(analysis, Object.keys(analysis).filter((key) => !ORIGINAL_CONTENT_ANALYSIS_FIELDS.includes(key)));
+  const creativeAnalysis = withData(analysis, ["creativeMechanic", "structureType", "informationCarrier"]);
+  const narrativeAnalysis = withData(analysis, ["narrativeStructure", "pacing", "cta", "frameRefs"]);
+  const creativeFeatures = recordValue(analysis.creativeFeatures);
+  const hook = stringValue(analysis.hook);
+  const payoff = stringValue(analysis.payoff);
+  const hasCreativeCard = Boolean(creativeAnalysis || creativeTopFields.length > 0);
+  const displayedAnalysisFields = [
+    ...ORIGINAL_CONTENT_ANALYSIS_FIELDS,
+    ...PERFORMANCE_ANALYSIS_FIELDS,
+    ...CREATIVE_ANALYSIS_FIELDS,
+    ...NARRATIVE_ANALYSIS_FIELDS,
+    "creativeFeatures",
+  ];
+  const additionalAnalysis = withData(analysis, Object.keys(analysis).filter((key) => !displayedAnalysisFields.includes(key)));
 
   const original = postUrlOf(source);
   const origin = isWebUrl(original) ? original : source.origin;
@@ -75,118 +95,125 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   }
 
   return (
-    <div className="grid max-w-[920px] gap-8" data-testid="source-detail">
-      <header className="grid gap-5" data-section="original">
-        <Link
-          href={`/projects/${encodeURIComponent(instanceId)}/sources`}
-          className="w-fit text-xs font-semibold text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >
-          ← Sources
-        </Link>
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          <SourceThumbnail source={visual!} className="h-36 w-28" />
-          <div className="grid min-w-0 flex-1 gap-3">
-            <h1 className="m-0 text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">
-              {source.marketing.summary ?? source.origin}
-            </h1>
-            <div className="flex flex-wrap items-center gap-2">
+    <div className="grid max-w-[1280px] gap-4" data-testid="source-detail">
+      <Link
+        href={`/projects/${encodeURIComponent(instanceId)}/sources`}
+        className="w-fit text-xs font-semibold text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
+        ← Sources
+      </Link>
+      {source.ingestionError ? <p role="alert" className="m-0 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{source.ingestionError}</p> : null}
+      <div className="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)]">
+        <aside className="grid min-w-0 gap-4">
+          <Card data-section="original" className="grid gap-3 p-3">
+            <SourceThumbnail source={visual!} className="aspect-[3/4] w-full" />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              {account ? <span className="inline-flex min-w-0 items-center gap-1"><AtSign aria-hidden="true" className="size-3.5" /><span className="truncate">{account}</span></span> : null}
+              <span className="inline-flex items-center gap-1"><CalendarDays aria-hidden="true" className="size-3.5" />Observed {formatSourceDate(source.capturedAt)}</span>
+              <span className="inline-flex min-w-0 items-center gap-1"><Link2 aria-hidden="true" className="size-3.5" />{isWebUrl(origin) ? <a href={origin} target="_blank" rel="noreferrer" title={origin} className="hover:underline">Original post</a> : <span className="truncate">{origin}</span>}</span>
+            </div>
+            {caption ? <p className="m-0 whitespace-pre-line break-words text-sm leading-relaxed text-foreground">{caption}</p> : null}
+            {hashtags.length > 0 ? <div className="flex flex-wrap gap-1.5">{hashtags.map((tag, index) => <Badge key={`${tag}-${index}`} variant="outline">{tag.startsWith("#") ? tag : `#${tag}`}</Badge>)}</div> : null}
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
               <SourceStatusPill status={source.status} />
               <FormatBadge source={source} platform={platformFor(source)} />
-              <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
-              {source.status === "failed" ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>
-                  Retry
-                </Button>
-              ) : null}
+              {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
-            {caption ? <p className="m-0 whitespace-pre-line break-words text-sm text-foreground">{caption}</p> : null}
+            {source.status === "processing" && source.retryRequested ? <p className="m-0 text-xs text-muted-foreground">Retry requested for the next run of the Agent&apos;s job.</p> : null}
+            <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
+          </Card>
+        </aside>
+
+        <div className="grid min-w-0 gap-4">
+          <header className="flex min-w-0 items-start justify-between gap-4 border-b border-border pb-3">
+            <div className="grid min-w-0 flex-1 gap-2">
+              {editingMessaging ? (
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={messagingEditableFields.slice(0, 1)} corrected={corrected} editing onPendingChange={onPendingChange} />
+              ) : (
+                <h1 className="m-0 text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">{marketing.summary ?? source.origin}</h1>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <SourceStatusPill status={source.status} />
+                <FormatBadge source={source} platform={platformFor(source)} />
+                <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
+                {audienceFields.length === 0 && messaging.length > 0 ? (
+                <MarketingEditButton label="Source summary" editing={editingMessaging} pending={messagingEditableFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingMessaging((current) => !current)} />
+                ) : null}
+              </div>
+            </div>
+          </header>
+
+          {hook || payoff ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {hook ? <HighlightCard icon={<Zap aria-hidden="true" />} title="Hook" value={hook} /> : null}
+              {payoff ? <HighlightCard icon={<Sparkles aria-hidden="true" />} title="Payoff" value={payoff} /> : null}
+            </div>
+          ) : null}
+
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            {creativeAnalysis || creativeTopFields.length > 0 ? (
+              <Section
+                id="creative"
+                title="Creative intelligence"
+                action={creativeMarketing.length > 0 ? <MarketingEditButton label="Creative intelligence" editing={editingCreative} pending={creativeMarketing.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
+              >
+                {creativeAnalysis ? <SchemaFields value={creativeAnalysis} schema={analysisSchema as JsonSchema | null} /> : null}
+                {creativeTopFields.length > 0 ? <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeTopFields} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} /> : null}
+              </Section>
+            ) : null}
+            {audienceFields.length > 0 ? (
+              <Section
+                id="audience"
+                title="Audience and messaging"
+                action={<MarketingEditButton label="Audience and messaging" editing={editingMessaging} pending={messagingEditableFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingMessaging((current) => !current)} />}
+              >
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={audienceFields} corrected={corrected} editing={editingMessaging} onPendingChange={onPendingChange} />
+              </Section>
+            ) : null}
           </div>
+
+          {narrativeAnalysis || creativeFeatures ? (
+            <Section id="narrative" title="Narrative structure and pacing">
+              {narrativeAnalysis ? <SchemaFields value={narrativeAnalysis} schema={analysisSchema as JsonSchema | null} /> : null}
+              {creativeFeatures ? (
+                <details className="rounded-xl border border-border bg-background/60 px-4 py-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Creative features</summary>
+                  <div className="pt-3"><SchemaFields value={creativeFeatures} schema={(analysisSchema as JsonSchema | null)?.properties?.creativeFeatures} /></div>
+                </details>
+              ) : null}
+            </Section>
+          ) : null}
+
+          {playbookFields.length > 0 ? (
+            <Section
+              id="playbook"
+              title="Playbook and guardrails"
+              action={!hasCreativeCard && creativeMarketing.length > 0 ? <MarketingEditButton label="Creative intelligence" editing={editingCreative} pending={creativeMarketing.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
+            >
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={playbookGuideFields} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} />
+                <MarketingFields sourceId={source._id} marketing={marketing} fields={playbookPatternFields} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} />
+              </div>
+            </Section>
+          ) : null}
+
+          {additionalAnalysis ? (
+            <details className="rounded-xl border border-border bg-background p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Additional source analysis</summary>
+              <div className="pt-4"><SchemaFields value={additionalAnalysis} schema={analysisSchema as JsonSchema | null} /></div>
+            </details>
+          ) : null}
         </div>
-        {source.status === "processing" && source.retryRequested ? (
-          <p className="m-0 text-sm text-muted-foreground">
-            Retry requested. It is picked up at the next run of the Agent&apos;s job.
-          </p>
-        ) : null}
-        <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          {account ? (
-            <>
-              <span className="inline-flex min-w-0 items-center gap-1.5">
-                <AtSign aria-hidden="true" className="size-4 shrink-0" />
-                <span className="truncate">{account}</span>
-              </span>
-              <span aria-hidden="true">·</span>
-            </>
-          ) : null}
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarDays aria-hidden="true" className="size-4" />
-            Observed {formatSourceDate(source.capturedAt)}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            <Link2 aria-hidden="true" className="size-4 shrink-0" />
-            {isWebUrl(origin) ? (
-              <a href={origin} target="_blank" rel="noreferrer" title={origin} className="hover:underline">
-                Link
-              </a>
-            ) : (
-              <span className="truncate">{origin}</span>
-            )}
-          </span>
-        </p>
-      </header>
-
-      {source.ingestionError ? <p role="alert" className="m-0 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{source.ingestionError}</p> : null}
-
-      <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
-
-      {messaging.length > 0 ? (
-        <Section
-          id="audience"
-          title="Audience and messaging"
-          action={
-            <MarketingEditButton
-              label="Audience and messaging"
-              editing={editingMessaging}
-              pending={messaging.some((field) => pendingCorrections.has(field))}
-              onClick={() => setEditingMessaging((current) => !current)}
-            />
-          }
-        >
-          <MarketingFields sourceId={source._id} marketing={marketing} fields={messaging} corrected={corrected} editing={editingMessaging} onPendingChange={onPendingChange} />
-        </Section>
-      ) : null}
-
-      {sourceAnalysis || creativeMarketing.length > 0 ? (
-        <Section
-          id="creative"
-          title="Creative intelligence"
-          action={creativeMarketing.length > 0 ? (
-            <MarketingEditButton
-              label="Creative intelligence"
-              editing={editingCreative}
-              pending={creativeMarketing.some((field) => pendingCorrections.has(field))}
-              onClick={() => setEditingCreative((current) => !current)}
-            />
-          ) : null}
-        >
-          {sourceAnalysis ? (
-            <div className="grid gap-3">
-              <h3 className="m-0 text-sm font-semibold text-foreground">Source analysis</h3>
-              <SchemaFields value={sourceAnalysis} schema={analysisSchema as JsonSchema | null} />
-            </div>
-          ) : null}
-          {creativeMarketing.length > 0 ? (
-            <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeMarketing} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} />
-          ) : null}
-        </Section>
-      ) : null}
-
+      </div>
     </div>
   );
 }
 
 // Original content shown in the header, not again in the Source analysis.
-const ORIGINAL_CONTENT_ANALYSIS_FIELDS = ["postUrl", "accountHandle", "caption"];
+const ORIGINAL_CONTENT_ANALYSIS_FIELDS = ["postUrl", "accountHandle", "caption", "hashtags"];
+const PERFORMANCE_ANALYSIS_FIELDS = ["viewCount", "likeCount", "commentCount", "shareCount", "saveCount"];
+const CREATIVE_ANALYSIS_FIELDS = ["hook", "payoff", "creativeMechanic", "structureType", "informationCarrier"];
+const NARRATIVE_ANALYSIS_FIELDS = ["narrativeStructure", "pacing", "cta", "frameRefs"];
 
 const MESSAGING_FIELDS: MarketingKey[] = ["summary", "audiences", "problem", "intent", "emotions", "topics"];
 
@@ -206,57 +233,74 @@ function withData(record: Record<string, unknown>, keys: string[]): Record<strin
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+}
+
+function recordValue(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  return Object.keys(record).length > 0 ? record : undefined;
+}
+
 /** The collected counts and the rates OpenGroow derived (ADR-102); not shown when nothing was collected. */
 function PerformanceSection({ performance, capturedAt }: { performance: SourcePerformance | undefined; capturedAt: number }) {
   const counts = performanceCounts(performance);
   if (counts.every(({ value }) => value === null)) return null;
-  const rates = performanceRates(performance);
-  const views = performance?.views ?? null;
-  const otherCounts = [
-    { label: "Likes", value: performance?.likes ?? null, Icon: Heart },
-    { label: "Comments", value: performance?.comments ?? null, Icon: MessageCircle },
-    { label: "Shares", value: performance?.shares ?? null, Icon: Share2 },
-    { label: "Saves", value: performance?.saves ?? null, Icon: Bookmark },
+  const rows = [
+    { label: "Likes", count: performance?.likes, rate: performance?.likeRate },
+    { label: "Comments", count: performance?.comments, rate: performance?.commentRate },
+    { label: "Shares", count: performance?.shares, rate: performance?.shareRate },
+    { label: "Saves", count: performance?.saves, rate: performance?.saveRate },
   ];
   return (
-    <Card aria-labelledby="performance" data-section="performance" className="grid gap-5 p-6">
-      <header className="flex items-center justify-between gap-4">
-        <h2 id="performance" className="m-0 text-base font-semibold tracking-tight text-foreground">Performance</h2>
-        <p className="m-0 inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
-          <CalendarDays aria-hidden="true" className="size-3.5" />
-          <time dateTime={new Date(capturedAt).toISOString()}>{formatSourceDate(capturedAt)}</time>
-        </p>
-      </header>
-      <dl className="m-0 grid gap-1">
-        <dt className="text-sm text-muted-foreground">Total views</dt>
-        <dd aria-label={views === null ? "Views: Unknown" : undefined} className="m-0 text-3xl font-semibold tracking-tight text-foreground tabular-nums">
-          {views === null ? <><span aria-hidden="true">—</span><span className="sr-only">Unknown</span></> : formatCount(views)}
-        </dd>
-      </dl>
-      <div role="separator" aria-orientation="horizontal" className="h-px bg-border" />
-      <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-        {otherCounts.map(({ label, value, Icon }) => (
-          <div key={label} className="grid gap-2">
-            <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Icon aria-hidden="true" className="size-3.5" />
-              {label}
-            </dt>
-            <dd aria-label={value === null ? `${label}: Unknown` : undefined} className="m-0 text-lg font-semibold text-foreground tabular-nums">
-              {value === null ? <><span aria-hidden="true">—</span><span className="sr-only">Unknown</span></> : formatCount(value)}
+    <section aria-labelledby="performance" data-section="performance" className="grid gap-2 border-t border-border pt-3">
+      <h2 id="performance" className="sr-only">Performance</h2>
+      <div className="flex items-end justify-between gap-2 border-b border-border pb-2">
+        <div className="grid gap-0.5">
+          <span className="text-xs text-muted-foreground">Total views</span>
+          <CountValue value={performance?.views} className="text-xl font-semibold" label="Views" />
+        </div>
+        <time dateTime={new Date(capturedAt).toISOString()} className="pb-0.5 text-xs text-muted-foreground">{formatSourceDate(capturedAt)}</time>
+      </div>
+      <dl className="m-0 grid gap-1.5">
+        {rows.map(({ label, count, rate }) => (
+          <div key={label} className="flex min-w-0 items-center justify-between gap-2 text-sm">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="m-0 flex items-center gap-2 text-right tabular-nums">
+              <CountValue value={count} label={label} />
+              {rate !== undefined ? <span className="text-xs text-muted-foreground">{formatRate(rate)} rate</span> : null}
             </dd>
           </div>
         ))}
+        {performance?.engagementRate !== undefined ? (
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-1.5 text-sm">
+            <dt className="text-muted-foreground">Engagement rate</dt>
+            <dd className="m-0 font-semibold tabular-nums">{formatRate(performance.engagementRate)}</dd>
+          </div>
+        ) : null}
       </dl>
-      {rates.length > 0 ? (
-        <dl className="m-0 flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-4 text-sm">
-          {rates.map(({ label, value }) => (
-            <div key={label} className="flex gap-1.5">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="m-0 font-semibold text-foreground tabular-nums">{formatRate(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+    </section>
+  );
+}
+
+function CountValue({ value, label, className = "font-semibold" }: { value: number | undefined; label: string; className?: string }) {
+  return value === undefined ? (
+    <span aria-label={`${label}: Unknown`} className={className}><span aria-hidden="true">—</span><span className="sr-only">Unknown</span></span>
+  ) : (
+    <span className={className}>{formatCount(value)}</span>
+  );
+}
+
+function HighlightCard({ icon, title, value }: { icon: React.ReactNode; title: string; value: string }) {
+  return (
+    <Card className="grid gap-3 p-4">
+      <h2 className="m-0 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{icon}{title}</h2>
+      <p className="m-0 text-sm leading-relaxed text-foreground">{value}</p>
     </Card>
   );
 }

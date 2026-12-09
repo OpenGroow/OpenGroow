@@ -92,7 +92,7 @@ describe("SourceDetailContent", () => {
     await render({ source: makeSource(), analysisSchema: null });
     const audience = section("audience")!;
     expect(audience.textContent).toContain("Audience and messaging");
-    expect(audience.textContent).toContain("running shoes trend");
+    expect(document.querySelector("h1")?.textContent).toContain("running shoes trend");
     const chips = Array.from(audience.querySelectorAll("[data-chip]")).map((c) => c.textContent);
     expect(chips).toEqual(["running", "shoes"]);
   });
@@ -114,17 +114,29 @@ describe("SourceDetailContent", () => {
           reproducibleElements: ["question in the first second"],
           topicSpecificElements: ["the brand's shoe"],
         },
-        analysis: { postUrl: "https://www.instagram.com/reel/abc/", accountHandle: "example_runner", caption: "Five minutes, every morning.", hook: "A ringing alarm" },
+        analysis: {
+          postUrl: "https://www.instagram.com/reel/abc/",
+          accountHandle: "example_runner",
+          caption: "Five minutes, every morning.",
+          hashtags: ["#morningroutine", "running"],
+          hook: "A ringing alarm",
+          payoff: "A calmer morning",
+          creativeMechanic: "Contrast before and after",
+          structureType: "narrative",
+          informationCarrier: ["text", "visuals"],
+          narrativeStructure: "Hook, build, payoff",
+          pacing: "One beat per scene",
+        },
         raw: "transcript",
         runId: "run-1",
       });
 
-    it("renders original content, performance, audience and messaging, then creative intelligence", async () => {
+    it("lays out the original post, performance and intelligence sections", async () => {
       await render({ source: fullSource(), analysisSchema: null });
-      const order = Array.from(document.querySelectorAll("[data-testid='source-detail'] > *"))
+      const order = Array.from(document.querySelectorAll("[data-testid='source-detail'] [data-section]"))
         .map((el) => el.getAttribute("data-section"))
         .filter((name) => name !== null);
-      expect(order).toEqual(["original", "performance", "audience", "creative"]);
+      expect(order).toEqual(["original", "performance", "creative", "audience", "narrative", "playbook"]);
     });
 
     it("shows the account and the caption with the original content, not again in the analysis", async () => {
@@ -132,10 +144,11 @@ describe("SourceDetailContent", () => {
       const original = document.querySelector("[data-section='original']")!.textContent ?? "";
       expect(original).toContain("example_runner");
       expect(original).toContain("Five minutes, every morning.");
+      expect(original).toContain("#morningroutine");
       const creative = section("creative")!.textContent ?? "";
       expect(creative).not.toContain("example_runner");
       expect(creative).not.toContain("Five minutes");
-      expect(creative).toContain("A ringing alarm");
+      expect(text()).toContain("A ringing alarm");
     });
 
     it("links to the publication when the Source origin is not a URL", async () => {
@@ -148,21 +161,22 @@ describe("SourceDetailContent", () => {
     it("keeps the messaging fields out of the creative intelligence and the creative ones out of the messaging", async () => {
       await render({ source: fullSource(), analysisSchema: null });
       const audience = section("audience")!.textContent ?? "";
-      for (const value of ["a morning routine that hooks", "runners", "no time to train", "inspire", "pride", "running"]) expect(audience).toContain(value);
+      for (const value of ["runners", "no time to train", "inspire", "pride", "running"]) expect(audience).toContain(value);
+      expect(document.querySelector("h1")?.textContent).toContain("a morning routine that hooks");
       expect(audience).not.toContain("before and after");
       const creative = section("creative")!.textContent ?? "";
-      expect(creative).toContain("before and after");
+      expect(creative).toContain("Contrast before and after");
       expect(creative).not.toContain("no time to train");
     });
 
     it("labels reproducible elements as reusable creative principles and topic-specific elements as never to reuse", async () => {
       await render({ source: fullSource(), analysisSchema: null });
-      const creative = section("creative")!.textContent ?? "";
-      expect(creative).toContain("Reusable creative principles");
-      expect(creative).toContain("question in the first second");
-      expect(creative).not.toContain("Reproducible");
-      expect(creative).toMatch(/Topic-specific elements.*not be reused/);
-      expect(creative).toContain("the brand's shoe");
+      const playbook = section("playbook")!.textContent ?? "";
+      expect(playbook).toContain("Reusable creative principles");
+      expect(playbook).toContain("question in the first second");
+      expect(playbook).not.toContain("Reproducible");
+      expect(playbook).toMatch(/Topic-specific elements.*not be reused/);
+      expect(playbook).toContain("the brand's shoe");
     });
 
     it("shows the Performance Hypothesis in the creative intelligence, labelled as a hypothesis", async () => {
@@ -202,11 +216,11 @@ describe("SourceDetailContent", () => {
     expect(performance).toContain("Total views12,000");
     expect(performance).toContain("Likes600");
     expect(performance).toContain("Comments0");
-    expect(performance).toContain("Like Rate5%");
-    expect(performance).toContain("Share Rate1.25%");
-    expect(performance).toContain("Comment Rate0%");
+    expect(performance).toContain("5% rate");
+    expect(performance).toContain("1.25% rate");
+    expect(performance).toContain("0% rate");
     expect(performance).toContain("SavesUnknown");
-    expect(performance).not.toContain("Engagement Rate");
+    expect(performance).not.toContain("Engagement rate");
     expect(section?.querySelector("time")?.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15)));
     expect(section?.querySelectorAll("svg")).toHaveLength(5);
   });
@@ -214,7 +228,7 @@ describe("SourceDetailContent", () => {
   it("keeps rates above 100 %, shows unknown views as unavailable, and hides empty Performance", async () => {
     await render({ source: makeSource({ performance: { views: 10, likes: 30, comments: 0, shares: 0, saves: 0, engagementRate: 3, likeRate: 3 } }), analysisSchema: null });
     const performance = document.querySelector("[aria-labelledby='performance']");
-    expect(performance?.textContent).toContain("Engagement Rate300%");
+    expect(performance?.textContent).toContain("Engagement rate300%");
     expect(performance?.textContent).toContain("Total views10");
     await render({ source: makeSource({ performance: {} }), analysisSchema: null });
     expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
@@ -258,7 +272,7 @@ describe("SourceDetailContent", () => {
         properties: { search_volume: { type: "integer", title: "Monthly searches" } },
       },
     });
-    expect(section("creative")!.textContent).toContain("Source analysis");
+    expect(text()).toContain("Additional source analysis");
     expect(text()).toContain("Monthly searches");
     expect(text()).toContain("900");
     expect(text()).toContain("Monthly trend");
@@ -384,7 +398,7 @@ describe("SourceDetailContent", () => {
       const link = Array.from(document.querySelectorAll("a")).find((a) => a.getAttribute("href") === "https://www.instagram.com/reel/abc/");
       expect(link?.getAttribute("target")).toBe("_blank");
       expect(link?.className).not.toContain("text-primary"); // underline on hover, no blue
-      expect(link?.textContent).toBe("Link"); // the URL itself is the tooltip
+      expect(link?.textContent).toBe("Original post");
       expect(link?.querySelector("svg")).toBeNull(); // no external-link icon
       expect(link?.getAttribute("title")).toBe("https://www.instagram.com/reel/abc/");
     });
@@ -417,7 +431,7 @@ describe("SourceDetailContent", () => {
         analysisSchema: null,
       });
       expect(edited("audience")).toEqual(["summary"]);
-      expect(edited("creative")).toEqual(["contentPatterns"]);
+      expect(edited("playbook")).toEqual(["contentPatterns"]);
       expect(section("audience")!.textContent).toContain("Edited");
     });
 
@@ -451,10 +465,10 @@ describe("SourceDetailContent", () => {
     it("says why a correction is refused and keeps the edit open", async () => {
       correctMock.mockRejectedValue(new ConvexError("A Source must keep at least one marketing field"));
       await render({ source: makeSource({ marketing: { summary: "only one" } }), analysisSchema: null });
-      await click(button("Edit Audience and messaging"));
+      await click(button("Edit Source summary"));
       await type("");
       await waitForAutosave();
-      expect(section("audience")!.querySelector("[role='alert']")?.textContent).toBe("A Source must keep at least one marketing field");
+      expect(document.querySelector("[role='alert']")?.textContent).toBe("A Source must keep at least one marketing field");
       expect(document.querySelector("textarea")).not.toBeNull();
     });
 
