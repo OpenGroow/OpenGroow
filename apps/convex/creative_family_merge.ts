@@ -1,7 +1,6 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
 import { mutation } from "./_generated/server.js";
-import { isActiveFamily, requireOwnedFamily } from "./creative_families.js";
+import { isActiveFamily, requireOwnedFamily, sourcesOfFamily } from "./creative_families.js";
 import { ownerIdsFor } from "./instance_ownership.js";
 
 // Merging one Creative Family into another (ADR-082). No progress is stored:
@@ -33,22 +32,7 @@ export const merge = mutation({
       throw new Error("This family was already merged into another one");
     }
 
-    // Sources are indexed per owner, and an Instance can hold rows of several.
-    const leftToMove = async (limit: number) => {
-      const found: Doc<"sources">[] = [];
-      for (const ownerId of ownerIds) {
-        if (found.length >= limit) break;
-        found.push(
-          ...(await ctx.db
-            .query("sources")
-            .withIndex("by_instance_owner_creativeFamily_createdAt", (q) =>
-              q.eq("instanceId", args.instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", from._id),
-            )
-            .take(limit - found.length)),
-        );
-      }
-      return found;
-    };
+    const leftToMove = (limit: number) => sourcesOfFamily(ctx, args.instanceId, ownerIds, from._id, limit);
 
     const batch = await leftToMove(MERGE_BATCH);
     for (const source of batch) await ctx.db.patch(source._id, { creativeFamilyId: into._id });

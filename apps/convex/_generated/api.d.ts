@@ -58,6 +58,7 @@ import type * as content_planning_shared from "../content_planning_shared.js";
 import type * as content_plans from "../content_plans.js";
 import type * as creative_families from "../creative_families.js";
 import type * as creative_families_archive from "../creative_families_archive.js";
+import type * as creative_family_delete from "../creative_family_delete.js";
 import type * as creative_family_details from "../creative_family_details.js";
 import type * as creative_family_merge from "../creative_family_merge.js";
 import type * as creative_family_sources from "../creative_family_sources.js";
@@ -346,6 +347,7 @@ declare const fullApi: ApiFromModules<{
   content_plans: typeof content_plans;
   creative_families: typeof creative_families;
   creative_families_archive: typeof creative_families_archive;
+  creative_family_delete: typeof creative_family_delete;
   creative_family_details: typeof creative_family_details;
   creative_family_merge: typeof creative_family_merge;
   creative_family_sources: typeof creative_family_sources;

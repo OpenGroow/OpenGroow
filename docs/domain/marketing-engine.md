@@ -77,6 +77,7 @@ The creative mechanic that several of an Instance's Sources share (e.g. "fake_sm
 - **Per Instance, not predefined globally**: there is no shared, cross-Instance taxonomy. What counts as a "format" differs between Instances/brands.
 - **At most one family per Source**: the single reference `creativeFamilyId` on the Source. Families created before ADR-082, and the Sources assigned to them, are kept as they are.
 - **Descriptive**: membership depends on no performance and no score.
+- **Merged or deleted by the user**, from the Creative Library selection. Merging moves the Sources into the family kept and archives the others; deleting removes the family and leaves its Sources unclassified. No Source is ever deleted with its family.
 - **A group of Sources, nothing more**: it owns no Production Recipe and carries no performance of our own productions. What it shows is the **external popularity** of its Sources (what others published), never the **internal performance** of contents produced with a Recipe. It can be picked as a shortcut to select several Sources as inspiration for a Recipe Generation.
 - _Avoid_: letting an LLM create or fill families by itself (the earlier behaviour produced many near-duplicates), and using it for the Template-declared grouping, which is a **Source group**.
 

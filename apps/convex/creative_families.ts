@@ -52,6 +52,32 @@ export async function requireOwnedFamily(ctx: QueryCtx, instanceId: string, fami
   return family;
 }
 
+/**
+ * Up to `limit` Sources still assigned to a family, for the batched merge and
+ * delete. Sources are indexed per owner, and an Instance can hold rows of several.
+ */
+export async function sourcesOfFamily(
+  ctx: QueryCtx,
+  instanceId: string,
+  ownerIds: ReadonlySet<string>,
+  familyId: Id<"creativeFamilies">,
+  limit: number,
+): Promise<Doc<"sources">[]> {
+  const found: Doc<"sources">[] = [];
+  for (const ownerId of ownerIds) {
+    if (found.length >= limit) break;
+    found.push(
+      ...(await ctx.db
+        .query("sources")
+        .withIndex("by_instance_owner_creativeFamily_createdAt", (q) =>
+          q.eq("instanceId", instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", familyId),
+        )
+        .take(limit - found.length)),
+    );
+  }
+  return found;
+}
+
 /** The Project's families with their capped Source count and three recent Sources. */
 export const list = query({
   args: { instanceId: v.string() },

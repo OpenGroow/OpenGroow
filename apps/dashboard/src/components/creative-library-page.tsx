@@ -16,10 +16,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { SourceThumbnail, useThumbnailRequests, type VisualSource } from "@/src/components/source-visuals";
 import { NewFamilyDialog } from "@/src/components/creative-family-actions";
 import { MergeFamiliesDialog } from "@/src/components/merge-family-dialog";
+import { DeleteFamiliesDialog } from "@/src/components/delete-families-dialog";
 import { isActiveFamily, sourceCountLabel, sourceCountValue } from "@/src/lib/creative-library";
 
 // The Project's Creative Families (ADR-082): a list the user curates, each with
-// the mechanic its Sources share. Read-only here; built from the Sources page blocks.
+// the mechanic its Sources share. Selecting families merges or deletes them.
 
 type FamilyRow = {
   _id: string;
@@ -46,6 +47,7 @@ export function CreativeLibraryContent({ instanceId }: { instanceId: string }) {
   const families = useQuery(api.creative_families.list, { instanceId }) as FamilyRow[] | undefined;
   const { selecting, selected, start: startSelecting, stop: stopSelecting, toggle } = useSelection();
   const [merging, setMerging] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [creating, setCreating] = useState(false);
 
   const needle = search.trim().toLowerCase();
@@ -71,6 +73,9 @@ export function CreativeLibraryContent({ instanceId }: { instanceId: string }) {
               <>
                 <Button type="button" disabled={selectedFamilies.length < 2} onClick={() => setMerging(true)}>
                   Merge ({selectedFamilies.length})
+                </Button>
+                <Button type="button" variant="destructive" disabled={selectedFamilies.length === 0} onClick={() => setDeleting(true)}>
+                  Delete ({selectedFamilies.length})
                 </Button>
                 <Button type="button" variant="outline" onClick={stopSelecting}>
                   Cancel
@@ -138,6 +143,14 @@ export function CreativeLibraryContent({ instanceId }: { instanceId: string }) {
           instanceId={instanceId}
           families={selectedFamilies}
           onClose={() => setMerging(false)}
+          onDone={stopSelecting}
+        />
+      ) : null}
+      {deleting ? (
+        <DeleteFamiliesDialog
+          instanceId={instanceId}
+          families={selectedFamilies}
+          onClose={() => setDeleting(false)}
           onDone={stopSelecting}
         />
       ) : null}
