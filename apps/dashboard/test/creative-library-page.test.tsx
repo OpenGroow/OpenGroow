@@ -210,6 +210,18 @@ describe("CreativeLibraryContent", () => {
       expect(boxes().map((b) => b.getAttribute("aria-label"))).toEqual(["Select Alpha", "Select Beta"]);
     });
 
+    it("toggles a family by clicking anywhere on its card, which no longer links to the family", async () => {
+      await render(FAMILIES);
+      await startSelecting();
+      expect(document.body.querySelectorAll("li a[data-family-name]").length).toBe(0);
+      const toggle = () => document.body.querySelector("li [data-family-toggle]") as HTMLElement;
+      const alpha = () => boxes().find((b) => b.getAttribute("aria-label") === "Select Alpha")!;
+      await act(async () => toggle().click());
+      expect(alpha().getAttribute("aria-checked")).toBe("true");
+      await act(async () => toggle().click());
+      expect(alpha().getAttribute("aria-checked")).toBe("false");
+    });
+
     it("enables Merge from two selected families and merges the others into the one kept", async () => {
       requestThumbnailsMock.mockResolvedValue({ moved: 5, remaining: 0 });
       await render(FAMILIES);
