@@ -35,6 +35,15 @@ describe("parseContentPlanEnvelope", () => {
     expect(errors[3]).toMatch(/items\[4\].*plannedAt/);
   });
 
+  it("takes the time the Agent chose, and refuses one not written HH:MM", () => {
+    expect(parseContentPlanEnvelope(envelope({ items: [item({ plannedTime: "18:30" }), item()] }), PERIOD)).toMatchObject({
+      ok: true, value: { items: [{ plannedTime: "18:30" }, { title: "A title" }] },
+    });
+    expect(parseContentPlanEnvelope(envelope({ items: [item({ plannedTime: "6pm" })] }), PERIOD)).toMatchObject({
+      ok: false, errors: [expect.stringContaining("plannedTime")],
+    });
+  });
+
   it("enforces the size limits and the item ceiling", () => {
     const over = (n: number) => "a".repeat(n + 1);
     const errors = (raw: unknown) => (parseContentPlanEnvelope(raw, PERIOD) as { errors: string[] }).errors;

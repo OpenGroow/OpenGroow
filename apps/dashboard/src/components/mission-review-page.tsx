@@ -241,12 +241,15 @@ function ReviewActionsSection({
   status,
   actions,
   disabled = false,
+  schedules = false,
 }: {
   missionId: string;
   instanceId: string;
   status: string;
   actions: ReviewActionDescriptor[];
   disabled?: boolean;
+  /** Approving also schedules the publication (ADR-100). */
+  schedules?: boolean;
 }) {
   const router = useRouter();
   const performReviewAction = useAction(api.missions_node.performReviewAction);
@@ -279,6 +282,7 @@ function ReviewActionsSection({
   }
 
   const isLoading = activeAction !== null;
+  const label = schedules && eligibleAction.key === "approve" ? "Approve and schedule" : eligibleAction.label;
 
   return (
     <section className="grid gap-2">
@@ -324,7 +328,7 @@ function ReviewActionsSection({
           disabled={isLoading || blockedReason !== undefined}
           data-testid={`review-action-${eligibleAction.key}`}
         >
-          {isLoading ? `${eligibleAction.label}…` : eligibleAction.label}
+          {isLoading ? `${label}…` : label}
         </Button>
       </div>
     </section>
@@ -671,6 +675,11 @@ export function MissionReviewContent({
             status={mission.status}
             actions={reviewActions}
             disabled={carouselReviewBlocked}
+            schedules={
+              mission.plannedContentId !== undefined &&
+              reviewProjection.publish !== undefined &&
+              ((mission.payload as { publishAt?: number } | null)?.publishAt ?? 0) > Date.now()
+            }
           />
           {/* Reject is only available from to_validate, not after approval */}
           {rejectCapability && (

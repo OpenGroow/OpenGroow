@@ -48,8 +48,8 @@ async function missingChannels(ctx: QueryCtx, publishers: readonly ProjectPublis
   return missing;
 }
 
-const publicationsIn = (ctx: QueryCtx, instanceId: string, status: Doc<"publications">["status"]) =>
-  ctx.db.query("publications").withIndex("by_instance_and_status", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").take(PAGE);
+export const publicationsIn = (ctx: QueryCtx, instanceId: string, status: Doc<"publications">["status"], limit = PAGE) =>
+  ctx.db.query("publications").withIndex("by_instance_and_status", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").take(limit);
 
 export async function distributePhase(
   ctx: QueryCtx,
@@ -65,7 +65,7 @@ export async function distributePhase(
   const blockers = [...failed!, ...uncertain!]
     .filter((publication) => publication.updatedAt >= now - CURRENT_MS)
     .map((publication) => ({
-      message: `Publication to ${labelOf(publishers, publication.target)} ${publication.status === "failed" ? "failed" : "must be checked"}${publication.error ? `: ${publication.error}` : "."}`,
+      message: `Publication to ${labelOf(publishers, publication.target)} ${publication.status === "failed" ? "failed" : "must be checked"}.`,
       path: `missions/${publication.missionId}`,
     }));
   const waiting: LoopItem[] = [];
@@ -113,9 +113,9 @@ export function measurePhase(publishers: readonly ProjectPublisher[], targets: r
     path: "analytics",
   };
   const blockers = targets.flatMap((target) => {
-    const { state, reason } = channelCoverage(feedback, target);
+    const { state } = channelCoverage(feedback, target);
     if (state !== "failing") return [];
-    return [{ message: `Performance readings of ${labelOf(publishers, target)} fail${reason ? `: ${reason}` : "."}`, path: "analytics" }];
+    return [{ message: `Performance readings of ${labelOf(publishers, target)} fail.`, path: "analytics" }];
   });
   return phaseView({
     phase: "measure",

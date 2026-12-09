@@ -1,10 +1,8 @@
 import {
-  DEFAULT_LEAD_TIME_HOURS,
   DEFAULT_PUBLICATION_TIME,
   isSingleJobType,
   publicationInstant,
   SINGLE_JOB_TYPE_LABELS,
-  type LoopSchedule,
   type SingleJobType,
 } from "@opengroow/protocol/marketing-loop";
 import { ConvexError } from "convex/values";
@@ -17,21 +15,12 @@ export async function loopRecordOf(ctx: QueryCtx, instanceId: string): Promise<D
   return await ctx.db.query("marketingLoops").withIndex("by_instance", (q) => q.eq("instanceId", instanceId)).unique();
 }
 
-const DEFAULT_SETTINGS = {
-  automation: false,
-  publicationTime: DEFAULT_PUBLICATION_TIME,
-  leadTimeHours: DEFAULT_LEAD_TIME_HOURS,
-};
-
-/** The settings in force, with or without a record. The timezone is UTC until the user saves one. */
-export function loopSettingsOf(record: Doc<"marketingLoops"> | null): LoopSchedule & { automation: boolean } {
-  const { automation, publicationTime, leadTimeHours } = record ?? DEFAULT_SETTINGS;
-  return { automation, publicationTime, leadTimeHours, timezone: record?.timezone ?? "UTC" };
-}
-
-/** When a content is published under these settings (ADR-100). */
-export function publicationAtOf({ plannedAt }: Pick<Doc<"plannedContents">, "plannedAt">, { publicationTime, timezone }: LoopSchedule): number {
-  return publicationInstant(plannedAt, publicationTime, timezone);
+/** When a content is published: its day and time, in the timezone it was approved in, else the Project's (ADR-100). */
+export function publicationAtOf(
+  { plannedAt, plannedTime, publishTimezone }: Pick<Doc<"plannedContents">, "plannedAt" | "plannedTime" | "publishTimezone">,
+  timezone: string,
+): number {
+  return publicationInstant(plannedAt, plannedTime ?? DEFAULT_PUBLICATION_TIME, publishTimezone ?? timezone);
 }
 
 /** The Project's record, created with the defaults when it has none. */
@@ -41,7 +30,6 @@ export async function ensureLoopRecord(ctx: MutationCtx, instanceId: string): Pr
   const now = Date.now();
   const id = await ctx.db.insert("marketingLoops", {
     instanceId,
-    ...DEFAULT_SETTINGS,
     chosenJobs: {},
     createdAt: now,
     updatedAt: now,
@@ -90,7 +78,7 @@ export async function assertResumable(ctx: QueryCtx, job: Doc<"jobs">): Promise<
   const chosen = await chosenJobOf(ctx, job.instanceId, job.type);
   if (chosen && chosen._id !== job._id) {
     throw new ConvexError(
-      `Another Job performs ${SINGLE_JOB_TYPE_LABELS[job.type]} in this Project. Choose this one on the Marketing Loop page first.`,
+      `Another Job performs ${SINGLE_JOB_TYPE_LABELS[job.type]} in this Project. Choose this one on The Engine page first.`,
     );
   }
 }

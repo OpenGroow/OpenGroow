@@ -101,7 +101,7 @@ describe("Distribute and Measure", () => {
     );
     expect(await phaseOf("distribute")).toMatchObject({
       activity: "blocked",
-      blockers: [{ path: `missions/${mission!._id}`, message: expect.stringContaining("Rejected by the service.") }],
+      blockers: [{ path: `missions/${mission!._id}`, message: expect.not.stringContaining("Rejected by the service.") }],
     });
   });
 });

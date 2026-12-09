@@ -1,3 +1,4 @@
+import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx } from "./_generated/server.js";
@@ -30,6 +31,7 @@ export const update = mutation({
     title: v.optional(v.string()),
     brief: v.optional(v.string()),
     plannedAt: v.optional(v.string()),
+    plannedTime: v.optional(v.string()),
     recipeId: v.optional(v.id("productionRecipes")),
     publishTargets: v.optional(v.array(v.string())),
   },
@@ -60,6 +62,10 @@ export const update = mutation({
       }
       if (args.plannedAt < utcDateOf(Date.now())) throw new Error("The date is in the past.");
       patch.plannedAt = args.plannedAt;
+    }
+    if (args.plannedTime !== undefined) {
+      if (!isPublicationTime(args.plannedTime)) throw new Error("The time must be written HH:MM.");
+      patch.plannedTime = args.plannedTime;
     }
     if (args.recipeId !== undefined) {
       // The very rules of persistence and approval: Recipe, Agent, Source requirement, pinned Content Type, Publisher compatibility.

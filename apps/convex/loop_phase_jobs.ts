@@ -1,11 +1,11 @@
 import { productionTargetsOf, usableTargets, type PlanningOptions } from "@opengroow/protocol/content-planning-config";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
-import type { SingleJobType } from "@opengroow/protocol/marketing-loop";
+import { NO_PRODUCTION_TARGET, type SingleJobType } from "@opengroow/protocol/marketing-loop";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_facts.js";
 import { chosenAmong, jobsOfType } from "./marketing_loop_jobs.js";
-import { isTriggerLive } from "./planning_cycle.js";
+import { followsStrategicReview, isTriggerLive } from "./planning_cycle.js";
 
 // The four Loop phases performed by Jobs: Discover, Understand, Learn and Plan (ADR-097).
 
@@ -75,33 +75,33 @@ export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOpti
   const missing = planning ? [...planning.problems] : [noAgent(jobLabelOf("content_planning"))];
   if (planning && usableTargets(productionTargetsOf(planning.job.config), options).usable.length === 0) {
     const configured = productionTargetsOf(planning.job.config).length > 0;
-    missing.push({ message: configured ? "No production target can be planned." : "No production target is set.", path: "jobs" });
+    missing.push({ message: configured ? "No production target can be planned." : NO_PRODUCTION_TARGET, path: "jobs" });
   }
 
   const waiting: LoopItem[] = [];
   if (draft) waiting.push({ message: "A Content Plan is waiting for your approval.", path: "content-plans" });
-  else if (record?.automation && !planning?.operation.job!.running && (await isTriggerLive(ctx, record, now))) {
+  else if (record && !planning?.operation.job!.running && (await isTriggerLive(ctx, record, now))) {
     waiting.push({ message: "The latest Strategic Review is waiting to be planned." });
   }
 
   const operations: LoopOperation[] = [];
   if (planning) {
-    // ADR-099: while automation is on, the recurrence of the chosen planning Job is not read.
-    operations.push(record?.automation ? { ...planning.operation, trigger: { when: "After the Strategic Review" }, nextAt: undefined } : planning.operation);
+    // ADR-099: while the Strategic Review is active, the recurrence of the chosen planning Job is not read.
+    operations.push((await followsStrategicReview(ctx, planning.job)) ? { ...planning.operation, trigger: { when: "After the Strategic Review" }, nextAt: undefined } : planning.operation);
   }
   operations.push({ id: "plan-approval", name: "Content Plan approval", kind: "manual", performers: [], trigger: { when: "When a draft is proposed" }, lastAt: approved?.approvedAt, path: "content-plans" });
 
   return phaseView({ phase: "plan", operations, missing, blockers: [planning?.failure ?? null].filter(present), waiting, running: planning?.operation.job!.running });
 }
 
-/** Why, with automation on, no Strategic Review will lead to a plan (ADR-099); null when one will. */
+/**
+ * Why the active Strategic Review, which replaces the planning recurrence, will not lead to a plan (ADR-099); null
+ * when it will, or when it is paused or missing and Content Planning follows its own schedule.
+ */
 export async function planningStoppedBy(ctx: QueryCtx, { record }: Loop, review: ReviewFacts, now: number): Promise<LoopItem | null> {
-  if (!record?.automation || (await isTriggerLive(ctx, record, now))) return null;
+  if (!review || review.job.state !== "active" || (record && (await isTriggerLive(ctx, record, now)))) return null;
   const stopped = (why: string, path: string) => ({ message: `Nothing will be planned automatically: ${why}`, path });
-  if (!review) return stopped("no Strategic Review is set up.", "agents");
-  // An inactive Agent also pauses its Job: name the Agent, which is what must be fixed.
   const agentProblem = review.problems.find((problem) => problem.path === "agents");
   if (agentProblem) return stopped(agentProblem.message, "agents");
-  if (review.job.state === "paused") return stopped("the Strategic Review is paused.", "jobs");
   return review.failure ? stopped("the last Strategic Review failed.", "jobs") : null;
 }

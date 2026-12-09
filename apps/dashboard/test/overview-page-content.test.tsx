@@ -14,11 +14,13 @@ const refreshOpenClawVersion = vi.fn();
 vi.mock("convex/react", () => ({
   useAction: () => refreshOpenClawVersion,
   useMutation: () => renameInstance,
+  useQuery: () => ({ timezone: "Asia/Tokyo" }),
 }));
 vi.mock("@convex/_generated/api", () => ({
   api: {
     runtime_commands_node: { refreshOpenClawVersion: "refreshOpenClawVersion" },
     instances: { renameInstance: "renameInstance" },
+    project_timezone: { get: "project_timezone.get", set: "project_timezone.set" },
   },
 }));
 vi.mock("@/src/hooks/use-authenticated-instances", () => ({
@@ -49,6 +51,10 @@ describe("OverviewPageContent", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("shows the Project's timezone, to be changed", () => {
+    expect(container.querySelector<HTMLInputElement>("#project-timezone")!.value).toBe("Asia/Tokyo");
   });
 
   it("shows the OpenClaw version without its build hash, and no setup steps", () => {

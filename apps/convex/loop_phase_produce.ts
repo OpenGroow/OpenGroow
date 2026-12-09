@@ -5,9 +5,9 @@ import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import type { publishingMissionTypesOf } from "./content_planning_jobs.js";
-import { CURRENT_MS, phaseView } from "./loop_phase_facts.js";
-import { loopSettingsOf, publicationAtOf } from "./marketing_loop_jobs.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { creativeMissionReader, CURRENT_MS, phaseView } from "./loop_phase_facts.js";
+import { publicationAtOf } from "./marketing_loop_jobs.js";
+import { projectTimezoneOf } from "./project_timezone.js";
 
 // The Produce phase (ADR-100): Production Start, the creative Missions and the approval of their deliverables.
 
@@ -16,7 +16,6 @@ type Status = Doc<"missions">["status"];
 
 const PAGE = 50;
 const SHOWN_CONTENTS = 20;
-const HOUR_MS = 3_600_000;
 
 /** A format of the production targets (any producible one when none is set) needs a Mission type and its Recipe. */
 async function missingToProduce(ctx: QueryCtx, instanceId: string, planningConfig: unknown, options: PlanningOptions, types: MissionTypes): Promise<LoopItem[]> {
@@ -42,22 +41,8 @@ async function missingToProduce(ctx: QueryCtx, instanceId: string, planningConfi
 
 /** The creative Missions the loop is doing now: older failures and approvals are history. */
 async function currentMissions(ctx: QueryCtx, instanceId: string, now: number) {
-  const registry = getTemplateRegistry(ctx);
-  const templates = new Map<string, ReturnType<typeof registry.resolve>>();
-  const creative = async (mission: Doc<"missions">) => {
-    if (!templates.has(mission.templateId)) templates.set(mission.templateId, registry.resolve(instanceId, mission.templateId));
-    const template = await templates.get(mission.templateId);
-    return template?.manifest.missionTypes?.find((type) => type.type === mission.type)?.kind === "creative";
-  };
-  const read = async (status: Status, since = 0) => {
-    const rows = await ctx.db
-      .query("missions")
-      .withIndex("by_instance_status_updated", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("updatedAt", since))
-      .order("desc")
-      .take(PAGE);
-    const kept = await Promise.all(rows.map(creative));
-    return rows.filter((_, index) => kept[index]);
-  };
+  const reader = creativeMissionReader(ctx, instanceId, PAGE);
+  const read = async (status: Status, since = 0) => (await reader(status, since)).missions;
   const since = now - CURRENT_MS;
   const [todo, doing, toValidate, blocked, failed, approved, done] = await Promise.all([
     read("todo"), read("doing"), read("to_validate"), read("blocked", since), read("failed", since), read("approved", since), read("done", since),
@@ -66,8 +51,11 @@ async function currentMissions(ctx: QueryCtx, instanceId: string, now: number) {
   return { running: [...todo, ...doing], toValidate, stuck: [...blocked, ...failed], approved, lastAt: all.length > 0 ? Math.max(...all.map((m) => m.updatedAt)) : undefined };
 }
 
+/** Whether a content not produced yet is past its publication date. */
+export const missedBy = (timezone: string, now: number) => (content: Doc<"plannedContents">) => publicationAtOf(content, timezone) <= now;
+
 /** The approved contents of the last 30 days and to come that are not produced: refused, missed, then upcoming. */
-async function contentsToProduce(ctx: QueryCtx, instanceId: string, now: number) {
+export async function contentsToProduce(ctx: QueryCtx, instanceId: string, now: number) {
   const rows = await ctx.db
     .query("plannedContents")
     .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("plannedAt", utcDateOf(now - CURRENT_MS)))
@@ -77,22 +65,21 @@ async function contentsToProduce(ctx: QueryCtx, instanceId: string, now: number)
 
 export async function producePhase(
   ctx: QueryCtx,
-  { instanceId, record, planningConfig, options, types, now }: {
+  { instanceId, planningConfig, options, types, now }: {
     instanceId: string;
-    record: Doc<"marketingLoops"> | null;
     planningConfig: unknown;
     options: PlanningOptions;
     types: MissionTypes;
     now: number;
   },
 ): Promise<{ view: LoopPhaseView; contents: Doc<"plannedContents">[]; approvedMissions: Doc<"missions">[] }> {
-  const [missing, missions, { waiting: toProduce, produced }] = await Promise.all([
+  const [missing, missions, { waiting: toProduce, produced }, timezone] = await Promise.all([
     missingToProduce(ctx, instanceId, planningConfig, options, types),
     currentMissions(ctx, instanceId, now),
     contentsToProduce(ctx, instanceId, now),
+    projectTimezoneOf(ctx, instanceId),
   ]);
-  const settings = loopSettingsOf(record);
-  const missed = (content: Doc<"plannedContents">) => publicationAtOf(content, settings) <= now;
+  const missed = missedBy(timezone, now);
   // Nothing retries a Missed content (ADR-100): its refused start is no longer an error to act on.
   const refused = toProduce.filter((content) => content.startError && !missed(content));
   const blockers: LoopItem[] = [
@@ -110,21 +97,16 @@ export async function producePhase(
     ? [{ message: `${approvals} ${approvals === 1 ? "deliverable is" : "deliverables are"} waiting for your approval.`, path: approvals === 1 ? `missions/${missions.toValidate[0]!._id}` : "missions" }]
     : [];
 
-  const nextStarts = toProduce
-    .filter((content) => !content.autoStartExcluded)
-    .map((content) => publicationAtOf(content, settings) - settings.leadTimeHours * HOUR_MS)
-    .filter((at) => at > now);
   const startedAt = produced.map((content) => content.production!.startedAt);
   const producers = [...new Set(types.filter((type) => type.problem === null).map((type) => type.agentName))];
   const operations: LoopOperation[] = [
     {
       id: "production-start",
       name: "Production Start",
-      kind: settings.automation ? "automatic" : "manual",
+      kind: "automatic",
       performers: [],
-      trigger: { when: settings.automation ? `${settings.leadTimeHours} hours before each publication date` : "When you start it" },
+      trigger: { when: "When a Content Plan is approved" },
       lastAt: startedAt.length > 0 ? Math.max(...startedAt) : undefined,
-      nextAt: settings.automation && nextStarts.length > 0 ? Math.min(...nextStarts) : undefined,
       path: "content-plans",
     },
     { id: "creative-missions", name: "Creative Missions", kind: "mission", performers: producers, trigger: { when: "At Production Start" }, lastAt: missions.lastAt, path: "missions" },

@@ -69,7 +69,7 @@ export const get = query({
       understandPhase(ctx, loop, needsSource),
       learnPhase(ctx, loop),
       planPhase(ctx, loop, options, now),
-      producePhase(ctx, { instanceId, record, planningConfig, options, types, now }),
+      producePhase(ctx, { instanceId, planningConfig, options, types, now }),
       measurePhase(publishers, channels, feedback),
     ]);
     const distribute = await distributePhase(ctx, instanceId, publishers, channels, produce.approvedMissions, now);

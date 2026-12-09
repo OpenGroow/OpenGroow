@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { api } from "../_generated/api";
-import { completeReview, draftPlan, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, scheduledReview, setUpLoop, startPlanning, t, tearDownLoop, turnOff } from "./helpers/planning_cycle.helpers";
+import { completeReview, draftPlan, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, scheduledReview, setUpLoop, startPlanning, t, tearDownLoop } from "./helpers/planning_cycle.helpers";
 
 // The Loop phases view (ADR-097, PRD marketing-loop-v1 §1, §7, §8, issue #361).
 
@@ -46,7 +46,7 @@ describe("the Loop phases", () => {
     expect(waiting.operations[0]!.job!.latestRunId).toBeDefined();
 
     await patchJob("strategic_review", { lastOutcome: "failed", lastError: "The Agent did not answer." });
-    expect(await phaseOf("learn")).toMatchObject({ readiness: "ready", activity: "blocked", blockers: [{ message: "Strategic Review failed: The Agent did not answer.", path: "jobs" }] });
+    expect(await phaseOf("learn")).toMatchObject({ readiness: "ready", activity: "blocked", blockers: [{ message: "Strategic Review failed.", path: "jobs" }] });
   });
 
   it("names what a required phase lacks and where to fix it", async () => {
@@ -69,40 +69,25 @@ describe("the Loop phases", () => {
 });
 
 describe("the next Strategic Review (ADR-099)", () => {
-  it("is dated, and says when nothing will be planned", async () => {
+  it("is dated, and says when the Review it is planned after keeps failing", async () => {
     expect(await view()).toMatchObject({ nextReviewAt: MONDAY, planningStopped: null });
 
-    await patchJob("strategic_review", { state: "paused" });
-    expect(await view()).toMatchObject({
-      nextReviewAt: null,
-      planningStopped: { message: "Nothing will be planned automatically: the Strategic Review is paused.", path: "jobs" },
-    });
-
-    await patchJob("strategic_review", { state: "active", lastOutcome: "failed", lastError: "x" });
+    await patchJob("strategic_review", { lastOutcome: "failed", lastError: "x" });
     expect((await view()).planningStopped?.message).toContain("the last Strategic Review failed");
+  });
+
+  it("says nothing of it while Content Planning follows its own schedule", async () => {
+    await patchJob("strategic_review", { state: "paused" });
+    expect(await view()).toMatchObject({ nextReviewAt: null, planningStopped: null });
 
     const { _id } = await jobOf("strategic_review");
     await t.run((ctx) => ctx.db.delete(_id));
-    expect((await view()).planningStopped).toMatchObject({ message: "Nothing will be planned automatically: no Strategic Review is set up.", path: "agents" });
-  });
-
-  it("names the inactive Agent rather than the pause it caused", async () => {
-    await t.run(async (ctx) => {
-      for (const agent of await ctx.db.query("projectAgents").collect()) await ctx.db.patch(agent._id, { status: "inactive" });
-    });
-    await patchJob("strategic_review", { state: "paused" });
-    expect((await view()).planningStopped).toEqual({ message: "Nothing will be planned automatically: Job-capable fixture is not active.", path: "agents" });
-  });
-
-  it("says nothing about it while planning follows its own recurrence", async () => {
-    await patchJob("strategic_review", { state: "paused" });
-    await turnOff();
     expect((await view()).planningStopped).toBeNull();
   });
 
   it("does not count an expired trigger as planning still to come", async () => {
     await completeReview(await scheduledReview());
-    await patchJob("strategic_review", { state: "paused" });
+    await patchJob("strategic_review", { lastOutcome: "failed", lastError: "x" });
     expect((await view()).planningStopped).toBeNull();
     expect(await phaseOf("plan")).toMatchObject({ activity: "waiting" });
 

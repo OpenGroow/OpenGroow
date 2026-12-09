@@ -6,7 +6,7 @@ import type { Id } from "../../_generated/dataModel";
 import { insertInstance } from "../instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./template_registry.helpers";
 
-// A Project with both loop Jobs (weekly, Monday 06:00 UTC), a video target and automation on (issue #360).
+// A Project with both loop Jobs (weekly, Monday 06:00 UTC) and a video target (issue #360).
 
 const modules = {
   "../_generated/api.ts": () => import("../../_generated/api.js"),
@@ -14,6 +14,7 @@ const modules = {
   "../content_plan_decision.ts": () => import("../../content_plan_decision.js"),
   "../content_planning_jobs.ts": () => import("../../content_planning_jobs.js"),
   "../jobs.ts": () => import("../../jobs.js"),
+  "../loop_outcomes.ts": () => import("../../loop_outcomes.js"),
   "../loop_phases.ts": () => import("../../loop_phases.js"),
   "../marketing_loop.ts": () => import("../../marketing_loop.js"),
   "../project_agents.ts": () => import("../../project_agents.js"),
@@ -62,8 +63,6 @@ export async function setUpLoop(): Promise<void> {
   );
   const planning = await jobOf("content_planning");
   await owner().mutation(api.content_planning_jobs.setConfig, { jobId: planning._id, planningDays: 7, productionTargets: [{ contentType: "video", quantity: 3, publishTargets: ["blog:example"] }] });
-  await owner().mutation(api.marketing_loop.configure, { instanceId: INSTANCE, timezone: "UTC", publicationTime: "18:00", leadTimeHours: 48 });
-  await turnOn();
 }
 
 export function tearDownLoop(): void {
@@ -71,8 +70,11 @@ export function tearDownLoop(): void {
   restoreRegistry();
 }
 
-export const turnOn = () => owner().mutation(api.marketing_loop.turnAutomationOn, { instanceId: INSTANCE });
-export const turnOff = () => owner().mutation(api.marketing_loop.turnAutomationOff, { instanceId: INSTANCE });
+const reviewState = async (state: "active" | "paused") => {
+  const { _id } = await jobOf("strategic_review");
+  await t.run((ctx) => ctx.db.patch(_id, { state, nextRunAt: state === "active" ? MONDAY : NEXT_MONDAY }));
+};
+export const pauseReview = () => reviewState("paused");
 
 export const jobOf = async (type: "strategic_review" | "content_planning") =>
   (await t.run((ctx) => ctx.db.query("jobs").collect())).find((job) => job.type === type)!;
@@ -93,6 +95,14 @@ export async function runningRun(type: "strategic_review" | "content_planning"):
 /** The Review tick at `at`: its recurrence starts a Run. */
 export async function scheduledReview(at: number = MONDAY): Promise<Id<"runs">> {
   vi.setSystemTime(at);
+  await t.mutation(internal.strategic_review_jobs.tick, {});
+  return runningRun("strategic_review");
+}
+
+/** A Run Now of the Review at `at`, started by the next tick. */
+export async function manualReview(at: number): Promise<Id<"runs">> {
+  vi.setSystemTime(at);
+  await owner().mutation(api.jobs.runNow, { jobId: (await jobOf("strategic_review"))._id });
   await t.mutation(internal.strategic_review_jobs.tick, {});
   return runningRun("strategic_review");
 }

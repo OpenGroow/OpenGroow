@@ -59,7 +59,6 @@ describe("Marketing Loop migration", () => {
     const page = await loop(t);
     expect(page.singleTypes.find((entry) => entry.type === "strategic_review")!.chosenJobId).toBe(chosen);
     expect(page.pausedByMigration).toEqual([{ jobId: duplicate, type: "strategic_review", agentName: "c" }]);
-    expect(page.settings).toEqual({ automation: false, timezone: null, publicationTime: "09:00", leadTimeHours: 48 });
   });
 
   it("chooses a paused Job when none of the type is active, and leaves ingestion Jobs alone", async () => {

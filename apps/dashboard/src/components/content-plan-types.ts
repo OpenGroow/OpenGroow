@@ -11,10 +11,13 @@ export type PlannedContentView = {
   title: string;
   brief: string;
   plannedAt: string;
+  /** `HH:MM` of that day, in `timezone`. */
+  plannedTime: string;
+  timezone: string;
   intent: "explore" | "exploit";
   rationale: string;
   status: string;
-  /** Under the current Marketing Loop settings (ADR-100). */
+  /** The instant of that day and time (ADR-100). */
   publicationAt: number;
   /** Set once its production has started (ADR-100). */
   production?: { startedAt: number; missionId: string; trigger: "automatic" | "manual" };

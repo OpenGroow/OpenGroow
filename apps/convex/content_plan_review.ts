@@ -1,11 +1,12 @@
 import { v } from "convex/values";
 import type { capabilityFor } from "@opengroow/publisher-sdk";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
-import type { LoopSchedule } from "@opengroow/protocol/marketing-loop";
+import { DEFAULT_PUBLICATION_TIME } from "@opengroow/protocol/marketing-loop";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { loopRecordOf, loopSettingsOf, publicationAtOf } from "./marketing_loop_jobs.js";
+import { publicationAtOf } from "./marketing_loop_jobs.js";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { countByContentType } from "./content_plan_counts.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
@@ -53,7 +54,7 @@ export async function contentViews(ctx: QueryCtx, rows: readonly Doc<"plannedCon
   const recipeOf = memoized((recipeId: Id<"productionRecipes">) => ctx.db.get(recipeId));
   const sourceOf = memoized((sourceId: Id<"sources">) => ctx.db.get(sourceId));
   const missionOf = (missionId: Id<"missions">) => ctx.db.get(missionId);
-  const settingsOf = memoized(async (instanceId: string) => loopSettingsOf(await loopRecordOf(ctx, instanceId)));
+  const timezoneOf = memoized((instanceId: string) => projectTimezoneOf(ctx, instanceId));
   const registry = getTemplateRegistry(ctx);
   const templateOf = memoized((key: string) => {
     const [instanceId, templateId] = JSON.parse(key) as [string, string];
@@ -64,7 +65,7 @@ export async function contentViews(ctx: QueryCtx, rows: readonly Doc<"plannedCon
     const found = channelOf(publishers, target)!;
     return capabilityOfTarget(ctx, found, contentType, platforms ?? undefined);
   });
-  return await Promise.all(rows.map((content) => contentView(content, publishers, { instanceOf, recipeOf, sourceOf, missionOf, settingsOf, templateOf, capabilityOf })));
+  return await Promise.all(rows.map((content) => contentView(content, publishers, { instanceOf, recipeOf, sourceOf, missionOf, timezoneOf, templateOf, capabilityOf })));
 }
 
 type ViewLookups = {
@@ -72,14 +73,14 @@ type ViewLookups = {
   recipeOf: (id: Id<"productionRecipes">) => Promise<Doc<"productionRecipes"> | null>;
   sourceOf: (id: Id<"sources">) => Promise<Doc<"sources"> | null>;
   missionOf: (id: Id<"missions">) => Promise<Doc<"missions"> | null>;
-  settingsOf: (instanceId: string) => Promise<LoopSchedule>;
+  timezoneOf: (instanceId: string) => Promise<string>;
   templateOf: (key: string) => Promise<Awaited<ReturnType<ReturnType<typeof getTemplateRegistry>["resolve"]>>>;
   capabilityOf: (key: string) => Promise<ReturnType<typeof capabilityFor>>;
 };
 
 /** What a Planned Content shows: its references resolved by name, and its destinations re-checked against the Publishers. */
 async function contentView(content: Doc<"plannedContents">, publishers: readonly ProjectPublisher[], lookups: ViewLookups) {
-  const { instanceOf, recipeOf, sourceOf, missionOf, settingsOf, templateOf, capabilityOf } = lookups;
+  const { instanceOf, recipeOf, sourceOf, missionOf, timezoneOf, templateOf, capabilityOf } = lookups;
   const recipe = instanceOf(content.instanceId, await recipeOf(content.recipeId));
   const [source, template] = await Promise.all([
     content.sourceId ? sourceOf(content.sourceId).then((doc) => instanceOf(content.instanceId, doc)) : null,
@@ -108,8 +109,11 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
     // A started content whose Mission is gone can be started again by hand (ADR-100).
     missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
     instanceId, startError,
-    // Under the current settings: an approved content not started by then is "Missed" (ADR-100).
-    publicationAt: publicationAtOf(content, await settingsOf(instanceId)),
+    // An approved content not started by then is "Missed" (ADR-100).
+    publicationAt: publicationAtOf(content, await timezoneOf(instanceId)),
+    // The wall clock of that instant, as the user edits it.
+    plannedTime: content.plannedTime ?? DEFAULT_PUBLICATION_TIME,
+    timezone: content.publishTimezone ?? (await timezoneOf(instanceId)),
     _id, contentType: content.contentType, missionType, title, brief, plannedAt, intent, rationale, status, production, publishTargets,
     recipe: recipe ? { id: recipe._id, name: recipe.name } : null,
     source: source ? { id: source._id, label: source.label } : null,

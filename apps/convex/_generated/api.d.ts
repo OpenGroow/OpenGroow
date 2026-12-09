@@ -32,7 +32,6 @@ import type * as auth_node from "../auth_node.js";
 import type * as auth_registration_lock from "../auth_registration_lock.js";
 import type * as auth_registration_policy from "../auth_registration_policy.js";
 import type * as automatic_start from "../automatic_start.js";
-import type * as automation_preview from "../automation_preview.js";
 import type * as bounded_http_call from "../bounded_http_call.js";
 import type * as brand_cores from "../brand_cores.js";
 import type * as bundle_loader_node from "../bundle_loader_node.js";
@@ -95,6 +94,7 @@ import type * as jobs_outdated from "../jobs_outdated.js";
 import type * as local_folder_gate from "../local_folder_gate.js";
 import type * as loop_feedback from "../loop_feedback.js";
 import type * as loop_feedback_reads from "../loop_feedback_reads.js";
+import type * as loop_outcomes from "../loop_outcomes.js";
 import type * as loop_phase_delivery from "../loop_phase_delivery.js";
 import type * as loop_phase_facts from "../loop_phase_facts.js";
 import type * as loop_phase_jobs from "../loop_phase_jobs.js";
@@ -194,6 +194,7 @@ import type * as project_provider_operations from "../project_provider_operation
 import type * as project_publishers from "../project_publishers.js";
 import type * as project_templates from "../project_templates.js";
 import type * as project_templates_node from "../project_templates_node.js";
+import type * as project_timezone from "../project_timezone.js";
 import type * as projects from "../projects.js";
 import type * as publication_notifications from "../publication_notifications.js";
 import type * as publication_notify_node from "../publication_notify_node.js";
@@ -321,7 +322,6 @@ declare const fullApi: ApiFromModules<{
   auth_registration_lock: typeof auth_registration_lock;
   auth_registration_policy: typeof auth_registration_policy;
   automatic_start: typeof automatic_start;
-  automation_preview: typeof automation_preview;
   bounded_http_call: typeof bounded_http_call;
   brand_cores: typeof brand_cores;
   bundle_loader_node: typeof bundle_loader_node;
@@ -384,6 +384,7 @@ declare const fullApi: ApiFromModules<{
   local_folder_gate: typeof local_folder_gate;
   loop_feedback: typeof loop_feedback;
   loop_feedback_reads: typeof loop_feedback_reads;
+  loop_outcomes: typeof loop_outcomes;
   loop_phase_delivery: typeof loop_phase_delivery;
   loop_phase_facts: typeof loop_phase_facts;
   loop_phase_jobs: typeof loop_phase_jobs;
@@ -483,6 +484,7 @@ declare const fullApi: ApiFromModules<{
   project_publishers: typeof project_publishers;
   project_templates: typeof project_templates;
   project_templates_node: typeof project_templates_node;
+  project_timezone: typeof project_timezone;
   projects: typeof projects;
   publication_notifications: typeof publication_notifications;
   publication_notify_node: typeof publication_notify_node;

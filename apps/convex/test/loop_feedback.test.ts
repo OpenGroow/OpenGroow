@@ -104,7 +104,7 @@ describe("the Feedback coverage of a format and destination", () => {
     after(DAY);
     await read(second, failed);
     expect(await coverage()).toEqual([expect.objectContaining({ state: "failing", lastMeasuredAt: NOW + DAY })]);
-    expect(await measureView()).toMatchObject({ activity: "blocked", blockers: [{ message: expect.stringContaining("Service answered 500"), path: "analytics" }] });
+    expect(await measureView()).toMatchObject({ activity: "blocked", blockers: [{ message: expect.not.stringContaining("Service answered 500"), path: "analytics" }] });
 
     after(HOUR);
     await read(second, taken());

@@ -175,7 +175,12 @@ describe("SourceJob: enrichment handoff through the result file (#568)", () => {
       await t.action(internal.mission_dispatcher_node.tick, {});
       await drain(t, [handoff([], undefined), completion]);
     }
-    expect((await t.run((ctx) => ctx.db.get(reelRow._id as Id<"sources">)))!.status).toBe("ready");
+    const completed = (await t.run((ctx) => ctx.db.get(reelRow._id as Id<"sources">)))!;
+    expect(completed.status).toBe("ready");
+    // Dated at insertion when born ready, at completion otherwise.
+    expect(completed.analyzedAt).toEqual(expect.any(Number));
+    expect(sources.find((s) => s.sourceId === "keyword")!.analyzedAt).toEqual(expect.any(Number));
+    expect(reelRow.analyzedAt).toBeUndefined();
     expect(await getJob(t)).toMatchObject({ lastOutcome: "succeeded" });
   });
 

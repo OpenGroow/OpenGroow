@@ -1,4 +1,5 @@
 import { isIsoDate } from "@opengroow/protocol/content-planning-pins";
+import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
 
 // Pure rules of a Content Planning result (ADR-086, issue #176): the envelope shape, the size limits and the
 // dates. No database access; what depends on the Project is checked where the plan is persisted.
@@ -19,6 +20,7 @@ export type PlannedItem = {
   title: string;
   brief: string;
   plannedAt: string;
+  plannedTime?: string;
   intent: "explore" | "exploit";
   rationale: string;
 };
@@ -73,6 +75,10 @@ export function parseContentPlanEnvelope(
     else if (entry.plannedAt < period.periodStart || entry.plannedAt > period.periodEnd) {
       errors.push(`${at}: plannedAt ${entry.plannedAt} is outside the Planning period ${period.periodStart} to ${period.periodEnd}.`);
     }
+    // Left out by an older Template: the content is then published at the fallback time.
+    if (entry.plannedTime !== undefined && (typeof entry.plannedTime !== "string" || !isPublicationTime(entry.plannedTime))) {
+      errors.push(`${at}: plannedTime must be a time written HH:MM.`);
+    }
     if (errors.length === before) {
       items.push({
         missionType: entry.missionType as string,
@@ -81,6 +87,7 @@ export function parseContentPlanEnvelope(
         title: entry.title as string,
         brief: entry.brief as string,
         plannedAt: entry.plannedAt as string,
+        ...(typeof entry.plannedTime === "string" ? { plannedTime: entry.plannedTime } : {}),
         intent: entry.intent as "explore" | "exploit",
         rationale: entry.rationale as string,
       });

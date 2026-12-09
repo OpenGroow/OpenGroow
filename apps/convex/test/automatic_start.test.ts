@@ -1,36 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { runToCompletion } from "@convex-dev/migrations";
+import migrationsComponent from "@convex-dev/migrations/test";
+import { api, components, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import {
   content, INSTANCE, missions, NOW, owner, reload, setUpProduction, STRANGER, t, tearDownProduction,
 } from "./helpers/production.helpers";
 
-// Issue #359 (ADR-100, PRD marketing-loop-v1 §5 and §6): automatic Production Start.
+// Issue #359 (ADR-100, PRD marketing-loop-v1 §5): automatic Production Start.
 
 // The timers are faked so that the passes the mutations schedule do not run behind the tests (see the scheduling tests).
 beforeEach(() => setUpProduction({ fakeTimers: true }));
 afterEach(tearDownProduction);
 
 const tick = () => t.action(internal.automatic_start.tick, {});
-const record = () => t.run(async (ctx) => (await ctx.db.query("marketingLoops").unique())!);
-/** The state a Project is in once the user confirmed. */
-const setAutomation = async (automation: boolean) => {
-  const { _id } = await record();
-  await t.run((ctx) => ctx.db.patch(_id, { automation }));
-};
-/** 18:30 in Paris on 2030-03-05 is 17:30 UTC: "now" is inside its 48 h window. */
+/** 18:30 in Paris on 2030-03-05 is 17:30 UTC. */
 const due = (over: Partial<Doc<"plannedContents">> = {}) => content({ plannedAt: "2030-03-05", ...over });
 const startedIds = async () => (await missions()).map((m) => m.plannedContentId);
 
 describe("the pass", () => {
-  beforeEach(() => setAutomation(true));
-
-  it("starts an approved content inside its lead window", async () => {
+  it("starts an approved content at once, however far its publication is", async () => {
     const contentId = await due();
+    const far = await content({ plannedAt: "2030-04-20" });
 
     await tick();
 
-    expect(await startedIds()).toEqual([contentId]);
+    expect(await startedIds()).toEqual([contentId, far]);
     expect((await reload(contentId)).production).toMatchObject({ trigger: "automatic" });
   });
 
@@ -40,17 +35,10 @@ describe("the pass", () => {
     await due({ status: "rejected" });
     await due({ autoStartExcluded: true });
     await due({ plannedAt: "2030-03-03" }); // its date has passed
-    await due({ plannedAt: "2030-03-07" }); // its window is not open yet
+    await due({ plannedAt: "2030-03-04", plannedTime: "09:00" }); // earlier today
 
     await tick();
 
-    expect(await missions()).toEqual([]);
-  });
-
-  it("starts nothing when automation is off", async () => {
-    await setAutomation(false);
-    await due();
-    await tick();
     expect(await missions()).toEqual([]);
   });
 
@@ -74,15 +62,11 @@ describe("the pass", () => {
     expect((await reload(contentId)).production).toBeDefined();
   });
 
-  it("creates nothing again once the Mission is deleted, through passes, toggles and restarts", async () => {
+  it("creates nothing again once the Mission is deleted", async () => {
     const contentId = await due();
     await tick();
     await owner().mutation(api.missions.deleteMission, { missionId: (await missions())[0]!._id });
 
-    await tick();
-    await owner().mutation(api.marketing_loop.turnAutomationOff, { instanceId: INSTANCE });
-    await tick();
-    expect(await owner().mutation(api.marketing_loop.turnAutomationOn, { instanceId: INSTANCE })).toEqual({ ok: true });
     vi.setSystemTime(NOW + 3_600_000);
     await tick();
 
@@ -98,8 +82,6 @@ describe("a failing start", () => {
     const { planId } = (await t.run((ctx) => ctx.db.query("plannedContents").first()))!;
     return (await owner().query(api.content_plan_review.planDetail, { planId }))!.find((row) => row._id === contentId)!;
   };
-
-  beforeEach(() => setAutomation(true));
 
   it("does not keep the others from starting, and is retried until it succeeds", async () => {
     const refused = await due({ publishTargets: ["social:gone"], title: "Refused" });
@@ -131,137 +113,59 @@ describe("a failing start", () => {
   });
 });
 
-describe("clock changes", () => {
-  beforeEach(() => setAutomation(true));
+describe("the publication instant", () => {
+  const publishAt = async () => ((await missions())[0]!.payload as { publishAt: number }).publishAt;
 
   it.each([
-    // Paris skips an hour on 2030-03-31: 18:30 is 16:30 UTC, and 48 h before it is still winter time.
-    ["2030-03-31", Date.UTC(2030, 2, 29, 16, 30)],
+    // Paris skips an hour on 2030-03-31: 18:30 is 16:30 UTC.
+    ["2030-03-31", Date.UTC(2030, 2, 31, 16, 30)],
     // Paris repeats an hour on 2030-10-27: 18:30 is 17:30 UTC.
-    ["2030-10-27", Date.UTC(2030, 9, 25, 17, 30)],
-  ])("opens the window of %s exactly 48 h before the instant of publication", async (plannedAt, opensAt) => {
+    ["2030-10-27", Date.UTC(2030, 9, 27, 17, 30)],
+  ])("of %s follows the clock change", async (plannedAt, instant) => {
     await content({ plannedAt });
-
-    vi.setSystemTime(opensAt - 60_000);
     await tick();
-    expect(await missions()).toEqual([]);
+    expect(await publishAt()).toBe(instant);
+  });
 
-    vi.setSystemTime(opensAt);
+  it("is at 09:00 when the Agent gave no time", async () => {
+    await content({ plannedTime: undefined });
     await tick();
-    expect(await missions()).toHaveLength(1);
+    expect(await publishAt()).toBe(Date.UTC(2030, 2, 6, 8, 0));
+  });
+
+  it("does not move when the Project's timezone changes after the approval", async () => {
+    await content({ publishTimezone: "Europe/Paris" });
+    await owner().mutation(api.project_timezone.set, { instanceId: INSTANCE, timezone: "Asia/Tokyo" });
+    await tick();
+    expect(await publishAt()).toBe(Date.UTC(2030, 2, 6, 17, 30));
   });
 });
 
-const turnOn = (args: { seen?: string[]; exclude?: string[] } = {}) =>
-  owner().mutation(api.marketing_loop.turnAutomationOn, { instanceId: INSTANCE, ...(args as object) });
+describe("the Project's timezone", () => {
+  const set = (timezone: string) => owner().mutation(api.project_timezone.set, { instanceId: INSTANCE, timezone });
 
-describe("turning automation on", () => {
-  it("is off until the user turns it on, with an incomplete loop if need be", async () => {
-    await t.run(async (ctx) => {
-      for (const table of ["projectAgents", "publishers", "jobs"] as const) {
-        for (const row of await ctx.db.query(table).collect()) await ctx.db.delete(row._id);
-      }
-    });
-    expect((await record()).automation).toBe(false);
+  it("is saved by its owner only, as an IANA name", async () => {
+    await set("Asia/Tokyo");
+    expect(await owner().query(api.project_timezone.get, { instanceId: INSTANCE })).toEqual({ timezone: "Asia/Tokyo" });
+    await expect(set("+01:00")).rejects.toThrow(/IANA/);
 
-    expect(await turnOn()).toEqual({ ok: true });
-
-    expect((await record()).automation).toBe(true);
-  });
-
-  it("first lists the contents that would start at once, and enables nothing", async () => {
-    const contentId = await due();
-    await due({ autoStartExcluded: true });
-    await due({ status: "cancelled" });
-
-    expect(await turnOn()).toEqual({
-      ok: false,
-      wouldStart: [{ _id: contentId, title: "Reaction to article 1", plannedAt: "2030-03-05", publicationAt: Date.UTC(2030, 2, 5, 17, 30) }],
-    });
-    expect((await record()).automation).toBe(false);
-  });
-
-  it("enables on confirmation and excludes for good what the user left out", async () => {
-    const kept = await due();
-    const left = await due();
-
-    expect(await turnOn({ seen: [kept, left], exclude: [left] })).toEqual({ ok: true });
-    await tick();
-
-    expect(await startedIds()).toEqual([kept]);
-    expect(await reload(left)).toMatchObject({ autoStartExcluded: true });
-    await owner().mutation(api.marketing_loop.turnAutomationOff, { instanceId: INSTANCE });
-    expect(await turnOn()).toEqual({ ok: true });
-  });
-
-  it("enables and excludes nothing when a content the user did not see became eligible", async () => {
-    const seen = await due();
-    const unseen = await due();
-
-    const result = await turnOn({ seen: [seen], exclude: [seen] });
-
-    expect(result).toMatchObject({ ok: false, wouldStart: [{ _id: seen }, { _id: unseen }] });
-    expect((await record()).automation).toBe(false);
-    expect(await reload(seen)).not.toHaveProperty("autoStartExcluded");
-  });
-
-  it("needs the saved timezone the publication dates are computed in", async () => {
-    const { _id } = await record();
-    await t.run((ctx) => ctx.db.patch(_id, { timezone: undefined }));
-    await expect(turnOn()).rejects.toThrow(/Save the settings first/);
-  });
-
-  it("is only for the Project's owner, who excludes only the Project's contents", async () => {
     const stranger = t.withIdentity(STRANGER);
-    await expect(stranger.mutation(api.marketing_loop.turnAutomationOn, { instanceId: INSTANCE })).rejects.toThrow("Forbidden");
-    await expect(stranger.mutation(api.marketing_loop.turnAutomationOff, { instanceId: INSTANCE })).rejects.toThrow("Forbidden");
-    const foreign = await due({ instanceId: "another-instance" });
-
-    await turnOn({ exclude: [foreign] });
-
-    expect(await reload(foreign)).not.toHaveProperty("autoStartExcluded");
+    expect(await stranger.query(api.project_timezone.get, { instanceId: INSTANCE })).toBeNull();
+    await expect(stranger.mutation(api.project_timezone.set, { instanceId: INSTANCE, timezone: "UTC" })).rejects.toThrow("Forbidden");
   });
 });
 
-describe("turning automation off", () => {
-  it("stops automatic starts and changes nothing else than the next planning date (ADR-099)", async () => {
-    await setAutomation(true);
-    await due();
-    await tick();
-    await due();
-    const state = () => t.run(async (ctx) => ({ jobs: await ctx.db.query("jobs").collect(), missions: await ctx.db.query("missions").collect() }));
-    const before = await state();
+describe("contents approved before production started at approval", () => {
+  it("are left for the user to start", async () => {
+    migrationsComponent.register(t);
+    const approved = await due();
+    const proposed = await due({ status: "proposed" });
 
-    await owner().mutation(api.marketing_loop.turnAutomationOff, { instanceId: INSTANCE });
+    await t.run((ctx) => runToCompletion(ctx, components.migrations, internal.migrations.keepApprovedContentsManual));
     await tick();
 
-    expect((await record()).automation).toBe(false);
-    const jobs = before.jobs.map((job) => ({ ...job, nextRunAt: expect.any(Number) }));
-    expect(await state()).toEqual({ ...before, jobs });
-  });
-});
-
-describe("changing the settings", () => {
-  const settings = { timezone: "Europe/Paris", publicationTime: "18:30", leadTimeHours: 96 };
-  const configure = (args: { seen?: string[]; exclude?: string[] } = {}) =>
-    owner().mutation(api.marketing_loop.configure, { instanceId: INSTANCE, ...settings, ...(args as object) });
-
-  it("shows what the change would start while automation is on, and saves nothing", async () => {
-    await setAutomation(true);
-    await due(); // already due before the change
-    const later = await content({ plannedAt: "2030-03-07" });
-
-    expect(await configure()).toMatchObject({ ok: false, wouldStart: [{ _id: later }] });
-    expect((await record()).leadTimeHours).toBe(48);
-
-    expect(await configure({ seen: [later], exclude: [later] })).toEqual({ ok: true });
-    expect((await record()).leadTimeHours).toBe(96);
-    expect(await reload(later)).toMatchObject({ autoStartExcluded: true });
-  });
-
-  it("saves without asking while automation is off", async () => {
-    await content({ plannedAt: "2030-03-07" });
-    expect(await configure()).toEqual({ ok: true });
-    expect((await record()).leadTimeHours).toBe(96);
+    expect(await missions()).toEqual([]);
+    expect(await reload(approved)).toMatchObject({ autoStartExcluded: true });
+    expect(await reload(proposed)).not.toHaveProperty("autoStartExcluded");
   });
 });

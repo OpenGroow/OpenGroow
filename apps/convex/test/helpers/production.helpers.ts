@@ -5,8 +5,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { insertInstance } from "../instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./template_registry.helpers";
 
-// A Project that can produce (#358, #359): an active producing Agent, a Publisher, a Recipe, an approved plan and
-// Marketing Loop settings (18:30 in Paris, 48 h of lead, automation off).
+// A Project that can produce (#358, #359): an active producing Agent, a Publisher, a Recipe and an approved plan, in
+// Paris time with contents published at 18:30.
 
 const modules = {
   "../../_generated/api.ts": () => import("../../_generated/api.js"),
@@ -18,6 +18,8 @@ const modules = {
   "../../automatic_start.ts": () => import("../../automatic_start.js"),
   "../../loop_phases.ts": () => import("../../loop_phases.js"),
   "../../marketing_loop.ts": () => import("../../marketing_loop.js"),
+  "../../project_timezone.ts": () => import("../../project_timezone.js"),
+  "../../migrations.ts": () => import("../../migrations.js"),
   "../../production_start.ts": () => import("../../production_start.js"),
   "../../content_plan_decision.ts": () => import("../../content_plan_decision.js"),
   "../../content_plan_review.ts": () => import("../../content_plan_review.js"),
@@ -92,7 +94,8 @@ export async function setUpProduction({ fakeTimers = false } = {}) {
     await insertInstance(ctx, { jobId: "job-start", status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: now, openclawId: INSTANCE, updatedAt: now, userId: OWNER.subject });
     await ctx.db.insert("projectAgents", { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", openclawAgentName: "producer", workspaceKey: "ws-producer", mcpServerKeys: [], createdAt: NOW, updatedAt: NOW });
     await ctx.db.insert("publishers", { instanceId: INSTANCE, adapter: "example", url: "https://publisher.example.com", targets: [{ target: "social:example" }], updatedAt: NOW });
-    await ctx.db.insert("marketingLoops", { instanceId: INSTANCE, automation: false, timezone: "Europe/Paris", publicationTime: "18:30", leadTimeHours: 48, chosenJobs: {}, createdAt: NOW, updatedAt: NOW });
+    await ctx.db.patch((await ctx.db.query("projects").first())!._id, { timezone: "Europe/Paris" });
+    await ctx.db.insert("marketingLoops", { instanceId: INSTANCE, chosenJobs: {}, createdAt: NOW, updatedAt: NOW });
     const jobId = await ctx.db.insert("jobs", {
       ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: "content_planning", state: "active", config: {}, runtime: {},
       unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: NOW, createdAt: NOW, updatedAt: NOW,
@@ -115,7 +118,7 @@ export const content = (over: Partial<Doc<"plannedContents">> = {}) =>
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: ["social:example"], title: "Reaction to article 1", brief: "Film a reaction.", plannedAt: "2030-03-06",
+      publishTargets: ["social:example"], title: "Reaction to article 1", brief: "Film a reaction.", plannedAt: "2030-03-06", plannedTime: "18:30",
       intent: "exploit", rationale: "W", status: "approved", createdAt: 1, ...over,
     }),
   );

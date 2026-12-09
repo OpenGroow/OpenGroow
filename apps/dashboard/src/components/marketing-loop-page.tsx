@@ -1,22 +1,27 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
-import { SINGLE_JOB_TYPE_LABELS, type SingleJobType } from "@opengroow/protocol/marketing-loop";
-import { Card } from "@/components/ui/card";
+import type { LoopOutcomes } from "@opengroow/protocol/loop-view";
+import { SINGLE_JOB_TYPE_LABELS, type LoopPhase, type SingleJobType } from "@opengroow/protocol/marketing-loop";
+import { STATE_LEGEND } from "@/components/opengroow/loop-phase-presentation";
+import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { PageHeader } from "@/components/opengroow/page-header";
-import { MarketingLoopHeader, type LoopOverview } from "@/src/components/marketing-loop-header";
+import { cn } from "@/lib/utils";
+import { useImageOf } from "@/src/components/marketing-loop-agents";
+import { CyclePeriod } from "@/src/components/marketing-loop-cycle";
+import { loopIssues, MarketingLoopHeader, type LoopOverview } from "@/src/components/marketing-loop-header";
 import type { SingleTypeView } from "@/src/components/marketing-loop-jobs";
+import { MarketingLoopMap } from "@/src/components/marketing-loop-map";
 import { MarketingLoopPhase } from "@/src/components/marketing-loop-phase";
-import { MarketingLoopSettings, type LoopSettingsView } from "@/src/components/marketing-loop-settings";
 
-// The Marketing Loop page (ADR-097): the state of the loop, its seven phases and the Project's loop settings.
+// The Marketing Loop page (ADR-097): the marketing engine as a map of its phases. Jobs are run, scheduled and
+// troubleshot on the Jobs page; this one shows what the engine accomplishes and which Agents power it.
 
 type Props = { params: Promise<{ instanceId: string }> };
 
 type LoopView = {
-  settings: LoopSettingsView;
   singleTypes: SingleTypeView[];
   pausedByMigration: Array<{ jobId: string; type: SingleJobType; agentName: string }>;
 };
@@ -26,39 +31,59 @@ export function MarketingLoopPage({ params }: Props) {
   return <MarketingLoopContent instanceId={decodeURIComponent(instanceId)} />;
 }
 
+/** The phase shown until the user picks one: the first that needs them. */
+function phaseToShow(phases: LoopOverview["phases"]): LoopPhase {
+  const needed =
+    phases.find((view) => view.activity === "blocked") ??
+    phases.find((view) => view.required && view.readiness !== "ready") ??
+    phases.find((view) => view.activity === "waiting");
+  return needed?.phase ?? "plan";
+}
+
 export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;
   const overview = useQuery(api.loop_phases.get, { instanceId }) as LoopOverview | null | undefined;
+  const outcomes = useQuery(api.loop_outcomes.get, { instanceId }) as LoopOutcomes | null | undefined;
+  const imageOf = useImageOf(instanceId, outcomes);
+  const [picked, setPicked] = useState<LoopPhase | null>(null);
+  const selected = picked ?? (overview ? phaseToShow(overview.phases) : "plan");
+  const view = overview?.phases.find((phase) => phase.phase === selected);
+  const paused = loop?.pausedByMigration ?? [];
+  const notice =
+    paused.length > 0
+      ? `Paused by the upgrade, as a Project now runs one Job of each type: ${paused.map((job) => `${SINGLE_JOB_TYPE_LABELS[job.type]} of ${job.agentName}`).join(", ")}.`
+      : null;
 
   return (
-    <div className="grid min-w-0 gap-8">
-      <PageHeader title="Marketing Loop" description="What is set up, what runs by itself, and what needs you." />
-      {loop === undefined || overview === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {loop && overview ? (
+    <div className="@container grid min-w-0 gap-10">
+      <PageHeader
+        title="The Engine"
+        description={
+          <>
+            Your marketing engine, from insights to performance.
+            <span className="mt-5 flex w-fit flex-wrap gap-x-5 gap-y-2 rounded-xl bg-card px-4 py-3 text-xs">
+              {STATE_LEGEND.map(({ tone, label }) => (
+                <span key={tone} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[tone])} />
+                  {label}
+                </span>
+              ))}
+            </span>
+          </>
+        }
+        action={
+          overview ? (
+            <MarketingLoopHeader period={outcomes ? <CyclePeriod window={outcomes.window} nextReviewAt={overview.nextReviewAt} /> : null} issues={loopIssues(overview)} notice={notice} onSelect={setPicked} />
+          ) : null
+        }
+      />
+      {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {loop && overview && outcomes && view ? (
         <>
-          <MarketingLoopHeader instanceId={instanceId} overview={overview} settings={loop.settings} />
-          {loop.pausedByMigration.length > 0 ? (
-            <Card className="grid gap-2 p-6">
-              <p className="m-0 text-base font-semibold">Paused by the upgrade</p>
-              <p className="m-0 text-sm text-muted-foreground">
-                A Project now runs one Job of each of these types. These duplicates were paused:
-              </p>
-              <ul className="m-0 pl-5 text-sm">
-                {loop.pausedByMigration.map((job) => (
-                  <li key={job.jobId}>
-                    {SINGLE_JOB_TYPE_LABELS[job.type]} of {job.agentName}
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ) : null}
-          {overview.phases.map((phase) => (
-            <MarketingLoopPhase key={phase.phase} instanceId={instanceId} view={phase} overview={overview} singleTypes={loop.singleTypes} />
-          ))}
-          <section aria-label="Settings" className="grid gap-3">
-            <h2 className="m-0 text-xl font-semibold">Settings</h2>
-            <MarketingLoopSettings instanceId={instanceId} settings={loop.settings} />
-          </section>
+          <div className="grid min-w-0 items-start gap-6 [zoom:var(--zoom,1)] @4xl:grid-cols-[minmax(0,1fr)_26rem] [@media(min-width:1700px)_and_(min-height:850px)]:[--zoom:1.2] [@media(min-width:2200px)_and_(min-height:1100px)]:[--zoom:1.45]">
+            <MarketingLoopMap overview={overview} outcomes={outcomes} selected={selected} onSelect={setPicked} />
+            <MarketingLoopPhase key={view.phase} instanceId={instanceId} view={view} overview={overview} outcomes={outcomes} singleTypes={loop.singleTypes} imageOf={imageOf} />
+          </div>
         </>
       ) : null}
     </div>

@@ -13,8 +13,8 @@ Jobs, Missions, Publications and performance collection already form a marketing
 - The other operations are OpenGroow's own and already exist or are added to the same code: Production Start (ADR-100) and Missions (Produce), Publications (Distribute), analytics readings (Measure).
 - **One active Job per type** for `strategic_review`, `content_planning`, `source_enrichment` and `source_scoring`. The choice is stored per Project and made by the user. A second compatible Agent gets its Job `paused`; installing or activating never replaces the chosen one. `source_ingestion` is cumulative.
 - `source_scoring` is listed as optional and nothing in the loop depends on its result: its removal is planned.
-- **Publishing is observed, never triggered.** The Publisher, `publishAt`, the review `publish` action and `autoPublish` are unchanged.
-- Readiness is three separate readings, never one status: configuration readiness, automation status, feedback coverage. They are derived on read; no loop or phase status is stored.
+- **The loop adds no publishing path.** The Publisher, `publishAt`, the review `publish` action and `autoPublish` are unchanged; approving a planned deliverable uses them (ADR-100).
+- No switch turns the loop on: it operates when its Agents and Jobs are enabled. Readiness is two separate readings, never one status: configuration readiness and feedback coverage. They are derived on read; no loop or phase status is stored.
 
 ## Considered options
 
@@ -25,4 +25,4 @@ Jobs, Missions, Publications and performance collection already form a marketing
 ## Consequences
 
 - A new kind of loop work needs a new Job type and runner in OpenGroow.
-- The settings of a Project's loop (automation, timezone, publication time, lead time, chosen Jobs) are one record per Project.
+- The loop has no settings of its own beyond the chosen Jobs: timing belongs to Jobs and Content Plans, the timezone to the Project.

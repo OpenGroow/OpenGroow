@@ -26,6 +26,36 @@ type PhaseFacts = {
   running?: boolean;
 };
 
+/** The declaration of a Mission's type, each Template resolved once. */
+export function missionTypesOf(ctx: QueryCtx, instanceId: string) {
+  const registry = getTemplateRegistry(ctx);
+  const templates = new Map<string, ReturnType<typeof registry.resolve>>();
+  return async (mission: Doc<"missions">) => {
+    if (!templates.has(mission.templateId)) templates.set(mission.templateId, registry.resolve(instanceId, mission.templateId));
+    const template = await templates.get(mission.templateId);
+    return template?.manifest.missionTypes?.find((type) => type.type === mission.type);
+  };
+}
+
+/** The creative Missions of one status updated since `since`, newest first, reading at most `limit`. */
+export function creativeMissionReader(ctx: QueryCtx, instanceId: string, limit: number, creative = creativeMissionsOf(ctx, instanceId)) {
+  return async (status: Doc<"missions">["status"], since = 0) => {
+    const rows = await ctx.db
+      .query("missions")
+      .withIndex("by_instance_status_updated", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("updatedAt", since))
+      .order("desc")
+      .take(limit + 1);
+    const read = rows.slice(0, limit);
+    const kept = await Promise.all(read.map(creative));
+    return { missions: read.filter((_, index) => kept[index]), capped: rows.length > limit };
+  };
+}
+
+/** Whether a Mission is of a creative Mission type. */
+export function creativeMissionsOf(ctx: QueryCtx, instanceId: string, typeOf = missionTypesOf(ctx, instanceId)) {
+  return async (mission: Doc<"missions">) => (await typeOf(mission))?.kind === "creative";
+}
+
 /** Readiness and activity are read apart; a failure needs the user first, then what runs, then what waits. */
 export function phaseView({ phase, required = true, operations, missing = [], blockers = [], waiting = [], running = false }: PhaseFacts): LoopPhaseView {
   const readiness = missing.length === 0 ? "ready" : required ? "incomplete" : "not_configured";
@@ -81,6 +111,6 @@ export async function jobFacts(ctx: QueryCtx, job: Doc<"jobs">, name: string): P
       },
     },
     problems,
-    failure: error !== undefined && job.state === "active" ? { message: `${name} failed: ${error}`, path: "jobs" } : null,
+    failure: error !== undefined && job.state === "active" ? { message: `${name} failed.`, path: "jobs" } : null,
   };
 }

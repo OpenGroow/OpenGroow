@@ -843,13 +843,13 @@ async function dispatchJobRun<I extends JobRunInputs>(
 /** Dispatch a Strategic Review Run: its period and base were pinned on the Run when it started. */
 async function dispatchStrategicReviewRun(ctx: ActionCtx, runId: Id<"runs">, parent: Extract<RunParent, { kind: "job" }>): Promise<boolean> {
   const inputs = await ctx.runQuery(internal.strategic_review_jobs.loadDispatchInputs, { runId });
-  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildStrategicReviewRunFile(loaded.pins), { type: "strategic_review", filePath: "jobs/strategic-review.md" });
+  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildStrategicReviewRunFile({ ...loaded.pins, timezone: loaded.timezone }), { type: "strategic_review", filePath: "jobs/strategic-review.md" });
 }
 
 /** Dispatch a Content Planning Run: its period and targets were pinned on the Run when it started. */
 async function dispatchContentPlanningRun(ctx: ActionCtx, runId: Id<"runs">, parent: Extract<RunParent, { kind: "job" }>): Promise<boolean> {
   const inputs = await ctx.runQuery(internal.content_planning_dispatch.loadDispatchInputs, { runId });
-  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildContentPlanningRunFile(loaded.pins, loaded.feedback), { type: "content_planning", filePath: "jobs/content-planning.md" });
+  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildContentPlanningRunFile({ ...loaded.pins, timezone: loaded.timezone }, loaded.feedback), { type: "content_planning", filePath: "jobs/content-planning.md" });
 }
 
 /** Dispatch a Recipe Generation Run (ADR-087): its instructions are written by OpenGroow in the run file, not by the Template. */

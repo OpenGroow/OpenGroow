@@ -92,10 +92,10 @@ describe("changing the chosen Job", () => {
     return { t, first, other };
   }
 
-  it("refuses to resume a Job that is not chosen, pointing to the Marketing Loop page", async () => {
+  it("refuses to resume a Job that is not chosen, pointing to The Engine page", async () => {
     const { t, other } = await twoAgents();
 
-    await expect(asOwner(t).mutation(api.jobs.resume, { jobId: other._id })).rejects.toThrow(/Marketing Loop page/);
+    await expect(asOwner(t).mutation(api.jobs.resume, { jobId: other._id })).rejects.toThrow(/The Engine page/);
     expect((await jobOf(t, SECOND, "strategic_review")).state).toBe("paused");
   });
 
@@ -164,52 +164,21 @@ describe("changing the chosen Job", () => {
       return await ctx.db.insert("jobs", { ...row, templateId: "other-scorer", state: "paused", createdAt: row.createdAt + 1 });
     });
 
-    await expect(asOwner(t).mutation(api.score_jobs.resume, { jobId: other })).rejects.toThrow(/Marketing Loop page/);
+    await expect(asOwner(t).mutation(api.score_jobs.resume, { jobId: other })).rejects.toThrow(/The Engine page/);
   });
 });
 
-describe("loop settings", () => {
-  const settings = { timezone: "Europe/Paris", publicationTime: "18:30", leadTimeHours: 24 };
-
-  it("defaults to automation off, 09:00 and 48 h, with no timezone yet", async () => {
-    const t = await setup();
-
-    expect((await loop(t)).settings).toEqual({ automation: false, timezone: null, publicationTime: "09:00", leadTimeHours: 48 });
-  });
-
-  it("stores the saved settings on the Project's one record", async () => {
-    const t = await setup();
-
-    await asOwner(t).mutation(api.marketing_loop.configure, { instanceId: INSTANCE, ...settings });
-    await asOwner(t).mutation(api.marketing_loop.configure, { instanceId: INSTANCE, ...settings, leadTimeHours: 72 });
-
-    expect((await loop(t)).settings).toEqual({ automation: false, ...settings, leadTimeHours: 72 });
-    expect(await t.run((ctx) => ctx.db.query("marketingLoops").collect())).toHaveLength(1);
-  });
-
-  it.each([
-    [{ timezone: "Mars/Olympus" }, /IANA/],
-    [{ timezone: "+01:00" }, /IANA/],
-    [{ publicationTime: "24:00" }, /HH:MM/],
-    [{ leadTimeHours: 0 }, /lead time/],
-    [{ leadTimeHours: 1.5 }, /lead time/],
-  ])("refuses %o", async (override, message) => {
-    const t = await setup();
-
-    await expect(asOwner(t).mutation(api.marketing_loop.configure, { instanceId: INSTANCE, ...settings, ...override })).rejects.toThrow(message);
-  });
-
+describe("the Marketing Loop page", () => {
   it("is private to the Project's owner", async () => {
     const t = await setup();
     const stranger = t.withIdentity({ ...OWNER, tokenIdentifier: "test|stranger", subject: "stranger" });
 
     expect(await stranger.query(api.marketing_loop.get, { instanceId: INSTANCE })).toBeNull();
-    await expect(stranger.mutation(api.marketing_loop.configure, { instanceId: INSTANCE, ...settings })).rejects.toThrow("Forbidden");
   });
 
-  it("goes with the Project", async () => {
+  it("loses its record with the Project", async () => {
     const t = await setup();
-    await asOwner(t).mutation(api.marketing_loop.configure, { instanceId: INSTANCE, ...settings });
+    await activate(t, FIRST);
 
     await t.mutation(internal.instances.deleteByJobId, { jobId: "provisioning-job" });
 

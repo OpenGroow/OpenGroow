@@ -63,7 +63,9 @@ export function PlannedContentCard({ content, period, readOnly = false }: { cont
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <CalendarDays aria-hidden="true" className="size-4" />
-                {formatDay(content.plannedAt)}
+                <span title={content.timezone}>
+                  {formatDay(content.plannedAt)} · {content.plannedTime}
+                </span>
               </span>
               <StatusBadge tone={content.intent === "explore" ? "info" : "neutral"} label={intentLabel(content.intent)} />
               <Badge variant="tag" size="xs">

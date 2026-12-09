@@ -3,10 +3,10 @@ import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import {
   completeReview, contentPlanningRuns, DAY, draftPlan, HOUR, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, reject, runningRun,
-  scheduledReview, setUpLoop, startPlanning, t, tearDownLoop, turnOff, turnOn,
+  scheduledReview, setUpLoop, pauseReview, startPlanning, t, tearDownLoop,
 } from "./helpers/planning_cycle.helpers";
 
-// Issue #360: with automation on, a scheduled and persisted Strategic Review starts Content Planning (ADR-099).
+// Issue #360: a scheduled and persisted Strategic Review starts Content Planning (ADR-099).
 
 beforeEach(setUpLoop);
 afterEach(tearDownLoop);
@@ -108,7 +108,7 @@ describe("what starts planning", () => {
   it("is told by the Jobs list", async () => {
     const listed = async () => (await owner().query(api.jobs.listByInstance, { instanceId: INSTANCE })).map((job) => [job.type, job.afterStrategicReview]);
     expect(await listed()).toEqual([["strategic_review", false], ["content_planning", true]]);
-    await turnOff();
+    await pauseReview();
     expect(await listed()).toEqual([["strategic_review", false], ["content_planning", false]]);
   });
 });
@@ -187,41 +187,21 @@ describe("a pending trigger", () => {
   });
 });
 
-describe("turning automation off", () => {
-  it("drops the pending trigger", async () => {
-    const plan = await pendingDraft();
-    await cycle();
-    await turnOff();
-    await reject(plan._id);
-    await turnOn();
-    await startPlanning();
+describe("a paused Strategic Review", () => {
+  it("gives Content Planning its own schedule back", async () => {
+    await pauseReview();
+    vi.setSystemTime(MONDAY);
+    await t.mutation(internal.content_planning_jobs.tick, {});
     expect(await runCount()).toBe(1);
   });
 
-  it("does not plan again a cycle planned on a Monday at 06:00, the date of both recurrences", async () => {
+  it("does not make a cycle planned on a Monday at 06:00, the date of both recurrences, planned again", async () => {
     await cycle();
     await reject((await draftPlan())._id);
     vi.setSystemTime(MONDAY + HOUR);
-    await turnOff();
+    await pauseReview();
     await t.mutation(internal.content_planning_jobs.tick, {});
     expect(await runCount()).toBe(1);
     expect(await jobOf("content_planning")).toMatchObject({ nextRunAt: NEXT_MONDAY });
-  });
-
-  it("skips the occurrences before the next Review when the cycle was planned", async () => {
-    const { _id: jobId } = await jobOf("content_planning");
-    await owner().mutation(api.jobs.setFrequency, { jobId, frequency: { unit: "weekly", dayOfWeek: 3, hour: 6, minute: 0 }, timezone: "UTC" });
-    await cycle();
-    await turnOff();
-    expect(await jobOf("content_planning")).toMatchObject({ nextRunAt: NEXT_MONDAY + 2 * DAY });
-  });
-
-  it("restores the next occurrence when the cycle was not planned", async () => {
-    const { _id: jobId } = await jobOf("content_planning");
-    await owner().mutation(api.jobs.setFrequency, { jobId, frequency: { unit: "weekly", dayOfWeek: 3, hour: 6, minute: 0 }, timezone: "UTC" });
-    await pendingDraft();
-    await cycle();
-    await turnOff();
-    expect(await jobOf("content_planning")).toMatchObject({ nextRunAt: MONDAY + 2 * DAY });
   });
 });

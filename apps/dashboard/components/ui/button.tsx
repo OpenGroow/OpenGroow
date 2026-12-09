@@ -22,6 +22,8 @@ const buttonVariants = cva(
         glow: "bg-primary text-primary-foreground glow-primary hover:bg-primary/90",
         accent:
           "border-primary/40 bg-primary/10 text-foreground hover:bg-primary/20 hover:glow-primary",
+        // A selectable tile (the Loop phases): its tone comes from a presentation module.
+        tile: "flex-col rounded-full border-[3px] border-border bg-card whitespace-normal hover:bg-muted",
       },
       size: {
         default:
@@ -33,6 +35,7 @@ const buttonVariants = cva(
         "icon-xs": "size-7 rounded-md [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "size-8 rounded-md",
         "icon-lg": "size-11",
+        tile: "h-auto w-full gap-1.5 px-1 py-3",
       },
     },
     defaultVariants: {

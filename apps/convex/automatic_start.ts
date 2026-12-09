@@ -1,53 +1,44 @@
-import type { LoopSchedule } from "@opengroow/protocol/marketing-loop";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type QueryCtx } from "./_generated/server.js";
-import { loopRecordOf, loopSettingsOf, publicationAtOf } from "./marketing_loop_jobs.js";
+import { publicationAtOf } from "./marketing_loop_jobs.js";
 import { startProduction } from "./production_start.js";
+import { projectTimezoneOf } from "./project_timezone.js";
 
-// Automatic Production Start (ADR-100, PRD marketing-loop-v1 §5 and §6): while a Project's automation is on, each
-// approved content starts a lead time before its publication date. It is a pass over the contents, not a Job or a
-// Schedule; a refused start is retried by the next passes until that date, and nothing starts after it ("Missed").
+// Automatic Production Start (ADR-100, PRD marketing-loop-v1 §5): an approved content starts at once; the Runs then
+// queue like any other. It is a pass over the contents, not a Job or a Schedule: a refused start is retried by the
+// next passes until the publication date, and nothing starts after it ("Missed").
 
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+const DAY_MS = 86_400_000;
 
-/** Eligibility apart from automation itself: `publishAt - lead <= now < publishAt`, from the settings given. */
-function isDue(content: Doc<"plannedContents">, settings: LoopSchedule, now: number): boolean {
+function isDue(content: Doc<"plannedContents">, timezone: string, now: number): boolean {
   if (content.status !== "approved" || content.production || content.autoStartExcluded) return false;
-  const publishAt = publicationAtOf(content, settings);
-  return publishAt - settings.leadTimeHours * HOUR_MS <= now && now < publishAt;
+  return now < publicationAtOf(content, timezone);
 }
 
-/** The contents of a Project that automation would start now under these settings, by date. */
-export async function dueContents(ctx: QueryCtx, instanceId: string, settings: LoopSchedule, now: number): Promise<Doc<"plannedContents">[]> {
+/** The contents of a Project to start now, by date. */
+async function dueContents(ctx: QueryCtx, instanceId: string, now: number): Promise<Doc<"plannedContents">[]> {
   // A publication instant is within a day of its planned day in UTC, whatever the timezone.
-  const from = utcDateOf(now - DAY_MS);
-  const to = utcDateOf(now + settings.leadTimeHours * HOUR_MS + DAY_MS);
   const rows = await ctx.db
     .query("plannedContents")
-    .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("plannedAt", from).lte("plannedAt", to))
+    .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("plannedAt", utcDateOf(now - DAY_MS)))
     .take(1000);
-  return rows.filter((content) => isDue(content, settings, now));
+  const timezone = await projectTimezoneOf(ctx, instanceId);
+  return rows.filter((content) => isDue(content, timezone, now));
 }
 
-export const automatedProjects = internalQuery({
+/** Every Project with a Marketing Loop record; approving a Content Plan creates it. */
+export const loopProjects = internalQuery({
   args: {},
-  handler: async (ctx): Promise<string[]> => {
-    const records = await ctx.db.query("marketingLoops").withIndex("by_automation", (q) => q.eq("automation", true)).take(1000);
-    return records.map((record) => record.instanceId);
-  },
+  handler: async (ctx): Promise<string[]> => (await ctx.db.query("marketingLoops").take(1000)).map((record) => record.instanceId),
 });
 
 export const dueContentIds = internalQuery({
   args: { instanceId: v.string() },
-  handler: async (ctx, { instanceId }): Promise<Id<"plannedContents">[]> => {
-    const settings = loopSettingsOf(await loopRecordOf(ctx, instanceId));
-    if (!settings.automation) return [];
-    return (await dueContents(ctx, instanceId, settings, Date.now())).map((content) => content._id);
-  },
+  handler: async (ctx, { instanceId }): Promise<Id<"plannedContents">[]> =>
+    (await dueContents(ctx, instanceId, Date.now())).map((content) => content._id),
 });
 
 /** Starts one content, if it is still eligible in this transaction. */
@@ -56,8 +47,7 @@ export const startContent = internalMutation({
   handler: async (ctx, { contentId }): Promise<null> => {
     const content = await ctx.db.get(contentId);
     if (!content) return null;
-    const settings = loopSettingsOf(await loopRecordOf(ctx, content.instanceId));
-    if (settings.automation && isDue(content, settings, Date.now())) await startProduction(ctx, contentId, "automatic");
+    if (isDue(content, await projectTimezoneOf(ctx, content.instanceId), Date.now())) await startProduction(ctx, contentId, "automatic");
     return null;
   },
 });
@@ -86,7 +76,7 @@ export const runProject = internalAction({
 export const tick = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {
-    for (const instanceId of await ctx.runQuery(internal.automatic_start.automatedProjects, {})) {
+    for (const instanceId of await ctx.runQuery(internal.automatic_start.loopProjects, {})) {
       await startDue(ctx, instanceId);
     }
     return null;

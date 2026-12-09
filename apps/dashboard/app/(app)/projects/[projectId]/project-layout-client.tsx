@@ -20,7 +20,7 @@ import {
   ListChecks,
   Menu,
   Palette,
-  Repeat,
+  RefreshCw,
   PanelLeftClose,
   PanelLeftOpen,
   Send,
@@ -61,7 +61,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     label: "Strategy",
     items: [
-      { id: "marketing-loop", label: "Marketing Loop", icon: Repeat },
+      { id: "marketing-loop", label: "The Engine", icon: RefreshCw },
       { id: "memory", label: "Strategic Memory", icon: Brain },
       { id: "content-plans", label: "Content Plans", icon: ClipboardList },
       { id: "editorial-calendar", label: "Editorial Calendar", icon: CalendarDays },

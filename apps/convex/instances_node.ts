@@ -94,6 +94,8 @@ export const createJob = action({
     // renameInstance), so it never affects the remote server name and peer
     // name derivation.
     displayName: v.optional(v.string()),
+    // The browser's: the Project's timezone until the user changes it.
+    timezone: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const user = await requireAuthenticatedUser(ctx);
@@ -110,6 +112,10 @@ export const createJob = action({
         status: data.status ?? 200,
         userId: user.tokenIdentifier,
       });
+
+      if (args.timezone) {
+        await ctx.runMutation(internal.project_timezone.setForJob, { jobId: sanitizedJob.id, timezone: args.timezone });
+      }
 
       const displayName = args.displayName?.trim();
       if (displayName) {

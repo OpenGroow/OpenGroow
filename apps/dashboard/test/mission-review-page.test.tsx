@@ -416,6 +416,29 @@ describe("MissionReviewContent", () => {
       expect(document.querySelector('[data-testid="review-action-blocked"]')).toBeNull();
     });
 
+    it("says Approve and schedule for a planned content with a date to come (ADR-100)", async () => {
+      const mission = missionWithPublishable({ kind: "video", videoUrl: "https://cdn.example.com/v.mp4", caption: "c" });
+      let publishAt = Date.now() + 3_600_000;
+      useQueryMock.mockImplementation((key: string) =>
+        key === "missions.get" ? { ...mission, status: "to_validate", plannedContentId: "content-1", payload: { publishAt } } : undefined,
+      );
+      const base = getReviewMock.getMockImplementation()!;
+      getReviewMock.mockImplementation(async () => ({
+        ...(await base()),
+        content: null,
+        publish: { targets: [], mapped: true, unmappedTargets: [], publisherReady: true, publications: [] },
+      }));
+      const approve = () => document.querySelector('[data-testid="review-action-approve"]')!.textContent;
+      await render();
+      await act(async () => {});
+      expect(approve()).toBe("Approve and schedule");
+
+      publishAt = Date.now() - 1000;
+      await render();
+      await act(async () => {});
+      expect(approve()).not.toContain("schedule");
+    });
+
     it("shows a blocked Publish greyed with its reason, instead of hiding it", async () => {
       const mission = missionWithPublishable({ kind: "image", caption: "c", variants: { instagram: { imageUrl: "https://cdn.example.com/ig.png" } } });
       useQueryMock.mockImplementation((key: string) => (key === "missions.get" ? { ...mission, status: "approved" } : undefined));

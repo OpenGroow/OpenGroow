@@ -144,6 +144,7 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
       recipeId: ctx.db.normalizeId("productionRecipes", item.recipeId)!,
       ...(item.sourceId !== undefined ? { sourceId: ctx.db.normalizeId("sources", item.sourceId)! } : {}),
       publishTargets: resolved[index]!.publishTargets, title: item.title, brief: item.brief, plannedAt: item.plannedAt,
+      ...(item.plannedTime !== undefined ? { plannedTime: item.plannedTime } : {}),
       intent: item.intent, rationale: item.rationale, status: "proposed", createdAt: now,
     });
   }

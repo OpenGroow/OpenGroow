@@ -47,7 +47,8 @@ const insertArgs = {
 // ingestion of a SourceJob result, `source_jobs/ingest_sources.ts`).
 export async function insertSource(ctx: MutationCtx, args: ObjectType<typeof insertArgs>, platform?: SourcePlatformDeclaration) {
   const originKey = originKeyOf(args.origin, platform);
-  return await ctx.db.insert("sources", { ...args, ...(originKey !== undefined ? { originKey } : {}), createdAt: Date.now() });
+  const now = Date.now();
+  return await ctx.db.insert("sources", { ...args, ...(originKey !== undefined ? { originKey } : {}), ...(args.status === "ready" ? { analyzedAt: now } : {}), createdAt: now });
 }
 
 export const insert = internalMutation({
@@ -104,6 +105,7 @@ export async function completeSource(
     marketing: args.marketing,
     ...(args.raw !== undefined ? { raw: args.raw } : {}),
     analysis: args.analysis,
+    analyzedAt: Date.now(),
   });
   return { ok: true, id: docId };
 }

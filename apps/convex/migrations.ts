@@ -531,6 +531,17 @@ export const chooseLoopJobs = migrations.define({
   },
 });
 
+/**
+ * ADR-100: production now starts when a Content Plan is approved. A content approved before that must not start on its
+ * own: only the user starts it.
+ */
+export const keepApprovedContentsManual = migrations.define({
+  table: "plannedContents",
+  migrateOne: async (ctx, content) => {
+    if (content.status === "approved" && !content.production) await ctx.db.patch(content._id, { autoStartExcluded: true });
+  },
+});
+
 const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.deleteEnrichObservationsMissions,
   internal.migrations.cleanEnrichObservationsSchedules,
@@ -560,6 +571,7 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.retireRecipeScheduleState,
   internal.migrations.clearRetiredRecipeSchemaCache,
   internal.migrations.chooseLoopJobs,
+  internal.migrations.keepApprovedContentsManual,
 ];
 
 // `migrations.runSerially` (mutation-only) just schedules batches to run

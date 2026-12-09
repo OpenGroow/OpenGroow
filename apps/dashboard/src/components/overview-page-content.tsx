@@ -8,6 +8,7 @@ import { api } from "@convex/_generated/api";
 import type { InstanceRecord } from "@/src/components/instance-workspace.types";
 import { findInstanceById } from "@/src/components/instance-workspace.utils";
 import { PROJECT_NAME_MAX_LENGTH } from "@/src/components/project-name-dialog";
+import { ProjectTimezoneCard } from "@/src/components/project-timezone";
 import { useAuthenticatedInstances } from "@/src/hooks/use-authenticated-instances";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,8 @@ export function OverviewPageContent({ resolvedInstanceId }: Props) {
   return (
     <section className="grid gap-6">
       <ProjectNameCard jobId={instance.jobId} displayName={instance.displayName} />
+
+      {openclawId ? <ProjectTimezoneCard instanceId={openclawId} /> : null}
 
       <SettingsCard
         icon={Box}

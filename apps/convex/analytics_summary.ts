@@ -109,9 +109,11 @@ export async function summarizeProject(
   ctx: Pick<QueryCtx, "db">,
   instanceId: string,
   window: { from: number; to: number },
-  options: { scanLimit?: number; platform?: string } = {},
+  /** `scanned`: the Publications of the same window, when the caller already read them. */
+  options: { scanLimit?: number; platform?: string; scanned?: Awaited<ReturnType<typeof publicationsInWindow>> } = {},
 ): Promise<AnalyticsSummary> {
-  const { inWindow, installed, scanLimited, oldestScannedCreatedAt } = await publicationsInWindow(ctx, instanceId, window, options.scanLimit ?? SCAN_LIMIT, options.platform);
+  const { inWindow, installed, scanLimited, oldestScannedCreatedAt } =
+    options.scanned ?? (await publicationsInWindow(ctx, instanceId, window, options.scanLimit ?? SCAN_LIMIT, options.platform));
   let unattributed = 0;
   type Acc = SummaryGroup & { latest: Metrics[] };
   const groupKeyOf = ({ mission, platform }: (typeof inWindow)[number]) => `${platform}\u0000${postFace(mission, platform).kind ?? ""}\u0000${mission.type}`;

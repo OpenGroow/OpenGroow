@@ -339,6 +339,8 @@ export default defineSchema({
     projectId: v.optional(v.string()),
     ownerId: v.optional(v.string()),
     displayName: v.optional(v.string()),
+    // IANA zone of the Content Plans' days and times; UTC until saved.
+    timezone: v.optional(v.string()),
     // Per-Project settings (and, for the cloud, quotas / subscription). Free-form
     // for now; nothing reads it yet.
     settings: v.optional(v.record(v.string(), v.any())),
@@ -723,6 +725,10 @@ export default defineSchema({
     brief: v.string(),
     // UTC `YYYY-MM-DD`.
     plannedAt: v.string(),
+    // `HH:MM` on that day, chosen by the planning Agent and editable until approval. Absent: 09:00.
+    plannedTime: v.optional(v.string()),
+    // Set at approval: a later change of the Project's timezone moves nothing already approved.
+    publishTimezone: v.optional(v.string()),
     intent: v.union(v.literal("explore"), v.literal("exploit")),
     rationale: v.string(),
     status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
@@ -742,13 +748,14 @@ export default defineSchema({
     .index("by_recipe_status_plannedAt", ["recipeId", "status", "plannedAt"]),
   // The Marketing Loop settings of a Project, one record each (ADR-097).
   marketingLoops: defineTable({
+    // `automation`, `publicationTime`, `leadTimeHours` and `timezone` were written by pre-release builds; none is read.
     instanceId: v.string(),
-    automation: v.boolean(),
+    automation: v.optional(v.boolean()),
     // IANA. Absent until the user first saves the settings: a record can be created without a browser.
     timezone: v.optional(v.string()),
     // Local `HH:MM` in `timezone`.
-    publicationTime: v.string(),
-    leadTimeHours: v.number(),
+    publicationTime: v.optional(v.string()),
+    leadTimeHours: v.optional(v.number()),
     // The Job that performs each single type; an id may outlive its Job (Agent deletion).
     chosenJobs: v.object({
       strategic_review: v.optional(v.id("jobs")),
@@ -764,7 +771,7 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_instance", ["instanceId"])
     // The Projects the automatic Production Start pass visits (ADR-100).
-    .index("by_automation", ["automation"]),
+    .index("by_pending_planning", ["planningCycle.pending"]),
   jobs: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),
@@ -1051,6 +1058,10 @@ export default defineSchema({
     manualIntake: v.optional(v.boolean()),
     // Why the Source is `failed` or `unavailable`.
     ingestionError: v.optional(v.string()),
+    // When the Source became `ready`, and when its analysis gave up (`failed`). Absent on rows that did either before
+    // these were recorded: no date is invented for them.
+    analyzedAt: v.optional(v.number()),
+    analysisFailedAt: v.optional(v.number()),
     // The failed attempts of the Enrichment Agent on this publication so far.
     enrichment: v.optional(v.object({ attempts: v.number(), lastError: v.string() })),
     // Set by `sources.retry`: the Source joins the next SourceJob batch
@@ -1122,6 +1133,7 @@ export default defineSchema({
     .index("by_instance_template_status_type", ["instanceId", "templateId", "status", "sourceId"])
     // The daily scoring job's "ready, within the lookback window" read (#487,
     // #535): the `capturedAt` bound is applied inside the index scan.
+    .index("by_instance_status_analyzedAt", ["instanceId", "status", "analyzedAt"])
     .index("by_instance_status_capturedAt", ["instanceId", "status", "capturedAt"])
     // The next publication of a type the Enrichment Agent takes: fewest attempts, then oldest.
     .index("by_instance_status_type_attempts", ["instanceId", "status", "sourceId", "enrichment.attempts", "capturedAt"])

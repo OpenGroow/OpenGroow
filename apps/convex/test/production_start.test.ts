@@ -110,16 +110,6 @@ describe("a refused start", () => {
     expect(await t.run((ctx) => ctx.db.query("projectCounters").collect())).toEqual([]);
   });
 
-  it("asks to save the Marketing Loop settings rather than assume a timezone", async () => {
-    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("marketingLoops").unique())!._id, { timezone: undefined }));
-    await refused(await content(), /Save the settings first/, "settings");
-  });
-
-  it("asks the same of a Project without a Marketing Loop record", async () => {
-    await t.run(async (ctx) => ctx.db.delete((await ctx.db.query("marketingLoops").unique())!._id));
-    await refused(await content(), /Save the settings first/, "settings");
-  });
-
   it("is cleared by the next successful start", async () => {
     const contentId = await content({ startError: { message: "The Agent was not active.", fix: "agent" } });
     await start(contentId);

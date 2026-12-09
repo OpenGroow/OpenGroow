@@ -1,4 +1,5 @@
 import type { JobTypeName } from "@opengroow/agent-templates";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
 import { v } from "convex/values";
@@ -20,7 +21,6 @@ import { followsStrategicReview } from "./planning_cycle.js";
 const DEFAULT_FREQUENCY: Frequency = { unit: "daily", hour: 6, minute: 0 };
 // A Strategic Review learns from accumulated results: every 7 days (Monday), not every day.
 const STRATEGIC_REVIEW_DEFAULT_FREQUENCY: Frequency = { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0 };
-const DEFAULT_TIMEZONE = "UTC";
 
 const JOB_DISPLAY_ORDER: Record<string, number> = {
   source_ingestion: 0,
@@ -176,6 +176,7 @@ export async function syncJobsWithAgentStatus(
 
     // Strategic Review and Content Planning learn from or plan against accumulated results: weekly, not daily.
     const frequency = declaration.type === STRATEGIC_REVIEW_JOB_TYPE || declaration.type === CONTENT_PLANNING_JOB_TYPE ? STRATEGIC_REVIEW_DEFAULT_FREQUENCY : DEFAULT_FREQUENCY;
+    const timezone = await projectTimezoneOf(ctx, agent.instanceId);
     await ctx.db.insert("jobs", {
       ownerId,
       instanceId: agent.instanceId,
@@ -190,8 +191,8 @@ export async function syncJobsWithAgentStatus(
       ...(frequency.unit === "weekly" ? { dayOfWeek: frequency.dayOfWeek } : {}),
       hour: frequency.hour,
       minute: frequency.minute,
-      timezone: DEFAULT_TIMEZONE,
-      nextRunAt: computeNextRunAt(frequency, DEFAULT_TIMEZONE, now),
+      timezone,
+      nextRunAt: computeNextRunAt(frequency, timezone, now),
       createdAt: now,
       updatedAt: now,
     });

@@ -141,7 +141,7 @@ export async function loopCoverage(
   return coverage;
 }
 
-/** Closed: configured, nothing blocked, and every Production target and destination measured. Automation is not a condition. */
+/** Closed: configured, nothing blocked, and every Production target and destination measured. */
 export function isClosed(required: readonly LoopPhaseView[], targets: readonly ProductionTarget[], coverage: readonly LoopCoverage[], feedback: Feedback): boolean {
   return (
     required.every((phase) => phase.readiness === "ready" && phase.activity !== "blocked") &&

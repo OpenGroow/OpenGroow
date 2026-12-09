@@ -239,12 +239,12 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
 
   it("shows why a Job that is not chosen cannot be resumed", async () => {
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
-    mutations["jobs.resume"]!.mockRejectedValue(new ConvexError("Choose this one on the Marketing Loop page first."));
+    mutations["jobs.resume"]!.mockRejectedValue(new ConvexError("Choose this one on The Engine page first."));
     await render([makeJob({ state: "paused" })]);
     await openMenu();
     await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent?.trim() === "Resume"));
 
-    expect(alert).toHaveBeenCalledWith("Choose this one on the Marketing Loop page first.");
+    expect(alert).toHaveBeenCalledWith("Choose this one on The Engine page first.");
     alert.mockRestore();
   });
 

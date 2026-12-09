@@ -37,10 +37,13 @@ export const SINGLE_JOB_TYPE_LABELS: Record<SingleJobType, string> = {
   content_planning: "Content Planning",
 };
 
+/** The time of a planned content whose Agent gave none. */
 export const DEFAULT_PUBLICATION_TIME = "09:00";
-export const DEFAULT_LEAD_TIME_HOURS = 48;
-export const MIN_LEAD_TIME_HOURS = 1;
-export const MAX_LEAD_TIME_HOURS = 720;
+/** The timezone of a Project that has none yet. */
+export const DEFAULT_PROJECT_TIMEZONE = "UTC";
+
+/** The Plan phase lacks a target: the page shows its own empty state for it. */
+export const NO_PRODUCTION_TARGET = "No production target is set.";
 
 /** Where the user fixes a refused Production Start (ADR-100): the Project page and the label of its link. */
 export const START_FIXES = {
@@ -48,23 +51,10 @@ export const START_FIXES = {
   publisher: { path: "publishers", label: "Open Publishers" },
   recipe: { path: "recipes", label: "Open Recipes" },
   template_update: { path: "agents", label: "Update the Agent" },
-  settings: { path: "marketing-loop", label: "Open Marketing Loop" },
 } as const;
 export type StartFix = keyof typeof START_FIXES;
 
-/** Why neither automation nor a Production Start can do without the saved settings. */
-export const SETTINGS_REQUIRED_MESSAGE = "Save the settings first: publication dates are computed in your timezone.";
-
-export type LoopSchedule = {
-  /** IANA zone name. */
-  timezone: string;
-  /** Local `HH:MM` of the day a content is published. */
-  publicationTime: string;
-  /** How long before its publication a content is produced. */
-  leadTimeHours: number;
-};
-
-function isIanaTimezone(timezone: string): boolean {
+export function isIanaTimezone(timezone: string): boolean {
   // Newer engines also accept fixed offsets such as `+01:00`, which are not IANA names.
   if (/^[+-]/.test(timezone)) return false;
   try {
@@ -75,14 +65,9 @@ function isIanaTimezone(timezone: string): boolean {
   }
 }
 
-/** Why these settings cannot be saved, or null. */
-export function loopScheduleProblem({ timezone, publicationTime, leadTimeHours }: LoopSchedule): string | null {
-  if (!isIanaTimezone(timezone)) return "Enter an IANA timezone, such as Europe/Paris.";
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(publicationTime)) return "Enter the publication time as HH:MM.";
-  if (!Number.isInteger(leadTimeHours) || leadTimeHours < MIN_LEAD_TIME_HOURS || leadTimeHours > MAX_LEAD_TIME_HOURS) {
-    return `Enter a lead time between ${MIN_LEAD_TIME_HOURS} and ${MAX_LEAD_TIME_HOURS} hours.`;
-  }
-  return null;
+/** A time of day written `HH:MM`. */
+export function isPublicationTime(time: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 }
 
 /** The wall clock of an instant in `timezone`, written as the UTC instant that has the same digits. */

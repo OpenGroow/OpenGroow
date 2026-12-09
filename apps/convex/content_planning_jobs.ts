@@ -236,7 +236,7 @@ async function triggerMustWait(ctx: MutationCtx, job: Doc<"jobs">): Promise<bool
 
 /** Makes the pass of each pending trigger; whatever it finds, a pass that is made consumes the trigger. */
 async function runTriggeredPasses(ctx: MutationCtx, now: number): Promise<void> {
-  const records = await ctx.db.query("marketingLoops").withIndex("by_automation", (q) => q.eq("automation", true)).take(1000);
+  const records = await ctx.db.query("marketingLoops").withIndex("by_pending_planning", (q) => q.eq("planningCycle.pending", true)).take(1000);
   for (const record of records) {
     if (!(await takePendingTrigger(ctx, record, now))) continue;
     const job = await chosenJobOf(ctx, record.instanceId, CONTENT_PLANNING_JOB_TYPE);

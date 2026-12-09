@@ -1,10 +1,9 @@
-import { SETTINGS_REQUIRED_MESSAGE } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server.js";
 import { requireOwnedRow } from "./instance_ownership.js";
-import { loopRecordOf, loopSettingsOf, publicationAtOf } from "./marketing_loop_jobs.js";
+import { publicationAtOf } from "./marketing_loop_jobs.js";
 import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
 import { insertMissionAndDispatch } from "./missions.js";
 import { startErrorV } from "./planned_content_schema.js";
@@ -13,6 +12,7 @@ import { producibilityProblem } from "./producible_content.js";
 import { buildProductionPayload } from "./production_payload.js";
 import { ownedRecipe } from "./production_recipe_reads.js";
 import { projectPublishers } from "./project_publishers.js";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { unschedulablePublisher } from "./publication_targets.js";
 import { getTemplateRegistry } from "./template_registry.js";
 
@@ -38,14 +38,9 @@ async function fixedOn<T>(fix: NonNullable<StartError["fix"]>, check: () => Prom
   }
 }
 
-/**
- * The publication date, unless it has passed or a destination cannot schedule: publishing is then manual. Without a
- * saved timezone there is no date to compute, and the start is refused (ADR-100).
- */
+/** The publication date, unless it has passed or a destination cannot schedule: publishing is then manual. */
 async function publishAtOf(ctx: MutationCtx, content: Doc<"plannedContents">): Promise<number | undefined> {
-  const record = await loopRecordOf(ctx, content.instanceId);
-  if (!record?.timezone) throw refusal(SETTINGS_REQUIRED_MESSAGE, "settings");
-  const publishAt = publicationAtOf(content, loopSettingsOf(record));
+  const publishAt = publicationAtOf(content, await projectTimezoneOf(ctx, content.instanceId));
   if (publishAt <= Date.now()) return undefined;
   const publishers = await projectPublishers(ctx, content.instanceId);
   return (await unschedulablePublisher(ctx, publishers, content.publishTargets)) ? undefined : publishAt;

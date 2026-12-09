@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/opengroow/status-badge"
-import type { CoverageState, PhaseActivity, PhaseReadiness } from "@opengroow/protocol/loop-view"
+import type { CoverageState } from "@opengroow/protocol/loop-view"
 
 // Canonical UI terms of the Mission statuses (docs/domain/missions.md); the raw
 // enum value is never shown to the user.
@@ -47,20 +47,7 @@ export function runStatus(status: string): { label: string; tone: StatusTone } {
   return RUN_STATUS[status] ?? { label: status, tone: "neutral" }
 }
 
-// A Loop phase's configuration readiness and its activity, and the Feedback
-// coverage of the Marketing Loop (docs/domain/marketing-engine.md).
-export const PHASE_READINESS: Record<PhaseReadiness, { label: string; tone: StatusTone }> = {
-  ready: { label: "Ready", tone: "active" },
-  incomplete: { label: "Incomplete", tone: "warning" },
-  not_configured: { label: "Not configured", tone: "neutral" },
-}
-
-export const PHASE_ACTIVITY: Record<PhaseActivity, { label: string; tone: StatusTone }> = {
-  running: { label: "Running", tone: "progress" },
-  waiting: { label: "Waiting", tone: "info" },
-  blocked: { label: "Blocked", tone: "error" },
-}
-
+// The Feedback coverage of the Marketing Loop (docs/domain/marketing-engine.md).
 export const COVERAGE_STATUS: Record<CoverageState, { label: string; tone: StatusTone }> = {
   measured: { label: "Measured", tone: "active" },
   awaiting_data: { label: "Awaiting data", tone: "info" },

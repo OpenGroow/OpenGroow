@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { projectTimezoneOf } from "./project_timezone.js";
 import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { standaloneInFlight } from "./recipe_generation_shared.js";
@@ -55,7 +56,7 @@ function nextRunPatch(job: Doc<"jobs">, now: number) {
 }
 
 /** The text a Strategic Review Run reads: the pinned period and how to use it (context provider). */
-export function buildStrategicReviewRunFile(pins: { periodStart: number; periodEnd: number }): string {
+export function buildStrategicReviewRunFile(pins: { periodStart: number; periodEnd: number; timezone?: string }): string {
   const section = CONTEXT_PROVIDER_RENDERERS["strategic-review-period"](pins);
   return [
     "# Strategic Review",
@@ -289,6 +290,7 @@ export const loadDispatchInputs = internalQuery({
       templateId: job.templateId,
       jobId: job._id,
       pins: run.strategicReview,
+      timezone: await projectTimezoneOf(ctx, run.instanceId),
     };
   },
 });

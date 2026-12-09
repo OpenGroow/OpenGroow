@@ -42,6 +42,7 @@ export async function writeAnalysis(ctx: MutationCtx, source: Doc<"sources">, en
   if (!hasUsableMarketing(common.marketing)) return "marketing: must not be empty";
   await ctx.db.patch(source._id, {
     status: "ready",
+    analyzedAt: Date.now(),
     marketing: common.marketing,
     analysis,
     ...(common.raw !== undefined ? { raw: common.raw } : {}),

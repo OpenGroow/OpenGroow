@@ -1,0 +1,280 @@
+import { productionTargetsOf } from "@opengroow/protocol/content-planning-config";
+import type { LoopBreakdown, LoopMetric, LoopOutcomes, LoopProvider } from "@opengroow/protocol/loop-view";
+import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
+import { analysisDaysOf } from "@opengroow/protocol/strategic-review-period";
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel.js";
+import { query, type QueryCtx } from "./_generated/server.js";
+import { aggregateMetrics, summarizeProject, type AnalyticsSummary } from "./analytics_summary.js";
+import { publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
+import { channelLabel } from "./content_plan_review.js";
+import { ownerIdsFor } from "./instance_ownership.js";
+import { publicationsIn } from "./loop_phase_delivery.js";
+import { creativeMissionReader, creativeMissionsOf, missionTypesOf } from "./loop_phase_facts.js";
+import { contentsToProduce, missedBy } from "./loop_phase_produce.js";
+import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
+import { projectTimezoneOf } from "./project_timezone.js";
+import { latestOf } from "./strategic_reviews.js";
+
+// What each Loop phase accomplished, for the Marketing Loop page (ADR-097). Counted on read from existing rows, each
+// read bounded; nothing is aggregated or stored.
+//
+// One reporting window for every phase: since the latest successful scheduled Strategic Review (a derived Strategic
+// Cycle, not an entity), else the rolling analysis period. What is true right now (queues, approvals, what is
+// scheduled) is counted apart, whatever its age.
+
+const DAY_MS = 24 * 3_600_000;
+const CAP = 1000;
+const LEARNINGS = 3;
+const LEARNING_LENGTH = 180;
+const BREAKDOWN = 4;
+const PROVIDER_FIGURES = 3;
+/** The latest Reviews looked at for a scheduled one: more manual Reviews in a row than this fall back. */
+const REVIEWS_SCANNED = 50;
+
+type Count = { value: number; capped: boolean };
+
+const counted = (rows: readonly unknown[]): Count => ({ value: Math.min(rows.length, CAP), capped: rows.length > CAP });
+const metric = (label: string, short: LoopMetric["short"], { value, capped }: Count): LoopMetric => ({
+  label,
+  short,
+  value,
+  ...(capped ? { capped } : {}),
+});
+
+/** How many of `labels` there are of each, the most frequent first. Case does not make two of them. */
+function breakdown(labels: readonly string[], { atLeast = 1, limit = BREAKDOWN } = {}): LoopBreakdown {
+  const counts = new Map<string, { label: string; value: number }>();
+  for (const label of labels) {
+    const key = label.trim().toLowerCase();
+    const entry = counts.get(key) ?? { label: label.trim(), value: 0 };
+    counts.set(key, { ...entry, value: entry.value + 1 });
+  }
+  return [...counts.values()].filter((entry) => entry.value >= atLeast).sort((a, b) => b.value - a.value).slice(0, limit);
+}
+
+async function sourceOutcomes(ctx: QueryCtx, instanceId: string, from: number) {
+  const since = async (status: Doc<"sources">["status"], at: number) =>
+    ctx.db
+      .query("sources")
+      .withIndex("by_instance_status_capturedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("capturedAt", at))
+      .take(CAP + 1);
+  const [processing, ready, failed, unavailable, feeds, analyzedRows] = await Promise.all([
+    since("processing", 0),
+    since("ready", from),
+    // A Source collected before the window can fail inside it.
+    since("failed", 0),
+    since("unavailable", from),
+    ctx.db.query("jobs").withIndex("by_instance_type_template", (q) => q.eq("instanceId", instanceId).eq("type", "source_ingestion")).take(100),
+    ctx.db
+      .query("sources")
+      .withIndex("by_instance_status_analyzedAt", (q) => q.eq("instanceId", instanceId).eq("status", "ready").gte("analyzedAt", from))
+      .take(CAP + 1),
+  ]);
+  const inWindow = (source: Doc<"sources">) => source.capturedAt >= from;
+  const captured = [...processing.filter(inWindow), ...ready, ...failed.filter(inWindow), ...unavailable];
+  // Proven incomplete only: an undated analysis of a Source collected in the window happened in it.
+  const partial = (rows: Doc<"sources">[], date: "analyzedAt" | "analysisFailedAt") =>
+    rows.some((source) => inWindow(source) && source[date] === undefined) ? { partial: true } : {};
+  const analyzed = counted(analyzedRows);
+  const failures = counted(failed.filter((source) => (source.analysisFailedAt ?? 0) >= from));
+  return {
+    metrics: {
+      discover: [
+        metric("New sources", "new", counted(captured)),
+        metric("Active source feeds", "feeds", counted(feeds.filter((job) => job.state === "active"))),
+      ],
+      understand: [
+        { ...metric("Sources analyzed", "ready", analyzed), ...partial(ready, "analyzedAt") },
+        metric("Awaiting analysis", "to analyse", counted(processing)),
+        { ...metric("Failed analyses", "failed", failures), ...partial(failed, "analysisFailedAt") },
+      ],
+    },
+    discover: {
+      byKind: breakdown(captured.map((source) => source.family.replace(/[_-]+/g, " "))),
+    },
+    // One occurrence is not a pattern.
+    understand: { patterns: breakdown(analyzedRows.flatMap((source) => source.marketing.contentPatterns ?? []), { atLeast: 2 }) },
+  };
+}
+
+/** A line that only dates the Review, such as `covering 2030-01-01 → 2030-01-31`, teaches nothing. */
+const PERIOD_LINE = /\d{4}-\d{2}-\d{2}\s*(→|->|–|to)\s*\d{4}-\d{2}-\d{2}/;
+
+/** Where a statement's first sentence ends: before the capital or quote that opens the next one. */
+const NEXT_SENTENCE = /(?<=[.!?])\s+(?=["“(]?[A-Z])/;
+
+/** The headline of the first statements of the Strategic Memory, in its own words: nothing is summarised or generated. */
+function learningsOf(memory: string): string[] {
+  return memory
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !/^(#|\||```|---|\*\*\*)/.test(line) && !line.endsWith(":") && !PERIOD_LINE.test(line))
+    .map((line) => line.replace(/^([-*>]|\d+\.)\s+/, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, ""))
+    .map((line) => line.split(NEXT_SENTENCE)[0]!)
+    .slice(0, LEARNINGS)
+    .map((line) => (line.length > LEARNING_LENGTH ? `${line.slice(0, LEARNING_LENGTH).trimEnd()}…` : line));
+}
+
+/**
+ * The Review that opened the current cycle: the latest persisted one (a failed Run persists none) whose Run the Job's
+ * recurrence started, not a Run Now.
+ */
+async function cycleReviewOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"strategicReviews"> | null> {
+  const recent = await ctx.db
+    .query("strategicReviews")
+    .withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId))
+    .order("desc")
+    .take(REVIEWS_SCANNED);
+  for (const review of recent) {
+    if ((await ctx.db.get(review.runId))?.strategicReview?.byRecurrence) return review;
+  }
+  return null;
+}
+
+/** What the Review opening the cycle learned; without a cycle, the latest Review. */
+async function learnOutcomes(ctx: QueryCtx, instanceId: string, opening: Doc<"strategicReviews"> | null): Promise<LoopOutcomes["learn"]> {
+  const review = opening ?? (await latestOf(ctx, instanceId));
+  return review ? { reviewedAt: review.createdAt, learnings: learningsOf(review.consolidatedMemory) } : null;
+}
+
+async function planOutcomes(ctx: QueryCtx, instanceId: string, planningConfig: unknown, from: number, now: number) {
+  const today = utcDateOf(now);
+  const contents = (status: "proposed" | "approved", day: string) =>
+    ctx.db
+      .query("plannedContents")
+      .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("plannedAt", day))
+      .take(CAP + 1);
+  const plan = (status: "draft" | "approved") =>
+    ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").first();
+  // A content is planned for its creation day or later: older planned dates hold nothing planned in the window.
+  const [proposed, approved, draft, lastApproved] = await Promise.all([contents("proposed", ""), contents("approved", utcDateOf(from)), plan("draft"), plan("approved")]);
+  const current = draft ?? (lastApproved && lastApproved.periodEnd >= today ? lastApproved : null);
+  const planned = (rows: Doc<"plannedContents">[]) => ({ value: rows.filter((content) => content.createdAt >= from).length, capped: rows.length > CAP });
+  const pending = planned(proposed);
+  const accepted = planned(approved);
+  return {
+    metrics: [
+      metric("Awaiting approval", "to approve", counted(proposed)),
+      metric("Planned", "planned", { value: pending.value + accepted.value, capped: pending.capped || accepted.capped }),
+      metric("Approved", "approved", accepted),
+      metric("Not approved yet", "pending", pending),
+    ],
+    plan: {
+      period: current ? { start: current.periodStart, end: current.periodEnd, status: current.status as "draft" | "approved" } : undefined,
+      targets: productionTargetsOf(planningConfig).map(({ contentType, quantity }) => ({ format: contentType, quantity })),
+    },
+  };
+}
+
+/** Whether the user approved the Mission's output in the window: the `ReviewApproved` event, written once. */
+async function approvedSince(ctx: QueryCtx, mission: Doc<"missions">, from: number): Promise<boolean> {
+  const approval = await ctx.db
+    .query("events")
+    .withIndex("by_instance_event", (q) => q.eq("instanceId", mission.instanceId).eq("eventId", `ReviewApproved:${mission._id}`))
+    .first();
+  return approval !== null && approval.ts >= from;
+}
+
+async function produceOutcomes(ctx: QueryCtx, instanceId: string, from: number, now: number) {
+  const typeOf = missionTypesOf(ctx, instanceId);
+  const read = creativeMissionReader(ctx, instanceId, CAP, creativeMissionsOf(ctx, instanceId, typeOf));
+  const [toValidate, todo, doing, approved, done, { waiting }, record] = await Promise.all([
+    read("to_validate"),
+    read("todo"),
+    read("doing"),
+    // An approval precedes the Mission's last update, so these hold every approval of the window.
+    read("approved", from),
+    read("done", from),
+    contentsToProduce(ctx, instanceId, now),
+    loopRecordOf(ctx, instanceId),
+  ]);
+  const timezone = await projectTimezoneOf(ctx, instanceId);
+  // Produce is apart from Distribute: an approved output counts, published or not.
+  const candidates = [...approved.missions, ...done.missions];
+  const inWindow = await Promise.all(candidates.map((mission) => approvedSince(ctx, mission, from)));
+  const outputs = candidates.filter((_, index) => inWindow[index]);
+  const formats = await Promise.all(outputs.map(async (mission) => (await typeOf(mission))?.publish?.kind ?? mission.type));
+  return {
+    metrics: [
+      metric("To validate", "to validate", { value: toValidate.missions.length, capped: toValidate.capped }),
+      metric("In production", "in production", { value: todo.missions.length + doing.missions.length, capped: todo.capped || doing.capped }),
+      metric("Approved", "approved", { value: outputs.length, capped: approved.capped || done.capped }),
+    ],
+    produce: {
+      byFormat: breakdown(formats, { limit: formats.length }),
+      missed: waiting.filter(missedBy(timezone, now)).length,
+    },
+  };
+}
+
+/** What each Analytics Adapter reports: its primary figure, its rates, then its other counters. */
+function providersOf(summary: AnalyticsSummary, installed: ReadonlyArray<{ id: string; icon?: string }>): LoopProvider[] {
+  return summary.adapters.map(({ adapter, name, primary, metrics, groups }) => {
+    // A level that is not derived cannot be added up across Publications.
+    const rank = (entry: (typeof metrics)[number]) => (entry.key === primary ? 0 : entry.derive ? 1 : 2);
+    const shown = metrics.filter((entry) => entry.type === "counter" || entry.derive).sort((a, b) => rank(a) - rank(b)).slice(0, PROVIDER_FIGURES);
+    const totals = aggregateMetrics(metrics, groups.map((group) => group.metrics));
+    const icon = installed.find((entry) => entry.id === adapter)?.icon;
+    return { name, ...(icon ? { icon } : {}), metrics: shown.map(({ key, label, format }) => ({ label, format, value: totals[key] ?? null })) };
+  });
+}
+
+async function deliveryOutcomes(ctx: QueryCtx, instanceId: string, from: number, now: number) {
+  const window = { from, to: now };
+  const [published, scheduled, failed, snapshots] = await Promise.all([
+    publicationsInWindow(ctx, instanceId, window, SCAN_LIMIT),
+    publicationsIn(ctx, instanceId, "scheduled", CAP + 1),
+    publicationsIn(ctx, instanceId, "failed", CAP + 1),
+    ctx.db.query("performanceSnapshots").withIndex("by_instance_and_takenAt", (q) => q.eq("instanceId", instanceId).gte("takenAt", from)).order("desc").take(SCAN_LIMIT),
+  ]);
+  const summary = await summarizeProject(ctx, instanceId, window, { scanned: published });
+  const upcoming = scheduled.filter((publication) => (publication.scheduledAt ?? 0) > now);
+  const measured = new Set(snapshots.filter((snapshot) => Object.keys(snapshot.metrics as object).length > 0).map((snapshot) => snapshot.publicationId));
+  return {
+    metrics: {
+      distribute: [
+        metric("Published", "published", { value: published.inWindow.length, capped: published.scanLimited }),
+        metric("Scheduled", "scheduled", counted(upcoming)),
+        metric("Failed", "failed", counted(failed.filter((publication) => publication.updatedAt >= from))),
+      ],
+      measure: [metric("Publications measured", "measured", { value: measured.size, capped: snapshots.length >= SCAN_LIMIT })],
+    },
+    distribute: {
+      byChannel: breakdown(published.inWindow.map(({ found, platform }) => (found ? channelLabel(found.channel) : platform)), { limit: published.inWindow.length }),
+      nextAt: upcoming.length > 0 ? Math.min(...upcoming.map((publication) => publication.scheduledAt!)) : undefined,
+    },
+    measure: { providers: providersOf(summary, published.installed) },
+  };
+}
+
+/** What the seven phases produced; null for a Project the caller does not own. */
+export const get = query({
+  args: { instanceId: v.string() },
+  handler: async (ctx, { instanceId }): Promise<LoopOutcomes | null> => {
+    if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
+    const now = Date.now();
+    const [reviewJob, planningJob] = await Promise.all([chosenJobOf(ctx, instanceId, "strategic_review"), chosenJobOf(ctx, instanceId, "content_planning")]);
+    const opening = await cycleReviewOf(ctx, instanceId);
+    const days = analysisDaysOf(reviewJob?.config);
+    const from = opening ? opening.createdAt : now - days * DAY_MS;
+    const [sources, learn, plan, produce, delivery] = await Promise.all([
+      sourceOutcomes(ctx, instanceId, from),
+      learnOutcomes(ctx, instanceId, opening),
+      planOutcomes(ctx, instanceId, planningJob?.config, from, now),
+      produceOutcomes(ctx, instanceId, from, now),
+      deliveryOutcomes(ctx, instanceId, from, now),
+    ]);
+    return {
+      window: opening ? { from } : { from, days },
+      metrics: { ...sources.metrics, learn: [], plan: plan.metrics, produce: produce.metrics, ...delivery.metrics },
+      discover: sources.discover,
+      understand: sources.understand,
+      learn,
+      plan: plan.plan,
+      produce: produce.produce,
+      distribute: delivery.distribute,
+      measure: delivery.measure,
+    };
+  },
+});

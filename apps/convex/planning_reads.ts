@@ -158,6 +158,7 @@ export async function listPlannedContents(ctx: Pick<QueryCtx, "db">, instanceId:
       title: p.title,
       brief: p.brief,
       plannedAt: p.plannedAt,
+      ...(p.plannedTime ? { plannedTime: p.plannedTime } : {}),
       intent: p.intent,
       rationale: p.rationale,
       status: p.status,
