@@ -148,12 +148,11 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               ) : (
                 <h1 className="m-0 text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">{marketing.summary ?? source.origin}</h1>
               )}
-              <div className="flex flex-wrap items-center gap-2">
-                <FormatBadge source={source} platform={platformFor(source)} />
-                {audienceFields.length === 0 && messaging.length > 0 ? (
+              {audienceFields.length === 0 && messaging.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
                 <MarketingEditButton label="Source summary" editing={editingMessaging} pending={messagingEditableFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingMessaging((current) => !current)} />
-                ) : null}
-              </div>
+                </div>
+              ) : null}
             </div>
           </header>
 
