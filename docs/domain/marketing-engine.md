@@ -1,4 +1,4 @@
-# Marketing engine: Sources, scoring, Creative Families
+# Marketing engine: Sources, Creative Families, Recipes, the Marketing Loop
 
 Part of the OpenGroow glossary: see [GLOSSARY.md](../../GLOSSARY.md) for the vision, bounded contexts and term index.
 
@@ -9,27 +9,47 @@ A **Source** is one dated, machine-written record of something an Agent saw in t
 - **Source declaration**: for each kind of Source it can produce, an Agent Template declares — entirely in its manifest (`sources[]`, mirroring `missionTypes[]`), never in dashboard or Convex code — a **type** (unique in the Template), a `label`, a free-text `family`, an `agentsMd` instruction file (unique across the Template's Mission types and Sources) and an `analysisSchema` (JSON Schema, restricted to an allow-list of keywords the validator and the dashboard both support); an optional **Platform** (below); asynchronous enrichment is declared beside it in `externalJobsBySource`. Every Source record carries the type of the declaration that produced it (`sourceId` on the record); a record whose type the Template did not declare is rejected. Label and family come from the declaration, never from the Agent, so they stay consistent across records. _Avoid_: "Source Capability" — a separate term was considered and dropped, the declaration is enough.
 - **Shared Source type** (ADR-095): a type declared by the Source Agent Template, present in every Project. Another Template writes it without declaring it, naming it in `sharedSources` with its own ingestion instructions; the Source keeps that writer. A Template's own declaration of a type comes before the shared one, but the analysis of a shared type is always the **Enrichment Agent**'s: a Source ingestion Job only writes it.
 - **Platform** (ADR-077): where a Source comes from (Instagram, TikTok…), declared by its Template on the Source declaration: a name, a logo, the domains of its pages, how a post is recognised so it is ingested once, and how its thumbnail is found. Generic code never names a platform; a Source whose Template declares none has no logo, no thumbnail and is matched by its page.
-- **Three layers** on every Source: common metadata (origin, dates, processing status), a common **marketing representation** (what it teaches: topics, audiences, problem, intent, reproducible elements…), and a **Source Analysis** block specific to its origin (an Instagram Reel's hook and pacing, a keyword's search volume). Content-craft fields (hook, pacing, CTA…) belong to Source Analysis, never to the common layer — they describe a piece of content, not every origin.
-- **Normalized by a Source ingestion Job, against a schema OpenGroow owns**: the common schema is defined once by OpenGroow and validated on every write, with errors handed back to the writing Agent so it can correct itself. An optional `raw` (verbatim capture, 64 KB cap) may accompany it, and `runId`/`sourceJobId` provenance is set by OpenGroow from the Source ingestion Job execution in flight, never by the Agent. `sourceJobId` points to the generic `jobs` row whose type is `source_ingestion`. Scoring is the opposite: never written by an Agent, always computed by OpenGroow with the same rules for every origin, so a score means the same thing whichever Agent produced the Source.
+- **Three layers** on every Source: common metadata (origin, dates, processing status), a common **marketing representation** (what it teaches: topics, audiences, problem, intent, reusable creative principles, a Performance Hypothesis…), and a **Source Analysis** block specific to its origin (an Instagram Reel's hook and pacing, a keyword's search volume). Content-craft fields (hook, pacing, CTA…) belong to Source Analysis, never to the common layer — they describe a piece of content, not every origin.
+- **Normalized by a Source ingestion Job, against a schema OpenGroow owns**: the common schema is defined once by OpenGroow and validated on every write, with errors handed back to the writing Agent so it can correct itself. An optional `raw` (verbatim capture, 64 KB cap) may accompany it, and `runId`/`sourceJobId` provenance is set by OpenGroow from the Source ingestion Job execution in flight, never by the Agent. `sourceJobId` points to the generic `jobs` row whose type is `source_ingestion`. **Source Performance** is the opposite: never written by an Agent, always derived by OpenGroow from the collected counts, with the same rules for every origin.
 - **Append-only**: a Source is always a new dated record — the same Reel seen twice, or a keyword collected weekly, yields several Sources. The one exception is a re-read: an entry with the same origin and capture time as an existing Source of the Agent (a batch read again after a failed execution) is not written twice. A natural key linking a series may come later.
-- **Enrichment is optional** and belongs to the origin: only some (e.g. a Reel needing transcript and frames) have one; every shared Source type does. A Source without enrichment is `ready` as soon as it is written, provided its marketing representation is usable (see **Source Agent**) — a Source with an empty/unusable marketing representation is not eligible for scoring even once `ready`.
-- **Pipeline status is derived, not stored**: no single field names "where a Source is." The dashboard computes a stepper (Ingestion → Ready → Scored, with Failed/Unavailable/Excluded as terminal states) from `status`, `scoring` and `excluded`, which already exist and would otherwise desync from a stored summary field. A Source is never produced from: no Mission is created from it (ADR-089).
-- **One Source per post** (ADR-076): ingestion keeps one Source per post and Agent, and one per post across the Project for a shared Source type (ADR-095). A post is identified by `originKey` (`source_origin.ts`), which ignores tracking parameters and the variants of a post's path as its Template's Platform declares them (on Instagram, `/p/` vs `/reel/`), so the same post shared on another day is not scored twice. The older Source stays. Sources ingested before this rule have no `originKey` and are not matched.
+- **Enrichment is optional** and belongs to the origin: only some (e.g. a Reel needing transcript and frames) have one; every shared Source type does. A Source without enrichment is `ready` as soon as it is written, provided its marketing representation is usable: an empty marketing representation is refused.
+- **Pipeline status is derived, not stored**: no single field names "where a Source is." The dashboard computes a stepper (Ingestion → Ready, with Failed/Unavailable/Excluded as terminal states) from `status` and `excluded`, which already exist and would otherwise desync from a stored summary field. A Source is never produced from: no Mission is created from it (ADR-089).
+- **One Source per post** (ADR-076): ingestion keeps one Source per post and Agent, and one per post across the Project for a shared Source type (ADR-095). A post is identified by `originKey` (`source_origin.ts`), which ignores tracking parameters and the variants of a post's path as its Template's Platform declares them (on Instagram, `/p/` vs `/reel/`), so the same post shared on another day is not collected twice. A post is therefore observed once: its metrics are those of its **Observed** date. The older Source stays. Sources ingested before this rule have no `originKey` and are not matched.
 - **Manual Source submission** (ADR-095): a user submits the URL of a specific publication from the Sources page. OpenGroow creates a Source in `processing` and starts the **Enrichment Agent** on it. It creates no Mission and requires no engagement Agent; a duplicate publication in the Project is not added again, and a failed Source can be retried. A share link, which names no publication, is resolved by following its redirects, only between pages of the declared platforms.
-- **No production from a Source** (ADR-089): Sources are inspiration only. They feed the Replication Score, Recipe Generation and Content Planning; no Job and no action turns one into a Mission. Sources scored before ADR-089 lose the fields the old routing wrote (`selectedAt`, `producedAt`, `publishedAt`, `productionMissionId`, `routing`, `routeTo`).
+- **No production from a Source** (ADR-089): Sources are inspiration only. They feed Recipe Generation, Content Planning and, later, the Strategic Review; no Job and no action turns one into a Mission. Sources scored before ADR-089 lose the fields the old routing wrote (`selectedAt`, `producedAt`, `publishedAt`, `productionMissionId`, `routing`, `routeTo`).
+
+- **No score** (ADR-101): OpenGroow judges neither the quality nor the replication potential of a Source. Its relevance is decided when it is collected: by the discovering Agent, against the Brand Core, or by the user who adds it. A Source can be relevant for its creative interest alone.
+- **Collected / Observed**: *Collected* is when OpenGroow stored the Source (`createdAt`), the default order of every list. *Observed* is when its Agent saw the post (`capturedAt`), the date its metrics are true at. Neither is the original post's publication date, which no Source holds yet.
+- _Avoid_: "scored", "candidate", "to replicate"; a Source is an observation.
+
+### Source Performance
+
+*Target (ADR-102, not implemented).* What a Source's collected counts objectively say about the post: the counts (views, likes, comments, shares, saves) and the rates derived from them, Engagement Rate, Share Rate, Save Rate, Comment Rate and Like Rate, all over views. It is a projection of `analysis` that OpenGroow derives on every write, never a second record, and never written or computed by an Agent.
+
+- **Missing is not zero**: a count not collected is unknown, and a rate exists only when its count and a positive view count are known.
+- **Strict Engagement Rate**: (likes + comments + shares + saves) / views, only when all four are known; never over a subset, never capped.
+- **Observations, not a ranking**: comparisons depend on platform, format, age, audience and what was collected. There is no composite and no global Source performance score.
+- _Avoid_: confusing it with the internal performance of a Publication (Performance Snapshot) or calling a rate a score.
+
+### Performance Hypothesis
+
+*Target (ADR-101, not implemented).* The Enrichment's statement, in the marketing representation, of the factors that may explain how a post performed. It is a hypothesis, never a demonstrated cause, and carries no grade.
+
+### Source Correction
+
+*Target (ADR-101, not implemented).* A user's edit of a field of a Source's marketing representation, written in place. A later Enrichment never overwrites a corrected field; there is one version of the intelligence, without history or restore. Observed facts (metrics, URL, account, caption) are never corrected, and the Source Analysis is not editable yet.
 
 ### Source Agent
 
-The `source` Agent Template (ADR-052): a system-like Agent Template, activated the same way as any other, whose `score` is common to **every** Source regardless of which Template produced it. It replaces the earlier arrangement where `score_observation`/`plan_observation_production` were declared on, and always dispatched to, the `social-engagement` Template specifically.
+The `source` Agent Template (ADR-052): a system Agent Template present in every Project, which declares the shared social publication Source types (ADR-095). It runs no Job: its scoring was removed by ADR-101.
 
-- **`score`**: judges a single Source against three fixed, origin-agnostic questions — how relevant it is to the Project's product/audience (`productFit`), how strong its underlying idea/angle is (`creativeStrength`), and how exploitable it is with the Instance's own production capabilities (`replicability`). All three are always required — never left blank for lack of data. The judgment reads the Source's common **marketing representation** + the Brand Core, and the origin-specific **Source Analysis** when present, but never *requires* it: `productFit` in particular must never need `Source Analysis` to make sense, because a well-formed marketing representation already carries whatever an enrichment step found worth surfacing. Dispatched by a new periodic per-Instance job (Jobs page, pause/Run Now like a SourceJob): one `score` Mission per `ready`, unscored Source found on each pass.
-- _Avoid_: confusing the scoring Job with a Mission or an Agent: it is plain Convex code that computes the Replication Score; nothing is produced from the Source afterwards (ADR-089).
+- _Avoid_: expecting it to judge, rank or route a Source.
 
-See ADR-052 (its routing half was removed by ADR-089).
+See ADR-052 (its routing half was removed by ADR-089, its scoring half by ADR-101).
 
 ### Enrichment Agent
 
-An Agent Template that declares the `source_enrichment` Job (ADR-095): it analyses the publication of each Source waiting in `processing` and completes it. A Project has at most one active: a second activation is refused, as is a Template version that would turn an active Agent into a second one. It never ingests or scores a Source.
+An Agent Template that declares the `source_enrichment` Job (ADR-095): it analyses the publication of each Source waiting in `processing` and completes it. A Project has at most one active: a second activation is refused, as is a Template version that would turn an active Agent into a second one. It never ingests a Source. Its result adds to the stored Source, except the marketing fields the user corrected (**Source Correction**, ADR-101).
 
 - **Enrichment Job**: runs daily and at once on a manual submission or a retry, one publication per Run, chaining until none is waiting, those with the fewest attempts first. A failed attempt is retried three times, then the Source is `failed` with its reason; a publication the analysis reports unavailable is `unavailable` at once.
 
@@ -44,7 +64,7 @@ The unit of work that fills the database with a **Source**: fetch the content (a
 
 ### Observation
 
-Retired term: the social-specific record of a post an Agent liked or commented on during an `engage` Run. It was replaced by the **Source** (ADR-051), which any origin can produce; the `observations` table (its rows purged by migration, its declaration kept only until that has run everywhere), its harvest at Run end, its `enrich_observations` Mission (deleted by migration) and its Observations pages no longer exist. Say **Source**, and **SourceJob** for the work that fills it. The scoring, selection and production behavior once documented here now belongs to the Source (see **Source**, **Replication Score** and **Creative Family**).
+Retired term: the social-specific record of a post an Agent liked or commented on during an `engage` Run. It was replaced by the **Source** (ADR-051), which any origin can produce; the `observations` table (its rows purged by migration, its declaration kept only until that has run everywhere), its harvest at Run end, its `enrich_observations` Mission (deleted by migration) and its Observations pages no longer exist. Say **Source**, and **SourceJob** for the work that fills it. The scoring, selection and production behavior once documented here is gone (ADR-089, ADR-101).
 
 - _Avoid_: using it for new work; and calling a Source an Insight, a Learning, or a Metric — a Source is unprocessed evidence, not a conclusion drawn from it.
 
@@ -52,14 +72,13 @@ See ADR-051.
 
 ### Creative Family
 
-The creative mechanic that several of an Instance's Sources share (e.g. "fake_sms", "mini_story", "letter_reveal"). Its `description` states that mechanic. A Creative Family is a list the **user curates**: scoring does not create it and does not assign a Source to it, so a newly scored Source arrives unclassified.
+The creative mechanic that several of an Instance's Sources share (e.g. "fake_sms", "mini_story", "letter_reveal"). Its `description` states that mechanic. A Creative Family is a list the **user curates**: nothing creates it or assigns a Source to it automatically, so a new Source arrives unclassified, and a Source need never be classified.
 
 - **Per Instance, not predefined globally**: there is no shared, cross-Instance taxonomy. What counts as a "format" differs between Instances/brands.
 - **At most one family per Source**: the single reference `creativeFamilyId` on the Source. Families created before ADR-082, and the Sources assigned to them, are kept as they are.
-- **Scoring ignores it**: a scoring result that still carries a family (Agents installed earlier) is accepted and that part is dropped.
-- **Descriptive**: it does not feed into the Replication Score.
+- **Descriptive**: membership depends on no performance and no score.
 - **A group of Sources, nothing more**: it owns no Production Recipe and carries no performance of our own productions. What it shows is the **external popularity** of its Sources (what others published), never the **internal performance** of contents produced with a Recipe. It can be picked as a shortcut to select several Sources as inspiration for a Recipe Generation.
-- _Avoid_: letting scoring or an LLM create families by itself (the earlier behaviour produced many near-duplicates), and using it for the Template-declared grouping, which is a **Source group**.
+- _Avoid_: letting an LLM create or fill families by itself (the earlier behaviour produced many near-duplicates), and using it for the Template-declared grouping, which is a **Source group**.
 
 See ADR-051, ADR-082.
 
@@ -234,7 +253,7 @@ The continuous model of how a Project's marketing operates, fixed by OpenGroow a
 
 - **No switch**: the loop operates when its Agents and Jobs are enabled; the human approvals of the Content Plan and of each deliverable are what it waits for.
 - **Two separate readings**, never merged into one status: **Configuration readiness** (the work the loop needs is configured) and **Feedback coverage** (publications can be measured and their results reach the Strategic Review). A human approving or publishing does not open the loop; missing performance data does. An analytics integration being configured is not data being collected.
-- **One active Job per type** for `strategic_review`, `content_planning`, `source_enrichment` and `source_scoring`, chosen explicitly; installing an Agent never replaces it. `source_ingestion` is cumulative.
+- **One active Job per type** for `strategic_review`, `content_planning` and `source_enrichment`, chosen explicitly; installing an Agent never replaces it. `source_ingestion` is cumulative.
 - **Closed**: the loop is called closed only when it is configured, nothing is blocked and every Production target and destination is measured.
 - **Feedback coverage states**: Not measurable (nothing can read it), Awaiting data (can be read, nothing measured yet), Measured (a recent reading holds a Metric, zero included; not every Publication), Failing (the latest reading does not succeed, even if earlier ones did; an empty answer only counts once a day past its due date).
 - **Planning cycle**: one Strategic Review started by its recurrence and persisted. It leads to at most one Content Planning. While its Job is active it replaces the planning's own recurrence. The Engine's **Current cycle** is the time since the latest one, derived to report results and never stored; a Run Now or a failed Review opens none.
@@ -243,7 +262,7 @@ The continuous model of how a Project's marketing operates, fixed by OpenGroow a
 
 ### Loop phase
 
-One of the seven fixed steps of the **Marketing Loop**: Discover (Sources), Understand (enriched Sources), Learn (Strategic Memory), Plan (Content Plan), Produce (deliverables), Distribute (Publications), Measure (Performance Snapshots). The user cannot add, remove or reorder them.
+One of the seven fixed steps of the **Marketing Loop**: Discover (Sources), Understand (enriched Sources; no scoring, ADR-101), Learn (Strategic Memory), Plan (Content Plan), Produce (deliverables), Distribute (Publications), Measure (Performance Snapshots). The user cannot add, remove or reorder them.
 
 ### Production Start
 
@@ -261,25 +280,11 @@ The grouping of Sources that a Template declares in its manifest (the `family` o
 
 ### Replication Score
 
-A composite 0–1 score on a scored Source, expressing how good an inspiration it is to replicate for *this Instance's own product* — not how viral or popular the underlying Source is.
-
-- **Weighted sum of four sub-scores**: Engagement Score (40%, see below) plus three fixed-rubric LLM judgments scored in increments of `.25`, computed by the **Source Agent**'s `score` Mission (ADR-052) against origin-agnostic questions — Product Fit (25%, how relevant the Source is to the Instance's product/audience, judged against the Brand Core), Replicability (20%, how exploitable it is with the Instance's own production capabilities), and Creative Strength (15%, how strong the Source's underlying idea/angle is). These three are judged from the Source's marketing representation (+ Source Analysis when present) and computed once, right after scoring, never recomputed.
-- **Optimizes for fit, not virality**: a highly-viral Source with poor Product Fit and Replicability scores lower than a moderately-viral one that fits well — deliberately, since the score ranks inspiration value for this Instance, not raw popularity.
-- **Recomputed daily, only within the eligible pool**: for each Instance, every scored, non-excluded, not-yet-selected Source from the last 7 days. The weights, the 7-day window, and the minimum-score gate below are fixed constants shared by every Instance in this first version, not per-Instance configuration.
-- **Gated, not always-decisive**: an Instance's daily top-scoring eligible Source only gets selected (see Source's selection lifecycle) if its Replication Score clears a fixed minimum. Below it, the Instance simply produces nothing that day rather than being forced to pick a mediocre "best of a bad batch."
-- _Avoid_: confusing with the old Insight score (a raw engagement-count sum with no product/creative judgment) — the Replication Score is Source-level, not a separate entity's field, and folds in judgment the raw count never captured.
-
-See ADR-051.
+Retired term (ADR-101): the composite 0–1 score that ranked a Source as an inspiration to replicate, from an Engagement Score and three LLM rubric judgments (Product Fit, Replicability, Creative Strength). It selected the post to produce before ADR-089 and ordered lists afterwards. No score replaces it: say **Source Performance** for what was observed, and the Enrichment's text and **Performance Hypothesis** for what was understood.
 
 ### Engagement Score
 
-The Replication Score's performance sub-score: a 0–1 measure of how well a Source's post performed, normalized *within that day's batch of Sources for the Instance*, not on any absolute scale.
-
-- **Two separate percentile rankings, never mixed**: Sources with a known view count are ranked by a weighted engagement rate (`likeRate`/`commentRate`/`shareRate`/`saveRate`, weighted toward shares/saves); Sources without one are ranked by a log-scaled raw engagement count instead. A rate and a raw count live on different scales, so each group is percentile-ranked only against itself.
-- **Neutral when the comparison group is too small**: a group with fewer than 5 Sources produces a flat `0.5` rather than a percentile — a percentile computed from a handful of posts is noise, not signal (a lone Source in a group would otherwise land at a meaningless `1.0`).
-- _Avoid_: treating this as a creator-relative measure — comparing a post to its own creator's typical performance, rather than to the day's unrelated batch, is a known and deliberately deferred improvement (no per-creator history exists yet).
-
-See ADR-051.
+Retired term (ADR-101): the percentile-ranked engagement sub-score of the Replication Score. Say **Engagement Rate** (a **Source Performance** rate), which is not ranked and not normalized against other Sources.
 
 ## Native production and composition (ADR-094)
 
