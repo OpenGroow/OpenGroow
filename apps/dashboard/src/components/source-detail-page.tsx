@@ -305,7 +305,6 @@ function PerformanceSection({ performance, capturedAt }: { performance: SourcePe
           ))}
         </dl>
       ) : null}
-      <p className="m-0 text-sm text-muted-foreground">These are observations, not a quality score.</p>
     </Card>
   );
 }

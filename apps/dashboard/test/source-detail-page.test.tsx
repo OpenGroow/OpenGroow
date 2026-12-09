@@ -214,7 +214,6 @@ describe("SourceDetailContent", () => {
     expect(performance).not.toContain("Engagement Rate");
     expect(section?.querySelector("time")?.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15)));
     expect(section?.querySelectorAll("svg")).toHaveLength(5);
-    expect(performance).toMatch(/observations, not a .*score/i);
   });
 
   it("keeps rates above 100 %, shows unknown views as unavailable, and hides empty Performance", async () => {
