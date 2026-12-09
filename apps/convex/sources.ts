@@ -173,13 +173,13 @@ export const COUNT_CAP = 5000;
  * The real number of Sources of an Instance (the Sources page's tiles and tab
  * counts), not the number loaded so far. Convex has no `count()`, so each status
  * is read through its index, at most `COUNT_CAP` rows; `capped` says a status
- * had more. `scored` and `other` are the two tabs (the Scored stage, and what is
- not scored yet or failed).
+ * had more. `readyTab` and `other` are the two tabs (ready and not excluded, and
+ * everything else).
  */
 export const counts = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
-    const out = { total: 0, processing: 0, ready: 0, failed: 0, unavailable: 0, scored: 0, other: 0, capped: false };
+    const out = { total: 0, processing: 0, ready: 0, failed: 0, unavailable: 0, readyTab: 0, other: 0, capped: false };
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return out;
     for (const status of ["processing", "ready", "failed", "unavailable"] as const) {
@@ -192,9 +192,8 @@ export const counts = query({
         if (source.ownerId !== ownerId) continue;
         out[status] += 1;
         out.total += 1;
-        const analysed = status === "ready" && source.excluded !== true && source.scoring !== undefined;
-        if (!analysed) out.other += 1;
-        else out.scored += 1;
+        if (status === "ready" && source.excluded !== true) out.readyTab += 1;
+        else out.other += 1;
       }
     }
     return out;

@@ -78,10 +78,8 @@ export async function listSources(ctx: Pick<QueryCtx, "db">, instanceId: string,
     .order("desc")
     .take(SOURCES_SCAN_LIMIT);
   const scanLimited = rows.length >= SOURCES_SCAN_LIMIT;
+  // Newest first, the index order: no Source is preferred for a score (ADR-101).
   const kept = rows.filter((s) => s.excluded !== true);
-  const score = (s: Doc<"sources">) => s.scoring?.replicationScore ?? -1;
-  // The best Replication Score first, then the newest.
-  kept.sort((a, b) => score(b) - score(a) || b.capturedAt - a.capturedAt);
   const page = kept.slice(0, limit);
 
   const families = new Map<Id<"creativeFamilies">, Doc<"creativeFamilies"> | null>();
@@ -93,15 +91,12 @@ export async function listSources(ctx: Pick<QueryCtx, "db">, instanceId: string,
       const f = families.get(s.creativeFamilyId);
       if (f && f.instanceId === instanceId) creativeFamily = { id: f._id, name: f.name };
     }
-    const { replicationScore, ...subScores } = s.scoring ?? {};
     sources.push({
       sourceId: s._id as string,
       label: s.label,
       origin: s.origin,
       status: s.status,
       capturedAt: s.capturedAt,
-      ...(replicationScore !== undefined ? { replicationScore } : {}),
-      ...(Object.keys(subScores).length ? { scores: subScores } : {}),
       ...(s.marketing?.summary ? { summary: s.marketing.summary } : {}),
       ...(s.performance ? { performance: s.performance } : {}),
       ...(creativeFamily ? { creativeFamily } : {}),

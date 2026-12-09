@@ -5,11 +5,10 @@ import { use } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { CalendarDays, Link2, Sparkles } from "lucide-react";
+import { CalendarDays, Link2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { refusalMessage } from "@/src/lib/convex-error";
-import { sourceScore } from "@/src/lib/source-score";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { SchemaFields, SchemaValue, type JsonSchema } from "@/src/components/schema-value";
@@ -44,11 +43,9 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 
   const { source, analysisSchema, workspaceKey } = result;
   const marketing = source.marketing as Record<string, unknown>;
-  const scoring = (source.scoring ?? {}) as Record<string, unknown>;
   const analysis = (source.analysis ?? {}) as Record<string, unknown>;
   const pipeline = deriveSourcePipelineState(source);
 
-  const score = sourceScore(source.scoring);
   const origin = String(source.origin);
 
   async function handleRetry(): Promise<void> {
@@ -77,12 +74,6 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             <div className="flex flex-wrap items-center gap-2">
               <SourceStatusPill status={source.status} />
               <FormatBadge source={source} platform={platformFor(source)} />
-              {score !== undefined ? (
-                <Badge variant="outline" className="gap-2 tabular-nums" data-testid="source-score">
-                  <Sparkles aria-hidden="true" className="size-3.5" />
-                  Score {score}
-                </Badge>
-              ) : null}
               {source.status === "failed" ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>
                   Retry
@@ -144,20 +135,6 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
       <Section id="teaches" title="What this teaches">
         <SchemaFields value={marketing} />
       </Section>
-
-      {Object.keys(scoring).length > 0 ? (
-        <details
-          data-testid="scoring-details"
-          className="rounded-xl border border-border bg-background p-6"
-        >
-          <summary className="cursor-pointer text-base font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-            Scoring details
-          </summary>
-          <div className="mt-4">
-            <SchemaFields value={scoring} />
-          </div>
-        </details>
-      ) : null}
 
       <Section id="analysis" title="Source analysis">
         <SchemaFields value={analysis} schema={analysisSchema as JsonSchema | null} />

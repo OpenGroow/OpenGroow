@@ -30,7 +30,6 @@ export function SourceStatusPill({ status }: { status: SourceStatus }) {
 const PIPELINE_STAGE_BADGE: Record<SourcePipelineStage, SourceBadge> = {
   Ingestion: { label: "Ingestion", tone: "progress" },
   Ready: { label: "Ready", tone: "info" },
-  Scored: { label: "Scored", tone: "info" },
 };
 
 const TERMINAL_BADGE: Record<"Failed" | "Unavailable" | "Excluded", SourceBadge> = {

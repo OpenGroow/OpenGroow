@@ -26,15 +26,10 @@ describe("SourcePipelinePill", () => {
     return container.querySelector('[data-slot="status-badge"]') as HTMLElement;
   };
 
-  const SCORED = { status: "ready" as const, scoring: { productFit: 0.7 } };
-
-  it("tells Ingestion, Ready and Scored apart, and has no production stage any more", async () => {
-    const scored = await pillOf(SCORED);
-    expect(scored.textContent).toBe("Scored");
-    expect(scored.className).toContain("border-tone-blue");
+  it("tells Ingestion and Ready apart, with no scoring or production stage any more", async () => {
     expect((await pillOf({ status: "ready" })).textContent).toBe("Ready");
     expect((await pillOf({ status: "processing" })).textContent).toBe("Ingestion");
-    // A Source that still carries the old production fields is simply Scored.
-    expect((await pillOf({ ...SCORED, selectedAt: 1, productionMissionId: "mission-1" } as never)).textContent).toBe("Scored");
+    // A Source that still carries an old score or old production fields is simply Ready (ADR-101).
+    expect((await pillOf({ status: "ready", scoring: { productFit: 0.7 }, selectedAt: 1, productionMissionId: "mission-1" } as never)).textContent).toBe("Ready");
   });
 });

@@ -126,20 +126,15 @@ describe("SourceDetailContent", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("The publication is private or deleted.");
   });
 
-  it("renders scoring only when OpenGroow computed some", async () => {
-    await render({ source: makeSource(), analysisSchema: null });
-    expect(text()).not.toContain("Scoring");
-    await render({ source: makeSource({ scoring: { engagementScore: 0.82 } }), analysisSchema: null });
-    expect(text()).toContain("Scoring details");
-    expect(text()).toContain("Engagement score");
-    expect(text()).toContain("0.82");
-    expect(document.querySelector("[data-testid='scoring-details']")?.hasAttribute("open")).toBe(false);
+  it("shows no score, even on a Source scored before ADR-101", async () => {
+    await render({ source: makeSource({ scoring: { productFit: 0.75, engagementScore: 0.8, replicationScore: 0.7 } }), analysisSchema: null });
+    expect(text()).not.toContain("Scor");
+    expect(text()).not.toContain("Replication");
   });
 
   it.each([
     ["processing", {}, "Ingestion"],
     ["ready", {}, "Ready"],
-    ["ready", { scoring: { productFit: 0.75 } }, "Scored"],
   ] as const)("derives and renders the %s pipeline stage", async (status, fields, stage) => {
     await render({ source: makeSource({ status, ...fields }), analysisSchema: null });
     expect(deriveSourcePipelineState({ status, ...fields })).toEqual({ kind: "stage", current: stage });
@@ -155,27 +150,6 @@ describe("SourceDetailContent", () => {
     expect(deriveSourcePipelineState({ status, ...fields })).toEqual({ kind: "terminal", label });
     expect(document.querySelector("[data-testid='source-pipeline-terminal']")?.textContent).toContain(label);
     expect(document.querySelector("[data-stage]")).toBeNull();
-  });
-
-  it("keeps all six numeric scores collapsed below the pipeline", async () => {
-    await render({
-      source: makeSource({
-        scoring: {
-          productFit: 0.75,
-          replicability: 0.5,
-          creativeStrength: 0.25,
-          rawEngagementScore: 12,
-          engagementScore: 0.8,
-          replicationScore: 0.7,
-        },
-      }),
-      analysisSchema: null,
-    });
-    const details = document.querySelector("[data-testid='scoring-details']") as HTMLDetailsElement;
-    expect(details.open).toBe(false);
-    for (const label of ["Product fit", "Replicability", "Creative strength", "Raw engagement score", "Engagement score", "Replication score"]) {
-      expect(details.textContent).toContain(label);
-    }
   });
 
   it("shows a collapsed Raw section only when the Source carries a raw capture", async () => {
@@ -307,9 +281,9 @@ describe("SourceDetailContent", () => {
   });
 
   describe("header", () => {
-    it("shows the platform, status and score like the Sources list", async () => {
+    it("shows the platform and status like the Sources list", async () => {
       await render({
-        source: makeSource({ sourceId: "instagram-reel", family: "social-video", analysis: { creativeFeatures: { mediaType: "video" } }, scoring: { replicationScore: 0.92 } }),
+        source: makeSource({ sourceId: "instagram-reel", family: "social-video", analysis: { creativeFeatures: { mediaType: "video" } } }),
         analysisSchema: null,
         thumbnailUrl: "https://storage.example/t.jpg",
       });
@@ -322,14 +296,11 @@ describe("SourceDetailContent", () => {
       expect(badge.querySelector(".sr-only")!.textContent).toBe("Instagram Reel");
       expect(text()).not.toContain("Social Video"); // the family is not shown
       expect(text()).toContain("Ready");
-      expect(document.querySelector("[data-testid='source-score']")?.textContent).toContain("Score 92");
       expect(document.querySelector("img[src='https://storage.example/t.jpg']")).not.toBeNull();
     });
 
-    it("shows nothing where the score would be when the Source is not scored, and asks for a missing thumbnail", async () => {
+    it("asks for a missing thumbnail", async () => {
       await render({ source: makeSource(), analysisSchema: null, thumbnailUrl: null });
-      expect(document.querySelector("[data-testid='source-score']")).toBeNull();
-      expect(document.querySelector("[data-testid='not-scored-hint']")).toBeNull();
       expect(requestThumbnailsMock).toHaveBeenCalledWith({ instanceId: "instance-1", sourceIds: ["src-1"] });
     });
 
