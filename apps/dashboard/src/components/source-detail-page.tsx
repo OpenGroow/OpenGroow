@@ -8,7 +8,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel";
 import { AtSign, Ban, Bookmark, Check, Circle, CircleCheck, Eye, FileText, Heart, Link2, ListChecks, MessageCircle, Pencil, Share2, Sparkles, X, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { SchemaFields, SchemaValue, type JsonSchema } from "@/src/components/schema-value";
@@ -164,7 +164,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
             </div>
           ) : null}
 
-          <div className="grid items-start gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             {hasCreativeCard ? (
               <Section
                 id="creative"
@@ -336,7 +336,6 @@ function TranscriptDialog({ transcript }: { transcript: string | undefined }) {
         <DialogHeader className="flex items-start justify-between gap-4">
           <div className="grid gap-2">
             <DialogTitle>Transcript</DialogTitle>
-            <DialogDescription>Text captured from the original post.</DialogDescription>
           </div>
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Close transcript" onClick={() => setOpen(false)}>
             <X aria-hidden="true" />
