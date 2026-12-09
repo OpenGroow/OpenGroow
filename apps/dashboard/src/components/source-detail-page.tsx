@@ -133,6 +133,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               {source.status !== "ready" ? <SourceStatusPill status={source.status} /> : null}
               <FormatBadge source={source} platform={platformFor(source)} />
               <TranscriptDialog transcript={transcript} />
+              <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
               {source.status === "failed" ? <Button type="button" variant="outline" size="sm" onClick={() => void handleRetry()}>Retry</Button> : null}
             </div>
             {source.status === "processing" && source.retryRequested ? <p className="m-0 text-xs text-muted-foreground">Retry requested for the next run of the Agent&apos;s job.</p> : null}
@@ -149,7 +150,6 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <FormatBadge source={source} platform={platformFor(source)} />
-                <AddMarketingField key={source._id} sourceId={source._id} marketing={marketing} />
                 {audienceFields.length === 0 && messaging.length > 0 ? (
                 <MarketingEditButton label="Source summary" editing={editingMessaging} pending={messagingEditableFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingMessaging((current) => !current)} />
                 ) : null}
