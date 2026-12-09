@@ -379,7 +379,7 @@ function Section({ id, title, titleIcon, action, children }: { id: string; title
     <Card
       aria-labelledby={id}
       data-section={id}
-      className="grid gap-4 p-6"
+      className="grid content-start gap-4 p-6"
     >
       <header className="flex items-center justify-between gap-4">
         <h2 id={id} className="m-0 flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">{titleIcon}{title}</h2>
