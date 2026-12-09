@@ -12,16 +12,17 @@ import { deriveSourcePipelineState, SourceDetailContent } from "../src/component
 const useQueryMock = vi.fn();
 const retryMock = vi.fn();
 const requestThumbnailsMock = vi.fn();
+const correctMock = vi.fn();
 
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   useMutation: (ref: string) =>
-    ({ "source_thumbnails.request": requestThumbnailsMock })[ref] ?? retryMock,
+    ({ "source_thumbnails.request": requestThumbnailsMock, "sources.correctMarketing": correctMock })[ref] ?? retryMock,
 }));
 
 vi.mock("@convex/_generated/api", () => ({
   api: {
-    sources: { get: "sources.get", retry: "sources.retry" },
+    sources: { get: "sources.get", retry: "sources.retry", correctMarketing: "sources.correctMarketing" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
   },
@@ -51,6 +52,7 @@ describe("SourceDetailContent", () => {
   beforeEach(() => {
     useQueryMock.mockReset();
     retryMock.mockReset();
+    correctMock.mockReset();
     requestThumbnailsMock.mockReset().mockResolvedValue(undefined);
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -395,6 +397,88 @@ describe("SourceDetailContent", () => {
       expect(link?.textContent).toBe("Link"); // the URL itself is the tooltip
       expect(link?.querySelector("svg")).toBeNull(); // no external-link icon
       expect(link?.getAttribute("title")).toBe("https://www.instagram.com/reel/abc/");
+    });
+  });
+
+  describe("correcting the marketing representation", () => {
+    const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label='${label}']`);
+    const click = async (element: HTMLElement | null) => {
+      await act(async () => {
+        element!.click();
+      });
+    };
+    async function type(value: string) {
+      const textarea = document.querySelector("textarea")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    const save = () => click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Save")!);
+    const edited = (sectionId: string) =>
+      Array.from(section(sectionId)!.querySelectorAll("[data-edited]")).map((el) => el.closest("[data-field]")?.getAttribute("data-field"));
+
+    it("marks the corrected fields as edited, and only them", async () => {
+      await render({
+        source: makeSource({ marketing: { summary: "mine", topics: ["running"], contentPatterns: ["list"] }, correctedMarketingFields: ["summary", "contentPatterns"] }),
+        analysisSchema: null,
+      });
+      expect(edited("audience")).toEqual(["summary"]);
+      expect(edited("creative")).toEqual(["contentPatterns"]);
+      expect(section("audience")!.textContent).toContain("Edited");
+    });
+
+    it("saves a corrected prose field", async () => {
+      correctMock.mockResolvedValue(undefined);
+      await render({ source: makeSource(), analysisSchema: null });
+      await click(button("Edit Summary"));
+      expect(document.querySelector("textarea")!.value).toBe("running shoes trend");
+      await type("  What the post really says ");
+      await save();
+      expect(correctMock).toHaveBeenCalledWith({ sourceId: "src-1", field: "summary", value: "What the post really says" });
+      expect(document.querySelector("textarea")).toBeNull();
+    });
+
+    it("edits a list one item per line, and an emptied field is removed", async () => {
+      correctMock.mockResolvedValue(undefined);
+      await render({ source: makeSource(), analysisSchema: null });
+      await click(button("Edit Topics"));
+      expect(document.querySelector("textarea")!.value).toBe("running\nshoes");
+      await type("running\n\n trail  \n");
+      await save();
+      expect(correctMock).toHaveBeenLastCalledWith({ sourceId: "src-1", field: "topics", value: ["running", "trail"] });
+
+      await click(button("Edit Topics"));
+      await type("   ");
+      await save();
+      expect(correctMock).toHaveBeenLastCalledWith({ sourceId: "src-1", field: "topics", value: undefined });
+    });
+
+    it("says why a correction is refused and keeps the edit open", async () => {
+      correctMock.mockRejectedValue(new ConvexError("A Source must keep at least one marketing field"));
+      await render({ source: makeSource({ marketing: { summary: "only one" } }), analysisSchema: null });
+      await click(button("Edit Summary"));
+      await type("");
+      await save();
+      expect(section("audience")!.querySelector("[role='alert']")?.textContent).toBe("A Source must keep at least one marketing field");
+      expect(document.querySelector("textarea")).not.toBeNull();
+    });
+
+    it("cancels an edit without saving", async () => {
+      await render({ source: makeSource(), analysisSchema: null });
+      await click(button("Edit Summary"));
+      await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Cancel")!);
+      expect(document.querySelector("textarea")).toBeNull();
+      expect(correctMock).not.toHaveBeenCalled();
+    });
+
+    it("offers no edit of the collected facts or of the Source analysis", async () => {
+      await render({
+        source: makeSource({ analysis: { accountHandle: "example", caption: "A caption", hook: "An opening" }, performance: { views: 10 } }),
+        analysisSchema: null,
+      });
+      const labels = Array.from(document.querySelectorAll("button[aria-label^='Edit ']")).map((b) => b.getAttribute("aria-label"));
+      expect(labels).toEqual(["Edit Summary", "Edit Topics"]);
     });
   });
 

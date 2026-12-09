@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { RunResult } from "./run_result.js";
+import { hasUsableMarketing } from "./source_schema.js";
 
 export const SOURCE_SCORING_JOB_TYPE = "source_scoring" as const;
 export const MAX_SCORING_TRIES = 3;
@@ -155,12 +156,6 @@ export function scoringRuntime(job: Doc<"jobs">): ScoringRuntime {
   return job.runtime as ScoringRuntime;
 }
 
-/** A Source with nothing in its marketing representation is never scored. */
-export function hasUsableMarketing(marketing: Doc<"sources">["marketing"]): boolean {
-  return Object.values(marketing).some((value) =>
-    Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0,
-  );
-}
 
 export function isUnscored(source: Doc<"sources">): boolean {
   return source.status === "ready"

@@ -1,12 +1,12 @@
 import { paginationOptsValidator } from "convex/server";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
-import { v, type ObjectType } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
 import { isSharedSource, resolveSource } from "./source_enrichment.js";
 import { retryEnrichment } from "./source_enrichment_jobs.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
-import { sourceMarketingV } from "./source_schema.js";
+import { hasUsableMarketing, keepingCorrections, marketingSchema, sourceMarketingV } from "./source_schema.js";
 import { originKeyOf } from "./source_origin.js";
 import { declaredPlatformOf } from "./source_platform.js";
 import { sourcePerformanceOf } from "./source_performance.js";
@@ -103,7 +103,7 @@ export async function completeSource(
     origin: args.origin,
     originKey,
     capturedAt: args.capturedAt,
-    marketing: args.marketing,
+    marketing: keepingCorrections(args.marketing, source.marketing, source.correctedMarketingFields),
     ...(args.raw !== undefined ? { raw: args.raw } : {}),
     analysis: args.analysis,
     performance: sourcePerformanceOf(args.analysis),
@@ -282,6 +282,34 @@ export const retry = mutation({
       return;
     }
     await ctx.db.patch(args.sourceId, { status: "processing", retryRequested: true });
+  },
+});
+
+/**
+ * The owner corrects one field of a Source's marketing representation, in place (ADR-101): a value replaces it, no
+ * value removes it. The result is validated like any marketing write and must not be empty. The field is recorded
+ * as corrected, so no later Enrichment, a retry included, overwrites it. There is no history and no restore.
+ */
+export const correctMarketing = mutation({
+  args: {
+    sourceId: v.id("sources"),
+    field: v.string(),
+    value: v.optional(v.union(v.string(), v.array(v.string()))),
+  },
+  handler: async (ctx, { sourceId, field, value }) => {
+    const source = await ctx.db.get(sourceId);
+    if (!source) throw new Error("Source not found");
+    await requireOwnedRow(ctx, source);
+    if (!marketingSchema.keyof().safeParse(field).success) throw new ConvexError(`${field} is not a marketing field`);
+    const { [field as keyof typeof source.marketing]: _previous, ...others } = source.marketing;
+    const parsed = marketingSchema.safeParse(value === undefined ? others : { ...others, [field]: value });
+    if (!parsed.success) throw new ConvexError(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
+    if (!hasUsableMarketing(parsed.data)) throw new ConvexError("A Source must keep at least one marketing field");
+    const corrected = source.correctedMarketingFields ?? [];
+    await ctx.db.patch(sourceId, {
+      marketing: parsed.data,
+      correctedMarketingFields: corrected.includes(field) ? corrected : [...corrected, field],
+    });
   },
 });
 

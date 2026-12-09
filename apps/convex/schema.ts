@@ -1031,6 +1031,8 @@ export default defineSchema({
     capturedAt: v.number(),
     createdAt: v.number(),
     marketing: sourceMarketingV,
+    // The marketing fields the user corrected (ADR-101): edited in place, and left out of every later Enrichment.
+    correctedMarketingFields: v.optional(v.array(v.string())),
     // Optional verbatim capture, <= 64 KB (enforced at the route).
     raw: v.optional(v.string()),
     analysis: v.any(),

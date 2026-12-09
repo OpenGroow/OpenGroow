@@ -1,8 +1,7 @@
 import type { Doc } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import { resolveSource } from "../source_enrichment.js";
-import { analysisEntrySchema, validateSourceWrite } from "../source_schema.js";
-import { hasUsableMarketing } from "../source_scoring.js";
+import { analysisEntrySchema, hasUsableMarketing, keepingCorrections, validateSourceWrite } from "../source_schema.js";
 import { engagementCountsOf } from "../sources_social.js";
 import { sourcePerformanceOf } from "../source_performance.js";
 
@@ -39,7 +38,7 @@ export async function writeAnalysis(ctx: MutationCtx, source: Doc<"sources">, en
     common: {
       origin: source.origin,
       capturedAt: source.capturedAt,
-      marketing: { ...source.marketing, ...parsed.data.marketing },
+      marketing: keepingCorrections({ ...source.marketing, ...parsed.data.marketing }, source.marketing, source.correctedMarketingFields),
       ...(raw !== undefined ? { raw } : {}),
     },
     analysis: { ...(merge(source.analysis ?? {}, parsed.data.analysis ?? {}) as Record<string, unknown>), ...storedCountsOf(source) },

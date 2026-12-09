@@ -5,6 +5,7 @@ import schema from "../schema";
 import { generateAgentToken } from "../internal_mcp/agent_token";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
+import { api } from "../_generated/api";
 
 // ADR-087 (ticket #190): the Internal MCP's Creative Family tools, locked to the running Recipe Generation.
 
@@ -23,6 +24,7 @@ const modules = {
   "../internal_mcp/server.ts": () => import("../internal_mcp/server.js"),
   "../internal_mcp/http.ts": () => import("../internal_mcp/http.js"),
   "../instances.ts": () => import("../instances.js"),
+  "../sources.ts": () => import("../sources.js"),
 };
 
 const PROJECT_A = "project-a";
@@ -193,6 +195,15 @@ describe("get_source", () => {
     const out = await call(token, "get_source", { sourceId: id });
     expect(out).toMatchObject({ sourceId: id, label: "full", analysis: { hook: "hook of full" }, marketing: { summary: "about full" } });
     expect(out).not.toHaveProperty("scoring");
+  });
+
+  it("returns the marketing representation the owner corrected (ADR-101)", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    const id = await source(PROJECT_A, "corrected");
+    await t.run((ctx) => ctx.db.patch(id, { ownerId: "test|owner" }));
+    await t.withIdentity({ tokenIdentifier: "test|owner" }).mutation(api.sources.correctMarketing, { sourceId: id, field: "topics", value: ["Letters"] });
+    await give(runId, [id]);
+    expect((await call(token, "get_source", { sourceId: id })).marketing).toEqual({ summary: "about corrected", topics: ["letters"] });
   });
 
   it("refuses a Source that was not given, not ready, excluded, or of another Project, with a readable reason", async () => {
