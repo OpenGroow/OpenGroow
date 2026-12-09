@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
-import { SchemaFields, SchemaValue, type JsonSchema } from "@/src/components/schema-value";
+import { SchemaFields, type JsonSchema } from "@/src/components/schema-value";
+import { MarketingFields } from "@/src/components/source-marketing-fields";
 import { SOURCE_PIPELINE_STAGES, deriveSourcePipelineState, type SourcePipelineState } from "@/src/lib/source-pipeline";
 import { formatSourceDate, SourceStatusPill } from "@/src/components/source-status-pill";
 import { Card } from "@/components/ui/card";
@@ -48,7 +49,8 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   const account = typeof analysis.accountHandle === "string" ? analysis.accountHandle : undefined;
   const caption = typeof analysis.caption === "string" ? analysis.caption : undefined;
   const messaging = withData(marketing, MESSAGING_FIELDS);
-  const creativeMarketing = withData(marketing, Object.keys(CREATIVE_MARKETING_SCHEMA.properties));
+  const creativeMarketing = withData(marketing, Object.keys(CREATIVE_MARKETING_TITLES));
+  const corrected = source.correctedMarketingFields ?? [];
   const sourceAnalysis = withData(analysis, Object.keys(analysis).filter((key) => !ORIGINAL_CONTENT_ANALYSIS_FIELDS.includes(key)));
 
   const origin = String(source.origin);
@@ -127,7 +129,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 
       {messaging ? (
         <Section id="audience" title="Audience and messaging">
-          <SchemaFields value={messaging} />
+          <MarketingFields sourceId={source._id} marketing={messaging} corrected={corrected} />
         </Section>
       ) : null}
 
@@ -139,7 +141,9 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               <SchemaFields value={sourceAnalysis} schema={analysisSchema as JsonSchema | null} />
             </div>
           ) : null}
-          {creativeMarketing ? <SchemaFields value={creativeMarketing} schema={CREATIVE_MARKETING_SCHEMA} /> : null}
+          {creativeMarketing ? (
+            <MarketingFields sourceId={source._id} marketing={creativeMarketing} corrected={corrected} titles={CREATIVE_MARKETING_TITLES} />
+          ) : null}
         </Section>
       ) : null}
 
@@ -187,14 +191,12 @@ const MESSAGING_FIELDS = ["summary", "audiences", "problem", "intent", "emotions
 
 // What the Source teaches about its form; the topic-specific elements belong to its subject, not to a reusable format.
 // The Performance Hypothesis says what may explain how it performed, never a cause or a grade (ADR-101).
-const CREATIVE_MARKETING_SCHEMA = {
-  properties: {
-    performanceHypothesis: { title: "Performance hypothesis" },
-    contentPatterns: { title: "Content patterns" },
-    reproducibleElements: { title: "Reusable creative principles" },
-    topicSpecificElements: { title: "Topic-specific elements, must not be reused" },
-  },
-} satisfies JsonSchema & { properties: Record<string, JsonSchema> };
+const CREATIVE_MARKETING_TITLES: Record<string, string> = {
+  performanceHypothesis: "Performance hypothesis",
+  contentPatterns: "Content patterns",
+  reproducibleElements: "Reusable creative principles",
+  topicSpecificElements: "Topic-specific elements, must not be reused",
+};
 
 /** The given fields that carry a value, or `undefined` when none does (the section is then hidden). */
 function withData(record: Record<string, unknown>, keys: string[]): Record<string, unknown> | undefined {

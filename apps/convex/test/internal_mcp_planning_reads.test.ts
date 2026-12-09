@@ -5,6 +5,7 @@ import schema from "../schema";
 import { generateAgentToken } from "../internal_mcp/agent_token";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
+import { api } from "../_generated/api";
 
 // Issue #178: the Internal MCP's read tools for Content Planning, over HTTP.
 
@@ -23,6 +24,7 @@ const modules = {
   "../internal_mcp/server.ts": () => import("../internal_mcp/server.js"),
   "../internal_mcp/http.ts": () => import("../internal_mcp/http.js"),
   "../instances.ts": () => import("../instances.js"),
+  "../sources.ts": () => import("../sources.js"),
 };
 
 const PROJECT_A = "project-a";
@@ -225,6 +227,14 @@ describe("list_sources", () => {
     expect(out.sources.map((s: { label: string }) => s.label)).toEqual(["newest", "middle", "old scored"]);
     expect(out.sources[0]).not.toHaveProperty("produced");
     expect(out.sources[0]).not.toHaveProperty("selected");
+  });
+
+  it("serves the summary the owner corrected (ADR-101)", async () => {
+    const token = await seedProject(PROJECT_A);
+    const id = await source(PROJECT_A, "corrected", { summary: "The AI reading" });
+    await t.run((ctx) => ctx.db.patch(id, { ownerId: OWNER.tokenIdentifier }));
+    await t.withIdentity(OWNER).mutation(api.sources.correctMarketing, { sourceId: id, field: "summary", value: "What the post really says" });
+    expect((await call(token, "list_sources")).sources[0].summary).toBe("What the post really says");
   });
 
   it("carries each Source's Performance as data, and nothing for a Source without one", async () => {

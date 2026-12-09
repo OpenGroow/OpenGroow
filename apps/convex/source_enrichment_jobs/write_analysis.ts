@@ -1,18 +1,11 @@
 import type { Doc } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import { resolveSource } from "../source_enrichment.js";
-import { analysisEntrySchema, validateSourceWrite } from "../source_schema.js";
+import { analysisEntrySchema, hasUsableMarketing, keepingCorrections, validateSourceWrite } from "../source_schema.js";
 import { engagementCountsOf } from "../sources_social.js";
 import { sourcePerformanceOf } from "../source_performance.js";
 
 // How the Enrichment Agent's entry completes a Source: it only adds to what the writer stored (ADR-095).
-
-/** A marketing representation with nothing in it cannot complete a Source. */
-function hasUsableMarketing(marketing: Doc<"sources">["marketing"]): boolean {
-  return Object.values(marketing).some((value) =>
-    Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0,
-  );
-}
 
 /** Merges nested objects; any other new value replaces the stored one. */
 function merge(stored: unknown, added: unknown): unknown {
@@ -45,7 +38,7 @@ export async function writeAnalysis(ctx: MutationCtx, source: Doc<"sources">, en
     common: {
       origin: source.origin,
       capturedAt: source.capturedAt,
-      marketing: { ...source.marketing, ...parsed.data.marketing },
+      marketing: keepingCorrections({ ...source.marketing, ...parsed.data.marketing }, source.marketing, source.correctedMarketingFields),
       ...(raw !== undefined ? { raw } : {}),
     },
     analysis: { ...(merge(source.analysis ?? {}, parsed.data.analysis ?? {}) as Record<string, unknown>), ...storedCountsOf(source) },
