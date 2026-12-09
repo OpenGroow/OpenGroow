@@ -444,7 +444,7 @@ function CreativeMetadataRow({ value, schema }: { value: Record<string, unknown>
     informationCarrier: "Information carrier",
   };
   return (
-    <dl className="m-0 grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
+    <dl className="m-0 grid gap-4 border-t border-border pt-4">
       {Object.entries(value).map(([key, fieldValue]) => (
         <div key={key} className="grid content-start gap-1">
           <dt className="text-xs font-semibold text-muted-foreground">{labels[key] ?? key}</dt>
