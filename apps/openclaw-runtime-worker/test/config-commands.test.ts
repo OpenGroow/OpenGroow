@@ -288,6 +288,17 @@ describe("handleOpenClawExecCancel", () => {
     });
   });
 
+  it("forwards retirement of a session to the gateway", async () => {
+    const deps = makeDeps({ cancelled: false });
+    await handleOpenClawExecCancel({
+      id: "cmd-retire", type: RUNTIME_OPENCLAW_EXEC_CANCEL, ts: Date.now(),
+      payload: { sessionId: "s1", preventStart: true },
+    }, deps);
+    expect(deps.gatewayClient.requestGatewayControl).toHaveBeenCalledWith(
+      "/openclaw/exec/cancel", { sessionId: "s1", preventStart: true },
+    );
+  });
+
   it("returns a failure result when the sessionId is missing, without calling the gateway", async () => {
     const deps = makeDeps();
     const command: Command = {

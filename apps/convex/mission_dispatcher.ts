@@ -283,6 +283,8 @@ export const setFinalReadCommandId = internalMutation({
 export const recordReconcileDecision = internalMutation({
   args: { runId: v.id("runs"), missionId: v.optional(v.id("missions")), decision: reconcileDecisionLogV },
   handler: async (ctx, args) => {
+    // Reconciliation can finish after a maintenance migration deletes its Run.
+    if (!(await ctx.db.get(args.runId))) return null;
     if (args.decision.type === "wait") {
       const last = await ctx.db
         .query("runReconcileEvents")

@@ -296,8 +296,9 @@ export const handleOpenClawExecCancel: CommandHandler = makeGatewayCommandHandle
   "/openclaw/exec/cancel",
   (payload) => {
     const sessionId = readAuthSessionId(payload);
+    const preventStart = payload != null && typeof payload === "object" && "preventStart" in payload && payload.preventStart === true;
     return {
-      body: { sessionId },
+      body: { sessionId, ...(preventStart ? { preventStart: true } : {}) },
       failData: { cancelled: false },
       validationError: sessionId ? undefined : "sessionId is required",
     };

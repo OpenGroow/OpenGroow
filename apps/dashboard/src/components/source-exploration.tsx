@@ -5,9 +5,9 @@ import { useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { api } from "@convex/_generated/api";
 import type { SourceStatus } from "@/src/components/source-status-pill";
-import { Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/opengroow/filter-bar";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useSourceFilterOptions } from "@/src/hooks/use-source-filter-options";
 import { agentLabel } from "@/src/lib/mission-type";
 import { formatCount, formatRate, type SourcePerformance } from "@/src/lib/source-performance";
 
@@ -83,24 +83,26 @@ export function SourceExplorationControls({
 
   const platforms = useQuery(api.source_platforms.forInstance, { instanceId }) ?? [];
   const agents = useQuery(api.project_agents.listByInstance, { instanceId }) ?? [];
-  const types = [...new Map(platforms.map((platform) => [platform.sourceId, platform.name])).entries()];
+  const sourceIds = useSourceFilterOptions(instanceId, "sourceId");
+  const storedTemplateIds = useSourceFilterOptions(instanceId, "templateId");
+  const namesByType = new Map(platforms.map((platform) => [platform.sourceId, platform.name]));
+  for (const sourceId of sourceIds) {
+    if (!namesByType.has(sourceId)) namesByType.set(sourceId, sourceId);
+  }
+  const types = [...namesByType.entries()];
   // Two Source types of the same platform would read the same: the type tells them apart.
   const typeLabel = ([sourceId, name]: [string, string]) =>
     types.filter(([, other]) => other === name).length > 1 ? `${name} (${sourceId})` : name;
-  const templateIds = [...new Set(agents.map((agent) => agent.templateId))].sort();
+  const templateIds = [...new Set([...agents.map((agent) => agent.templateId), ...storedTemplateIds])].sort();
   return (
     <>
-      <div className="relative sm:w-56">
-        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          aria-label="Search summaries"
-          placeholder="Search summaries"
-          className="h-11 pl-9"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-        />
-      </div>
+      <SearchField
+        label="Search summaries"
+        placeholder="Search summaries"
+        className="sm:w-56"
+        value={searchInput}
+        onChange={setSearchInput}
+      />
       <NativeSelect aria-label="Sort sources" title={search === undefined ? undefined : "Search results come by relevance"} disabled={search !== undefined} className={className} value={value.sort ?? "collected"} onChange={(event) => onChange(withChoice(value, "sort", event.target.value))}>
         {SORTS.map((sort) => (
           <option key={sort.id} value={sort.id}>{sort.label}</option>

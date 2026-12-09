@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { RUNTIME_OPENCLAW_EXEC, RUNTIME_OPENCLAW_EXEC_CANCEL } from "@opengroow/protocol";
 import { convexTest } from "convex-test";
 import migrationsComponent from "@convex-dev/migrations/test";
 import { runToCompletion } from "@convex-dev/migrations";
@@ -12,6 +13,8 @@ import schema from "../schema";
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../migrations.ts": () => import("../migrations.js"),
+  "../commands.ts": () => import("../commands.js"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
 };
 
 const INSTANCE = "instance-mig";
@@ -112,25 +115,81 @@ describe("migrations.clearSourceScores", () => {
   });
 });
 
-describe("migrations.deleteSourceScoringJobs", () => {
-  it("deletes the source_scoring Jobs with their Runs, in flight included, and their events, and leaves everything else", async () => {
-    const t = convexTest(schema, modules);
-    migrationsComponent.register(t);
+async function purge(t: Harness) {
+  let batches = 0;
+  while (!(await t.mutation(internal.migrations.purgeSourceScoringBatch, {})).done) batches++;
+  return batches;
+}
+
+describe("migrations.purgeSourceScoringBatch", () => {
+  it("deletes Runs and events in separate bounded transactions, leaving unrelated Jobs untouched", async () => {
+    const t = convexTest({ schema, modules, transactionLimits: { documentsWritten: 32 } });
     const ids = await seed(t);
     const before = await untouched(t);
+    await t.run((ctx) => ctx.db.patch(ids.inFlight, { status: "pending" }));
+    for (let batch = 0; batch < 2; batch++) {
+      await t.run(async (ctx) => {
+        for (let i = 0; i < 10; i++) await event(ctx, await run(ctx, ids.scoring, "completed"));
+      });
+    }
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 20; i++) await event(ctx, ids.done);
+    });
 
-    await migrateTwice(t, internal.migrations.deleteSourceScoringJobs);
+    expect(await purge(t)).toBeGreaterThan(1);
+    expect(await purge(t)).toBe(0);
+    expect(await t.mutation(internal.mission_dispatcher.recordReconcileDecision, {
+      runId: ids.inFlight, decision: { type: "wait" },
+    })).toBeNull();
 
     await t.run(async (ctx) => {
       expect(await ctx.db.get(ids.scoring)).toBeNull();
-      expect(await ctx.db.get(ids.inFlight)).toBeNull();
-      expect(await ctx.db.get(ids.done)).toBeNull();
       expect((await ctx.db.query("jobs").collect()).map((row) => row._id)).toEqual([ids.enrichment, ids.review]);
       expect((await ctx.db.query("runs").collect()).map((row) => row._id)).toEqual([ids.enrichmentRun]);
       expect((await ctx.db.query("runReconcileEvents").collect()).map((row) => row._id)).toEqual([ids.enrichmentEvent]);
       expect((await ctx.db.get(ids.loopId))!.chosenJobs).toMatchObject({ source_enrichment: ids.enrichment, strategic_review: ids.review });
     });
     expect(await untouched(t)).toEqual(before);
+  });
+
+  it.each([
+    { status: "queued" as const, deferred: false, attempts: 0, cancellation: false },
+    { status: "queued" as const, deferred: true, attempts: 0, cancellation: true },
+    { status: "queued" as const, deferred: false, attempts: 1, cancellation: true },
+    { status: "sent" as const, deferred: true, attempts: 1, cancellation: true },
+  ])("retires a dispatch and queues a runtime cancel only if it may have been sent ($status, $deferred, $attempts)", async ({ status, deferred, attempts, cancellation }) => {
+    vi.useFakeTimers();
+    try {
+      const t = convexTest(schema, modules);
+      const ids = await seed(t);
+      const commandId = await t.run(async (ctx) => {
+        const id = await ctx.db.insert("commands", {
+          instanceId: INSTANCE, type: RUNTIME_OPENCLAW_EXEC, payload: {},
+          status, attempts, deferred, createdAt: NOW,
+        });
+        await ctx.db.patch(ids.inFlight, { dispatchCommandId: id });
+        return id;
+      });
+      await purge(t);
+      await purge(t);
+      expect(await t.mutation(internal.commands.claimForBatch, { commandIds: [commandId] })).toEqual([]);
+      if (status === "queued") {
+        // An already-claimed request can report a retry after the migration.
+        await t.mutation(internal.commands.updateCommand, { commandId, attempts: 1, lastAttemptAt: NOW, status: "queued" });
+        await t.mutation(internal.commands.updateBatch, {
+          updates: [{ commandId, attempts: 1, lastAttemptAt: NOW, status: "queued", releaseDeferred: true }],
+        });
+        expect(await t.run((ctx) => ctx.db.get(commandId))).toMatchObject({ status: "failed", cancelled: true });
+      }
+      const queued = await t.query(internal.commands.listQueuedByInstance, { instanceId: INSTANCE });
+      expect(queued).toHaveLength(cancellation ? 1 : 0);
+      if (cancellation) expect(queued[0]).toMatchObject({
+        type: RUNTIME_OPENCLAW_EXEC_CANCEL,
+        payload: { sessionId: "s", preventStart: true },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -57,6 +57,7 @@ describe("sources.complete", () => {
     expect(await complete(t, id, { marketing: { summary: "x" }, analysis: { viewCount: 3, commentCount: 10, hook: "h" } })).toEqual({ ok: true, id });
 
     const source = await t.run((ctx) => ctx.db.get(id));
+    expect(source?.capturedAt).toBe(1000);
     expect(source?.analysis).toEqual({ viewCount: 1000, likeCount: 50, commentCount: 10, hook: "h" });
     expect(source?.performance).toEqual({ views: 1000, likes: 50, comments: 10, likeRate: 0.05, commentRate: 0.01 });
   });

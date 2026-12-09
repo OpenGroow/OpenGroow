@@ -22,6 +22,8 @@ vi.mock("convex/react", () => ({
     ref === "creative_family_sources.assign" ? assignMock : ref === "creative_family_sources.remove" ? removeMock : noop,
 }));
 
+vi.mock("@/src/hooks/use-source-filter-options", () => ({ useSourceFilterOptions: () => [] }));
+
 vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_families: { list: "creative_families.list", listUnclassified: "creative_families.listUnclassified" },

@@ -16,6 +16,7 @@ import { AddMarketingField, hasMarketingValue, MarketingFields, type MarketingKe
 import { SOURCE_PIPELINE_STAGES, deriveSourcePipelineState, type SourcePipelineState } from "@/src/lib/source-pipeline";
 import { formatSourceDate, SourceStatusPill } from "@/src/components/source-status-pill";
 import { Card } from "@/components/ui/card";
+import { postUrlOf } from "@/src/lib/creative-library";
 import { isWebUrl } from "@/src/lib/web-url";
 import { formatCount, formatRate, performanceCounts, performanceRates, type SourcePerformance } from "@/src/lib/source-performance";
 
@@ -53,7 +54,8 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   const corrected = source.correctedMarketingFields ?? [];
   const sourceAnalysis = withData(analysis, Object.keys(analysis).filter((key) => !ORIGINAL_CONTENT_ANALYSIS_FIELDS.includes(key)));
 
-  const origin = String(source.origin);
+  const original = postUrlOf(source);
+  const origin = isWebUrl(original) ? original : source.origin;
 
   async function handleRetry(): Promise<void> {
     try {

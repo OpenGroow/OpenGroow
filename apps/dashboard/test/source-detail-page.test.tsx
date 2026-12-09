@@ -139,6 +139,13 @@ describe("SourceDetailContent", () => {
       expect(creative).toContain("A ringing alarm");
     });
 
+    it("links to the publication when the Source origin is not a URL", async () => {
+      const source = { ...fullSource(), origin: "Example source provider" };
+      await render({ source, analysisSchema: null });
+      expect(document.querySelector("[data-section='original'] a[target='_blank']")?.getAttribute("href"))
+        .toBe("https://www.instagram.com/reel/abc/");
+    });
+
     it("keeps the messaging fields out of the creative intelligence and the creative ones out of the messaging", async () => {
       await render({ source: fullSource(), analysisSchema: null });
       const audience = section("audience")!.textContent ?? "";

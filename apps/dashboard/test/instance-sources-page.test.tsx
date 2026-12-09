@@ -35,6 +35,9 @@ vi.mock("@convex/_generated/api", () => ({
   },
 }));
 
+const sourceFilterOptionsMock = vi.hoisted(() => vi.fn((): string[] => []));
+vi.mock("@/src/hooks/use-source-filter-options", () => ({ useSourceFilterOptions: sourceFilterOptionsMock }));
+
 const AGENTS = [{ templateId: "@opengroow/seo" }, { templateId: "@opengroow/social" }];
 
 // What the Instagram and TikTok Templates declare (ADR-077).
@@ -72,6 +75,7 @@ describe("InstanceSourcesContent", () => {
 
   beforeEach(() => {
     useQueryMock.mockReset();
+    sourceFilterOptionsMock.mockReset().mockReturnValue([]);
     usePaginatedQueryMock.mockReset();
     loadMore.mockReset();
     removeManyMock.mockReset().mockResolvedValue({ removed: 0 });
@@ -291,6 +295,19 @@ describe("InstanceSourcesContent", () => {
     expect(options("Filter by status")).toEqual(["All statuses", "Processing", "Ready", "Failed", "Unavailable"]);
     expect(options("Filter by platform")).toEqual(["All platforms", "Reddit", "Instagram (instagram-reel)", "TikTok", "Instagram (shared-post)"]);
     expect(options("Filter by agent")).toEqual(["All agents", "Seo", "Social"]);
+  });
+
+  it("offers historical filters even when those Sources are outside the current page", async () => {
+    await render([makeSource()]);
+    sourceFilterOptionsMock.mockImplementation((...args: unknown[]) =>
+      args[1] === "sourceId" ? ["retired-type"] : ["@opengroow/legacy-agent"],
+    );
+    await act(async () => root.render(<InstanceSourcesContent instanceId="instance-1" />));
+    expect(options("Filter by platform")).toContain("retired-type");
+    expect(options("Filter by agent")).toContain("Legacy Agent");
+    await choose("Filter by agent", "@opengroow/legacy-agent");
+    await choose("Filter by platform", "retired-type");
+    expect(lastArgs()).toMatchObject({ sourceId: "retired-type", templateId: "@opengroow/legacy-agent" });
   });
 
   it("shows the views of every row whatever the sort, unknown when not collected", async () => {

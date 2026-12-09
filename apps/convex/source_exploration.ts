@@ -31,7 +31,7 @@ export const sourceFilterArgs = {
 export const PAGE_MAX_ROWS_READ = 500;
 export const PAGE_MAX_BYTES_READ = 4 * 1024 * 1024;
 
-export type SourceListItem = Omit<Doc<"sources">, "raw" | "rawData"> & { thumbnailUrl: string | null };
+export type SourceListItem = Omit<Doc<"sources">, "raw" | "rawData" | "scoring" | "scoreMissionId"> & { thumbnailUrl: string | null };
 
 /** A Source's thumbnail is a stored file: the URL a page can load, or null. */
 export async function thumbnailUrlOf(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<string | null> {
@@ -41,7 +41,7 @@ export async function thumbnailUrlOf(ctx: Pick<QueryCtx, "storage">, source: Doc
 /** A Source without its large raw capture fields, with a loadable thumbnail URL. */
 export async function sourceListItem(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<SourceListItem> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { raw, rawData, ...rest } = source;
+  const { raw, rawData, scoring, scoreMissionId, ...rest } = source;
   return { ...rest, thumbnailUrl: await thumbnailUrlOf(ctx, source) };
 }
 
@@ -59,10 +59,10 @@ type Exploration = {
 };
 
 const PERFORMANCE_INDEXES = {
-  views: "by_instance_owner_views",
-  engagementRate: "by_instance_owner_engagementRate",
-  shareRate: "by_instance_owner_shareRate",
-  saveRate: "by_instance_owner_saveRate",
+  views: "by_instanceId_ownerId_performance_views",
+  engagementRate: "by_instanceId_ownerId_performance_engagementRate",
+  shareRate: "by_instanceId_ownerId_performance_shareRate",
+  saveRate: "by_instanceId_ownerId_performance_saveRate",
 } as const;
 
 /** The Sources of one Creative Family, or the unclassified Sources, newest first. */
@@ -109,7 +109,13 @@ export async function exploreSources(ctx: QueryCtx, exploration: Exploration, pa
     maximumBytesRead: Math.min(paginationOpts.maximumBytesRead ?? PAGE_MAX_BYTES_READ, PAGE_MAX_BYTES_READ),
   };
   if (search) {
-    const result = await searched(ctx, exploration, search).paginate(boundedPage);
+    // Convex does not enforce the row/byte bounds on search indexes. A fixed
+    // endCursor overrides numItems, so search pages use start cursors only.
+    // A stored Source can be up to 1 MiB.
+    const result = await searched(ctx, exploration, search).paginate({
+      cursor: paginationOpts.cursor,
+      numItems: Math.min(paginationOpts.numItems, PAGE_MAX_BYTES_READ / (1024 * 1024)),
+    });
     return { ...result, page: await Promise.all(result.page.map((source) => sourceListItem(ctx, source))) };
   }
   // ADR-102 applies optional filters on the selected sort index to keep global order with four performance indexes.

@@ -19,7 +19,8 @@ export function useExploredSources<Query extends PaginatedQueryReference>(
   // The rows wanted on screen; reset when the sort or a filter changes (the query starts over).
   const key = JSON.stringify(args);
   const [wanted, setWanted] = useState({ key, rows: pageSize });
-  const wantedRows = wanted.key === key ? wanted.rows : pageSize;
+  const searching = "search" in args && Boolean(args.search);
+  const wantedRows = searching ? 1 : wanted.key === key ? wanted.rows : pageSize;
   useEffect(() => {
     if (status === "CanLoadMore" && results.length < wantedRows) loadMore(pageSize);
   }, [status, results.length, wantedRows, loadMore, pageSize]);

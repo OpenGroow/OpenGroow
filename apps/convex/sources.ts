@@ -1,10 +1,10 @@
-import { paginationOptsValidator } from "convex/server";
+import { paginationOptsValidator, type PaginationResult } from "convex/server";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { isSharedSource, resolveSource } from "./source_enrichment.js";
 import { retryEnrichment } from "./source_enrichment_jobs.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
-import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
 import { hasUsableMarketing, keepingCorrections, marketingFieldV, marketingSchema, sourceMarketingV } from "./source_schema.js";
 import { originKeyOf } from "./source_origin.js";
@@ -96,12 +96,13 @@ export async function completeSource(
   const originKey = originKeyOf(args.origin, platform);
   // Like an Enrichment (`writeAnalysis`), the completion never changes a count already collected (ADR-102).
   const storedCounts = storedCountsOf(source);
-  const analysis: unknown = Object.keys(storedCounts).length === 0 ? args.analysis : { ...args.analysis, ...storedCounts };
+  const hasStoredCounts = Object.keys(storedCounts).length > 0;
+  const analysis: unknown = hasStoredCounts ? { ...args.analysis, ...storedCounts } : args.analysis;
   await ctx.db.patch(docId, {
     status: "ready",
     origin: args.origin,
     originKey,
-    capturedAt: args.capturedAt,
+    capturedAt: hasStoredCounts ? source.capturedAt : args.capturedAt,
     marketing: keepingCorrections(args.marketing, source.marketing, source.correctedMarketingFields),
     ...(args.raw !== undefined ? { raw: args.raw } : {}),
     analysis,
@@ -201,6 +202,55 @@ export const listFamilies = query({
   },
 });
 
+const MAX_FILTER_OPTIONS_PER_PAGE = 100;
+
+type SourceFilterField = "sourceId" | "templateId";
+
+async function nextFilterSource(
+  ctx: QueryCtx, instanceId: string, ownerId: string, field: SourceFilterField, after: string | null, end: string | null,
+) {
+  if (field === "sourceId") {
+    return await ctx.db.query("sources").withIndex("by_instanceId_ownerId_sourceId", (q) => {
+      const owned = q.eq("instanceId", instanceId).eq("ownerId", ownerId);
+      const from = after === null ? owned : owned.gt("sourceId", after);
+      return end === null ? from : from.lte("sourceId", end);
+    }).first();
+  }
+  return await ctx.db.query("sources").withIndex("by_instanceId_ownerId_templateId", (q) => {
+    const owned = q.eq("instanceId", instanceId).eq("ownerId", ownerId);
+    const from = after === null ? owned : owned.gt("templateId", after);
+    return end === null ? from : from.lte("templateId", end);
+  }).first();
+}
+
+/** Distinct filter values from the Source library, including Agents and types no longer installed. */
+export const filterOptions = query({
+  args: { instanceId: v.string(), field: v.union(v.literal("sourceId"), v.literal("templateId")), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { instanceId, field, paginationOpts }): Promise<PaginationResult<string>> => {
+    const ownerId = await readOwnerId(ctx, instanceId);
+    if (ownerId === null) return { page: [], isDone: true, continueCursor: "" };
+
+    const { endCursor = null, numItems } = paginationOpts;
+    let cursor = paginationOpts.cursor;
+    const page: string[] = [];
+    // A fixed endCursor comes from the reactive client's page splitting; honour its range.
+    const limit = endCursor === null ? Math.max(1, Math.min(numItems, MAX_FILTER_OPTIONS_PER_PAGE)) : MAX_FILTER_OPTIONS_PER_PAGE;
+    while (page.length < limit) {
+      // Each index lookup reads one Source, which can be up to 1 MiB.
+      const { bytesRead } = await ctx.meta.getTransactionMetrics();
+      if (page.length > 0 && bytesRead.remaining <= 2 * 1024 * 1024) break;
+      const source = await nextFilterSource(ctx, instanceId, ownerId, field, cursor, endCursor);
+      if (!source) return { page, isDone: endCursor === null, continueCursor: endCursor ?? cursor ?? "" };
+      cursor = source[field];
+      page.push(cursor);
+    }
+    const continueCursor = cursor ?? "";
+    return endCursor !== null && continueCursor !== endCursor
+      ? { page, isDone: false, continueCursor: endCursor, splitCursor: continueCursor, pageStatus: "SplitRequired" }
+      : { page, isDone: false, continueCursor };
+  },
+});
+
 /**
  * One Source for its owner, with the analysis JSON Schema its Template
  * declared (the detail page renders `analysis` from it: titles become
@@ -222,8 +272,9 @@ export const get = query({
         q.eq("instanceId", source.instanceId).eq("templateId", source.templateId),
       )
       .unique();
+    const { scoring: _scoring, scoreMissionId: _scoreMissionId, ...detail } = source;
     return {
-      source,
+      source: detail,
       analysisSchema: declaration?.analysisSchema ?? null,
       workspaceKey: agent?.workspaceKey ?? null,
       thumbnailUrl: await thumbnailUrlOf(ctx, source),

@@ -54,8 +54,8 @@ OpenGroow collects, understands and explores external marketing observations wit
 - **All Sources** is the single list. Processing status is a filter, not tabs. An un-enriched Source with metrics is listed.
 - **Sorts** (descending only, missing values last): Recently collected (default), Most viewed, Highest Engagement Rate, Highest Share Rate, Highest Save Rate. There is no publication date sort or filter in V1.
 - **Views stay visible**: every row shows its view count, whatever the sort, so that a rate is read against its audience size.
-- **Filters on the server**: status, platform, Agent. Each page is bounded by `maximumRowsRead` and `maximumBytesRead`. A short or empty page with more to load is never shown as "no results".
-- **Search**: a `searchIndex` on `marketing.summary` with the same filters, ordered by relevance. The sort is disabled while searching, and the field says it searches summaries.
+- **Filters on the server**: status, platform, Agent. Each sorted page is bounded by `maximumRowsRead` and `maximumBytesRead`. A short or empty page with more to load is never shown as "no results".
+- **Search**: a `searchIndex` on `marketing.summary` with the same filters, ordered by relevance. Search limits pages to four results because Convex search indexes do not enforce the sorted-page budgets and a Source can be up to 1 MiB. The sort is disabled while searching, and the field says it searches summaries.
 - **Creative Family pages** use the same sorts and filters on their Sources.
 
 ## 5. Source detail
@@ -105,10 +105,12 @@ Understand holds only `source_enrichment`. The single Job types are `strategic_r
 | Step | What | Gate |
 | --- | --- | --- |
 | A1 | Deploy T1 (reads removed). | — |
-| A2 | Deploy T2. `retireSourceScoring` cancels in-flight `source_scoring` Runs, deletes the `source_scoring` Jobs, unsets `marketingLoops.chosenJobs.source_scoring` and clears `sources.scoring` and `scoreMissionId`. | It can run again with no further effect. |
+| A2 | Deploy T2 and run `migrations:runAll` (automatic during bootstrap). It blocks queued scoring dispatches, queues durable cancellations for in-flight sessions, deletes scoring Jobs and Runs in bounded transactions, drops the Marketing Loop choice, and clears stored scores and claims. | It can run again with no further effect. |
 | A3 | Deploy T4. `backfillSourcePerformance` writes `performance` on every Source. It is independent of A2 and runs even where A2 already has. | It can run again with no further effect. |
 | V | Verification queries per deployment: no Source with `scoring` or `scoreMissionId`, no `source_scoring` Job, no Marketing Loop choosing one, no Source whose `analysis` has a count but no `performance`. | All four at zero. |
 | B | Deploy T8: remove `scoring`, `scoreMissionId` and `chosenJobs.source_scoring` from the schema. | V passed on every deployment. |
+
+Scoring cancellations use the existing OpenClaw cancel command. Deploy the matching runtime worker and Gateway so the cancel also blocks any late dispatch for the same session. Cancellations are queued before bootstrap finishes and delivered when the Broker and runtime are available.
 
 Preserved: Sources and their enrichment, raw metrics, Creative Families, Recipes, Missions, Content Plans, and every other Job and its schedule.
 

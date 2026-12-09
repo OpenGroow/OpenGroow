@@ -219,10 +219,52 @@ describe("sources.listByInstance summary search (ADR-102)", () => {
     expect(new Set(pages.flat())).toEqual(new Set(["m1", "m2", "m3"]));
   });
 
+  it("caps a search page even when the client requests a larger page", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, Array.from({ length: 10 }, (_, index) => ({ origin: String(index), marketing: { summary: "Pricing" } })));
+    const args = { instanceId: INSTANCE_ID, search: "pricing" };
+    const q = t.withIdentity(OWNER);
+    const first = await q.query(api.sources.listByInstance, { ...args, paginationOpts: FIRST_PAGE });
+    expect(first.page).toHaveLength(4);
+    expect(first.isDone).toBe(false);
+    const second = await q.query(api.sources.listByInstance, { ...args, paginationOpts: { ...FIRST_PAGE, cursor: first.continueCursor } });
+    expect(second.page).toHaveLength(4);
+    expect(new Set([...first.page, ...second.page].map((row) => row._id)).size).toBe(8);
+    const requestedRange = await q.query(api.sources.listByInstance, {
+      ...args, paginationOpts: { ...FIRST_PAGE, endCursor: second.continueCursor },
+    });
+    expect(requestedRange.page).toHaveLength(4);
+  });
+
   it("lists in the chosen sort when the search is blank", async () => {
     const t = convexTest(schema, modules);
     await seed(t, [{ origin: "old" }, { origin: "new" }]);
     expect((await allPages(t, { search: "  " })).flat()).toEqual(["new", "old"]);
+  });
+});
+
+describe("sources.filterOptions", () => {
+  it("lists historical Agent and Source type identifiers once, scoped to the owner", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, [
+      {},
+      { templateId: "retired-agent", sourceId: "retired-type" },
+      { templateId: "retired-agent", sourceId: "retired-type" },
+      { templateId: "other-owner", sourceId: "other-type", ownerId: STRANGER.subject },
+      { templateId: "other-project", sourceId: "outside-type", instanceId: "other-instance" },
+    ]);
+    const q = t.withIdentity(OWNER);
+    const options = { instanceId: INSTANCE_ID, field: "templateId" as const };
+    const first = await q.query(api.sources.filterOptions, { ...options, paginationOpts: { cursor: null, numItems: 1 } });
+    expect(first.page).toEqual(["retired-agent"]);
+    expect(first.isDone).toBe(false);
+    const second = await q.query(api.sources.filterOptions, { ...options, paginationOpts: { ...FIRST_PAGE, cursor: first.continueCursor } });
+    expect(second.page).toEqual([TEMPLATE_ID]);
+    expect(second.isDone).toBe(true);
+    const sourceTypes = await q.query(api.sources.filterOptions, { ...options, field: "sourceId", paginationOpts: FIRST_PAGE });
+    expect(sourceTypes.page).toEqual(["keyword", "retired-type"]);
+    const stranger = await t.withIdentity(STRANGER).query(api.sources.filterOptions, { ...options, paginationOpts: FIRST_PAGE });
+    expect(stranger.page).toEqual([]);
   });
 });
 

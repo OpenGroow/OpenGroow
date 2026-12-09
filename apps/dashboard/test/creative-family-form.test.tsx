@@ -30,6 +30,8 @@ vi.mock("convex/react", () => ({
     key === "creative_family_details.create" ? createMock : key === "creative_family_details.update" ? updateMock : otherMutation,
 }));
 
+vi.mock("@/src/hooks/use-source-filter-options", () => ({ useSourceFilterOptions: () => [] }));
+
 vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_families: { list: "creative_families.list", get: "creative_families.get", stats: "creative_families.stats", listSources: "creative_families.listSources" },

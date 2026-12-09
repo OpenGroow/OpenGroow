@@ -22,6 +22,8 @@ vi.mock("convex/react", () => ({
   useMutation: () => requestThumbnailsMock,
 }));
 
+vi.mock("@/src/hooks/use-source-filter-options", () => ({ useSourceFilterOptions: () => [] }));
+
 vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_family_merge: { merge: "creative_family_merge.merge" },

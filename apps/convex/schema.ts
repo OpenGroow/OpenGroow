@@ -303,6 +303,8 @@ export default defineSchema({
     ackedAt: v.optional(v.number()),
     createdAt: v.number(),
     deferred: v.optional(v.boolean()),
+    // A dispatch attempt already in progress may report a result after cancellation.
+    cancelled: v.optional(v.boolean()),
   })
     .index("by_instance_status", ["instanceId", "status"])
     // Coalescing reads only the *dispatchable* queue (deferred === false), so
@@ -1038,7 +1040,7 @@ export default defineSchema({
     // Source Performance (ADR-102): derived from `analysis` by `sourcePerformanceOf` whenever `analysis` is written,
     // never by an Agent. Absent only on rows written before it existed, until `backfillSourcePerformance` has run.
     performance: v.optional(sourcePerformanceV),
-    // Legacy values accepted until retireSourceScoring has run on every deployment (ADR-101).
+    // Legacy values accepted until migrations:runAll has cleared them on every deployment (ADR-101).
     scoring: v.optional(v.record(v.string(), v.number())),
     // Migration-only claim from the retired score Mission path.
     scoreMissionId: v.optional(v.id("missions")),
@@ -1116,11 +1118,13 @@ export default defineSchema({
       "creativeFamilyId",
       "createdAt",
     ])
+    .index("by_instanceId_ownerId_sourceId", ["instanceId", "ownerId", "sourceId"])
+    .index("by_instanceId_ownerId_templateId", ["instanceId", "ownerId", "templateId"])
     // The four performance sorts of the Sources page, descending (ADR-102); a Source without the value sorts last.
-    .index("by_instance_owner_views", ["instanceId", "ownerId", "performance.views"])
-    .index("by_instance_owner_engagementRate", ["instanceId", "ownerId", "performance.engagementRate"])
-    .index("by_instance_owner_shareRate", ["instanceId", "ownerId", "performance.shareRate"])
-    .index("by_instance_owner_saveRate", ["instanceId", "ownerId", "performance.saveRate"])
+    .index("by_instanceId_ownerId_performance_views", ["instanceId", "ownerId", "performance.views"])
+    .index("by_instanceId_ownerId_performance_engagementRate", ["instanceId", "ownerId", "performance.engagementRate"])
+    .index("by_instanceId_ownerId_performance_shareRate", ["instanceId", "ownerId", "performance.shareRate"])
+    .index("by_instanceId_ownerId_performance_saveRate", ["instanceId", "ownerId", "performance.saveRate"])
     // The summary search of the Sources and Creative Family pages, with the filters of `source_exploration.ts` (ADR-102).
     .searchIndex("search_marketing_summary", {
       searchField: "marketing.summary",
