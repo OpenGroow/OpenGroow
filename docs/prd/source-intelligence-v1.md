@@ -47,11 +47,13 @@ OpenGroow collects, understands and explores external marketing observations wit
 - Rates exist only when `views > 0` and their count is known. The Engagement Rate is strict: `(likes + shares + comments + saves) / views`, only when all four are known. Values are fractions, never capped.
 - It is written whenever `analysis` is written: `insertSource`, `writeAnalysis` and manual submission. A migration fills existing Sources.
 - Readers (dashboard, Creative Family statistics, MCP tools) read `performance`. `metricsOf` is replaced.
+- **The Enrichment reads the counts but does not change them.** A count already stored is kept by `writeAnalysis`, whatever the Enrichment returns. A count not stored yet may be filled, only by copying it from the analysis output: for a manual submission, that output is where the counts come from. The Enrichment never estimates a count, and never writes `performance` or a rate.
 
 ## 4. Source exploration
 
 - **All Sources** is the single list. Processing status is a filter, not tabs. An un-enriched Source with metrics is listed.
 - **Sorts** (descending only, missing values last): Recently collected (default), Most viewed, Highest Engagement Rate, Highest Share Rate, Highest Save Rate. There is no publication date sort or filter in V1.
+- **Views stay visible**: every row shows its view count, whatever the sort, so that a rate is read against its audience size.
 - **Filters on the server**: status, platform, Agent. Each page is bounded by `maximumRowsRead` and `maximumBytesRead`. A short or empty page with more to load is never shown as "no results".
 - **Search**: a `searchIndex` on `marketing.summary` with the same filters, ordered by relevance. The sort is disabled while searching, and the field says it searches summaries.
 - **Creative Family pages** use the same sorts and filters on their Sources.
@@ -61,7 +63,7 @@ OpenGroow collects, understands and explores external marketing observations wit
 In this order:
 
 1. **Original content**: media, link, account, platform, caption.
-2. **Performance**: the counts and the rates available, with "Observed <capturedAt>", and a note that these are observations, not a quality score.
+2. **Performance**: the counts and the rates available, with the date they were observed ("Observed on …", from `capturedAt`), and a note that these are observations, not a quality score.
 3. **Audience and messaging**: summary, audiences, problem, intent, emotions, topics.
 4. **Creative intelligence**: the Source Analysis (hook, creative mechanic, structure, pacing, narrative structure, payoff, CTA, creative features), content patterns, **Reusable creative principles** (`reproducibleElements`), topic-specific elements (never to reuse), and the Performance Hypothesis.
 5. **Technical**: ingestion, enrichment and raw data, collapsed.
@@ -130,6 +132,7 @@ Separate: Optional Production Source (P0), publication metadata at ingestion, se
 
 - A new Source is ingested and enriched to `ready` without any scoring Job. An installed 1.4.1 manifest creates no `source_scoring` Job.
 - Both migrations can run again with no further effect. They keep the other Jobs, `chosenJobs`, Creative Families and Content Plans, and cancel an in-flight scoring Run.
+- An Enrichment that returns a different count for one already stored leaves it unchanged; one that returns a count not yet stored fills it.
 - `sourcePerformanceOf`:
   - zero and absent stay distinct;
   - `views` of 0 or absent gives no rates;
