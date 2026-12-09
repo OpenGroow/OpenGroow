@@ -141,7 +141,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
         </aside>
 
         <div className="grid min-w-0 gap-4">
-          <header className="flex min-w-0 items-start justify-between gap-4 border-b border-border pb-3">
+          <header className="flex min-w-0 items-start justify-between gap-4">
             <div className="grid min-w-0 flex-1 gap-2">
               {editingMessaging ? (
                 <MarketingFields sourceId={source._id} marketing={marketing} fields={messagingEditableFields.slice(0, 1)} corrected={corrected} editing onPendingChange={onPendingChange} />
