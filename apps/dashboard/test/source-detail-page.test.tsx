@@ -157,6 +157,15 @@ describe("SourceDetailContent", () => {
       expect(creative).toContain("the brand's shoe");
     });
 
+    it("shows the Performance Hypothesis in the creative intelligence, labelled as a hypothesis", async () => {
+      const hypothesis = "The question in the first second may have kept viewers watching.";
+      await render({ source: makeSource({ marketing: { performanceHypothesis: hypothesis }, analysis: {} }), analysisSchema: null });
+      const creative = section("creative")!.textContent ?? "";
+      expect(creative).toContain("Performance hypothesis");
+      expect(creative).toContain(hypothesis);
+      expect(section("audience")).toBeNull();
+    });
+
     it("collapses the technical details: pipeline, Run and trace links, raw data", async () => {
       await render({ source: fullSource(), analysisSchema: null, workspaceKey: "ws-1" });
       const details = technical()!;

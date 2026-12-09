@@ -240,6 +240,31 @@ describe("the source_enrichment Job", () => {
     expect(source.performance).toEqual({ views: 1000, likes: 0, comments: 10, likeRate: 0, commentRate: 0.01 });
   });
 
+  it("stores the Performance Hypothesis the analysis states, a field the run file lists", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Hypothesis1"));
+    const first = await handOff(t);
+    await endAnalysis(t, first.runId, { kind: "completed", output: { transcript: "A useful transcript" } });
+    const resumed = await dispatch(t);
+    expect(resumed.runFile).toContain("performanceHypothesis");
+    await t.run((ctx) => ctx.db.patch(resumed.runId, { status: "pending" }));
+    const hypothesis = "The opening question may have kept viewers watching.";
+    await write(t, REEL("Hypothesis1"), { marketing: { summary: "A useful example", performanceHypothesis: hypothesis } });
+
+    expect((await sourceOf(t, sourceId)).marketing).toEqual({ summary: "A useful example", performanceHypothesis: hypothesis });
+  });
+
+  it("refuses a Performance Hypothesis beyond 500 characters", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Hypothesis2"));
+    const run = await handOff(t);
+    await endAnalysis(t, run.runId, { kind: "completed", output: { transcript: "t" } });
+    await write(t, REEL("Hypothesis2"), { marketing: { summary: "A useful example", performanceHypothesis: "x".repeat(501) } });
+
+    expect((await sourceOf(t, sourceId)).status).toBe("processing");
+    expect((await dispatch(t)).runFile).toContain("marketing.performanceHypothesis");
+  });
+
   it("analyses one publication at a time and chains until none is waiting", async () => {
     const t = await harness();
     const first = await add(t, REEL("Chain1"));
