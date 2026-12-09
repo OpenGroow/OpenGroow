@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
-import { SchemaFields, type JsonSchema } from "@/src/components/schema-value";
+import { SchemaFields, SchemaValue, type JsonSchema } from "@/src/components/schema-value";
 import { AddMarketingField, hasMarketingValue, MarketingFields, type MarketingKey } from "@/src/components/source-marketing-fields";
 import { formatSourceDate, SourceStatusPill } from "@/src/components/source-status-pill";
 import { Card } from "@/components/ui/card";
@@ -70,12 +70,13 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   const playbookPatternFields = creativeMarketing.filter((field) => field === "contentPatterns");
   const playbookFields = [...playbookGuideFields, ...playbookPatternFields];
   const corrected = source.correctedMarketingFields ?? [];
-  const creativeAnalysis = withData(analysis, ["creativeMechanic", "structureType", "informationCarrier"]);
-  const narrativeAnalysis = withData(analysis, ["narrativeStructure", "pacing", "cta", "frameRefs"]);
+  const creativeMechanic = withData(analysis, ["creativeMechanic"]);
+  const creativeMetadata = withData(analysis, ["structureType", "cta", "informationCarrier"]);
+  const narrativeAnalysis = withData(analysis, ["narrativeStructure", "pacing", "frameRefs"]);
   const creativeFeatures = recordValue(analysis.creativeFeatures);
   const hook = stringValue(analysis.hook);
   const payoff = stringValue(analysis.payoff);
-  const hasCreativeCard = Boolean(creativeAnalysis || creativeTopFields.length > 0);
+  const hasCreativeCard = Boolean(creativeMechanic || creativeMetadata || creativeTopFields.length > 0);
   const displayedAnalysisFields = [
     ...ORIGINAL_CONTENT_ANALYSIS_FIELDS,
     ...PERFORMANCE_ANALYSIS_FIELDS,
@@ -164,13 +165,14 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
           ) : null}
 
           <div className="grid items-start gap-4 md:grid-cols-2">
-            {creativeAnalysis || creativeTopFields.length > 0 ? (
+            {hasCreativeCard ? (
               <Section
                 id="creative"
                 title="Creative intelligence"
                 action={creativeMarketing.length > 0 ? <MarketingEditButton label="Creative intelligence" editing={editingCreative} pending={creativeMarketing.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
               >
-                {creativeAnalysis ? <SchemaFields value={creativeAnalysis} schema={analysisSchema as JsonSchema | null} /> : null}
+                {creativeMechanic ? <SchemaFields value={creativeMechanic} schema={analysisSchema as JsonSchema | null} /> : null}
+                {creativeMetadata ? <CreativeMetadataRow value={creativeMetadata} schema={analysisSchema as JsonSchema | null} /> : null}
                 {creativeTopFields.length > 0 ? <MarketingFields sourceId={source._id} marketing={marketing} fields={creativeTopFields} corrected={corrected} editing={editingCreative} onPendingChange={onPendingChange} /> : null}
               </Section>
             ) : null}
@@ -435,4 +437,24 @@ function PlaybookContent({
 function marketingList(value: string | string[] | undefined): string[] {
   if (Array.isArray(value)) return value.filter((item) => item.trim().length > 0);
   return value?.trim() ? [value] : [];
+}
+
+function CreativeMetadataRow({ value, schema }: { value: Record<string, unknown>; schema: JsonSchema | null }) {
+  const labels: Record<string, string> = {
+    structureType: "Structure type",
+    cta: "Call to action",
+    informationCarrier: "Information carrier",
+  };
+  return (
+    <dl className="m-0 grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
+      {Object.entries(value).map(([key, fieldValue]) => (
+        <div key={key} className="grid content-start gap-1">
+          <dt className="text-xs font-semibold text-muted-foreground">{labels[key] ?? key}</dt>
+          <dd className="m-0 text-sm leading-relaxed text-foreground">
+            <SchemaValue value={fieldValue} schema={schema?.properties?.[key]} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
