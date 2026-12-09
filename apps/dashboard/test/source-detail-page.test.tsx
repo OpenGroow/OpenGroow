@@ -84,12 +84,98 @@ describe("SourceDetailContent", () => {
     expect(text()).toContain("Source not found");
   });
 
-  it("renders what this teaches from the marketing layer, topics as chips", async () => {
+  const section = (id: string) => document.querySelector(`[aria-labelledby='${id}']`);
+  const technical = () => document.querySelector<HTMLDetailsElement>("[data-testid='source-technical']");
+
+  it("renders the audience and messaging from the marketing layer, topics as chips", async () => {
     await render({ source: makeSource(), analysisSchema: null });
-    expect(text()).toContain("What this teaches");
-    expect(text()).toContain("running shoes trend");
-    const chips = Array.from(document.querySelectorAll("[data-chip]")).map((c) => c.textContent);
+    const audience = section("audience")!;
+    expect(audience.textContent).toContain("Audience and messaging");
+    expect(audience.textContent).toContain("running shoes trend");
+    const chips = Array.from(audience.querySelectorAll("[data-chip]")).map((c) => c.textContent);
     expect(chips).toEqual(["running", "shoes"]);
+  });
+
+  describe("organized around what the Source teaches", () => {
+    const fullSource = () =>
+      makeSource({
+        sourceId: "instagram-reel",
+        origin: "https://www.instagram.com/reel/abc/",
+        performance: { views: 1000, likes: 10 },
+        marketing: {
+          summary: "a morning routine that hooks",
+          audiences: ["runners"],
+          problem: "no time to train",
+          intent: "inspire",
+          emotions: ["pride"],
+          topics: ["running"],
+          contentPatterns: ["before and after"],
+          reproducibleElements: ["question in the first second"],
+          topicSpecificElements: ["the brand's shoe"],
+        },
+        analysis: { postUrl: "https://www.instagram.com/reel/abc/", accountHandle: "example_runner", caption: "Five minutes, every morning.", hook: "A ringing alarm" },
+        raw: "transcript",
+        runId: "run-1",
+      });
+
+    it("renders original content, performance, audience and messaging, creative intelligence, then technical details", async () => {
+      await render({ source: fullSource(), analysisSchema: null, workspaceKey: "ws-1" });
+      const order = Array.from(document.querySelectorAll("[data-testid='source-detail'] > *"))
+        .map((el) => el.getAttribute("data-section"))
+        .filter((name) => name !== null);
+      expect(order).toEqual(["original", "performance", "audience", "creative", "technical"]);
+    });
+
+    it("shows the account and the caption with the original content, not again in the analysis", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      const original = document.querySelector("[data-section='original']")!.textContent ?? "";
+      expect(original).toContain("example_runner");
+      expect(original).toContain("Five minutes, every morning.");
+      const creative = section("creative")!.textContent ?? "";
+      expect(creative).not.toContain("example_runner");
+      expect(creative).not.toContain("Five minutes");
+      expect(creative).toContain("A ringing alarm");
+    });
+
+    it("keeps the messaging fields out of the creative intelligence and the creative ones out of the messaging", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      const audience = section("audience")!.textContent ?? "";
+      for (const value of ["a morning routine that hooks", "runners", "no time to train", "inspire", "pride", "running"]) expect(audience).toContain(value);
+      expect(audience).not.toContain("before and after");
+      const creative = section("creative")!.textContent ?? "";
+      expect(creative).toContain("before and after");
+      expect(creative).not.toContain("no time to train");
+    });
+
+    it("labels reproducible elements as reusable creative principles and topic-specific elements as never to reuse", async () => {
+      await render({ source: fullSource(), analysisSchema: null });
+      const creative = section("creative")!.textContent ?? "";
+      expect(creative).toContain("Reusable creative principles");
+      expect(creative).toContain("question in the first second");
+      expect(creative).not.toContain("Reproducible");
+      expect(creative).toMatch(/Topic-specific elements.*not be reused/);
+      expect(creative).toContain("the brand's shoe");
+    });
+
+    it("collapses the technical details: pipeline, Run and trace links, raw data", async () => {
+      await render({ source: fullSource(), analysisSchema: null, workspaceKey: "ws-1" });
+      const details = technical()!;
+      expect(details.open).toBe(false);
+      expect(details.querySelector("summary")?.textContent).toContain("Technical details");
+      expect(details.querySelector("[data-stage]")).not.toBeNull();
+      expect(details.querySelector("[data-testid='source-run-link']")).not.toBeNull();
+      expect(details.querySelector("[data-testid='source-run-trace-link']")).not.toBeNull();
+      expect(details.querySelector("pre")?.textContent).toBe("transcript");
+    });
+
+    it("hides a section with no data", async () => {
+      await render({ source: makeSource({ marketing: {}, analysis: {} }), analysisSchema: null });
+      expect(section("audience")).toBeNull();
+      expect(section("creative")).toBeNull();
+      expect(section("performance")).toBeNull();
+      expect(text()).not.toContain("Reusable creative principles");
+      expect(text()).not.toContain("Topic-specific");
+    });
   });
 
   it("shows the Source Performance: counts, the available rates as percentages, the Observed date, and that it is no score", async () => {
@@ -152,17 +238,14 @@ describe("SourceDetailContent", () => {
     expect(document.querySelector("[data-stage]")).toBeNull();
   });
 
-  it("shows a collapsed Raw section only when the Source carries a raw capture", async () => {
+  it("shows the raw data in the technical details only when the Source carries a raw capture", async () => {
     await render({ source: makeSource(), analysisSchema: null });
-    expect(text()).not.toContain("Raw");
-    expect(document.querySelector("details")).toBeNull();
+    expect(technical()!.textContent).not.toContain("Raw");
+    expect(technical()!.querySelector("pre")).toBeNull();
 
     await render({ source: makeSource({ raw: '{"html":"<b>hi</b>"}' }), analysisSchema: null });
-    const details = document.querySelector("details");
-    expect(details).not.toBeNull();
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toContain("Raw");
-    expect(details?.querySelector("pre")?.textContent).toBe('{"html":"<b>hi</b>"}');
+    expect(technical()!.textContent).toContain("Raw data");
+    expect(technical()!.querySelector("pre")?.textContent).toBe('{"html":"<b>hi</b>"}');
   });
 
   it("links to the producing Run only when provenance exists, and never shows the SourceJob id", async () => {
@@ -183,7 +266,7 @@ describe("SourceDetailContent", () => {
         properties: { search_volume: { type: "integer", title: "Monthly searches" } },
       },
     });
-    expect(text()).toContain("Source analysis");
+    expect(section("creative")!.textContent).toContain("Source analysis");
     expect(text()).toContain("Monthly searches");
     expect(text()).toContain("900");
     expect(text()).toContain("Monthly trend");

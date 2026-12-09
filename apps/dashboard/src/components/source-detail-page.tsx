@@ -5,7 +5,7 @@ import { use } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { CalendarDays, Link2 } from "lucide-react";
+import { AtSign, CalendarDays, Link2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { refusalMessage } from "@/src/lib/convex-error";
@@ -45,6 +45,11 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
   const marketing = source.marketing as Record<string, unknown>;
   const analysis = (source.analysis ?? {}) as Record<string, unknown>;
   const pipeline = deriveSourcePipelineState(source);
+  const account = typeof analysis.accountHandle === "string" ? analysis.accountHandle : undefined;
+  const caption = typeof analysis.caption === "string" ? analysis.caption : undefined;
+  const messaging = withData(marketing, MESSAGING_FIELDS);
+  const creativeMarketing = withData(marketing, Object.keys(CREATIVE_MARKETING_SCHEMA.properties));
+  const sourceAnalysis = withData(analysis, Object.keys(analysis).filter((key) => !ORIGINAL_CONTENT_ANALYSIS_FIELDS.includes(key)));
 
   const origin = String(source.origin);
 
@@ -58,7 +63,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
 
   return (
     <div className="grid max-w-[920px] gap-8" data-testid="source-detail">
-      <header className="grid gap-5">
+      <header className="grid gap-5" data-section="original">
         <Link
           href={`/projects/${encodeURIComponent(instanceId)}/sources`}
           className="w-fit text-xs font-semibold text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -80,6 +85,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
                 </Button>
               ) : null}
             </div>
+            {caption ? <p className="m-0 whitespace-pre-line break-words text-sm text-foreground">{caption}</p> : null}
           </div>
         </div>
         {source.status === "processing" && source.retryRequested ? (
@@ -88,6 +94,15 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
           </p>
         ) : null}
         <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          {account ? (
+            <>
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <AtSign aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">{account}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : null}
           <span className="inline-flex items-center gap-1.5">
             <CalendarDays aria-hidden="true" className="size-4" />
             Observed {formatSourceDate(source.capturedAt)}
@@ -103,9 +118,39 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               <span className="truncate">{origin}</span>
             )}
           </span>
+        </p>
+      </header>
+
+      {source.ingestionError ? <p role="alert" className="m-0 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{source.ingestionError}</p> : null}
+
+      <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
+
+      {messaging ? (
+        <Section id="audience" title="Audience and messaging">
+          <SchemaFields value={messaging} />
+        </Section>
+      ) : null}
+
+      {sourceAnalysis || creativeMarketing ? (
+        <Section id="creative" title="Creative intelligence">
+          {sourceAnalysis ? (
+            <div className="grid gap-3">
+              <h3 className="m-0 text-sm font-semibold text-foreground">Source analysis</h3>
+              <SchemaFields value={sourceAnalysis} schema={analysisSchema as JsonSchema | null} />
+            </div>
+          ) : null}
+          {creativeMarketing ? <SchemaFields value={creativeMarketing} schema={CREATIVE_MARKETING_SCHEMA} /> : null}
+        </Section>
+      ) : null}
+
+      <details data-section="technical" data-testid="source-technical" className="rounded-xl border border-border bg-background p-6">
+        <summary className="cursor-pointer text-base font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+          Technical details
+        </summary>
+        <div className="mt-4 grid gap-6">
+          <SourcePipelineStepper state={pipeline} />
           {source.runId && workspaceKey ? (
-            <>
-              <span aria-hidden="true">·</span>
+            <p className="m-0 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
               <Link
                 data-testid="source-run-link"
                 href={runLogsHref(instanceId, source.templateId, source.runId)}
@@ -121,37 +166,41 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               >
                 View trace
               </Link>
-            </>
+            </p>
           ) : null}
-        </p>
-      </header>
-
-      {source.ingestionError ? <p role="alert" className="m-0 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{source.ingestionError}</p> : null}
-
-      <SourcePipelineStepper state={pipeline} />
-
-      <PerformanceSection performance={source.performance} capturedAt={source.capturedAt} />
-
-      <Section id="teaches" title="What this teaches">
-        <SchemaFields value={marketing} />
-      </Section>
-
-      <Section id="analysis" title="Source analysis">
-        <SchemaFields value={analysis} schema={analysisSchema as JsonSchema | null} />
-      </Section>
-
-      {source.raw ? (
-        <details className="rounded-xl border border-border bg-background p-6">
-          <summary className="cursor-pointer text-base font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-            Raw
-          </summary>
-          <pre className="mt-4 max-h-[32rem] overflow-auto whitespace-pre-wrap break-all text-xs text-foreground">
-            {source.raw}
-          </pre>
-        </details>
-      ) : null}
+          {source.raw ? (
+            <div className="grid gap-3">
+              <h3 className="m-0 text-sm font-semibold text-foreground">Raw data</h3>
+              <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-all text-xs text-foreground">{source.raw}</pre>
+            </div>
+          ) : null}
+        </div>
+      </details>
     </div>
   );
+}
+
+// Original content shown in the header, not again in the Source analysis.
+const ORIGINAL_CONTENT_ANALYSIS_FIELDS = ["postUrl", "accountHandle", "caption"];
+
+const MESSAGING_FIELDS = ["summary", "audiences", "problem", "intent", "emotions", "topics"];
+
+// What the Source teaches about its form; the topic-specific elements belong to its subject, not to a reusable format.
+const CREATIVE_MARKETING_SCHEMA = {
+  properties: {
+    contentPatterns: { title: "Content patterns" },
+    reproducibleElements: { title: "Reusable creative principles" },
+    topicSpecificElements: { title: "Topic-specific elements, must not be reused" },
+  },
+} satisfies JsonSchema & { properties: Record<string, JsonSchema> };
+
+/** The given fields that carry a value, or `undefined` when none does (the section is then hidden). */
+function withData(record: Record<string, unknown>, keys: string[]): Record<string, unknown> | undefined {
+  const entries = keys.flatMap((key) => {
+    const value = record[key];
+    return value === undefined || (Array.isArray(value) && value.length === 0) ? [] : [[key, value] as const];
+  });
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function SourcePipelineStepper({ state }: { state: SourcePipelineState }) {
@@ -236,6 +285,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
   return (
     <Card
       aria-labelledby={id}
+      data-section={id}
       className="grid gap-4 p-6"
     >
       <h2 id={id} className="m-0 text-base font-semibold tracking-tight text-foreground">
