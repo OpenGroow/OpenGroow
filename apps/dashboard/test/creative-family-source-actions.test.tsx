@@ -22,14 +22,21 @@ vi.mock("convex/react", () => ({
     ref === "creative_family_sources.assign" ? assignMock : ref === "creative_family_sources.remove" ? removeMock : noop,
 }));
 
+vi.mock("@/src/hooks/use-source-filter-options", () => ({ useSourceFilterOptions: () => [] }));
+
 vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_families: { list: "creative_families.list", listUnclassified: "creative_families.listUnclassified" },
     creative_family_sources: { assign: "creative_family_sources.assign", remove: "creative_family_sources.remove" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
+    project_agents: { listByInstance: "project_agents.listByInstance" },
   },
 }));
+
+/** The hidden native select behind the labelled trigger of a `NativeSelect`. */
+const nativeSelect = (container: HTMLElement, label: string) =>
+  container.querySelector(`[aria-label='${label}']`)!.closest("[data-slot=native-select-wrapper]")!.querySelector("select")!;
 
 const FAMILIES = [
   { _id: "fam-a", name: "Reaction", status: "active" },
@@ -61,7 +68,7 @@ describe("Creative Library Source classification", () => {
   it("lists unclassified Sources and assigns one from the picker, offering only active families", async () => {
     await act(async () => root.render(<CreativeUnclassifiedContent instanceId="instance-1" />));
     expect(container.textContent).toContain("A loose clip");
-    const select = container.querySelector("select") as HTMLSelectElement;
+    const select = nativeSelect(container, "Family for A loose clip");
     const options = Array.from(select.options).map((o) => o.textContent);
     expect(options).toContain("Reaction");
     expect(options).not.toContain("Old mechanic");
@@ -71,6 +78,23 @@ describe("Creative Library Source classification", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(assignMock).toHaveBeenCalledWith({ instanceId: "instance-1", sourceId: "src-1", familyId: "fam-a" });
+  });
+
+  it("offers the sorts and filters of All Sources, applied by the server", async () => {
+    await act(async () => root.render(<CreativeUnclassifiedContent instanceId="instance-1" />));
+    const choose = async (label: string, value: string) => {
+      const select = nativeSelect(container, label);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+    await choose("Sort sources", "shareRate");
+    await choose("Filter by status", "ready");
+    expect(usePaginatedQueryMock.mock.calls.at(-1)!.slice(0, 2)).toEqual([
+      "creative_families.listUnclassified",
+      { instanceId: "instance-1", sort: "shareRate", status: "ready" },
+    ]);
   });
 
   it("shows an empty state when nothing is unclassified", async () => {

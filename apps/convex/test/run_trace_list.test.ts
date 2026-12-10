@@ -74,7 +74,7 @@ async function seedJobRun(t: T, o: { instanceId: string; owner: typeof ALICE; cr
       ownerId: o.owner.subject,
       instanceId: o.instanceId,
       templateId: "scorer",
-      type: "source_scoring",
+      type: "source_enrichment",
       state: "active",
       config: {},
       runtime: {},
@@ -123,7 +123,7 @@ describe("run_trace_list.listRecent", () => {
       instanceId: "inst-b",
       completedAt: 9000,
     });
-    expect(result.items[1]).toMatchObject({ kind: "job", name: "source_scoring" });
+    expect(result.items[1]).toMatchObject({ kind: "job", name: "source_enrichment" });
     expect(JSON.stringify(result)).not.toContain("secret-session-key");
     expect(result.nextCursor).toBeNull();
   });

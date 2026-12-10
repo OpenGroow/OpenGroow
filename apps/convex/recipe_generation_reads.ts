@@ -27,8 +27,6 @@ export async function pinnedGeneration(ctx: Pick<QueryCtx, "db">, scope: Scope, 
   return undefined;
 }
 
-const scoreOf = (s: Doc<"sources">) => s.scoring?.replicationScore ?? -1;
-
 /** The Sources given to the generation that are still readable (a Source may have been excluded since). */
 async function readableGivenSources(ctx: Pick<QueryCtx, "db">, scope: Scope, pin: Pin) {
   const rows = await Promise.all(pin.sourceIds.map((id) => ctx.db.get(id)));
@@ -37,34 +35,24 @@ async function readableGivenSources(ctx: Pick<QueryCtx, "db">, scope: Scope, pin
 
 export async function listGenerationSources(ctx: Pick<QueryCtx, "db">, scope: Scope, args: Record<string, unknown>) {
   const pin = await pinnedGeneration(ctx, scope, { required: true });
-  if (args.minReplicationScore !== undefined && (typeof args.minReplicationScore !== "number" || !Number.isFinite(args.minReplicationScore))) throw new Error("minReplicationScore must be a number.");
-  if (args.sort !== undefined && args.sort !== "recent" && args.sort !== "score") throw new Error('sort must be "recent" or "score".');
   const limit = boundedLimit(args.limit, GENERATION_SOURCES_DEFAULT_LIMIT, MAX_GENERATION_SOURCES);
   const offset = args.cursor === undefined ? 0 : Number(args.cursor);
   if (!Number.isInteger(offset) || offset < 0) throw new Error("cursor is not valid: pass the nextCursor of a previous page.");
 
-  const sources = await readableGivenSources(ctx, scope, pin);
-  const kept = sources.filter(
-    (s) => args.minReplicationScore === undefined || scoreOf(s) >= (args.minReplicationScore as number),
-  );
-  if (args.sort === "score") kept.sort((a, b) => scoreOf(b) - scoreOf(a) || b.capturedAt - a.capturedAt);
-  else kept.sort((a, b) => b.capturedAt - a.capturedAt);
+  // Newest first: the owner chose these Sources, none is preferred for a score (ADR-101).
+  const kept = (await readableGivenSources(ctx, scope, pin)).sort((a, b) => b.capturedAt - a.capturedAt);
 
   const page = kept.slice(offset, offset + limit);
   const next = offset + page.length;
   return {
-    sources: page.map((s) => {
-      const { replicationScore, ...subScores } = s.scoring ?? {};
-      return {
-        sourceId: s._id as string,
-        label: s.label,
-        origin: s.origin,
-        capturedAt: s.capturedAt,
-        ...(replicationScore !== undefined ? { replicationScore } : {}),
-        ...(Object.keys(subScores).length ? { scores: subScores } : {}),
-        ...(s.marketing?.summary ? { summary: s.marketing.summary } : {}),
-      };
-    }),
+    sources: page.map((s) => ({
+      sourceId: s._id as string,
+      label: s.label,
+      origin: s.origin,
+      capturedAt: s.capturedAt,
+      ...(s.marketing?.summary ? { summary: s.marketing.summary } : {}),
+      ...(s.performance ? { performance: s.performance } : {}),
+    })),
     total: kept.length,
     ...(next < kept.length ? { nextCursor: String(next) } : {}),
   };
@@ -82,7 +70,6 @@ export async function getSource(ctx: Pick<QueryCtx, "db">, scope: Scope, args: R
     status: source.status,
     capturedAt: source.capturedAt,
     analysis: source.analysis,
-    scoring: source.scoring ?? {},
     marketing: source.marketing,
   };
 }

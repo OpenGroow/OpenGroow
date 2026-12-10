@@ -1137,7 +1137,7 @@ export function isTemplateVisible(
 
 /**
  * The system Source Agent's Template id (ADR-052): every Project activates it
- * once and Source scoring dispatch onto it. The one Template id the
+ * once; it declares the shared social publication Source types. The one Template id the
  * platform itself depends on, declared here (not in Convex, which a CI guard
  * keeps free of Template ids, #663) next to the rules reserving the
  * `@opengroow` scope.

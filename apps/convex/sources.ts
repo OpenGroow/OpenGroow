@@ -1,19 +1,16 @@
-import { paginationOptsValidator } from "convex/server";
+import { paginationOptsValidator, type PaginationResult } from "convex/server";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
-import { v, type ObjectType } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
 import { isSharedSource, resolveSource } from "./source_enrichment.js";
 import { retryEnrichment } from "./source_enrichment_jobs.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
-import { sourceMarketingV } from "./source_schema.js";
+import { hasUsableMarketing, keepingCorrections, marketingFieldV, marketingSchema, sourceMarketingV } from "./source_schema.js";
 import { originKeyOf } from "./source_origin.js";
 import { declaredPlatformOf } from "./source_platform.js";
-
-/** A Source's thumbnail is a stored file: the URL a page can load, or null. */
-async function thumbnailUrlOf(ctx: Pick<QueryCtx, "storage">, source: Doc<"sources">): Promise<string | null> {
-  return source.thumbnailStorageId ? await ctx.storage.getUrl(source.thumbnailStorageId) : null;
-}
+import { sourcePerformanceOf, storedCountsOf } from "./source_performance.js";
+import { exploreSources, sourceFilterArgs, sourceSortV, thumbnailUrlOf } from "./source_exploration.js";
 
 /** Deletes a Source and the thumbnail file it owns. */
 export async function deleteSource(ctx: MutationCtx, source: Doc<"sources">): Promise<void> {
@@ -48,7 +45,7 @@ const insertArgs = {
 export async function insertSource(ctx: MutationCtx, args: ObjectType<typeof insertArgs>, platform?: SourcePlatformDeclaration) {
   const originKey = originKeyOf(args.origin, platform);
   const now = Date.now();
-  return await ctx.db.insert("sources", { ...args, ...(originKey !== undefined ? { originKey } : {}), ...(args.status === "ready" ? { analyzedAt: now } : {}), createdAt: now });
+  return await ctx.db.insert("sources", { ...args, performance: sourcePerformanceOf(args.analysis), ...(originKey !== undefined ? { originKey } : {}), ...(args.status === "ready" ? { analyzedAt: now } : {}), createdAt: now });
 }
 
 export const insert = internalMutation({
@@ -97,14 +94,19 @@ export async function completeSource(
     return { ok: false, error: `id: Source "${args.id}" is ${source.status}, only a processing Source can be completed` };
   }
   const originKey = originKeyOf(args.origin, platform);
+  // Like an Enrichment (`writeAnalysis`), the completion never changes a count already collected (ADR-102).
+  const storedCounts = storedCountsOf(source);
+  const hasStoredCounts = Object.keys(storedCounts).length > 0;
+  const analysis: unknown = hasStoredCounts ? { ...args.analysis, ...storedCounts } : args.analysis;
   await ctx.db.patch(docId, {
     status: "ready",
     origin: args.origin,
     originKey,
-    capturedAt: args.capturedAt,
-    marketing: args.marketing,
+    capturedAt: hasStoredCounts ? source.capturedAt : args.capturedAt,
+    marketing: keepingCorrections(args.marketing, source.marketing, source.correctedMarketingFields),
     ...(args.raw !== undefined ? { raw: args.raw } : {}),
-    analysis: args.analysis,
+    analysis,
+    performance: sourcePerformanceOf(analysis),
     analyzedAt: Date.now(),
   });
   return { ok: true, id: docId };
@@ -128,39 +130,17 @@ export const getForEnrichment = internalQuery({
 const MAX_FAMILIES = 100;
 
 /**
- * Recent Sources of every Agent in a Project, most-recently-added first,
- * paginated by cursor. Ownership-scoped like `observations.listByInstance`
- * (an empty finished page for a stranger or an unowned instance). Ownership
- * and the optional family filter are both served by indexes, never a
- * `.filter()` (`_generated/ai/guidelines.md`, "Query guidelines").
+ * All Sources of a Project for their owner (the Sources page), in one of the five sorts, with the status, Source type
+ * and Agent filters applied on the server (`source_exploration.ts`). A page is bounded in rows and bytes read, so it
+ * may be short or empty before the end. An empty finished page for a stranger or an unowned instance.
  */
 export const listByInstance = query({
-  args: { instanceId: v.string(), family: v.optional(v.string()), paginationOpts: paginationOptsValidator },
+  args: { instanceId: v.string(), sort: v.optional(sourceSortV), ...sourceFilterArgs, paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return { page: [], isDone: true, continueCursor: "" };
-    const { family } = args;
-    const result =
-      family !== undefined
-        ? await ctx.db
-            .query("sources")
-            .withIndex("by_instance_owner_family_createdAt", (q) =>
-              q.eq("instanceId", args.instanceId).eq("ownerId", ownerId).eq("family", family),
-            )
-            .order("desc")
-            .paginate(args.paginationOpts)
-        : await ctx.db
-            .query("sources")
-            .withIndex("by_instance_owner_createdAt", (q) => q.eq("instanceId", args.instanceId).eq("ownerId", ownerId))
-            .order("desc")
-            .paginate(args.paginationOpts);
-    // The thumbnail is stored as a file: hand the page a URL it can load.
-    return {
-      ...result,
-      page: await Promise.all(
-        result.page.map(async (source) => ({ ...source, thumbnailUrl: await thumbnailUrlOf(ctx, source) })),
-      ),
-    };
+    const { paginationOpts, ...exploration } = args;
+    return await exploreSources(ctx, { ...exploration, ownerId }, paginationOpts);
   },
 });
 
@@ -168,16 +148,14 @@ export const listByInstance = query({
 export const COUNT_CAP = 5000;
 
 /**
- * The real number of Sources of an Instance (the Sources page's tiles and tab
- * counts), not the number loaded so far. Convex has no `count()`, so each status
- * is read through its index, at most `COUNT_CAP` rows; `capped` says a status
- * had more. `scored` and `other` are the two tabs (the Scored stage, and what is
- not scored yet or failed).
+ * The real number of Sources of an Instance (the Sources page's tiles), not the
+ * number loaded so far. Convex has no `count()`, so each status is read through
+ * its index, at most `COUNT_CAP` rows; `capped` says a status had more.
  */
 export const counts = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
-    const out = { total: 0, processing: 0, ready: 0, failed: 0, unavailable: 0, scored: 0, other: 0, capped: false };
+    const out = { total: 0, processing: 0, ready: 0, failed: 0, unavailable: 0, capped: false };
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return out;
     for (const status of ["processing", "ready", "failed", "unavailable"] as const) {
@@ -190,9 +168,6 @@ export const counts = query({
         if (source.ownerId !== ownerId) continue;
         out[status] += 1;
         out.total += 1;
-        const analysed = status === "ready" && source.excluded !== true && source.scoring !== undefined;
-        if (!analysed) out.other += 1;
-        else out.scored += 1;
       }
     }
     return out;
@@ -227,6 +202,55 @@ export const listFamilies = query({
   },
 });
 
+const MAX_FILTER_OPTIONS_PER_PAGE = 100;
+
+type SourceFilterField = "sourceId" | "templateId";
+
+async function nextFilterSource(
+  ctx: QueryCtx, instanceId: string, ownerId: string, field: SourceFilterField, after: string | null, end: string | null,
+) {
+  if (field === "sourceId") {
+    return await ctx.db.query("sources").withIndex("by_instanceId_ownerId_sourceId", (q) => {
+      const owned = q.eq("instanceId", instanceId).eq("ownerId", ownerId);
+      const from = after === null ? owned : owned.gt("sourceId", after);
+      return end === null ? from : from.lte("sourceId", end);
+    }).first();
+  }
+  return await ctx.db.query("sources").withIndex("by_instanceId_ownerId_templateId", (q) => {
+    const owned = q.eq("instanceId", instanceId).eq("ownerId", ownerId);
+    const from = after === null ? owned : owned.gt("templateId", after);
+    return end === null ? from : from.lte("templateId", end);
+  }).first();
+}
+
+/** Distinct filter values from the Source library, including Agents and types no longer installed. */
+export const filterOptions = query({
+  args: { instanceId: v.string(), field: v.union(v.literal("sourceId"), v.literal("templateId")), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { instanceId, field, paginationOpts }): Promise<PaginationResult<string>> => {
+    const ownerId = await readOwnerId(ctx, instanceId);
+    if (ownerId === null) return { page: [], isDone: true, continueCursor: "" };
+
+    const { endCursor = null, numItems } = paginationOpts;
+    let cursor = paginationOpts.cursor;
+    const page: string[] = [];
+    // A fixed endCursor comes from the reactive client's page splitting; honour its range.
+    const limit = endCursor === null ? Math.max(1, Math.min(numItems, MAX_FILTER_OPTIONS_PER_PAGE)) : MAX_FILTER_OPTIONS_PER_PAGE;
+    while (page.length < limit) {
+      // Each index lookup reads one Source, which can be up to 1 MiB.
+      const { bytesRead } = await ctx.meta.getTransactionMetrics();
+      if (page.length > 0 && bytesRead.remaining <= 2 * 1024 * 1024) break;
+      const source = await nextFilterSource(ctx, instanceId, ownerId, field, cursor, endCursor);
+      if (!source) return { page, isDone: endCursor === null, continueCursor: endCursor ?? cursor ?? "" };
+      cursor = source[field];
+      page.push(cursor);
+    }
+    const continueCursor = cursor ?? "";
+    return endCursor !== null && continueCursor !== endCursor
+      ? { page, isDone: false, continueCursor: endCursor, splitCursor: continueCursor, pageStatus: "SplitRequired" }
+      : { page, isDone: false, continueCursor };
+  },
+});
+
 /**
  * One Source for its owner, with the analysis JSON Schema its Template
  * declared (the detail page renders `analysis` from it: titles become
@@ -248,8 +272,9 @@ export const get = query({
         q.eq("instanceId", source.instanceId).eq("templateId", source.templateId),
       )
       .unique();
+    const { scoring: _scoring, scoreMissionId: _scoreMissionId, ...detail } = source;
     return {
-      source,
+      source: detail,
       analysisSchema: declaration?.analysisSchema ?? null,
       workspaceKey: agent?.workspaceKey ?? null,
       thumbnailUrl: await thumbnailUrlOf(ctx, source),
@@ -281,6 +306,33 @@ export const retry = mutation({
       return;
     }
     await ctx.db.patch(args.sourceId, { status: "processing", retryRequested: true });
+  },
+});
+
+/**
+ * The owner corrects one field of a Source's marketing representation, in place (ADR-101): a value replaces it, no
+ * value removes it. The result is validated like any marketing write and must not be empty. The field is recorded
+ * as corrected, so no later Enrichment, a retry included, overwrites it. There is no history and no restore.
+ */
+export const correctMarketing = mutation({
+  args: {
+    sourceId: v.id("sources"),
+    field: marketingFieldV,
+    value: v.optional(v.union(v.string(), v.array(v.string()))),
+  },
+  handler: async (ctx, { sourceId, field, value }) => {
+    const source = await ctx.db.get(sourceId);
+    if (!source) throw new Error("Source not found");
+    await requireOwnedRow(ctx, source);
+    const { [field]: _previous, ...others } = source.marketing;
+    const parsed = marketingSchema.safeParse(value === undefined ? others : { ...others, [field]: value });
+    if (!parsed.success) throw new ConvexError(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
+    if (!hasUsableMarketing(parsed.data)) throw new ConvexError("A Source must keep at least one marketing field");
+    const corrected = source.correctedMarketingFields ?? [];
+    await ctx.db.patch(sourceId, {
+      marketing: parsed.data,
+      correctedMarketingFields: corrected.includes(field) ? corrected : [...corrected, field],
+    });
   },
 });
 

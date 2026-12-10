@@ -27,10 +27,10 @@ export function SourceStatusPill({ status }: { status: SourceStatus }) {
   return <StatusBadge tone={tone} label={label} />;
 }
 
-const PIPELINE_STAGE_BADGE: Record<SourcePipelineStage, SourceBadge> = {
+// Ready, the normal state, shows no badge.
+const PIPELINE_STAGE_BADGE: Record<SourcePipelineStage, SourceBadge | null> = {
   Ingestion: { label: "Ingestion", tone: "progress" },
-  Ready: { label: "Ready", tone: "info" },
-  Scored: { label: "Scored", tone: "info" },
+  Ready: null,
 };
 
 const TERMINAL_BADGE: Record<"Failed" | "Unavailable" | "Excluded", SourceBadge> = {
@@ -39,12 +39,16 @@ const TERMINAL_BADGE: Record<"Failed" | "Unavailable" | "Excluded", SourceBadge>
   Excluded: { label: "Excluded", tone: "neutral" },
 };
 
+/** The Source's pipeline badge; nothing when it is Ready, the normal state. */
 export function SourcePipelinePill({ source }: { source: SourcePipelineSource }) {
   const state = deriveSourcePipelineState(source);
   const badge = state.kind === "stage" ? PIPELINE_STAGE_BADGE[state.current] : TERMINAL_BADGE[state.label];
+  if (!badge) return null;
   return <StatusBadge tone={badge.tone} label={badge.label} />;
 }
 
+const SOURCE_DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
 export function formatSourceDate(timestamp: number): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(timestamp);
+  return SOURCE_DATE_FORMAT.format(timestamp);
 }

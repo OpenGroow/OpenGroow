@@ -18,7 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { StatusBadge } from "@/components/opengroow/status-badge";
+import { STATUS_DOTS, type StatusTone } from "@/components/opengroow/status-badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AgentImage } from "@/src/components/agent-image";
 import { titleCase } from "@/src/lib/mission-type";
 
@@ -156,6 +157,15 @@ function summaryLine(mission: Mission): string | undefined {
   const withoutNumber = suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
   return withoutNumber === mission.type ? undefined : withoutNumber;
 }
+
+// The statuses a card marks with a dot. `cancelled` shares the "In progress"
+// column with live Missions, so without one an operator-stopped Mission would
+// look like a running one; "Stopped" is its canonical UI term (GLOSSARY.md).
+const CARD_STATUS = {
+  failed: { tone: "error", label: "Failed" },
+  blocked: { tone: "warning", label: "Blocked" },
+  cancelled: { tone: "neutral", label: "Stopped" },
+} satisfies Partial<Record<Mission["status"], { tone: StatusTone; label: string }>>;
 
 // Active columns reveal their Missions by batches of this size; Done pages on
 // the server instead (see `onLoadMoreDone`).
@@ -319,6 +329,8 @@ function MissionCard({
 }) {
   const blocked = blockedExternalResult(mission);
   const detailHref = `/projects/${encodeURIComponent(projectId)}/missions/${encodeURIComponent(mission._id)}`;
+  const summary = summaryLine(mission);
+  const status = CARD_STATUS[mission.status as keyof typeof CARD_STATUS];
 
   return (
     <Card
@@ -337,60 +349,62 @@ function MissionCard({
           onCheckedChange={() => selection.onToggle(mission._id)}
         />
       ) : null}
-      <Link
-        href={detailHref}
-        className="flex items-stretch no-underline"
-        onClick={(event) => {
-          if (!selection) return;
-          event.preventDefault();
-          if (isSelectable(mission)) selection.onToggle(mission._id);
-        }}
-      >
-        {agent ? (
-          <span data-mission-agent title={agent.name} className="relative min-h-16 w-16 shrink-0">
-            <AgentImage
-              src={agent.image}
-              name={agent.name}
-              category={agent.category}
-              className="absolute inset-0 size-full rounded-none text-sm sm:size-full sm:rounded-none sm:text-sm"
+      {/* The card shows only the Mission, its number and a status dot; the status and the summary are on hover. */}
+      <Tooltip disabled={!summary && !status}>
+        <TooltipTrigger
+          delay={300}
+          render={
+            <Link
+              href={detailHref}
+              className="flex items-stretch no-underline"
+              onClick={(event) => {
+                if (!selection) return;
+                event.preventDefault();
+                if (isSelectable(mission)) selection.onToggle(mission._id);
+              }}
             />
-            <span className="sr-only">{agent.name}</span>
-          </span>
-        ) : null}
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 p-3">
-          <span className={cn("break-words text-sm font-semibold text-foreground", selection && "pr-6")}>
-            {titleCase(mission.type)}
-          </span>
-
-          {summaryLine(mission) ? (
-            <p className="m-0 break-words text-sm text-muted-foreground line-clamp-2">
-              {summaryLine(mission)}
-            </p>
+          }
+        >
+          {agent ? (
+            <span data-mission-agent title={agent.name} className="relative min-h-16 w-16 shrink-0">
+              <AgentImage
+                src={agent.image}
+                name={agent.name}
+                category={agent.category}
+                className="absolute inset-0 size-full rounded-none text-sm sm:size-full sm:rounded-none sm:text-sm"
+              />
+              <span className="sr-only">{agent.name}</span>
+            </span>
           ) : null}
-
-          {/* One line of fixed height: a status badge never makes the card taller. */}
-          <div className="flex h-4 items-center justify-between gap-2">
+          {status ? (
+            // Top right of the card; in selection mode the checkbox takes the corner.
+            <span data-mission-status className={cn("absolute top-3 right-3 flex", selection && "hidden")}>
+              <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[status.tone])} />
+              <span className="sr-only">{status.label}</span>
+            </span>
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 p-3">
+            <span className={cn("min-w-0 truncate text-sm font-semibold text-foreground", (selection || status) && "pr-6")}>{titleCase(mission.type)}</span>
+            {summary ? <span data-mission-summary className="sr-only">{summary}</span> : null}
             {mission.number !== undefined ? (
               <span data-mission-number className="text-xs text-muted-foreground">
                 #{mission.number}
               </span>
             ) : null}
-            {mission.status === "failed" && (
-              <StatusBadge tone="error" label="Failed" className="ml-auto shrink-0" />
-            )}
-            {mission.status === "blocked" && (
-              <StatusBadge tone="warning" label="Blocked" className="ml-auto shrink-0" />
-            )}
-            {/* `cancelled` shares the "In progress" column with live Missions,
-                so without a badge an operator-stopped Mission would be
-                indistinguishable from a running one. "Stopped" is its canonical
-                UI term (GLOSSARY.md, Mission statuses). */}
-            {mission.status === "cancelled" && (
-              <StatusBadge tone="neutral" label="Stopped" className="ml-auto shrink-0" />
-            )}
           </div>
-        </div>
-      </Link>
+        </TooltipTrigger>
+        {summary || status ? (
+          <TooltipContent side="bottom" className="grid justify-items-start gap-1 break-words">
+            {status ? (
+              <span className="flex items-center gap-1.5 font-medium">
+                <span aria-hidden="true" className={cn("size-1.5 rounded-full", STATUS_DOTS[status.tone])} />
+                {status.label}
+              </span>
+            ) : null}
+            {summary ? <span>{summary}</span> : null}
+          </TooltipContent>
+        ) : null}
+      </Tooltip>
 
       {/* Rendered outside the detail-page <Link> — an <a> cannot nest inside another <a>. */}
       {blocked && (

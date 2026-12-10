@@ -22,6 +22,8 @@ vi.mock("convex/react", () => ({
   useMutation: () => requestThumbnailsMock,
 }));
 
+vi.mock("@/src/hooks/use-source-filter-options", () => ({ useSourceFilterOptions: () => [] }));
+
 vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_family_merge: { merge: "creative_family_merge.merge" },
@@ -31,6 +33,7 @@ vi.mock("@convex/_generated/api", () => ({
     creative_families_archive: { archive: "creative_families_archive.archive", unarchive: "creative_families_archive.unarchive" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
+    project_agents: { listByInstance: "project_agents.listByInstance" },
   },
 }));
 
@@ -193,9 +196,9 @@ describe("CreativeFamilyContent", () => {
     expect(text()).toContain("newest 500 Sources");
   });
 
-  it("lists each Source with thumbnail, platform, original link, date and the metrics collected", async () => {
+  it("lists each Source with thumbnail, platform, original link, date and the counts of its Source Performance", async () => {
     await render({
-      sources: [makeSource({ analysis: { viewCount: 12000, likeCount: 300, postUrl: "https://example.com/original", creativeFeatures: { mediaType: "video" } } })],
+      sources: [makeSource({ analysis: { postUrl: "https://example.com/original", creativeFeatures: { mediaType: "video" } }, performance: { views: 12000, likes: 300, likeRate: 0.025 } })],
     });
     const row = document.body.querySelector("li") as HTMLElement;
     expect(row.textContent).toContain("A reaction clip");
@@ -209,7 +212,7 @@ describe("CreativeFamilyContent", () => {
   });
 
   it("shows a missing metric as unknown, never 0", async () => {
-    await render({ sources: [makeSource({ analysis: { viewCount: 0 } })] });
+    await render({ sources: [makeSource({ performance: { views: 0 } })] });
     const row = document.body.querySelector("li") as HTMLElement;
     expect(row.textContent).toContain("Views0");
     expect(row.textContent).toContain("LikesUnknown");
@@ -225,6 +228,34 @@ describe("CreativeFamilyContent", () => {
       more?.click();
     });
     expect(loadMore).toHaveBeenCalled();
+  });
+
+  async function choose(label: string, value: string) {
+    const select = document.querySelector(`[aria-label='${label}']`)!.closest("[data-slot=native-select-wrapper]")!.querySelector("select")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  it("offers the sorts and filters of All Sources, applied by the server", async () => {
+    await render({ sources: [makeSource()] });
+    await choose("Sort sources", "saveRate");
+    await choose("Filter by status", "ready");
+    await choose("Filter by platform", "post");
+    expect(usePaginatedQueryMock.mock.calls.at(-1)!.slice(0, 2)).toEqual([
+      "creative_families.listSources",
+      { instanceId: "instance-1", familyId: "fam-1", sort: "saveRate", status: "ready", sourceId: "post" },
+    ]);
+  });
+
+  it("keeps loading a short page that is not the end, and says no Source matches only at the end", async () => {
+    await render({ sources: [], status: "CanLoadMore" });
+    expect(loadMore).toHaveBeenCalledWith(25);
+    expect(text()).not.toContain("No Sources");
+    usePaginatedQueryMock.mockReturnValue({ results: [], status: "Exhausted", loadMore });
+    await choose("Filter by status", "failed");
+    expect(text()).toContain("No Sources match these filters");
   });
 
   it("is only a group of Sources: no Recipes tab, no Recipe generation, no recipe list", async () => {

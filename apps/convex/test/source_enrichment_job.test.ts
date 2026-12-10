@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
+import { makeFunctionReference } from "convex/server";
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
+import type { MarketingField } from "../source_schema";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
 
@@ -225,6 +227,46 @@ describe("the source_enrichment Job", () => {
     expect(await pendingRuns(t)).toHaveLength(0);
   });
 
+  it("keeps a stored count whatever the analysis returns, fills a missing one, and derives Source Performance", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Counts1"));
+    await t.run((ctx) => ctx.db.patch(sourceId, { analysis: { viewCount: 1000, likeCount: 0 } }));
+    const first = await handOff(t);
+    await endAnalysis(t, first.runId, { kind: "completed", output: { transcript: "A useful transcript" } });
+    await write(t, REEL("Counts1"), {
+      analysis: { postUrl: REEL("Counts1"), viewCount: 5, likeCount: 70, commentCount: 10 },
+    });
+
+    const source = await sourceOf(t, sourceId);
+    expect(source.analysis).toMatchObject({ viewCount: 1000, likeCount: 0, commentCount: 10 });
+    expect(source.performance).toEqual({ views: 1000, likes: 0, comments: 10, likeRate: 0, commentRate: 0.01 });
+  });
+
+  it("stores the Performance Hypothesis the analysis states, a field the run file lists", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Hypothesis1"));
+    const first = await handOff(t);
+    await endAnalysis(t, first.runId, { kind: "completed", output: { transcript: "A useful transcript" } });
+    const resumed = await dispatch(t);
+    expect(resumed.runFile).toContain("performanceHypothesis");
+    await t.run((ctx) => ctx.db.patch(resumed.runId, { status: "pending" }));
+    const hypothesis = "The opening question may have kept viewers watching.";
+    await write(t, REEL("Hypothesis1"), { marketing: { summary: "A useful example", performanceHypothesis: hypothesis } });
+
+    expect((await sourceOf(t, sourceId)).marketing).toEqual({ summary: "A useful example", performanceHypothesis: hypothesis });
+  });
+
+  it("refuses a Performance Hypothesis beyond 500 characters", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Hypothesis2"));
+    const run = await handOff(t);
+    await endAnalysis(t, run.runId, { kind: "completed", output: { transcript: "t" } });
+    await write(t, REEL("Hypothesis2"), { marketing: { summary: "A useful example", performanceHypothesis: "x".repeat(501) } });
+
+    expect((await sourceOf(t, sourceId)).status).toBe("processing");
+    expect((await dispatch(t)).runFile).toContain("marketing.performanceHypothesis");
+  });
+
   it("analyses one publication at a time and chains until none is waiting", async () => {
     const t = await harness();
     const first = await add(t, REEL("Chain1"));
@@ -443,6 +485,102 @@ async function startProducer(t: Harness) {
   await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
   return runId;
 }
+
+const correct = (t: Harness, sourceId: Id<"sources">, field: MarketingField, value?: string | string[]) =>
+  t.withIdentity(OWNER).mutation(api.sources.correctMarketing, { sourceId, field, value });
+
+/** The daily run of the Enrichment Job picks up what waits. */
+async function startAgain(t: Harness) {
+  const { _id } = await job(t);
+  await t.run((ctx) => ctx.db.patch(_id, { nextRunAt: Date.now() }));
+  await t.mutation(internal.source_enrichment_jobs.tick, {});
+}
+
+/** An analysis of the Source that answers with this marketing representation. */
+async function reanalyse(t: Harness, url: string, marketing: Record<string, unknown>) {
+  const first = await handOff(t);
+  await endAnalysis(t, first.runId, { kind: "completed", output: { transcript: "A useful transcript" } });
+  await write(t, url, { marketing });
+}
+
+describe("correcting a Source's marketing representation", () => {
+  it("keeps corrected and newly added fields through a new Enrichment and still updates the others", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Correct1"));
+    await analyse(t, REEL("Correct1"));
+    await correct(t, sourceId, "summary", "  What the post really says  ");
+    await correct(t, sourceId, "performanceHypothesis", "The opening question may have drawn attention.");
+    expect(await sourceOf(t, sourceId)).toMatchObject({
+      marketing: { summary: "What the post really says", performanceHypothesis: "The opening question may have drawn attention." },
+      correctedMarketingFields: ["summary", "performanceHypothesis"],
+    });
+
+    await t.run((ctx) => ctx.db.patch(sourceId, { status: "processing" }));
+    await startAgain(t);
+    await reanalyse(t, REEL("Correct1"), { summary: "The AI reading", topics: ["Letters"], performanceHypothesis: "The closing line may have drawn attention." });
+
+    expect((await sourceOf(t, sourceId)).marketing).toEqual({
+      summary: "What the post really says",
+      topics: ["letters"],
+      performanceHypothesis: "The opening question may have drawn attention.",
+    });
+  });
+
+  it("keeps a correction through a retry, a removed field included", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Correct2"));
+    await t.run((ctx) => ctx.db.patch(sourceId, { marketing: { summary: "A first reading", emotions: ["fear"] } }));
+    await correct(t, sourceId, "emotions", undefined);
+    await correct(t, sourceId, "topics", ["Letters", "Grief"]);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const run = await handOff(t);
+      await endAnalysis(t, run.runId, { kind: "failed", sourceStatus: "failed", message: "Provider unavailable" });
+    }
+
+    await t.withIdentity(OWNER).mutation(api.sources.retry, { sourceId });
+    await reanalyse(t, REEL("Correct2"), { summary: "The AI reading", emotions: ["joy"], topics: ["video"] });
+
+    expect(await sourceOf(t, sourceId)).toMatchObject({
+      status: "ready",
+      marketing: { summary: "The AI reading", topics: ["letters", "grief"] },
+      correctedMarketingFields: ["emotions", "topics"],
+    });
+    expect((await sourceOf(t, sourceId)).marketing.emotions).toBeUndefined();
+  });
+
+  it("refuses a correction that would leave the marketing representation empty", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Correct3"));
+    await analyse(t, REEL("Correct3"));
+    await expect(correct(t, sourceId, "summary", undefined)).rejects.toThrow(/at least one marketing field/);
+    expect(await sourceOf(t, sourceId)).toMatchObject({ marketing: { summary: "A useful example" } });
+    expect((await sourceOf(t, sourceId)).correctedMarketingFields).toBeUndefined();
+  });
+
+  it("validates a correction like any marketing write", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Correct4"));
+    await analyse(t, REEL("Correct4"));
+    await expect(correct(t, sourceId, "summary", "x".repeat(501))).rejects.toThrow(/summary/);
+    await expect(correct(t, sourceId, "summary", ["a list"])).rejects.toThrow(/summary/);
+    const invalidField = t.withIdentity(OWNER).mutation(makeFunctionReference<"mutation">("sources:correctMarketing"), {
+      sourceId, field: "caption", value: "A caption",
+    });
+    await expect(invalidField).rejects.toThrow(/validator/i);
+    expect((await sourceOf(t, sourceId)).marketing).toEqual({ summary: "A useful example" });
+  });
+
+  it("is refused to anyone but the Source's owner", async () => {
+    const t = await harness();
+    const { sourceId } = await add(t, REEL("Correct5"));
+    await analyse(t, REEL("Correct5"));
+    const stranger = { ...OWNER, tokenIdentifier: "test|stranger", subject: "stranger" };
+    await expect(
+      t.withIdentity(stranger).mutation(api.sources.correctMarketing, { sourceId, field: "summary", value: "Not mine" }),
+    ).rejects.toThrow(/Forbidden/);
+    expect((await sourceOf(t, sourceId)).marketing).toEqual({ summary: "A useful example" });
+  });
+});
 
 const producerJob = (t: Harness) => t.run(async (ctx) => (await ctx.db.query("jobs").collect()).find((j) => j.type === "source_ingestion")!);
 

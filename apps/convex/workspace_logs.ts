@@ -96,7 +96,6 @@ export type ClientSafeJob = {
 function jobLabel(type: Doc<"jobs">["type"]): string {
   switch (type) {
     case "source_ingestion": return "Social source ingestion";
-    case "source_scoring": return "Source scoring";
     case "source_enrichment": return "Source enrichment";
     default: return type;
   }

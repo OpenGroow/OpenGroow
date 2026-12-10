@@ -38,14 +38,13 @@ describe("scopeReservationProblem (the @opengroow scope is reserved to the offic
     );
   });
 
-  it.each(["source_ingestion", "source_scoring"])(
-    "refuses a non-@opengroow package declaring the reserved Job type %s",
-    (type) => {
-      expect(scopeReservationProblem(pkg("@alice/x", { jobTypes: [{ type }] }), "git")).toMatch(
-        new RegExp(`"${type}".*reserved.*@opengroow`),
-      );
-    },
-  );
+  it("refuses a non-@opengroow package declaring the reserved Job type source_ingestion", () => {
+    expect(scopeReservationProblem(pkg("@alice/x", { jobTypes: [{ type: "source_ingestion" }] }), "git")).toMatch(/"source_ingestion".*reserved.*@opengroow/);
+  });
+
+  it("no longer reserves the retired source_scoring Job type (ADR-101)", () => {
+    expect(scopeReservationProblem(pkg("@alice/x", { jobTypes: [{ type: "source_scoring" }] }), "git")).toBeUndefined();
+  });
 
   it("does not take a lookalike scope for @opengroow", () => {
     expect(scopeReservationProblem(pkg("@opengroow-evil/seo"), "local_folder")).toBeUndefined();

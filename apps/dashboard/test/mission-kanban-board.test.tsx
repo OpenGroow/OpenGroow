@@ -366,7 +366,7 @@ describe("MissionKanbanBoard", () => {
     expect(document.body.querySelector("[data-column='done']")?.querySelectorAll("[data-mission]").length).toBe(1);
   });
 
-  it("shows the Title Case type in the card title and the number below, dropping the redundant default summary line", async () => {
+  it("shows the Title Case type and the number on one line, dropping the redundant default summary", async () => {
     const mission = makeMission({
       type: "seo_article",
       number: 7,
@@ -376,8 +376,7 @@ describe("MissionKanbanBoard", () => {
     await render([mission]);
     const title = container.querySelector("[data-mission] span");
     expect(title?.textContent).toBe("Seo Article");
-    const summary = container.querySelector("[data-mission] p");
-    expect(summary).toBeNull();
+    expect(container.querySelector("[data-mission-summary]")).toBeNull();
     const number = container.querySelector("[data-mission-number]");
     expect(number?.textContent).toBe("#7");
   });
@@ -389,7 +388,7 @@ describe("MissionKanbanBoard", () => {
     expect(title?.textContent).toBe("Seo Article");
   });
 
-  it("keeps a custom summary distinct from the type visible below the title", async () => {
+  it("keeps a custom summary distinct from the type off the card, for the hover tooltip and screen readers", async () => {
     const mission = makeMission({
       type: "seo_article",
       number: 7,
@@ -397,8 +396,10 @@ describe("MissionKanbanBoard", () => {
       summary: "Draft ready for review",
     });
     await render([mission]);
-    const summary = container.querySelector("[data-mission] p");
+    expect(container.querySelector("[data-mission] p")).toBeNull();
+    const summary = container.querySelector("[data-mission-summary]");
     expect(summary?.textContent).toBe("Draft ready for review");
+    expect(summary?.className).toContain("sr-only");
     const number = container.querySelector("[data-mission-number]");
     expect(number?.textContent).toBe("#7");
   });

@@ -10,8 +10,8 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-import { enqueueCommand } from "./commands";
-import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
+import { cancelQueuedCommand, enqueueCommand } from "./commands";
+import { RUNTIME_OPENCLAW_EXEC, RUNTIME_OPENCLAW_EXEC_CANCEL, RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import schema from "./schema";
 import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
 import { adoptSingleType } from "./marketing_loop_jobs.js";
@@ -23,6 +23,7 @@ import { latestVersion } from "./production_recipe_reads.js";
 import { RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import { provisionCurrentTemplate } from "./bundled_recipes";
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
+import { sourcePerformanceOf } from "./source_performance.js";
 
 export const migrations = new Migrations(components.migrations, { schema });
 
@@ -531,6 +532,80 @@ export const chooseLoopJobs = migrations.define({
   },
 });
 
+/** ADR-101: Source Scoring is removed. Clears the stored scores and the retired score Mission claim of every Source. Idempotent. */
+export const clearSourceScores = migrations.define({
+  table: "sources",
+  migrateOne: async (ctx, source) => {
+    if (source.scoring === undefined && source.scoreMissionId === undefined) return;
+    await ctx.db.patch(source._id, { scoring: undefined, scoreMissionId: undefined });
+  },
+});
+
+/**
+ * ADR-101: retire one scoring Run and its events in bounded transactions. Runtime cancellations are
+ * queued durably because self-hosted bootstrap completes before the Broker starts.
+ */
+export const purgeSourceScoringBatch = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<{ done: boolean }> => {
+    const job = await ctx.db.query("jobs")
+      .withIndex("by_type_state_nextRun", (q) => q.eq("type", "source_scoring"))
+      .first();
+    if (!job) return { done: true };
+
+    const run = await ctx.db.query("runs").withIndex("by_job", (q) => q.eq("jobId", job._id)).first();
+    if (!run) {
+      await ctx.db.delete(job._id);
+      return { done: false };
+    }
+
+    if (run.status === "pending" || run.status === "dispatching" || run.status === "running" || run.status === "awaiting_job") {
+      const command = run.dispatchCommandId ? await ctx.db.get(run.dispatchCommandId) : null;
+      const neverSent = command?.type === RUNTIME_OPENCLAW_EXEC ? await cancelQueuedCommand(ctx, command) : false;
+      if (!neverSent && (command || run.status !== "pending")) {
+        await enqueueCommand(ctx, {
+          instanceId: run.instanceId,
+          type: RUNTIME_OPENCLAW_EXEC_CANCEL,
+          payload: { sessionId: run.sessionKey, preventStart: true },
+        });
+      }
+      await ctx.db.patch(run._id, { status: "cancelled", updatedAt: Date.now() });
+      // Keep cancellation and Run cleanup in separate transactions. A large
+      // command and its Run can each use up to 1 MiB of the read budget.
+      return { done: false };
+    }
+
+    const events = await ctx.db.query("runReconcileEvents").withIndex("by_run_created", (q) => q.eq("runId", run._id)).take(8);
+    for (const event of events) await ctx.db.delete(event._id);
+    if (events.length < 8) await ctx.db.delete(run._id);
+    return { done: false };
+  },
+});
+
+/** ADR-101: removes the scoring choice from every Marketing Loop; the other choices stay. Idempotent. */
+export const dropLoopScoringChoice = migrations.define({
+  table: "marketingLoops",
+  migrateOne: async (ctx, loop) => {
+    if (loop.chosenJobs.source_scoring === undefined) return;
+    const { source_scoring: _retired, ...chosenJobs } = loop.chosenJobs;
+    await ctx.db.patch(loop._id, { chosenJobs });
+  },
+});
+
+/**
+ * ADR-102: writes the Source Performance of every Source, derived from its analysis as every write of `analysis` now
+ * does. A Source whose stored performance is already the derived one is left as it is. Idempotent.
+ */
+export const backfillSourcePerformance = migrations.define({
+  table: "sources",
+  migrateOne: async (ctx, source) => {
+    const performance = sourcePerformanceOf(source.analysis);
+    const canonical = (value: object | undefined) => (value === undefined ? undefined : JSON.stringify(Object.entries(value).sort()));
+    if (canonical(source.performance) === canonical(performance)) return;
+    await ctx.db.patch(source._id, { performance });
+  },
+});
+
 const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.deleteEnrichObservationsMissions,
   internal.migrations.cleanEnrichObservationsSchedules,
@@ -560,6 +635,9 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.retireRecipeScheduleState,
   internal.migrations.clearRetiredRecipeSchemaCache,
   internal.migrations.chooseLoopJobs,
+  internal.migrations.clearSourceScores,
+  internal.migrations.dropLoopScoringChoice,
+  internal.migrations.backfillSourcePerformance,
 ];
 
 // `migrations.runSerially` (mutation-only) just schedules batches to run
@@ -573,6 +651,10 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
 export const runAll = internalAction({
   args: {},
   handler: async (ctx) => {
+    // Drain in separate transactions and wait before advancing bootstrap.
+    while (!(await ctx.runMutation(internal.migrations.purgeSourceScoringBatch, {})).done) {
+      // The next transaction continues from the first remaining Job/Run.
+    }
     for (const migration of PENDING_MIGRATIONS) {
       await runToCompletion(ctx, components.migrations, migration);
     }

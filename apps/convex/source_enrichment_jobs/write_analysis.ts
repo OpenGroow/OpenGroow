@@ -1,8 +1,8 @@
 import type { Doc } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import { resolveSource } from "../source_enrichment.js";
-import { analysisEntrySchema, validateSourceWrite } from "../source_schema.js";
-import { hasUsableMarketing } from "../source_scoring.js";
+import { analysisEntrySchema, hasUsableMarketing, keepingCorrections, validateSourceWrite } from "../source_schema.js";
+import { sourcePerformanceOf, storedCountsOf } from "../source_performance.js";
 
 // How the Enrichment Agent's entry completes a Source: it only adds to what the writer stored (ADR-095).
 
@@ -32,10 +32,10 @@ export async function writeAnalysis(ctx: MutationCtx, source: Doc<"sources">, en
     common: {
       origin: source.origin,
       capturedAt: source.capturedAt,
-      marketing: { ...source.marketing, ...parsed.data.marketing },
+      marketing: keepingCorrections({ ...source.marketing, ...parsed.data.marketing }, source.marketing, source.correctedMarketingFields),
       ...(raw !== undefined ? { raw } : {}),
     },
-    analysis: merge(source.analysis ?? {}, parsed.data.analysis ?? {}),
+    analysis: { ...(merge(source.analysis ?? {}, parsed.data.analysis ?? {}) as Record<string, unknown>), ...storedCountsOf(source) },
   });
   if (!validation.ok) return validation.errors.join("; ");
   const { common, analysis } = validation.value;
@@ -45,6 +45,7 @@ export async function writeAnalysis(ctx: MutationCtx, source: Doc<"sources">, en
     analyzedAt: Date.now(),
     marketing: common.marketing,
     analysis,
+    performance: sourcePerformanceOf(analysis),
     ...(common.raw !== undefined ? { raw: common.raw } : {}),
     enrichment: undefined,
     ingestionError: undefined,

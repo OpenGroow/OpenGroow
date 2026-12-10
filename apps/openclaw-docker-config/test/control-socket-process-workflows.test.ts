@@ -154,6 +154,16 @@ describe("OpenClaw command workflow", () => {
     expect(result.body.data.cancelled).toBe(true);
   });
 
+  it("rejects a retired session even when cancellation arrives before its process starts", async () => {
+    const runCommandDetailed = vi.fn(async (_command: string) => ({ stdout: "", stderr: "", exitCode: 1, signal: null }));
+    const workflow = createOpenClawWorkflow({ runCommandDetailed, sleep: async () => {} });
+    await workflow.cancel({ sessionId: "retired", preventStart: true });
+
+    const exec = await workflow.execute({ commandText: "openclaw agent --session-id retired" });
+    expect(exec).toMatchObject({ status: 409, body: { ok: false } });
+    expect(runCommandDetailed.mock.calls.every(([command]) => command === "pkill")).toBe(true);
+  });
+
   it("treats a pkill miss (no matching process) as a non-error cancel outcome", async () => {
     // pkill exits 1 when nothing matched — it resolves, it does not throw.
     const runCommandDetailed = vi.fn(async () => ({

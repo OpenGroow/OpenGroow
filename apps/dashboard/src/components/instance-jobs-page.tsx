@@ -188,7 +188,7 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
 
   return (
     <div className="grid gap-8">
-      <PageHeader title="Jobs" description="Background work your agents run on a recurrence: ingestion, scoring and ranking. Track, pause or run now." />
+      <PageHeader title="Jobs" description="Background work your agents run on a recurrence: ingestion, enrichment, review and planning. Track, pause or run now." />
 
       {jobs === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
@@ -259,7 +259,6 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
 // to a neutral glyph.
 const JOB_IMAGES: Record<string, string> = {
   source_ingestion: "/jobs/source-ingestion.webp",
-  source_scoring: "/jobs/source-scoring.webp",
   source_enrichment: "/jobs/source-enrichment.webp",
   strategic_review: "/jobs/strategic-review.webp",
   content_planning: "/jobs/content-planning.webp",

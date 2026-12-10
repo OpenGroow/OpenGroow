@@ -1,4 +1,4 @@
-export const SOURCE_PIPELINE_STAGES = ["Ingestion", "Ready", "Scored"] as const;
+export const SOURCE_PIPELINE_STAGES = ["Ingestion", "Ready"] as const;
 
 export type SourcePipelineStage = (typeof SOURCE_PIPELINE_STAGES)[number];
 export type SourcePipelineState =
@@ -7,7 +7,6 @@ export type SourcePipelineState =
 
 export type SourcePipelineSource = {
   status: "processing" | "ready" | "failed" | "unavailable";
-  scoring?: Record<string, number>;
   excluded?: boolean;
 };
 
@@ -17,6 +16,5 @@ export function deriveSourcePipelineState(source: SourcePipelineSource): SourceP
   if (source.status === "failed") return { kind: "terminal", label: "Failed" };
   if (source.status === "unavailable") return { kind: "terminal", label: "Unavailable" };
   if (source.status === "processing") return { kind: "stage", current: "Ingestion" };
-  if (source.scoring === undefined) return { kind: "stage", current: "Ready" };
-  return { kind: "stage", current: "Scored" };
+  return { kind: "stage", current: "Ready" };
 }

@@ -18,7 +18,6 @@ const modules = {
   "../marketing_loop.ts": () => import("../marketing_loop.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../score_jobs.ts": () => import("../score_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../strategic_reviews.ts": () => import("../strategic_reviews.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
@@ -97,12 +96,10 @@ describe("installing a third-party Strategy Agent", () => {
     }
   });
 
-  it.each(["source_ingestion", "source_scoring"])("still refuses a %s Job outside the @opengroow scope", async (type) => {
-    const files = strategyWith((text) =>
-      type === "source_ingestion"
-        ? `${text}  - type: ${type}\n    sourceTypes: [instagram-reel]\nsharedSources:\n  - type: instagram-reel\n    agentsMd: jobs/content-planning-sources.md\n`
-        : `${text}  - type: ${type}\n    agentsMd: jobs/source-scoring.md\n`);
-    const instructions = type === "source_ingestion" ? "workspace/jobs/content-planning-sources.md" : "workspace/jobs/source-scoring.md";
+  it("still refuses a source_ingestion Job outside the @opengroow scope", async () => {
+    const type = "source_ingestion";
+    const files = strategyWith((text) => `${text}  - type: ${type}\n    sourceTypes: [instagram-reel]\nsharedSources:\n  - type: instagram-reel\n    agentsMd: jobs/content-planning-sources.md\n`);
+    const instructions = "workspace/jobs/content-planning-sources.md";
     const claw = edit(files, "CLAW.md", (text) =>
       text.replace("  files:\n", `  files:\n    - source: ${instructions}\n      path: ${instructions.replace("workspace/", "")}\n`));
     await expect(install(withFile(claw, instructions, "# Job\n"))).rejects.toThrow(new RegExp(`"${type}" is reserved to the @opengroow scope`));
