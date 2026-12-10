@@ -12,6 +12,7 @@ import { GuidelineRow, ProductionRecipeFormDialog } from "@/src/components/produ
 import type { Generation } from "@/src/components/recipe-generation";
 import { cn } from "@/lib/utils";
 import { recipeTargetLabel, type RecipeTarget } from "@/src/lib/production-recipe-form";
+import { TechnicalRecipeViewer } from "@/src/components/technical-recipe-viewer";
 
 // Review of a Recipe Proposal (ADR-087, ticket #195, ADR-088): the existing Production Recipe form, prefilled and editable,
 // with the rationale and cited Sources read-only. Cancel writes nothing; Save creates the Recipe from the proposal's Run.
@@ -95,11 +96,11 @@ function ProposalContext({ instanceId, generation, proposal }: { instanceId: str
         </Button>
       </div>
       {proposal.technicalRecipe ? (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t border-border pt-4">
+        <section aria-label="Technical Recipe" className="grid grid-cols-[minmax(0,1fr)] gap-2 border-t border-border pt-4">
           <h4 className="m-0 text-sm font-semibold text-foreground">Technical Recipe</h4>
           <p className="m-0 text-xs text-muted-foreground">Validated against the tool’s input schema. You can edit these arguments in the Recipe Editor.</p>
-          <pre aria-label="Technical Recipe" className="m-0 max-h-64 overflow-auto rounded-lg bg-card p-3 text-xs">{JSON.stringify(proposal.technicalRecipe, null, 2)}</pre>
-        </div>
+          <TechnicalRecipeViewer technicalRecipe={proposal.technicalRecipe} />
+        </section>
       ) : null}
       <div className="border-t border-border pt-4">
         {proposal.sourceIds && proposal.sourceIds.length > 0 ? <CitedSources instanceId={instanceId} runId={generation.runId} /> : <p className="m-0 text-sm text-muted-foreground">Generated from your idea, with no Source.</p>}

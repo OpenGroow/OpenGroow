@@ -97,7 +97,10 @@ describe("RecipeProposalReview", () => {
 
     it("shows the Technical Recipe read-only and saves nothing until the owner saves", async () => {
       await render(WITH_TECHNICAL);
-      expect(document.body.querySelector('[aria-label="Technical Recipe"]')?.textContent).toContain('"layout": "full"');
+      const technical = document.body.querySelector('[aria-label="Technical Recipe"]');
+      expect(technical?.querySelector('[aria-label="View"]')).not.toBeNull();
+      expect(technical?.textContent).toContain("Scenes");
+      expect(technical?.textContent).toContain("full");
       expect(create).not.toHaveBeenCalled();
       expect(createFromProposal).not.toHaveBeenCalled();
     });

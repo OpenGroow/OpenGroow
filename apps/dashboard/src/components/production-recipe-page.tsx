@@ -6,13 +6,16 @@ import { useRouter } from "next/navigation";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowLeft, BadgeCheck, Braces, Play, Check, Copy, FileText, History, Layers, Pencil, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
-import { PageHeader } from "@/components/opengroow/page-header";
+import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { RecipeCover, RecipeOriginBadge } from "@/src/components/recipe-list";
+import { AgentImage } from "@/src/components/agent-image";
+import { TechnicalRecipeViewer } from "@/src/components/technical-recipe-viewer";
+import type { JsonSchema } from "@/src/components/schema-value";
+import { IconChip, type IconTone } from "@/src/components/icon-chip";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import { RecipeDetailsDialog } from "@/src/components/recipe-details-dialog";
 import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
@@ -61,6 +64,11 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   const recipe = useQuery(api.production_recipes.get, { instanceId, recipeId: id }) as RecipeDetail | null | undefined;
   const versions = useQuery(api.production_recipes.listVersions, { instanceId, recipeId: id }) as Version[] | undefined;
   const targets = useQuery(api.production_recipes.listTargets, { instanceId }) as RecipeTarget[] | undefined;
+  const agentImages = useQuery(api.template_images.agentImages, { projectId: instanceId }) as Record<string, string> | undefined;
+  const toolSchema = useQuery(
+    api.mcp_tool_schemas.effectiveInputSchema,
+    recipe?.production ? { instanceId, templateId: recipe.templateId, missionType: recipe.missionType } : "skip",
+  ) as { schemaJson: string } | null | undefined;
   const saveVersion = useMutation(api.production_recipes.saveVersion);
   const setTarget = useMutation(api.production_recipes.setTarget);
   const removeRecipe = useMutation(api.production_recipes.remove);
@@ -130,9 +138,11 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
     }
   }
 
+  const currentTarget = options.find((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType);
+
   return (
     <div className="grid gap-8">
-      <div className="grid gap-4">
+      <div className="grid gap-6">
         <Link
           href={`/projects/${encodeURIComponent(instanceId)}/recipes`}
           className="flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
@@ -140,92 +150,102 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
           <ArrowLeft className="size-4" />
           Recipes
         </Link>
-        <PageHeader
-          title={recipe.name}
-          description={recipe.description}
-          action={
-            <div className="flex items-center gap-3">
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
+          <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="size-28 shrink-0 rounded-2xl" />
+          <div className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="m-0 text-3xl font-semibold tracking-tight text-foreground">{recipe.name}</h1>
               <RecipeOriginBadge recipe={recipe} />
-              <Button type="button" variant="outline" onClick={handleDuplicate}>
-                <Copy className="size-4" />
-                Duplicate
-              </Button>
-              {bundled ? null : (
-                <Button type="button" variant="outline" onClick={() => setRenaming(true)}>
-                  <Type className="size-4" />
-                  Rename
-                </Button>
-              )}
-              {recipe.latest ? (
-                // ADR-104: a Bundled or a Custom Recipe is adapted into a new, independent Custom Recipe.
-                <GenerateRecipeButton instanceId={instanceId} label="Adapt with AI" variant="outline" startingRecipe={{ id: recipe._id, name: recipe.name }} />
-              ) : null}
-              {recipe.latest && !bundled ? (
-                <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-                  <Pencil className="size-4" />
-                  {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
-                </Button>
-              ) : null}
-              {bundled ? null : (
-                <Button type="button" variant="outline" onClick={handleDelete}>
-                  <Trash2 className="size-4" />
-                  Delete
-                </Button>
-              )}
             </div>
-          }
-        />
+            {recipe.description ? <p className="m-0 text-base text-muted-foreground">{recipe.description}</p> : null}
+            <RecipeMeta recipe={recipe} shown={shown} />
+          </div>
+          {currentTarget ? <ProductionTarget target={currentTarget} agentImage={agentImages?.[recipe.templateId]} /> : null}
+          <div className="ml-auto flex flex-wrap items-center gap-2 self-start">
+            <Button type="button" variant="outline" onClick={handleDuplicate}>
+              <Copy className="size-4" />
+              Duplicate
+            </Button>
+            {bundled ? null : (
+              <Button type="button" variant="outline" onClick={() => setRenaming(true)}>
+                <Type className="size-4" />
+                Rename
+              </Button>
+            )}
+            {recipe.latest ? (
+              // ADR-104: a Bundled or a Custom Recipe is adapted into a new, independent Custom Recipe.
+              <GenerateRecipeButton instanceId={instanceId} label="Adapt with AI" variant="outline" startingRecipe={{ id: recipe._id, name: recipe.name }} />
+            ) : null}
+            {recipe.latest && !bundled ? (
+              <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+                <Pencil className="size-4" />
+                {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
+              </Button>
+            ) : null}
+            {bundled ? null : (
+              <Button type="button" variant="outline" onClick={handleDelete}>
+                <Trash2 className="size-4" />
+                Delete
+              </Button>
+            )}
+          </div>
+        </header>
         {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
-        <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="aspect-square w-48 rounded-xl" />
+        {viewingOld && shown ? (
+          <p role="note" className="m-0 text-sm text-muted-foreground">
+            Viewing version {shown.version}, not the latest.{" "}
+            <Button type="button" variant="link" className="h-auto p-0" onClick={() => setSelected(null)}>
+              Back to latest
+            </Button>
+          </p>
+        ) : null}
       </div>
 
-      <ContentCard icon={Play} title="Mission type">
-        {bundled ? (
-          <p className="m-0 text-sm text-foreground">{recipeTargetLabel(options.find((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType)!)}</p>
-        ) : (
-        <NativeSelect
-          aria-label="Mission type"
-          value={String(options.findIndex((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType))}
-          onChange={async (e) => {
-            const target = options[Number(e.target.value)];
-            if (!target) return;
-            setError(null);
-            try {
-              await setTarget({ instanceId, recipeId: id, templateId: target.templateId, missionType: target.missionType });
-            } catch (err) {
-              setError(extractConvexErrorMessage(err, "Could not change the Mission type."));
-            }
-          }}
-        >
-          {options.map((t, i) => (
-            <option key={`${t.templateId}:${t.missionType}`} value={String(i)}>
-              {recipeTargetLabel(t)}
-            </option>
-          ))}
-        </NativeSelect>
-        )}
-      </ContentCard>
-
       {shown ? (
-        <section aria-label="Recipe content" className="grid gap-6">
-          {viewingOld ? (
-            <p role="note" className="m-0 text-sm text-muted-foreground">
-              Viewing version {shown.version}, not the latest.{" "}
-              <Button type="button" variant="link" className="h-auto p-0" onClick={() => setSelected(null)}>
-                Back to latest
-              </Button>
-            </p>
-          ) : null}
-          {recipe.production ? (
-            <ValidationCard version={shown} validating={validating} note={validationNote} onValidate={() => handleRevalidate(shown.version)} />
-          ) : null}
-          <VersionContent version={shown} />
+        <section aria-label="Recipe content" className="grid gap-3">
+          <h2 className="m-0 text-lg font-semibold text-foreground">Production guidance</h2>
+          <GuidanceCard version={shown} />
         </section>
       ) : null}
 
-      <section aria-label="Version history">
-        <Card className="grid gap-4 px-5 py-4">
-          <SectionTitle icon={History} title="Version history" />
+      {shown && recipe.production ? (
+        <TechnicalRecipeCard version={shown} schema={parseSchema(toolSchema?.schemaJson)} validating={validating} note={validationNote} onValidate={() => handleRevalidate(shown.version)} />
+      ) : null}
+
+      <section aria-label="Configuration" className="grid gap-3">
+        <h2 className="m-0 text-lg font-semibold text-foreground">Configuration</h2>
+        {bundled ? null : (
+          <Card className="grid gap-3 px-6 py-5">
+            <SubsectionTitle icon={Play} tone="green" title="Mission type" />
+            <NativeSelect
+              aria-label="Mission type"
+              value={String(options.findIndex((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType))}
+              onChange={async (e) => {
+                const target = options[Number(e.target.value)];
+                if (!target) return;
+                setError(null);
+                try {
+                  await setTarget({ instanceId, recipeId: id, templateId: target.templateId, missionType: target.missionType });
+                } catch (err) {
+                  setError(extractConvexErrorMessage(err, "Could not change the Mission type."));
+                }
+              }}
+            >
+              {options.map((t, i) => (
+                <option key={`${t.templateId}:${t.missionType}`} value={String(i)}>
+                  {recipeTargetLabel(t)}
+                </option>
+              ))}
+            </NativeSelect>
+          </Card>
+        )}
+        <Disclosure
+          ariaLabel="Version history"
+          icon={History}
+          tone="blue"
+          title="Version history"
+          subtitle={`${versions?.length ?? 0} ${versions?.length === 1 ? "version" : "versions"}`}
+        >
           <ul className="m-0 grid list-none gap-2 p-0">
             {(versions ?? []).map((v) => (
               <li key={v.version}>
@@ -245,7 +265,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
               </li>
             ))}
           </ul>
-        </Card>
+        </Disclosure>
       </section>
 
       {bundled ? null : (
@@ -285,11 +305,11 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   );
 }
 
-function SectionTitle({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
+function SubsectionTitle({ icon, tone, title }: { icon: LucideIcon; tone: IconTone; title: string }) {
   return (
     <div className="flex items-center gap-3">
-      <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
-      <h2 className="m-0 text-lg font-semibold text-foreground">{title}</h2>
+      <IconChip icon={icon} tone={tone} />
+      <h3 className="m-0 text-base font-semibold text-foreground">{title}</h3>
     </div>
   );
 }
@@ -302,7 +322,9 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       variant="ghost"
       size="icon-sm"
       aria-label={`Copy ${label}`}
-      onClick={() => {
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
         void navigator.clipboard?.writeText(text);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
@@ -313,15 +335,67 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-function ContentCard({ icon, title, copyText, children }: { icon: LucideIcon; title: string; copyText?: string; children: ReactNode }) {
+const VALIDATION_LABEL = { accepted: "Validated", rejected: "Failed schema validation", stale: "Tool schema changed" } as const;
+
+function validationLabel(validation: Validation | null): string {
+  if (!validation) return "Not validated yet";
+  if (validation.status === "rejected" && validation.fingerprint === undefined) return "Validation rejected";
+  return VALIDATION_LABEL[validation.status];
+}
+
+/** Status line under the title: validation and shown version. */
+function RecipeMeta({ recipe, shown }: { recipe: RecipeDetail; shown: Version | null }) {
+  const validation = shown?.validation ?? null;
+  const accepted = validation?.status === "accepted";
+  const items: ReactNode[] = [];
+  if (recipe.production && shown) {
+    items.push(
+      <span key="validation" className={cn("inline-flex items-center gap-1.5", accepted ? "text-status-success" : "text-status-warning")}>
+        {accepted ? <CircleCheck aria-hidden="true" className="size-4" /> : <CircleAlert aria-hidden="true" className="size-4" />}
+        {validationLabel(validation)}
+      </span>,
+    );
+  }
+  if (shown) items.push(<span key="version">Version {shown.version}</span>);
+  if (items.length === 0) return null;
   return (
-    <Card aria-label={title} className="grid gap-3 px-5 py-4">
+    <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+      {items.map((item, i) => (
+        <span key={i} className="inline-flex items-center gap-2">
+          {i > 0 ? <span aria-hidden="true">·</span> : null}
+          {item}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Who produces with this recipe: the Agent, then the Mission type it runs. */
+function ProductionTarget({ target, agentImage }: { target: RecipeTarget; agentImage?: string }) {
+  return (
+    <div aria-label="Production target" role="group" className="flex min-w-0 items-center gap-4 self-stretch border-l border-border pl-6">
+      <span className="relative size-16 shrink-0">
+        <AgentImage src={agentImage} name={target.templateName} className="absolute inset-0 size-full rounded-xl text-sm sm:size-full sm:rounded-xl sm:text-sm" />
+      </span>
+      <div className="grid min-w-0 gap-0.5">
+        <span className="text-sm text-muted-foreground">Production agent</span>
+        <span className="truncate text-lg font-semibold text-foreground">{target.templateName}</span>
+        <span className="truncate text-sm text-muted-foreground">{target.label}</span>
+      </div>
+    </div>
+  );
+}
+
+/** One block of the Production guidance card, with its copy button. */
+function GuidanceBlock({ icon, tone, title, copyText, children }: { icon: LucideIcon; tone: IconTone; title: string; copyText: string; children: ReactNode }) {
+  return (
+    <div aria-label={title} role="group" className="grid gap-3 px-6 py-5">
       <div className="flex items-center justify-between gap-3">
-        <SectionTitle icon={icon} title={title} />
-        {copyText !== undefined ? <CopyButton text={copyText} label={title.toLowerCase()} /> : null}
+        <SubsectionTitle icon={icon} tone={tone} title={title} />
+        <CopyButton text={copyText} label={title.toLowerCase()} />
       </div>
       {children}
-    </Card>
+    </div>
   );
 }
 
@@ -331,7 +405,7 @@ function FoldedText({ text }: { text: string }) {
   const long = text.length > 480;
   return (
     <div className="grid gap-2">
-      <p className={cn("m-0 whitespace-pre-wrap text-sm leading-6 text-foreground", long && !open && "line-clamp-6")}>{text}</p>
+      <p className={cn("m-0 whitespace-pre-wrap text-sm leading-7 text-muted-foreground", long && !open && "line-clamp-6")}>{text}</p>
       {long ? (
         <Button type="button" variant="link" className="h-auto w-fit p-0" onClick={() => setOpen((v) => !v)}>
           {open ? "Show less" : "Show more"}
@@ -341,56 +415,135 @@ function FoldedText({ text }: { text: string }) {
   );
 }
 
-const VALIDATION_LABEL = { accepted: "Validated", rejected: "Failed schema validation", stale: "Tool schema changed" } as const;
-
-function ValidationCard({ version, validating, note, onValidate }: { version: Version; validating: boolean; note: string | null; onValidate: () => void }) {
-  const validation = version.validation ?? null;
-  const hasTechnical = version.technicalRecipe !== undefined;
-  const rejectedBeforeSchema = validation?.status === "rejected" && validation.fingerprint === undefined;
+function GuidanceCard({ version }: { version: Version }) {
   return (
-    <ContentCard icon={BadgeCheck} title="Validation">
-      <p className="m-0 text-sm text-foreground">
-        {rejectedBeforeSchema ? "Validation rejected" : validation ? `${VALIDATION_LABEL[validation.status]} (${validation.fingerprint !== undefined ? `tool schema ${validation.fingerprint.slice(0, 15)}` : "native tool schema"})` : "Not validated yet"}
-        {validation?.status === "accepted" ? "" : ": this version cannot be used for a production Mission, Schedule or Planned Content."}
-      </p>
-      {validation?.issues ? <IssueList issues={validation.issues} /> : null}
-      {note ? <p role="status" className="m-0 text-sm text-muted-foreground">{note}</p> : null}
-      {hasTechnical ? (
-        <Button type="button" variant="outline" className="w-fit" disabled={validating} onClick={onValidate}>
-          Validate again
-        </Button>
-      ) : (
-        <p className="m-0 text-sm text-muted-foreground">This version has no Technical Recipe. Complete the technical part to save a usable version.</p>
-      )}
-    </ContentCard>
-  );
-}
-
-function VersionContent({ version }: { version: Version }) {
-  return (
-    <div className="grid gap-6">
-      {version.technicalRecipe ? (
-        <ContentCard icon={Braces} title="Technical Recipe" copyText={JSON.stringify(version.technicalRecipe, null, 2)}>
-          <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-surface-raised p-3 text-xs">{JSON.stringify(version.technicalRecipe, null, 2)}</pre>
-        </ContentCard>
-      ) : null}
+    <Card className="gap-0 divide-y divide-border p-0">
       {version.prompt ? (
-        <ContentCard icon={Layers} title="Prompt" copyText={version.prompt}>
+        <GuidanceBlock icon={Layers} tone="violet" title="Prompt" copyText={version.prompt}>
           <FoldedText text={version.prompt} />
-        </ContentCard>
+        </GuidanceBlock>
       ) : null}
-      <ContentCard icon={FileText} title="Instructions" copyText={version.instructions}>
+      <GuidanceBlock icon={FileText} tone="cyan" title="Instructions" copyText={version.instructions}>
         <FoldedText text={version.instructions} />
-      </ContentCard>
+      </GuidanceBlock>
       {version.constraints.length > 0 ? (
-        <ContentCard icon={ShieldCheck} title="Constraints" copyText={version.constraints.join("\n")}>
-          <ul className="m-0 grid gap-2 pl-5 text-sm text-foreground marker:text-primary">
+        <GuidanceBlock icon={ShieldCheck} tone="orange" title="Constraints" copyText={version.constraints.join("\n")}>
+          <ul className="m-0 grid list-disc gap-1 pl-5 text-sm leading-7 text-muted-foreground marker:text-primary">
             {version.constraints.map((c, i) => (
               <li key={i}>{c}</li>
             ))}
           </ul>
-        </ContentCard>
+        </GuidanceBlock>
       ) : null}
-    </div>
+    </Card>
+  );
+}
+
+/** A folded card of the Configuration section. */
+function Disclosure({
+  ariaLabel,
+  icon,
+  tone,
+  title,
+  subtitle,
+  action,
+  children,
+}: {
+  ariaLabel: string;
+  icon: LucideIcon;
+  tone: IconTone;
+  title: string;
+  subtitle?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Card aria-label={ariaLabel} className="p-0">
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-4 px-6 py-5 [&::-webkit-details-marker]:hidden">
+          <IconChip icon={icon} tone={tone} />
+          <span className="grid min-w-0 flex-1">
+            <span className="text-base font-semibold text-foreground">{title}</span>
+            {subtitle ? <span className="text-sm text-muted-foreground">{subtitle}</span> : null}
+          </span>
+          {action}
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="grid gap-3 border-t border-border px-6 py-5">{children}</div>
+      </details>
+    </Card>
+  );
+}
+
+/** The cached Effective Tool Schema, for labels; an unreadable one is ignored. */
+function parseSchema(json: string | undefined): JsonSchema | null {
+  if (!json) return null;
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as JsonSchema) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The schema version a Technical Recipe declares, at its root or in its first nested object. */
+function schemaVersionOf(technical: Record<string, unknown>): unknown {
+  if (technical.schemaVersion !== undefined) return technical.schemaVersion;
+  for (const value of Object.values(technical)) {
+    if (value && typeof value === "object" && "schemaVersion" in value) return (value as { schemaVersion: unknown }).schemaVersion;
+  }
+  return undefined;
+}
+
+function TechnicalRecipeCard({
+  version,
+  schema,
+  validating,
+  note,
+  onValidate,
+}: {
+  version: Version;
+  schema: JsonSchema | null;
+  validating: boolean;
+  note: string | null;
+  onValidate: () => void;
+}) {
+  const technical = version.technicalRecipe;
+  const validation = version.validation ?? null;
+  if (!technical) {
+    return (
+      <Card aria-label="Technical Recipe" className="grid gap-3 px-6 py-5">
+        <SubsectionTitle icon={Braces} tone="violet" title="Technical Recipe" />
+        <p className="m-0 text-sm text-muted-foreground">This version has no Technical Recipe. Complete the technical part to save a usable version.</p>
+      </Card>
+    );
+  }
+  const schemaVersion = schemaVersionOf(technical);
+  return (
+    <Card aria-label="Technical Recipe" className="grid gap-4 px-6 py-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <IconChip icon={Braces} tone="violet" />
+          <div className="grid">
+            <h3 className="m-0 text-base font-semibold text-foreground">Technical Recipe</h3>
+            <span className="text-sm text-muted-foreground">{schemaVersion !== undefined ? `JSON configuration · Schema v${String(schemaVersion)}` : "JSON configuration"}</span>
+          </div>
+        </div>
+        <div aria-label="Validation" role="group" className="flex flex-wrap items-center gap-3">
+          <p className="m-0 text-xs text-muted-foreground">
+            {validationLabel(validation)}
+            {validation?.fingerprint !== undefined ? ` (tool schema ${validation.fingerprint.slice(0, 15)})` : null}
+            {validation?.status === "accepted" ? "" : ": this version cannot be used for a production Mission, Schedule or Planned Content."}
+          </p>
+          <Button type="button" variant="outline" size="sm" disabled={validating} onClick={onValidate}>
+            <BadgeCheck className="size-4" />
+            Validate again
+          </Button>
+        </div>
+      </div>
+      {validation?.issues ? <IssueList issues={validation.issues} /> : null}
+      {note ? <p role="status" className="m-0 text-sm text-muted-foreground">{note}</p> : null}
+      <TechnicalRecipeViewer technicalRecipe={technical} schema={schema} />
+    </Card>
   );
 }

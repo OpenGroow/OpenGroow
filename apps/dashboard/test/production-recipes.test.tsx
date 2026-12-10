@@ -35,6 +35,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("@convex/_generated/api", () => ({
   api: {
+    template_images: { agentImages: "templateImages.agentImages" },
     production_recipes: {
       create: "recipes.create",
       saveVersion: "recipes.saveVersion",

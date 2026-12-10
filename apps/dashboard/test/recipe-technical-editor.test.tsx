@@ -31,6 +31,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("@convex/_generated/api", () => ({
   api: {
+    template_images: { agentImages: "templateImages.agentImages" },
     production_recipes: {
       saveVersion: "recipes.saveVersion", remove: "recipes.remove", deletionImpact: "recipes.deletionImpact", get: "recipes.get",
       listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", listBundledTechnicalRecipes: "recipes.bundledSources", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
@@ -92,10 +93,20 @@ describe("Recipe Editor of a production recipe", () => {
   };
   const saveButton = () => Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Validate and save") as HTMLButtonElement;
 
-  it("shows the Technical Recipe and that the version is validated", async () => {
+  it("shows the Technical Recipe structured by default, labelled from the tool schema, and as JSON on demand", async () => {
+    cached = { fingerprint: "sha256:example", schemaJson: JSON.stringify({ type: "object", properties: { scenes: { title: "Video scenes" } } }) };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     expect(container.textContent).toContain("Validated (tool schema sha256:example)");
-    expect(container.textContent).toContain('"layout": "full"');
+    const section = container.querySelector('[aria-label="Technical Recipe"]')!;
+    expect(section.textContent).toContain("Video scenes");
+    expect(section.querySelector("pre")).toBeNull();
+    await press("JSON");
+    expect(section.querySelector("pre")?.textContent).toContain('"layout": "full"');
+  });
+
+  it("keeps the validation status in the page header", async () => {
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.querySelector("header")?.textContent).toContain("Validated");
   });
 
   it("edits the Technical Recipe as JSON and saves through the validating action", async () => {
@@ -221,6 +232,12 @@ describe("Recipe Editor of a production recipe", () => {
     await open();
     expect(document.body.querySelector("#recipe-bundled-source")).toBeNull();
     sources = [];
+  });
+
+  it("shows no Technical Recipe section for a recipe without production", async () => {
+    recipe = { ...RECIPE, production: false, latest: { ...LATEST, technicalRecipe: undefined } };
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.querySelector('[aria-label="Technical Recipe"]')).toBeNull();
   });
 
   it("a recipe without production keeps the plain editor", async () => {
