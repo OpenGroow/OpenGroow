@@ -72,16 +72,34 @@ See ADR-051.
 
 ### Creative Family
 
-The creative mechanic that several of an Instance's Sources share (e.g. "fake_sms", "mini_story", "letter_reveal"). Its `description` states that mechanic. A Creative Family is a list the **user curates**: nothing creates it or assigns a Source to it automatically, so a new Source arrives unclassified, and a Source need never be classified.
+The creative mechanic that several of an Instance's Sources share (e.g. "fake_sms", "mini_story", "letter_reveal"). Its `description` states that mechanic. A Creative Family is a list the **user curates**: nothing creates it or assigns a Source to it without the user's approval, so a new Source arrives unclassified, and a Source need never be classified. A **Family Suggestion** can propose families and assignments; only the user applies them (ADR-103).
 
 - **Per Instance, not predefined globally**: there is no shared, cross-Instance taxonomy. What counts as a "format" differs between Instances/brands.
 - **At most one family per Source**: the single reference `creativeFamilyId` on the Source. Families created before ADR-082, and the Sources assigned to them, are kept as they are.
 - **Descriptive**: membership depends on no performance and no score.
 - **Merged or deleted by the user**, from the Creative Library selection. Merging moves the Sources into the family kept and archives the others; deleting removes the family and leaves its Sources unclassified. No Source is ever deleted with its family.
 - **A group of Sources, nothing more**: it owns no Production Recipe and carries no performance of our own productions. What it shows is the **external popularity** of its Sources (what others published), never the **internal performance** of contents produced with a Recipe. It can be picked as a shortcut to select several Sources as inspiration for a Recipe Generation.
-- _Avoid_: letting an LLM create or fill families by itself (the earlier behaviour produced many near-duplicates), and using it for the Template-declared grouping, which is a **Source group**.
+- _Avoid_: letting an LLM create or fill families by itself (the earlier behaviour produced many near-duplicates); an Agent only proposes, in a Classification Proposal, and using it for the Template-declared grouping, which is a **Source group**.
 
-See ADR-051, ADR-082.
+See ADR-051, ADR-082, ADR-103.
+
+### Family Suggestion
+
+An on-demand action of the user, from the Unclassified Sources page: the Strategy Agent reads a batch of unclassified Sources and the Instance's active Creative Families, and returns one **Classification Proposal**. It is a **Standalone Run**, not a **Job**: nothing recurs. It creates no family and classifies no Source by itself (ADR-103).
+
+- **The batch is pinned on the Run**: the Sources the user selected, or by default the unclassified, `ready`, non-excluded Sources. A Source the user has never reviewed in a suggestion comes first, newest first, then the ones reviewed longest ago. At most 50 Sources: a larger selection is refused with its count, and the selected Sources that are not eligible (still processing, excluded, already classified) are left out, their number shown before the start.
+- **Classified by creative mechanic**: what is done on screen and in which order, never the subject, the emotion or the platform.
+- **The Agent sees each existing family by its name and description only**, never its Sources.
+- **One at a time per Agent**, like every Standalone Run (ADR-087).
+- _Avoid_: "classification job", "auto-classification".
+
+### Classification Proposal
+
+What a Family Suggestion returns, stored on its Run: assignments of Sources to existing active families, and new families (a name, a description of the mechanic, at least two Sources). A Source may be left without a proposal. OpenGroow refuses a result that cites a Source outside the batch, cites a Source twice, cites a family that is not active, proposes a new family with fewer than two Sources, or proposes a name whose slug matches an active family or another new family of the same proposal; the Agent then tries again.
+
+- **Reviewed by the user**, on its own page, grouped by family, every Source checked. The user unchecks a Source to leave it unclassified, moves it to another family (an existing one or another new one of the proposal), edits, refuses, or redirects a new family to an existing one. A new family the user keeps may end up with a single Source; one left with none is not created.
+- **Applied once**: applying creates the kept families and classifies the checked Sources, nothing else. What became invalid since the Run (a Source classified meanwhile, a family no longer active) is skipped and counted. A proposal with nothing to apply is closed with "Mark as reviewed". Either way the proposal is consumed and every Source of its batch counts as reviewed, so the next suggestion starts with others.
+- **One waiting per Instance**: a new Family Suggestion replaces the proposal not applied; Sources of a replaced proposal do not count as reviewed.
 
 ### Production Recipe
 
