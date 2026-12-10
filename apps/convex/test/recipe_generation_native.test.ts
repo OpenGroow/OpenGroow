@@ -20,6 +20,7 @@ const modules = {
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
   "../recipe_generation_node.ts": () => import("../recipe_generation_node.js"),
   "../production_recipes.ts": () => import("../production_recipes.js"),
+  "../production_recipe_details.ts": () => import("../production_recipe_details.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../recipe_validation.ts": () => import("../recipe_validation.js"),
   "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
@@ -317,6 +318,92 @@ describe("modifying a Custom Recipe", () => {
     await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, modifyRecipeId: recipeId })).rejects.toThrow(/Describe the change/);
     const bundled = await bundledRecipe();
     await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "x", modifyRecipeId: bundled })).rejects.toThrow(/Bundled/);
+  });
+});
+
+describe("saving a modification", () => {
+  async function modifying(recipeId: Id<"productionRecipes">, answer: Record<string, unknown> = proposal({ name: "Letter video" })) {
+    const { runId } = await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "Make it bolder", modifyRecipeId: recipeId });
+    await running(runId);
+    await persist(runId, answer);
+    return runId;
+  }
+  const save = (runId: Id<"runs">, overrides: Record<string, unknown> = {}) =>
+    owner().action(api.recipe_generation_node.saveModification, {
+      instanceId: INSTANCE, proposalRunId: runId, name: "Bold letter video", description: "A letter read boldly",
+      technicalRecipe: { ...GOOD, style: { tone: "bold" } }, instructions: "Be calm.", constraints: ["No brand names"], ...overrides,
+    });
+  const recipe = (id: Id<"productionRecipes">) => t.run((ctx) => ctx.db.get(id));
+
+  it("writes the name, the description and the next Version together, and ties the Run to the recipe", async () => {
+    const recipeId = await customRecipe();
+    const runId = await modifying(recipeId);
+    expect(await save(runId, { name: "  Bold   letter video " })).toMatchObject({ ok: true, version: 3 });
+    expect(await recipe(recipeId)).toMatchObject({ name: "Bold letter video", description: "A letter read boldly" });
+    const versions = await versionsOf(recipeId);
+    expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+    expect(versions[2]).toMatchObject({ technicalRecipe: { style: { tone: "bold" } }, instructions: "Be calm.", constraints: ["No brand names"] });
+    const validations = await t.run((ctx) => ctx.db.query("recipeVersionValidations").collect());
+    expect(validations.find((r) => r.recipeId === recipeId && r.version === 3)).toMatchObject({ status: "accepted" });
+    expect(await getRun(runId)).toMatchObject({ recipeId });
+  });
+
+  it("writes no Version when only the name or the description changed", async () => {
+    const recipeId = await customRecipe();
+    const runId = await modifying(recipeId, proposal({ technicalRecipeChanges: {}, description: "A letter read boldly" }));
+    expect(await save(runId, { technicalRecipe: GOOD, constraints: [" No brand names ", ""] })).toMatchObject({ ok: true, version: null });
+    expect(await recipe(recipeId)).toMatchObject({ name: "Bold letter video", description: "A letter read boldly" });
+    expect((await versionsOf(recipeId)).map((v) => v.version)).toEqual([1, 2]);
+    expect(await getRun(runId)).toMatchObject({ recipeId });
+  });
+
+  it("is refused when the recipe received a newer Version since the start, and writes nothing", async () => {
+    const recipeId = await customRecipe();
+    const runId = await modifying(recipeId);
+    await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: GOOD, instructions: "Be quiet.", constraints: [] });
+    await expect(save(runId)).rejects.toThrow(/the recipe changed since the generation started/i);
+    expect(await recipe(recipeId)).toMatchObject({ name: "Letter video", description: "A letter read aloud" });
+    expect((await versionsOf(recipeId)).map((v) => v.version)).toEqual([1, 2, 3]);
+    expect((await getRun(runId))!.recipeId).toBeUndefined();
+  });
+
+  it("is refused after a rename or a description change since the start", async () => {
+    const recipeId = await customRecipe();
+    const renamed = await modifying(recipeId);
+    await owner().mutation(api.production_recipe_details.update, { instanceId: INSTANCE, recipeId, name: "Renamed" });
+    await expect(save(renamed)).rejects.toThrow(/the recipe changed since the generation started/i);
+    const described = await modifying(recipeId, proposal({ name: "Renamed" }));
+    await owner().mutation(api.production_recipe_details.update, { instanceId: INSTANCE, recipeId, description: "Another description" });
+    await expect(save(described)).rejects.toThrow(/the recipe changed since the generation started/i);
+    expect((await versionsOf(recipeId)).map((v) => v.version)).toEqual([1, 2]);
+  });
+
+  it("writes nothing when the edited Technical Recipe fails validation", async () => {
+    const recipeId = await customRecipe();
+    const runId = await modifying(recipeId);
+    expect(await save(runId, { technicalRecipe: { scenes: [], style: { mood: "x" } } })).toMatchObject({ ok: false, kind: "rejected" });
+    expect(await recipe(recipeId)).toMatchObject({ name: "Letter video", description: "A letter read aloud" });
+    expect((await versionsOf(recipeId)).map((v) => v.version)).toEqual([1, 2]);
+    expect((await getRun(runId))!.recipeId).toBeUndefined();
+  });
+
+  it("appends the next Version of a recipe whose Mission type takes no Technical Recipe, with no validation", async () => {
+    const { recipeId } = await owner().mutation(api.production_recipes.create, {
+      instanceId: INSTANCE, templateId: VIDEO, missionType: "plain_post", name: "Post", description: "A short post", instructions: "Be short.", constraints: [],
+    });
+    const runId = await modifying(recipeId, proposal({ name: "Post", description: "A short post", technicalRecipeChanges: {}, instructions: "Be shorter.", constraints: [] }));
+    expect(await save(runId, { name: "Post", description: "A short post", technicalRecipe: undefined, instructions: "Be shorter.", constraints: [] })).toMatchObject({ ok: true, version: 2 });
+    expect((await versionsOf(recipeId))[1]).toMatchObject({ version: 2, instructions: "Be shorter." });
+  });
+
+  it("is refused for a proposal already saved, and for an adaptation", async () => {
+    const recipeId = await customRecipe();
+    const runId = await modifying(recipeId);
+    await save(runId);
+    await expect(save(runId)).rejects.toThrow(/already saved/);
+    const adaptation = await adapting(recipeId);
+    await persist(adaptation, proposal());
+    await expect(save(adaptation)).rejects.toThrow(/not a modification/);
   });
 });
 

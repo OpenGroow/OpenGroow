@@ -10,10 +10,10 @@ import { ProductionRecipeContent } from "../src/components/production-recipe-pag
 globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// AI modification in the Recipe Editor (ADR-092, #244): a change request, a proposal shown for review, never saved
-// automatically; saving is the editor's validating save, which appends the next Version.
+// AI modification in the Recipe Editor (ADR-092, ADR-104, #399): a change request, a proposal shown for review, never
+// saved automatically; a loaded proposal is saved by one atomic modification save, with its editable name and description.
 
-const actions: Record<string, ReturnType<typeof vi.fn>> = { "validation.save": vi.fn(), "validation.revalidate": vi.fn() };
+const actions: Record<string, ReturnType<typeof vi.fn>> = { "validation.save": vi.fn(), "validation.revalidate": vi.fn(), "generation.saveModification": vi.fn() };
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "generation.start": vi.fn() };
 let generations: unknown[];
 
@@ -40,11 +40,12 @@ vi.mock("@convex/_generated/api", () => ({
     recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
     mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation: { generateRecipe: "generation.start" },
+    recipe_generation_node: { saveModification: "generation.saveModification" },
     recipe_generation_views: { listGenerations: "generation.list" },
   },
 }));
 
-const PROPOSAL = { technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", startingRecipe: { recipeId: "rec-1", use: "modify" } };
+const PROPOSAL = { name: "Short reel", description: "A shorter reel", technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", startingRecipe: { recipeId: "rec-1", use: "modify" } };
 
 describe("Modify with AI in the Recipe Editor", () => {
   let container: HTMLDivElement;
@@ -77,6 +78,13 @@ describe("Modify with AI in the Recipe Editor", () => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
+  const fillInput = async (selector: string, value: string) => {
+    const field = document.body.querySelector(selector) as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
   const rerender = () => act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
   const technical = () => (document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value;
 
@@ -106,15 +114,32 @@ describe("Modify with AI in the Recipe Editor", () => {
     expect(actions["validation.save"]).not.toHaveBeenCalled();
   });
 
-  it("saves a loaded proposal only through the validating save, as the next version", async () => {
-    actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, fingerprint: "sha256:example" });
+  it("saves a loaded proposal with its edited name and description in one modification save, never the plain save", async () => {
+    actions["generation.saveModification"]!.mockResolvedValue({ ok: true, version: 3 });
+    expect(document.body.querySelector("#recipe-name")).toBeNull();
+    generations = [{ generationId: "run-1", runId: "run-1", state: "ready_to_review", proposal: PROPOSAL }];
+    await rerender();
+    await press("Load the proposal into the editor");
+    expect((document.body.querySelector("#recipe-name") as HTMLInputElement).value).toBe("Short reel");
+    expect((document.body.querySelector("#recipe-description") as HTMLTextAreaElement).value).toBe("A shorter reel");
+    await fillInput("#recipe-name", "Very short reel");
+    await fill("#recipe-description", "The shortest reel");
+    await act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
+    expect(actions["generation.saveModification"]).toHaveBeenCalledWith({
+      instanceId: "p1", proposalRunId: "run-1", name: "Very short reel", description: "The shortest reel",
+      technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"],
+    });
+    expect(actions["validation.save"]).not.toHaveBeenCalled();
+    expect(document.body.querySelector("#recipe-technical")).toBeNull();
+  });
+
+  it("shows the refusal when the recipe changed since the generation started", async () => {
+    actions["generation.saveModification"]!.mockRejectedValue(new Error("The recipe changed since the generation started: start a new modification"));
     generations = [{ generationId: "run-1", runId: "run-1", state: "ready_to_review", proposal: PROPOSAL }];
     await rerender();
     await press("Load the proposal into the editor");
     await act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
-    expect(actions["validation.save"]).toHaveBeenCalledWith({
-      instanceId: "p1", recipeId: "rec-1", technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"],
-    });
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("The recipe changed since the generation started");
   });
 
   it("ignores a proposal that changes another recipe", async () => {

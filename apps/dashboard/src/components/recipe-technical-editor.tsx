@@ -6,6 +6,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
@@ -24,9 +25,12 @@ type Props = {
   initial: EditableVersion | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called with the new version number after successful local schema validation. */
-  onSaved: (version: number) => void;
+  /** Called after a successful save: the new version number, or null when a modification changed only the name or description. */
+  onSaved: (version: number | null) => void;
 };
+
+/** A Modify proposal loaded into the editor (ADR-104): saved on its Run, with an editable name and description. */
+type Modification = { proposalRunId: string; name: string; description: string };
 
 const lines = (text: string): string[] => text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
 
@@ -49,6 +53,8 @@ export function IssueList({ issues }: { issues: Issue[] }) {
 
 export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, missionType, initial, open, onOpenChange, onSaved }: Props) {
   const saveVersion = useAction(api.recipe_validation_node.saveVersion);
+  const saveModification = useAction(api.recipe_generation_node.saveModification);
+  const [modification, setModification] = React.useState<Modification | null>(null);
   const schema = useQuery(api.mcp_tool_schemas.effectiveInputSchema, open ? { instanceId, templateId, missionType } : "skip");
   // A recipe written before the Technical Recipe existed copies a Bundled Recipe's, to edit it here (#245).
   const legacy = initial !== undefined && initial.technicalRecipe === undefined;
@@ -71,11 +77,12 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
     setMessage(null);
     setIssues([]);
     setSource("");
+    setModification(null);
     // The editor reloads from the version only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const disabled = submitting || !schema || instructions.trim() === "";
+  const disabled = submitting || !schema || instructions.trim() === "" || modification?.name.trim() === "";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -101,13 +108,17 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
     }
     setSubmitting(true);
     try {
-      const result = await saveVersion({
-        instanceId,
-        recipeId: recipeId as Id<"productionRecipes">,
-        technicalRecipe: parsed as Record<string, unknown>,
-        instructions: instructions.trim(),
-        constraints: lines(constraints),
-      });
+      const content = { technicalRecipe: parsed as Record<string, unknown>, instructions: instructions.trim(), constraints: lines(constraints) };
+      // A loaded Modify proposal is saved on its Run: name, description and next version together, or nothing (ADR-104).
+      const result = modification
+        ? await saveModification({
+            instanceId,
+            proposalRunId: modification.proposalRunId as Id<"runs">,
+            name: modification.name.trim(),
+            description: modification.description.trim(),
+            ...content,
+          })
+        : await saveVersion({ instanceId, recipeId: recipeId as Id<"productionRecipes">, ...content });
       if (result.ok) {
         onSaved(result.version);
         onOpenChange(false);
@@ -177,7 +188,8 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
           <RecipeAiModification
             instanceId={instanceId}
             recipeId={recipeId}
-            onApply={(proposal) => {
+            onApply={(proposal, proposalRunId) => {
+              setModification({ proposalRunId, name: proposal.name, description: proposal.description });
               setTechnical(JSON.stringify(proposal.technicalRecipe ?? {}, null, 2));
               setInstructions(proposal.instructions);
               setConstraints(proposal.constraints.join("\n"));
@@ -185,6 +197,23 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
               setIssues([]);
             }}
           />
+          {modification ? (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="recipe-name">Name</Label>
+                <Input id="recipe-name" value={modification.name} onChange={(e) => setModification({ ...modification, name: e.target.value })} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="recipe-description">Description</Label>
+                <Textarea
+                  id="recipe-description"
+                  value={modification.description}
+                  rows={2}
+                  onChange={(e) => setModification({ ...modification, description: e.target.value })}
+                />
+              </div>
+            </>
+          ) : null}
           <div className="grid gap-2">
             <Label htmlFor="recipe-technical">Technical Recipe (JSON)</Label>
             <Textarea
