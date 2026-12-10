@@ -77,18 +77,33 @@ export async function getSource(ctx: Pick<QueryCtx, "db">, scope: Scope, args: R
   };
 }
 
+/**
+ * A recipe and one of its versions. During a Recipe Generation, its Starting Recipe is returned at the version pinned
+ * at the start (ADR-104), under `startingVersion`, even when a newer version was saved since; any other recipe at its
+ * latest version.
+ */
 export async function getProductionRecipe(ctx: QueryCtx, scope: Scope, args: Record<string, unknown>) {
   const id = typeof args.recipeId === "string" ? ctx.db.normalizeId("productionRecipes", args.recipeId) : null;
   const recipe = id ? await ctx.db.get(id) : null;
   if (!recipe || recipe.instanceId !== scope.instanceId) throw new Error("Production Recipe not found.");
-  const version = await latestVersion(ctx, recipe._id);
-  return {
+  const identity = {
     recipeId: recipe._id as string,
     name: recipe.name,
     description: recipe.description,
     templateId: recipe.templateId,
     missionType: recipe.missionType,
     ...originOf(recipe),
-    latestVersion: version ? { version: version.version, prompt: version.prompt, technicalRecipe: version.technicalRecipe, instructions: version.instructions, constraints: version.constraints, createdAt: version.createdAt } : null,
   };
+  const view = (version: Doc<"productionRecipeVersions">) => ({
+    version: version.version, prompt: version.prompt, technicalRecipe: version.technicalRecipe, instructions: version.instructions, constraints: version.constraints, createdAt: version.createdAt,
+  });
+  const run = await runningGenerationRun(ctx, scope.instanceId, scope.templateId);
+  const starting = run && "recipeGeneration" in run ? run.recipeGeneration?.startingRecipe : undefined;
+  if (starting && starting.recipeId === recipe._id) {
+    const pinned = await ctx.db.get(starting.versionId);
+    if (!pinned) throw new Error("The Starting Recipe's version was deleted: this generation cannot continue.");
+    return { ...identity, startingVersion: view(pinned) };
+  }
+  const version = await latestVersion(ctx, recipe._id);
+  return { ...identity, latestVersion: version ? view(version) : null };
 }

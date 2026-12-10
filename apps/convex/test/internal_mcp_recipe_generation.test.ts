@@ -7,6 +7,7 @@ import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registr
 import type { Id } from "../_generated/dataModel";
 import { api } from "../_generated/api";
 import { SOURCE_TEMPLATE_ID } from "../source_agent";
+import { insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-087 (ticket #190): the Internal MCP's Creative Family tools, locked to the running Recipe Generation.
 
@@ -69,7 +70,10 @@ async function seed(projectId: string, runKind: "standalone" | "mission" = "stan
     await insertInstance(ctx, { jobId: `job-${projectId}`, status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: new Date().toISOString(), openclawId: projectId, updatedAt: new Date().toISOString(), userId: "test|owner" });
     await ctx.db.insert("projectAgents", { instanceId: projectId, templateId: STRATEGIST, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
     const base = { ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, agentName: "a", sessionKey: `s-${projectId}`, status: "running" as const, createdAt: now, updatedAt: now };
-    if (runKind === "standalone") return await ctx.db.insert("runs", { ...base, recipeGeneration: { sourceIds: [], tryCount: 1 } });
+    if (runKind === "standalone") {
+      const startingRecipe = await insertStartingRecipe(ctx, projectId, { templateId: STRATEGIST, missionType: "make_image" });
+      return await ctx.db.insert("runs", { ...base, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe } });
+    }
     const missionId = await ctx.db.insert("missions", { ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, type: "report", payload: {}, status: "doing", createdAt: now, updatedAt: now });
     return await ctx.db.insert("runs", { ...base, missionId });
   });
@@ -77,7 +81,12 @@ async function seed(projectId: string, runKind: "standalone" | "mission" = "stan
 }
 
 /** Gives these Sources to the running generation, as `generateRecipe` pins them when it starts. */
-const give = (runId: Id<"runs">, sourceIds: Id<"sources">[]) => t.run((ctx) => ctx.db.patch(runId, { recipeGeneration: { sourceIds, tryCount: 1 } }));
+const give = (runId: Id<"runs">, sourceIds: Id<"sources">[]) =>
+  t.run(async (ctx) => {
+    const run = (await ctx.db.get(runId))!;
+    if (!("recipeGeneration" in run) || !run.recipeGeneration) throw new Error("not a generation");
+    await ctx.db.patch(runId, { recipeGeneration: { ...run.recipeGeneration, sourceIds } });
+  });
 
 async function raw(token: string, name: string, args: unknown = {}) {
   return t.fetch("/internal-mcp", {
@@ -338,5 +347,15 @@ describe("native input schema for Recipe Generation", () => {
       return id;
     });
     expect((await call(token, "get_production_recipe", { recipeId })).latestVersion).toMatchObject({ technicalRecipe: { scenes: [] }, instructions: "Be calm" });
+  });
+
+  it("returns the Starting Recipe of the running generation at its pinned version, even after a newer version was saved (ADR-104)", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    const run = await t.run((ctx) => ctx.db.get(runId));
+    const { recipeId } = (run as { recipeGeneration: { startingRecipe: { recipeId: Id<"productionRecipes"> } } }).recipeGeneration.startingRecipe;
+    await t.run((ctx) => ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT_A, recipeId, version: 2, instructions: "Newer", constraints: [], createdAt: 2 }));
+    const out = await call(token, "get_production_recipe", { recipeId });
+    expect(out).toMatchObject({ recipeId, startingVersion: { version: 1, instructions: "Keep it calm." } });
+    expect(out).not.toHaveProperty("latestVersion");
   });
 });

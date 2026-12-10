@@ -285,6 +285,19 @@ const runSharedFields = {
  * a JSON Pointer, before any function stores it (findUnstorableKey in agent-templates). The tool schemas, which
  * legitimately hold `$ref` / `$defs`, are stored as JSON text instead (mcpToolSchemas).
  */
+/**
+ * The Starting Recipe of a Recipe Generation (ADR-104): the recipe, the id and number of its latest version at the
+ * start, the use, and for a Modify its name and description at the start.
+ */
+export const startingRecipePinV = v.object({
+  recipeId: v.id("productionRecipes"),
+  versionId: v.id("productionRecipeVersions"),
+  version: v.number(),
+  use: v.union(v.literal("adapt"), v.literal("modify")),
+  name: v.optional(v.string()),
+  description: v.optional(v.string()),
+});
+
 export const technicalRecipeV = v.record(v.string(), v.any());
 
 /** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
@@ -617,8 +630,8 @@ export default defineSchema({
           idea: v.optional(v.string()),
           sourceIds: v.optional(v.array(v.id("sources"))),
           instructions: v.optional(v.string()),
-          // ADR-092: set when the owner asks to change an existing recipe; `idea` is then the change request.
-          baseRecipeId: v.optional(v.id("productionRecipes")),
+          // ADR-104: the Starting Recipe at the version the generation starts from, carried unchanged by the retries.
+          startingRecipe: startingRecipePinV,
           // 1 for the first try, +1 per retry after a refused result.
           tryCount: v.number(),
           // The first Run of the generation (itself for the first try): links the tries as one operation.

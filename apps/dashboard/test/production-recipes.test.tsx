@@ -262,12 +262,12 @@ describe("Production Recipes UI", () => {
     });
   });
 
-  it("shows a Bundled Recipe read-only: no Edit, Delete or Mission type change, but Duplicate", async () => {
+  it("shows a Bundled Recipe read-only: no Edit, Delete or Mission type change, but Duplicate and Adapt with AI", async () => {
     mutations["recipes.duplicate"]!.mockResolvedValue({ recipeId: "rec-copy" });
     recipe = { ...RECIPE, origin: "bundled" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(buttons).toContain("Duplicate");
+    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Adapt with AI"]));
     expect(buttons).not.toContain("Edit");
     expect(buttons).not.toContain("Delete");
     expect(container.querySelector('select[data-slot="native-select"]')).toBeNull();
@@ -282,7 +282,7 @@ describe("Production Recipes UI", () => {
     recipe = { ...RECIPE, origin: "custom" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Edit", "Delete"]));
+    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Adapt with AI", "Edit", "Delete"]));
     expect(container.querySelector('select[data-slot="native-select"]')).not.toBeNull();
     expect(container.textContent).toContain("Custom");
   });

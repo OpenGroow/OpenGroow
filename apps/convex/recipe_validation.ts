@@ -175,17 +175,6 @@ export const invalidateRecipesPage = internalMutation({
   },
 });
 
-/** The Project of a Recipe Generation Run and whether a Mission type is produced through an MCP (to validate a proposal). */
-export const generationTarget = internalQuery({
-  args: { runId: v.id("runs"), templateId: v.string(), missionType: v.string() },
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.runId);
-    if (!run || !("recipeGeneration" in run)) return null;
-    const template = await getTemplateRegistry(ctx).resolve(run.instanceId, args.templateId);
-    return { instanceId: run.instanceId, production: template ? productionOf(template.manifest, args.missionType) !== undefined : false };
-  },
-});
-
 /**
  * Creates a Recipe from a Recipe Proposal with a locally validated Technical Recipe: the recipe, its version 1
  * and the accepted record in one transaction, and the proposal's Run is tied to it, at most once.
@@ -208,7 +197,7 @@ export const insertValidatedRecipe = internalMutation({
     const name = args.name.trim().replace(/\s+/g, " ");
     if (name === "") throw new Error("A Production Recipe needs a name");
     await requireValidTarget(ctx, args.instanceId, args.templateId, args.missionType);
-    const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId);
+    const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId, args);
     const recipeId = await ctx.db.insert("productionRecipes", {
       instanceId: args.instanceId, templateId: args.templateId, missionType: args.missionType, name, description: args.description.trim(),
     });

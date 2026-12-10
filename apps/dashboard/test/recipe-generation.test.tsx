@@ -14,9 +14,14 @@ const generate = vi.fn();
 let generations: unknown;
 const SOURCES = Array.from({ length: 30 }, (_, i) => ({ _id: `src-${i}`, label: `Source ${i}`, status: "ready", origin: "https://example.com/p", marketing: { summary: `Summary ${i}` } }));
 const FAMILIES = [{ _id: "fam-1", name: "Reaction", status: "active", sourceCount: 12, sourceCountCapped: false }];
+const RECIPES = [
+  { _id: "rec-1", name: "Letter video", origin: "bundled", latestVersion: 1 },
+  { _id: "rec-2", name: "My postcard", origin: "custom", latestVersion: 3 },
+  { _id: "rec-3", name: "Empty draft", origin: "custom", latestVersion: 0 },
+];
 
 vi.mock("convex/react", () => ({
-  useQuery: (key: string) => (key === "views.list" ? generations : key === "families.list" ? FAMILIES : undefined),
+  useQuery: (key: string) => (key === "views.list" ? generations : key === "families.list" ? FAMILIES : key === "recipes.list" ? RECIPES : undefined),
   usePaginatedQuery: () => ({ results: [...SOURCES, { ...SOURCES[0], _id: "src-x", status: "processing" }], status: "Exhausted", loadMore: () => undefined }),
   useMutation: () => generate,
 }));
@@ -26,6 +31,7 @@ vi.mock("@convex/_generated/api", () => ({
     recipe_generation_views: { listGenerations: "views.list" },
     creative_families: { list: "families.list" },
     sources: { listByInstance: "sources.list" },
+    production_recipes: { list: "recipes.list" },
   },
 }));
 
@@ -56,21 +62,44 @@ describe("Generate Recipe", () => {
   };
   const openTab = async (name: string) => await act(async () => (Array.from(document.body.querySelectorAll('[role="tab"]')).find((t) => t.textContent === name) as HTMLElement).click());
   const tick = async (label: string) => await act(async () => (document.body.querySelector(`[aria-label="${label}"]`) as HTMLElement).click());
+  const pick = async (recipeId: string) => {
+    const select = document.body.querySelector('select#generation-starting-recipe') as HTMLSelectElement;
+    await act(async () => {
+      select.value = recipeId;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  };
+
+  it("asks for the Starting Recipe first, among the recipes that have a version, Bundled or Custom", async () => {
+    await type("#generation-idea", "A calm reaction");
+    expect(submitButton().disabled).toBe(true);
+    expect(document.body.textContent).toContain("Pick the recipe to adapt");
+    const options = Array.from(document.body.querySelectorAll('select#generation-starting-recipe option')).map((o) => o.textContent);
+    expect(options).toEqual(expect.arrayContaining(["Letter video (Bundled)", "My postcard"]));
+    expect(options.join()).not.toContain("Empty draft");
+    await pick("rec-2");
+    expect(submitButton().disabled).toBe(false);
+    await act(async () => submitButton().click());
+    expect(generate).toHaveBeenCalledWith({ instanceId: "p1", adaptFromRecipeId: "rec-2", idea: "A calm reaction" });
+  });
 
   it("needs an idea or a Source, and offers no Source that is not ready", async () => {
+    await pick("rec-1");
     expect(submitButton().disabled).toBe(true);
     expect(document.body.textContent).toContain("Write an idea or select at least one source");
     await openTab("Sources");
     expect(document.body.querySelector('[aria-label="Source Summary 0"]')).not.toBeNull();
     expect(document.body.querySelectorAll('[aria-label^="Source "]')).toHaveLength(30);
     await type("#generation-idea", "A calm reaction");
+    await pick("rec-1");
     expect(submitButton().disabled).toBe(false);
   });
 
   it("starts a generation from an idea alone, with no Creative Family and no Source", async () => {
+    await pick("rec-1");
     await type("#generation-idea", " A calm reaction ");
     await act(async () => submitButton().click());
-    expect(generate).toHaveBeenCalledWith({ instanceId: "p1", idea: "A calm reaction" });
+    expect(generate).toHaveBeenCalledWith({ instanceId: "p1", adaptFromRecipeId: "rec-1", idea: "A calm reaction" });
   });
 
   it("sends the selected Sources and, as a shortcut, the selected Creative Families", async () => {
@@ -78,8 +107,9 @@ describe("Generate Recipe", () => {
     await openTab("Sources");
     await tick("Source Summary 2");
     expect(document.body.textContent).toContain("2 selected");
+    await pick("rec-1");
     await act(async () => submitButton().click());
-    expect(generate).toHaveBeenCalledWith({ instanceId: "p1", sourceIds: ["src-2"], familyIds: ["fam-1"] });
+    expect(generate).toHaveBeenCalledWith({ instanceId: "p1", adaptFromRecipeId: "rec-1", sourceIds: ["src-2"], familyIds: ["fam-1"] });
   });
 
   it("shows the Creative Families first, with their Source count, and searches them", async () => {
@@ -105,6 +135,7 @@ describe("Generate Recipe", () => {
     ["agent_busy", /Recipe Agent is busy/],
   ])("shows a distinct refusal for %s", async (code, text) => {
     generate.mockRejectedValue(new ConvexError({ code, message: "server text" }));
+    await pick("rec-1");
     await type("#generation-idea", "A calm reaction");
     await act(async () => submitButton().click());
     expect(document.body.querySelector('[role="alert"]')?.textContent).toMatch(text);
@@ -115,6 +146,38 @@ describe("Generate Recipe", () => {
     for (let i = 0; i < 26; i++) await tick(`Source Summary ${i}`);
     expect(document.body.textContent).toContain("26 Sources are selected, a generation reads at most 25");
     expect(submitButton().disabled).toBe(true);
+  });
+});
+
+describe("Adapt with AI from a recipe page", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeEach(async () => {
+    generate.mockReset().mockResolvedValue({ runId: "run-1" });
+    generations = { generations: [], inFlight: false };
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root.render(<GenerateRecipeButton instanceId="p1" label="Adapt with AI" startingRecipe={{ id: "rec-1", name: "Letter video" }} />));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("opens the generation with the Starting Recipe fixed, and adapts it", async () => {
+    const open = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Adapt with AI")) as HTMLButtonElement;
+    await act(async () => open.click());
+    expect(document.body.querySelector('select#generation-starting-recipe')).toBeNull();
+    expect(document.body.textContent).toContain("Letter video");
+    const idea = document.body.querySelector("#generation-idea") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(idea, "A postcard");
+      idea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(document.body.querySelectorAll("button")).find((b) => b.getAttribute("type") === "submit") as HTMLButtonElement;
+    await act(async () => submit.click());
+    expect(generate).toHaveBeenCalledWith({ instanceId: "p1", adaptFromRecipeId: "rec-1", idea: "A postcard" });
   });
 });
 

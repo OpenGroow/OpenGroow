@@ -216,7 +216,7 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
     run: (ctx, scope, args) => getSource(ctx, scope, args),
   },
   get_production_recipe: {
-    description: "One Production Recipe of the Project with its target (Template and Mission type) and its latest version (technicalRecipe, the complete technical configuration, absent on a recipe written before ADR-092; instructions; constraints; prompt on an old version).",
+    description: "One Production Recipe of the Project with its target (Template and Mission type) and its latest version, or for the Starting Recipe of a running Recipe Generation the version the generation started from as startingVersion (technicalRecipe, the complete technical configuration, absent on a recipe written before ADR-092; instructions; constraints; prompt on an old version).",
     inputSchema: { type: "object", properties: { recipeId: { type: "string", description: "The Production Recipe id." } }, required: ["recipeId"], additionalProperties: false },
     run: (ctx, scope, args) => getProductionRecipe(ctx, scope, args),
   },

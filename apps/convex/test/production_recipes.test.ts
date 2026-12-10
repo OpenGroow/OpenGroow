@@ -5,6 +5,7 @@ import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, inMemoryRegistry, installTemplateRegistry } from "./helpers/template_registry.helpers";
 import { setTemplateRegistryForTests } from "../template_registry";
+import { insertStartingRecipe, startingPinOf } from "./helpers/starting_recipe.helpers";
 
 let restoreRegistry: () => void;
 
@@ -92,10 +93,10 @@ describe("production_recipes", () => {
 
   it("keeps the proposal that created a deleted recipe marked as created, so it cannot create another", async () => {
     const { t, owner, recipeId } = await setup();
-    const runId = await t.run((ctx) =>
+    const runId = await t.run(async (ctx) =>
       ctx.db.insert("runs", {
         ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/video", agentName: "strategy", sessionKey: "s", status: "completed",
-        createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1 }, recipeProposal: { proposal: {} }, recipeId,
+        createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe: await startingPinOf(ctx, recipeId) }, recipeProposal: { proposal: {} }, recipeId,
       } as never),
     );
     await owner.mutation(api.production_recipes.remove, { instanceId: INSTANCE_ID, recipeId });
@@ -111,7 +112,7 @@ describe("production_recipes", () => {
       const ctx = await setup();
       const { t, recipeId } = ctx;
       const ids = await t.run(async (db) => {
-        const runId = await db.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/strategy", agentName: "strategy", sessionKey: "p", status: "completed", createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1 } } as never);
+        const runId = await db.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/strategy", agentName: "strategy", sessionKey: "p", status: "completed", createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe: await startingPinOf(db, recipeId) } } as never);
         const plan = (status: "draft" | "approved") => db.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, periodStart: day(-10), periodEnd: day(10), rationale: "r", status, createdAt: 1 });
         const draft = await plan("draft");
         const approved = await plan("approved");
@@ -312,12 +313,16 @@ describe("production_recipes", () => {
 });
 
 describe("production_recipes.create from a Recipe Proposal (ADR-087)", () => {
-  const proposal = { proposal: { recipe: { name: "Generated" }, sourceIds: [], rationale: "r" } };
+  const proposal = { proposal: { name: "Generated", ...TARGET, sourceIds: [], rationale: "r" } };
+
+  // The Starting Recipe of the generation is not counted.
+  const createdRecipes = (t: ReturnType<typeof convexTest>) => t.run((ctx) => ctx.db.query("productionRecipes").collect().then((rows) => rows.filter((r) => r.name !== "Starting recipe")));
 
   async function withProposal() {
     const t = convexTest(schema, modules);
     await seed(t);
     const owner = t.withIdentity(OWNER);
+    const startingRecipe = await t.run((ctx) => insertStartingRecipe(ctx, INSTANCE_ID, TARGET));
     const insertRun = (fields: Record<string, unknown>) =>
       t.run((ctx) => {
         const now = Date.now();
@@ -330,7 +335,7 @@ describe("production_recipes.create from a Recipe Proposal (ADR-087)", () => {
           status: "completed",
           createdAt: now,
           updatedAt: now,
-          recipeGeneration: { sourceIds: [], tryCount: 1 },
+          recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe },
           recipeProposal: proposal,
           ...fields,
         } as never);
@@ -354,14 +359,14 @@ describe("production_recipes.create from a Recipe Proposal (ADR-087)", () => {
     const { t, owner, args } = await withProposal();
     await owner.mutation(api.production_recipes.create, args() as never);
     await expect(owner.mutation(api.production_recipes.create, args() as never)).rejects.toThrow(/already/);
-    expect(await t.run((ctx) => ctx.db.query("productionRecipes").collect())).toHaveLength(1);
+    expect(await createdRecipes(t)).toHaveLength(1);
   });
 
   it("refuses a proposal Run of another Project", async () => {
     const { t, owner, insertRun, args } = await withProposal();
     const other = await insertRun({ instanceId: OTHER_INSTANCE_ID });
     await expect(owner.mutation(api.production_recipes.create, args(other) as never)).rejects.toThrow(/proposal/i);
-    expect(await t.run((ctx) => ctx.db.query("productionRecipes").collect())).toHaveLength(0);
+    expect(await createdRecipes(t)).toHaveLength(0);
   });
 
   it("refuses a Run that holds no proposal", async () => {
@@ -376,7 +381,7 @@ describe("production_recipes.create from a Recipe Proposal (ADR-087)", () => {
     const { t, owner, runId, args } = await withProposal();
     const bad = { ...args(runId), templateId: "@example/operational-only" };
     await expect(owner.mutation(api.production_recipes.create, bad as never)).rejects.toThrow();
-    expect(await t.run((ctx) => ctx.db.query("productionRecipes").collect())).toHaveLength(0);
+    expect(await createdRecipes(t)).toHaveLength(0);
     const run = await t.run((ctx) => ctx.db.get(runId));
     expect(run && "recipeId" in run ? run.recipeId : undefined).toBeUndefined();
   });

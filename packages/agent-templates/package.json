@@ -32,6 +32,7 @@
     "./technical-recipe-keys": "./src/technical-recipe-keys.ts",
     "./recipe-markers": "./src/recipe-markers.ts",
     "./json-pointer": "./src/json-pointer.ts",
+    "./recipe-changes": "./src/recipe-changes.ts",
     "./mission-payload": "./src/mission-payload.ts"
   },
   "dependencies": {

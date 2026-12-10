@@ -6,8 +6,10 @@ import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
 import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
-// ADR-087 (ticket #192): generateRecipe, the per-Agent exclusion and the validated result of a Recipe Generation.
+// ADR-087 (ticket #192), ADR-104: generateRecipe, the per-Agent exclusion and the validated result of a Recipe Generation.
+// Every generation here adapts a Custom Recipe of the Mission type `make_post`, which takes no Technical Recipe.
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -57,6 +59,7 @@ type T = ReturnType<typeof convexTest>;
 let t: T;
 let restoreRegistry: () => void;
 let familyId: Id<"creativeFamilies">;
+let startingId: Id<"productionRecipes">;
 
 const owner = () => t.withIdentity(OWNER);
 
@@ -74,6 +77,7 @@ async function setup(recipeTools?: string[]) {
   await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", workspaceKey: "ws-strategist", openclawAgentName: "strategist" });
   await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE, status: "active", workspaceKey: "ws", openclawAgentName: "recipe" });
   familyId = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" }));
+  startingId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: TEMPLATE, missionType: "make_post" }));
 }
 
 beforeEach(async () => {
@@ -95,10 +99,11 @@ const addSource = (o: { family?: Id<"creativeFamilies">; status?: string; exclud
     } as never),
   );
 
-/** Starts a generation. With no argument it reads the Sources it is given through `sources` (default: none, so an idea is needed). */
+/** Starts an adaptation of the Starting Recipe. With no argument it reads the Sources it is given through `sources` (default: none, so an idea is needed). */
 const generate = (args: { idea?: string; instructions?: string; sources?: Id<"sources">[]; families?: Id<"creativeFamilies">[]; as?: ReturnType<typeof owner> } = {}) =>
   (args.as ?? owner()).mutation(api.recipe_generation.generateRecipe, {
     instanceId: INSTANCE,
+    adaptFromRecipeId: startingId,
     ...(args.idea !== undefined ? { idea: args.idea } : {}),
     ...(args.sources ? { sourceIds: args.sources } : {}),
     ...(args.families ? { familyIds: args.families } : {}),
@@ -106,7 +111,8 @@ const generate = (args: { idea?: string; instructions?: string; sources?: Id<"so
   });
 const runs = () => t.run((ctx) => ctx.db.query("runs").collect());
 const getRun = (id: Id<"runs">) => t.run((ctx) => ctx.db.get(id));
-const recipes = () => t.run((ctx) => ctx.db.query("productionRecipes").collect());
+/** The recipes created from a proposal: the Starting Recipe is not one of them. */
+const recipes = () => t.run((ctx) => ctx.db.query("productionRecipes").collect().then((rows) => rows.filter((r) => r._id !== startingId)));
 const running = (runId: Id<"runs">) => t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
 const complete = (runId: Id<"runs">, envelope: unknown) => t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, recipeProposalEnvelope: envelope });
 const fail = (runId: Id<"runs">, message = "boom", retryWithFeedback = false) => t.mutation(internal.runs.markFailed, { runId, code: "file_invalid", message, retryWithFeedback });
@@ -119,7 +125,7 @@ async function started() {
   return { runId, sourceId };
 }
 const proposal = (sourceIds: string[], overrides: Record<string, unknown> = {}) => ({
-  kind: "proposal", name: "Example recipe", description: "d", templateId: TEMPLATE, missionType: "make_post",
+  kind: "proposal", name: "Example recipe", description: "d",
   instructions: "Do the thing", constraints: ["short"], sourceIds, rationale: "because", ...overrides,
 });
 
@@ -280,7 +286,10 @@ describe("the result of a generation", () => {
     const run = await getRun(runId);
     expect(run).toMatchObject({ status: "completed" });
     expect(run && "recipeProposal" in run ? run.recipeProposal : undefined).toEqual({
-      proposal: { name: "Example recipe", description: "d", templateId: TEMPLATE, missionType: "make_post", instructions: "Do the thing", constraints: ["short"], sourceIds: [sourceId], rationale: "because" },
+      proposal: {
+        name: "Example recipe", description: "d", templateId: TEMPLATE, missionType: "make_post", instructions: "Do the thing", constraints: ["short"], sourceIds: [sourceId], rationale: "because",
+        startingRecipe: { recipeId: startingId, versionId: expect.anything(), version: 1, use: "adapt" },
+      },
     });
     expect(await recipes()).toEqual([]);
   });
@@ -305,9 +314,7 @@ describe("the result of a generation", () => {
   });
 
   describe.each([
-    ["an unknown Mission type", (s: string) => proposal([s], { missionType: "nothing" }), /does not exist/],
-    ["an operational Mission type", (s: string) => proposal([s], { missionType: "plain_note" }), /not creative/],
-    ["an uninstalled Template", (s: string) => proposal([s], { templateId: "not-installed" }), /not installed/],
+    ["a Technical Recipe change on a Mission type that takes none", (s: string) => proposal([s], { technicalRecipeChanges: { "/x": 1 } }), /takes no Technical Recipe/],
     ["a malformed result", () => ({ kind: "proposal", name: "x" }), /description/],
     ["an unknown kind", () => ({ kind: "other" }), /kind must be/],
     ["an unknown no-opportunity reason", () => ({ kind: "no_opportunity", reason: "bored" }), /reason/],
@@ -378,7 +385,7 @@ describe("retries", () => {
     let current = first;
     for (let attempt = 1; attempt <= 3; attempt++) {
       await running(current);
-      await complete(current, proposal([sourceId], { missionType: "nothing" }));
+      await complete(current, proposal([sourceId], { technicalRecipeChanges: { "/x": 1 } }));
       const all = await runs();
       expect(all).toHaveLength(Math.min(attempt + 1, 3));
       // The Agent is never free in between: another start is refused at every step.
@@ -390,7 +397,7 @@ describe("retries", () => {
       }
     }
     const final = await getRun(current);
-    expect(final).toMatchObject({ status: "failed", errorMessage: expect.stringMatching(/invalid_result: .*does not exist/) });
+    expect(final).toMatchObject({ status: "failed", errorMessage: expect.stringMatching(/invalid_result: .*takes no Technical Recipe/) });
     expect((await runs()).filter((r) => r.status === "pending")).toEqual([]);
     expect(await recipes()).toEqual([]);
     await expect(generate({ idea: "An idea" })).resolves.toBeDefined();
@@ -400,7 +407,7 @@ describe("retries", () => {
     const sourceId = await addSource();
     const { runId: first } = await generate({ sources: [sourceId] });
     await running(first);
-    await complete(first, proposal([sourceId], { missionType: "nothing" }));
+    await complete(first, proposal([sourceId], { technicalRecipeChanges: { "/x": 1 } }));
     const second = (await runs()).find((r) => r.status === "pending")!;
     expect(await getRun(first)).toMatchObject({ recipeGeneration: { generationId: first } });
     expect(second.recipeGeneration).toMatchObject({ generationId: first, tryCount: 2 });
@@ -449,7 +456,7 @@ describe("workspace files", () => {
     const sourceId = await addSource();
     const { runId: first } = await generate({ sources: [sourceId] });
     await running(first);
-    await complete(first, proposal([sourceId], { missionType: "nothing" }));
+    await complete(first, proposal([sourceId], { technicalRecipeChanges: { "/x": 1 } }));
     expect(await deletes()).toEqual([]);
     const second = (await runs()).find((r) => r.status === "pending")!._id;
     await running(second);

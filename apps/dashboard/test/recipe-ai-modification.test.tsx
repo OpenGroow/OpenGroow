@@ -43,7 +43,7 @@ vi.mock("@convex/_generated/api", () => ({
   },
 }));
 
-const PROPOSAL = { technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", baseRecipeId: "rec-1" };
+const PROPOSAL = { technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", startingRecipe: { recipeId: "rec-1", use: "modify" } };
 
 describe("Modify with AI in the Recipe Editor", () => {
   let container: HTMLDivElement;
@@ -82,7 +82,7 @@ describe("Modify with AI in the Recipe Editor", () => {
   it("starts a generation from the change request, based on this recipe", async () => {
     await fill("#recipe-ai-request", "  Make the scenes shorter ");
     await press("Propose a change");
-    expect(mutations["generation.start"]).toHaveBeenCalledWith({ instanceId: "p1", idea: "Make the scenes shorter", baseRecipeId: "rec-1" });
+    expect(mutations["generation.start"]).toHaveBeenCalledWith({ instanceId: "p1", idea: "Make the scenes shorter", modifyRecipeId: "rec-1" });
   });
 
   it("asks for a change request before it can start", async () => {
@@ -117,7 +117,7 @@ describe("Modify with AI in the Recipe Editor", () => {
   });
 
   it("ignores a proposal that changes another recipe", async () => {
-    generations = [{ generationId: "run-2", runId: "run-2", state: "ready_to_review", proposal: { ...PROPOSAL, baseRecipeId: "rec-9" } }];
+    generations = [{ generationId: "run-2", runId: "run-2", state: "ready_to_review", proposal: { ...PROPOSAL, startingRecipe: { recipeId: "rec-9", use: "modify" } } }];
     await rerender();
     expect(document.body.textContent).not.toContain("A proposal is ready");
   });

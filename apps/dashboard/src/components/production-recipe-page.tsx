@@ -16,6 +16,7 @@ import { RecipeCover, RecipeOriginBadge } from "@/src/components/recipe-list";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
 import { isReadOnlyRecipe, type RecipeOrigin } from "@/src/lib/recipe-origin";
+import { GenerateRecipeButton } from "@/src/components/recipe-generation";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { recipeDeletionMessage, recipeTargetLabel, type RecipeTarget, type RecipeVersionContent } from "@/src/lib/production-recipe-form";
 
@@ -147,6 +148,10 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
                 <Copy className="size-4" />
                 Duplicate
               </Button>
+              {recipe.latest ? (
+                // ADR-104: a Bundled or a Custom Recipe is adapted into a new, independent Custom Recipe.
+                <GenerateRecipeButton instanceId={instanceId} label="Adapt with AI" variant="outline" startingRecipe={{ id: recipe._id, name: recipe.name }} />
+              ) : null}
               {recipe.latest && !bundled ? (
                 <Button type="button" variant="outline" onClick={() => setEditing(true)}>
                   <Pencil className="size-4" />

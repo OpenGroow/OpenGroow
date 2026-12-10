@@ -62,7 +62,11 @@ export const listGenerations = query({
       const derived = deriveGeneration(last);
       // The Recipe it created was deleted since: the generation is over and cannot be reviewed again.
       const recipeDeleted = derived.state === "created" && "recipeId" in last && last.recipeId !== undefined && (await ctx.db.get(last.recipeId)) === null;
+      // ADR-104: the recipe it adapts or modifies, named while it exists.
+      const pin = first.recipeGeneration.startingRecipe;
+      const starting = await ctx.db.get(pin.recipeId);
       generations.push({
+        startingRecipe: { recipeId: pin.recipeId, use: pin.use, version: pin.version, ...(starting ? { name: starting.name } : {}) },
         generationId: first._id,
         // The Run to review and create from (ticket #195: `productionRecipes.create` takes it as `proposalRunId`).
         runId: last._id,

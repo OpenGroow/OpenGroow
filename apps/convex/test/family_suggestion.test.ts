@@ -4,6 +4,7 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
+import { insertCustomRecipe, insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
 import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
 import { SOURCE_TEMPLATE_ID } from "../source_agent";
@@ -58,6 +59,12 @@ let restoreRegistry: () => void;
 let familyId: Id<"creativeFamilies">;
 
 const owner = () => t.withIdentity(OWNER);
+
+/** Starts a Recipe Generation adapting a Custom Recipe (ADR-104). */
+async function adaptARecipe() {
+  const adaptFromRecipeId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: TEMPLATE, missionType: "make_post" }));
+  return await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea", adaptFromRecipeId });
+}
 
 async function setup(templates = [sourceAgent(), agentTemplate(TEMPLATE, NEEDED_TOOLS), recipeAgentTemplate()]) {
   restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], templates);
@@ -259,7 +266,7 @@ describe("the per-Agent lock", () => {
 
   it("starts a Family Suggestion while the Recipe Agent runs a Recipe Generation", async () => {
     await addSource();
-    await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" });
+    await adaptARecipe();
     const { runId } = await suggest();
     expect(await getRun(runId)).toMatchObject({ templateId: SOURCE, status: "pending" });
   });
@@ -267,7 +274,7 @@ describe("the per-Agent lock", () => {
   it("a Family Suggestion in flight does not block a Recipe Generation", async () => {
     await addSource();
     await suggest();
-    const { runId } = await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" });
+    const { runId } = await adaptARecipe();
     expect(await getRun(runId)).toMatchObject({ templateId: RECIPE_TEMPLATE_ID, status: "pending" });
   });
 
@@ -583,7 +590,7 @@ describe("the Instance's latest completed Family Suggestion", () => {
 
   it("ignores another Instance's suggestions and Recipe Generations", async () => {
     await t.run((ctx) => ctx.db.insert("runs", { ownerId: STRANGER.subject, instanceId: OTHER_INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", completedAt: NOW, createdAt: NOW, updatedAt: NOW, familySuggestion: { sourceIds: [], tryCount: 1 } }));
-    await t.run((ctx) => ctx.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", completedAt: NOW, createdAt: NOW, updatedAt: NOW, recipeGeneration: { sourceIds: [], tryCount: 1 } }));
+    await t.run(async (ctx) => ctx.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", completedAt: NOW, createdAt: NOW, updatedAt: NOW, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe: await insertStartingRecipe(ctx, INSTANCE, { templateId: TEMPLATE }) } }));
     expect(await latest()).toBeNull();
   });
 });
@@ -625,7 +632,7 @@ describe("run.md", () => {
   });
 
   it("is only built for a Family Suggestion Run", async () => {
-    const { runId } = await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" });
+    const { runId } = await adaptARecipe();
     expect(await t.query(internal.family_suggestion.loadDispatchInputs, { runId })).toBeNull();
     expect(await t.query(internal.family_suggestion.isFamilySuggestionRun, { runId })).toBe(false);
   });
