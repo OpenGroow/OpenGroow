@@ -402,6 +402,12 @@ async function refreshFromRegistry(
     // keeps production Runs refused; the rest of the refresh is not blocked.
     const isolation = await resyncMcpIsolation(ctx, instanceId, templateId, template);
 
+    // A Template update may add the Internal MCP (ADR-080) to an Agent activated without it: give the Agent its token
+    // and merge the servers, as activation does.
+    const config = agent.config?.apiKey ? agent.config : withInternalMcpToken(template, instanceId, templateId, agent.config);
+    const mcpServerKeys =
+      config === agent.config ? undefined : await mergeRuntimeMcpServers(ctx, instanceId, template, resolveMcpServers(template).servers, config);
+
     let knownWorkspaceAbsolutePath: string | undefined;
     if (options.ensureWorkspace) {
       const created = await sendAndAwait(ctx, instanceId, RUNTIME_WORKSPACE_CREATE, {
@@ -423,7 +429,7 @@ async function refreshFromRegistry(
       // absolute path as a side effect of an earlier step.
       knownWorkspaceAbsolutePath,
       template,
-      agentConfig: agent.config,
+      agentConfig: config,
       hiddenMissionTypes: agent.hiddenMissionTypes,
       existingSkills: agent.skills ?? [],
       // Container restarts re-seed OpenClaw's default files from
@@ -445,6 +451,7 @@ async function refreshFromRegistry(
       // Registered (under the derived slug) just above, with the workspace
       // untouched: only now does the Agent switch over to the new id.
       openclawAgentName: openClawAgentSlug(templateId),
+      ...(mcpServerKeys ? { mcpServerKeys, config } : {}),
     });
 
     if (!isolation.ok) return { status: "error", errorMessage: isolation.errorMessage };
