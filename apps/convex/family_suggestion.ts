@@ -7,6 +7,7 @@ import { ownerIdFor } from "./instance_ownership.js";
 import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
 import { FAMILY_LIST_CAP, isActiveFamily } from "./creative_families.js";
 import { buildFamilySuggestionRunFile } from "./family_suggestion_run_file.js";
+import { parseClassificationProposal, type ProposalOutcome } from "./classification_proposal.js";
 import { eligibleAgent } from "./recipe_generation.js";
 import type { RunResult } from "./run_result.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
@@ -163,17 +164,12 @@ export async function failFamilySuggestionRun(ctx: MutationCtx, run: Doc<"runs">
 }
 
 /**
- * Validates the result file of a Family Suggestion Run (ticket #388 plugs the Classification Proposal rules in here).
- * Returns the proposal to store, or the reasons it is refused.
+ * Validates the result file of a Family Suggestion Run against its pinned batch and the Instance's active families
+ * (read now, so a family archived since the start is refused). Returns the proposal to store, or the reasons it is refused.
  */
-export async function validateClassificationResult(
-  _ctx: MutationCtx,
-  _run: SuggestionRun,
-  envelope: unknown,
-): Promise<{ ok: true; proposal: unknown } | { ok: false; errors: string[] }> {
-  if (envelope === undefined) return { ok: false, errors: ["The Run returned no Family Suggestion result."] };
-  if (typeof envelope !== "object" || envelope === null || Array.isArray(envelope)) return { ok: false, errors: ["The result must be one JSON object."] };
-  return { ok: true, proposal: envelope };
+export async function validateClassificationResult(ctx: MutationCtx, run: SuggestionRun, envelope: unknown): Promise<ProposalOutcome> {
+  const families = await ctx.db.query("creativeFamilies").withIndex("by_instance", (q) => q.eq("instanceId", run.instanceId)).take(FAMILY_LIST_CAP);
+  return parseClassificationProposal(envelope, { batch: run.familySuggestion.sourceIds, activeFamilies: families.filter(isActiveFamily) });
 }
 
 /**

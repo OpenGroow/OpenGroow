@@ -22,6 +22,7 @@ import {
   scheduleUnitV,
 } from "./validators.js";
 import { artifactV, runResultV } from "./run_result.js";
+import { classificationProposalV } from "./classification_proposal.js";
 import { indexingOutcomeV } from "./indexing.js";
 import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import { sourceMarketingV, sourceStatusV } from "./source_schema.js";
@@ -645,8 +646,8 @@ export default defineSchema({
           // What made the previous result invalid, handed to the next try.
           feedback: v.optional(v.string()),
         }),
-        // The validated Classification Proposal, shown for review; its shape belongs to Family Suggestion.
-        classificationProposal: v.optional(v.any()),
+        // The validated Classification Proposal, shown for review (classification_proposal.ts).
+        classificationProposal: v.optional(classificationProposalV),
         // Set once the proposal is consumed (applied or marked as reviewed).
         reviewedAt: v.optional(v.number()),
         missionId: v.optional(v.null()),
