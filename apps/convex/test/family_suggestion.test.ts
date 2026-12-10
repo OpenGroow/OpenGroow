@@ -339,6 +339,168 @@ describe("settling a Family Suggestion Run", () => {
   });
 });
 
+describe("validating the Classification Proposal (#388)", () => {
+  const startedOn = async (count: number) => {
+    const sources = await addSources(count);
+    const { runId } = await suggest();
+    await running(runId);
+    return { runId, sources };
+  };
+  const pending = async () => (await runs()).find((r) => r.status === "pending");
+  const latestSuggestion = () => t.run((ctx) => latestCompletedSuggestion(ctx, INSTANCE));
+  const refusedWith = async (runId: Id<"runs">, envelope: unknown, reason: RegExp) => {
+    await complete(runId, envelope);
+    expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringMatching(reason) });
+    expect(await getRun(runId)).not.toHaveProperty("classificationProposal");
+    const retry = await pending();
+    expect(pinOf(retry!)?.feedback).toMatch(reason);
+    return retry!;
+  };
+
+  it("stores a valid proposal in its shape, a Source left unproposed", async () => {
+    const { runId, sources: [a, b, c] } = await startedOn(4);
+    await complete(runId, {
+      kind: "proposal",
+      assignments: [{ sourceId: a, familyId }],
+      newFamilies: [{ name: "  Split   screen reveal ", description: " Two halves, one twist. ", sourceIds: [b, c] }],
+      rationale: "Two mechanics",
+    });
+    const run = await getRun(runId);
+    expect(run).toMatchObject({ status: "completed" });
+    expect((run as { classificationProposal?: unknown }).classificationProposal).toEqual({
+      kind: "proposal",
+      assignments: [{ sourceId: a, familyId }],
+      newFamilies: [{ name: "Split screen reveal", description: "Two halves, one twist.", sourceIds: [b, c] }],
+      rationale: "Two mechanics",
+    });
+  });
+
+  it("refuses a Source outside the batch, in an assignment or a new family", async () => {
+    const { runId, sources: [a, b] } = await startedOn(2);
+    const outside = await addSource();
+    const retry = await refusedWith(runId, {
+      kind: "proposal",
+      assignments: [{ sourceId: outside, familyId }],
+      newFamilies: [{ name: "Split screen", description: "Two halves", sourceIds: [a, b, "not-an-id"] }],
+    }, new RegExp(`Source ${outside} is not in the batch`));
+    expect(pinOf(retry)?.feedback).toMatch(/Source not-an-id is not in the batch/);
+  });
+
+  it("refuses a Source cited twice, across assignments and new families", async () => {
+    const { runId, sources: [a, b, c] } = await startedOn(3);
+    const retry = await refusedWith(runId, {
+      kind: "proposal",
+      assignments: [{ sourceId: a, familyId }, { sourceId: c, familyId }, { sourceId: c, familyId }],
+      newFamilies: [{ name: "Split screen", description: "Two halves", sourceIds: [a, b] }],
+    }, new RegExp(`Source ${a} is cited more than once`));
+    expect(pinOf(retry)?.feedback).toMatch(new RegExp(`Source ${c} is cited more than once`));
+    expect(pinOf(retry)?.feedback).not.toMatch(new RegExp(`Source ${b} is cited`));
+  });
+
+  it("refuses a family that is not active: archived since the start, another Project's, or unknown", async () => {
+    const { runId, sources: [a, b, c] } = await startedOn(3);
+    const archived = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "retired", name: "Retired", description: "Old" }));
+    const foreign = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: OTHER_INSTANCE, slug: "foreign", name: "Foreign", description: "Theirs" }));
+    await t.run((ctx) => ctx.db.patch(archived, { status: "archived" }));
+    const retry = await refusedWith(runId, {
+      kind: "proposal",
+      assignments: [{ sourceId: a, familyId: archived }, { sourceId: b, familyId: foreign }, { sourceId: c, familyId: "unknown-family" }],
+    }, new RegExp(`Family ${archived} is not an active family`));
+    expect(pinOf(retry)?.feedback).toMatch(new RegExp(`Family ${foreign} is not an active family`));
+    expect(pinOf(retry)?.feedback).toMatch(/Family unknown-family is not an active family/);
+  });
+
+  it("refuses a new family with fewer than two distinct Sources", async () => {
+    const { runId, sources: [a, b] } = await startedOn(2);
+    const retry = await refusedWith(runId, {
+      kind: "proposal",
+      newFamilies: [
+        { name: "Lonely mechanic", description: "Seen once", sourceIds: [a] },
+        { name: "Echo mechanic", description: "Seen once, cited twice", sourceIds: [b, b] },
+      ],
+    }, /New family "Lonely mechanic" has 1 Source/);
+    expect(pinOf(retry)?.feedback).toMatch(/New family "Echo mechanic" has 1 Source/);
+  });
+
+  it("refuses a new family whose slug matches an active family or another new family of the proposal", async () => {
+    const { runId, sources } = await startedOn(8);
+    await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "first-name", name: "Later name", description: "Renamed" }));
+    const pair = (i: number) => [sources[2 * i], sources[2 * i + 1]];
+    const retry = await refusedWith(runId, {
+      kind: "proposal",
+      newFamilies: [
+        { name: "Example Family!", description: "Same slug as an active family", sourceIds: pair(0) },
+        { name: "First name", description: "Same slug as a renamed active family", sourceIds: pair(1) },
+        { name: "Split screen", description: "One", sourceIds: pair(2) },
+        { name: "split-screen", description: "The same, spelled otherwise", sourceIds: pair(3) },
+      ],
+    }, /New family "Example Family!" has the slug "example-family" of an active family/);
+    const feedback = pinOf(retry)!.feedback!;
+    expect(feedback).toMatch(/New family "First name" has the slug "first-name" of an active family/);
+    expect(feedback).toMatch(/New family "split-screen" has the slug "split-screen" of another new family/);
+    expect(feedback).not.toMatch(/New family "Split screen" has/);
+  });
+
+  it("accepts a new family named like an archived family, and refuses a name without letters or digits", async () => {
+    const { runId, sources: [a, b, c, d] } = await startedOn(4);
+    await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "retired-mechanic", name: "Retired mechanic", description: "Old", status: "archived" }));
+    const retry = await refusedWith(runId, {
+      kind: "proposal",
+      newFamilies: [
+        { name: "Retired mechanic", description: "Back again", sourceIds: [a, b] },
+        { name: " !!! ", description: "No slug", sourceIds: [c, d] },
+      ],
+    }, /New family "!!!" needs a name with letters or digits/);
+    expect(pinOf(retry)!.feedback).not.toMatch(/Retired mechanic/);
+  });
+
+  it("accepts no suggestion, with its rationale", async () => {
+    const { runId } = await startedOn(2);
+    await complete(runId, { kind: "no_suggestion", rationale: " Nothing repeats. ", assignments: [{ sourceId: "ignored" }] });
+    expect(await getRun(runId)).toMatchObject({ status: "completed", classificationProposal: { kind: "no_suggestion", rationale: "Nothing repeats." } });
+    expect(await pending()).toBeUndefined();
+  });
+
+  it("refuses a result of an unknown kind or with malformed items", async () => {
+    const { runId, sources: [a] } = await startedOn(2);
+    const retry = await refusedWith(runId, { kind: "maybe" }, /"kind" must be "proposal" or "no_suggestion"/);
+    await running(retry._id);
+    const last = await refusedWith(retry._id, { kind: "proposal", assignments: [{ sourceId: a }], newFamilies: [{ name: "No sources", description: "x" }] }, /Assignment 1 must be/);
+    expect(pinOf(last)!.feedback).toMatch(/New family 1 must be/);
+  });
+
+  it("retries a refused proposal with feedback naming each problem, and ends failed after the last try", async () => {
+    const { runId, sources: [a] } = await startedOn(2);
+    const outside = await addSource();
+    const bad = { kind: "proposal", assignments: [{ sourceId: outside, familyId }], newFamilies: [{ name: "Lonely", description: "Once", sourceIds: [a] }] };
+    let current = runId;
+    for (let tryCount = 1; tryCount <= 3; tryCount++) {
+      await complete(current, bad);
+      expect(await getRun(current)).toMatchObject({ status: "failed", errorMessage: expect.stringMatching(/^invalid_result: .*not in the batch.*has 1 Source/) });
+      const next = await pending();
+      if (tryCount === 3) {
+        expect(next).toBeUndefined();
+        break;
+      }
+      const feedback = pinOf(next!)!.feedback!.split("\n");
+      expect(pinOf(next!)).toMatchObject({ tryCount: tryCount + 1, generationId: runId });
+      expect(feedback).toEqual([expect.stringContaining(`Source ${outside} is not in the batch`), expect.stringContaining('New family "Lonely" has 1 Source')]);
+      current = next!._id;
+      await running(current);
+    }
+    expect(await latestSuggestion()).toBeNull();
+    await expect(suggest()).resolves.toBeDefined();
+  });
+
+  it("holds the Agent's lock between two tries of a refused proposal", async () => {
+    const { runId, sources: [a] } = await startedOn(2);
+    await refusedWith(runId, { kind: "proposal", newFamilies: [{ name: "Lonely", description: "Once", sourceIds: [a] }] }, /has 1 Source/);
+    await expect(suggest()).rejects.toThrow(/Agent busy/);
+    await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" })).rejects.toThrow(/Agent busy/);
+    expect((await runs()).filter((r) => r.status === "pending")).toHaveLength(1);
+  });
+});
+
 describe("the Instance's latest completed Family Suggestion", () => {
   const latest = () => t.run((ctx) => latestCompletedSuggestion(ctx, INSTANCE));
 

@@ -3,21 +3,13 @@ import type { Id } from "./_generated/dataModel.js";
 import { mutation, type MutationCtx } from "./_generated/server.js";
 import { requireOwnedFamily } from "./creative_families.js";
 import { ownerIdFor } from "./instance_ownership.js";
+import { cleanFamilyName, familySlug, normalizeFamilyName } from "./family_slug.js";
 
 // Create and edit a Creative Family (ADR-082, issue #130). The slug is derived
-// from the name once, at creation, and never changes on rename.
-
-/** Lowercase, accent-free, single-spaced: two names that match here are the same name. */
-export function normalizeFamilyName(name: string): string {
-  return name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-}
-
-function slugOf(name: string): string {
-  return normalizeFamilyName(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-}
+// from the name once, at creation, and never changes on rename (family_slug.ts).
 
 function cleanFields(name: string, description: string) {
-  const cleanName = name.trim().replace(/\s+/g, " ");
+  const cleanName = cleanFamilyName(name);
   const cleanDescription = description.trim();
   if (cleanName === "") throw new Error("A Creative Family needs a name");
   if (cleanDescription === "") throw new Error("A Creative Family needs a description of its mechanic");
@@ -40,7 +32,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     await ownerIdFor(ctx, args.instanceId);
     const fields = cleanFields(args.name, args.description);
-    const slug = slugOf(fields.name);
+    const slug = familySlug(fields.name);
     if (slug === "") throw new Error("The name must contain letters or digits");
     await assertNameFree(ctx, args.instanceId, fields.name);
     const sameSlug = await ctx.db
