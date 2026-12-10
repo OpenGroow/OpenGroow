@@ -5,6 +5,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { ownerIdFor } from "./instance_ownership.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } from "./production_recipes.js";
+import { recipeName } from "./production_recipe_rules.js";
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { technicalRecipeV, validationIssuesV } from "./schema.js";
@@ -205,8 +206,7 @@ export const insertValidatedRecipe = internalMutation({
   },
   handler: async (ctx, args) => {
     // The calling action has checked ownership (`authorize`).
-    const name = args.name.trim().replace(/\s+/g, " ");
-    if (name === "") throw new Error("A Production Recipe needs a name");
+    const name = recipeName(args.name);
     await requireValidTarget(ctx, args.instanceId, args.templateId, args.missionType);
     const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId);
     const recipeId = await ctx.db.insert("productionRecipes", {

@@ -6,7 +6,7 @@ import { isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-
 import { outdatedTemplateMessage } from "./template_runnable.js";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { isRecipeTarget, validateRecipeTarget } from "./production_recipe_rules.js";
+import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_recipe_rules.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
@@ -84,7 +84,7 @@ export async function requireValidTarget(ctx: QueryCtx, instanceId: string, temp
   validateRecipeTarget(template.manifest, missionType);
 }
 
-async function requireOwnedRecipe(ctx: QueryCtx, instanceId: string, recipeId: Id<"productionRecipes">) {
+export async function requireOwnedRecipe(ctx: QueryCtx, instanceId: string, recipeId: Id<"productionRecipes">) {
   const recipe = await ownedRecipe(ctx, instanceId, recipeId);
   if (!recipe) throw new Error("Production Recipe not found");
   return recipe;
@@ -110,7 +110,7 @@ function bundledRefusal(recipe: Doc<"productionRecipes">, action: string): strin
     : `A Bundled Recipe cannot be ${action}: it comes from its Template. Duplicate it to get a Custom Recipe you can change`;
 }
 
-function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
+export function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
   const refusal = bundledRefusal(recipe, action);
   if (refusal) throw new Error(refusal);
 }
@@ -181,8 +181,7 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     await ownerIdFor(ctx, args.instanceId);
-    const name = args.name.trim().replace(/\s+/g, " ");
-    if (name === "") throw new Error("A Production Recipe needs a name");
+    const name = recipeName(args.name);
     const content = cleanContent(args);
     await requireValidTarget(ctx, args.instanceId, args.templateId, args.missionType);
     const proposalRun = args.proposalRunId ? await requireOpenProposal(ctx, args.instanceId, args.proposalRunId) : null;
@@ -246,8 +245,7 @@ export const duplicate = mutation({
     const latest = await latestVersion(ctx, source._id);
     if (!latest) throw new Error("This Production Recipe has no version to duplicate");
     await requireValidTarget(ctx, args.instanceId, source.templateId, source.missionType);
-    const name = (args.name ?? `${source.name} (copy)`).trim().replace(/\s+/g, " ");
-    if (name === "") throw new Error("A Production Recipe needs a name");
+    const name = recipeName(args.name ?? `${source.name} (copy)`);
     const recipeId = await ctx.db.insert("productionRecipes", {
       instanceId: args.instanceId,
       templateId: source.templateId,
