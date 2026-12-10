@@ -208,6 +208,17 @@ describe("applyClassification: a malformed review is refused as a whole", () => 
     await nothingWritten(runId, [...sources, outside]);
   });
 
+  it("refuses a Source of the batch that the proposal left unproposed", async () => {
+    const sources = await addSources(5);
+    const { runId } = await suggest({ sources });
+    await running(runId);
+    const [s0, s1, s2, s3, unproposed] = sources;
+    await complete(runId, { kind: "proposal", assignments: [{ sourceId: s0, familyId }, { sourceId: s1, familyId }], newFamilies: [{ name: "Split screen", description: "d", sourceIds: [s2, s3] }] });
+    await expect(apply(runId, { assignments: [{ sourceId: unproposed, familyId }], newFamilies: [] })).rejects.toThrow(new RegExp(`Source ${unproposed} is not in this Classification Proposal`));
+    await expect(apply(runId, { assignments: [], newFamilies: [{ name: "Split screen", description: "d", sourceIds: [s2, unproposed] }] })).rejects.toThrow(/not in this Classification Proposal/);
+    await nothingWritten(runId, sources);
+  });
+
   it("refuses a family of another Project, or one neither of the Project nor of the proposal", async () => {
     const { runId, sources } = await proposed();
     const foreign = await addFamily({ slug: "foreign", name: "Foreign", instanceId: OTHER_INSTANCE });
@@ -285,14 +296,29 @@ describe("applyClassification: a kept new family's name is refused on its field"
   });
 
   it("refuses the slug or the name of an archived or renamed family, as the Library does, and never writes a second slug row", async () => {
+    // Created after the Run, which would have refused a proposal taking these slugs.
+    const { runId, sources: [s0, s1, s2] } = await proposed();
     await addFamily({ slug: "split-screen", name: "Old split", status: "archived" });
     await addFamily({ slug: "first-name", name: "Renamed hook" });
-    const { runId, sources: [s0, s1, s2] } = await proposed();
     await expect(apply(runId, { assignments: [], newFamilies: [{ name: "Split screen", description: "d", sourceIds: [s0] }] }))
       .rejects.toMatchObject({ data: { index: 0, field: "name", message: expect.stringContaining("archived") } });
     await expect(apply(runId, { assignments: [], newFamilies: [{ name: "Ignored", description: "d", sourceIds: [] }, { name: "renamed HOOK", description: "d", sourceIds: [s1, s2] }] }))
       .rejects.toMatchObject({ data: { index: 1, field: "name" } });
     expect((await families()).filter((f) => f.slug === "split-screen")).toHaveLength(1);
+  });
+
+  it("skips a new family whose Sources all changed since the Run before checking its name", async () => {
+    const { runId, sources: [s0, s1, s2, s3] } = await proposed();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s2, { excluded: true });
+      await ctx.db.patch(s3, { excluded: true });
+    });
+    const out = await apply(runId, {
+      assignments: [{ sourceId: s0, familyId }],
+      newFamilies: [{ name: "Example family", description: "", sourceIds: [s2, s3] }, { name: "Split screen", description: "d", sourceIds: [s1] }],
+    });
+    expect(out).toEqual({ created: 1, classified: 2, skipped: { sources: 2, families: 0 } });
+    expect(await families()).toHaveLength(2);
   });
 
   it("refuses a name without letters or digits, and an empty description, on their fields", async () => {
