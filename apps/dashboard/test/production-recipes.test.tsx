@@ -129,7 +129,7 @@ describe("Production Recipes UI", () => {
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
     expect(container.textContent).toContain("Reaction clip");
     const family = container.querySelector('[aria-label="Recipes for Video Demo"]');
-    expect(family?.querySelector("h3")?.textContent).toBe("Video Demo");
+    expect(family?.querySelector("h3 span")?.textContent).toBe("Video Demo");
     expect(family?.querySelector("a")?.getAttribute("href")).toBe("/projects/p1/recipes/rec-1");
   });
 
@@ -176,7 +176,7 @@ describe("Production Recipes UI", () => {
     expect(names()).toEqual(["Charlie"]);
   });
 
-  it("limits each Template group to six Recipes until it is expanded", async () => {
+  it("shows six Recipes per Agent, and all of an Agent's Recipes once it is picked", async () => {
     targets = [
       ...TARGETS,
       { templateId: "@example/other", templateName: "Other", missionType: "create_letter_video", label: "Letter video" },
@@ -194,14 +194,16 @@ describe("Production Recipes UI", () => {
     expect(other?.querySelectorAll("li")).toHaveLength(1);
     expect(other?.querySelector("button")).toBeNull();
 
-    await press("View all recipes");
-    expect(video?.querySelectorAll("li")).toHaveLength(7);
-    expect(video?.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
-    expect(other?.querySelectorAll("li")).toHaveLength(1);
+    await press("View all");
+    const selected = container.querySelector('[aria-label="Recipes for Video Demo"]');
+    expect(selected?.querySelectorAll("li")).toHaveLength(7);
+    expect(container.querySelector('[aria-label="Recipes for Other"]')).toBeNull();
+    const agents = container.querySelector('nav[aria-label="Agents"]')!;
+    expect(agents.querySelector('button[aria-pressed="true"]')?.textContent).toContain("Video Demo");
 
-    await press("Show fewer");
-    expect(video?.querySelectorAll("li")).toHaveLength(6);
-    expect(video?.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => Array.from(agents.querySelectorAll("button")).find((b) => b.textContent?.includes("All recipes"))!.click());
+    expect(container.querySelector('[aria-label="Recipes for Video Demo"]')?.querySelectorAll("li")).toHaveLength(6);
+    expect(container.querySelector('[aria-label="Recipes for Other"]')?.querySelectorAll("li")).toHaveLength(1);
   });
 
   it("offers no creation by hand: a new Recipe starts from a Bundled or Custom Recipe, duplicated or adapted", async () => {

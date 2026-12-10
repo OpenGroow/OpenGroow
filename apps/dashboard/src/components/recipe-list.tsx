@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
-import { BookOpen } from "lucide-react";
+import { BookOpen, ChevronRight, Layers } from "lucide-react";
 import { SearchField } from "@/components/opengroow/filter-bar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -61,7 +61,7 @@ export function RecipeOriginBadge({ recipe }: { recipe: { origin?: RecipeOrigin 
 function RecipeCard({ recipe, instanceId }: { recipe: RecipeRow; instanceId: string }) {
   const href = `/projects/${encodeURIComponent(instanceId)}/recipes/${encodeURIComponent(recipe._id)}`;
   return (
-    <li className="w-52 min-w-0 max-w-full">
+    <li className="min-w-0">
       <Card className="relative flex h-full min-w-0 flex-col overflow-hidden p-0 transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
         <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="aspect-square w-full shrink-0 rounded-none" />
         <div className="grid min-w-0 flex-1 content-start gap-2 p-3">
@@ -77,6 +77,28 @@ function RecipeCard({ recipe, instanceId }: { recipe: RecipeRow; instanceId: str
   );
 }
 
+const FIRST_RECIPES = 6;
+
+function AgentFilter({ label, count, selected, onSelect, icon }: { label: string; count: number; selected: boolean; onSelect: () => void; icon: React.ReactNode }) {
+  return (
+    <li className="shrink-0">
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={onSelect}
+        className={cn(
+          "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          selected && "bg-muted font-semibold text-foreground",
+        )}
+      >
+        {icon}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="tabular-nums">{count}</span>
+      </button>
+    </li>
+  );
+}
+
 export function RecipeList({ instanceId }: { instanceId: string }) {
   const recipes = useQuery(api.production_recipes.list, { instanceId }) as RecipeRow[] | undefined;
   const targets = useQuery(api.production_recipes.listTargets, { instanceId }) as RecipeTarget[] | undefined;
@@ -86,7 +108,8 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
   const [search, setSearch] = React.useState("");
   const [type, setType] = React.useState("all");
   const [sort, setSort] = React.useState<Sort>("recent");
-  const [expandedFamilies, setExpandedFamilies] = React.useState<Set<string>>(() => new Set());
+  // The Agent picked in the sidebar; null shows every Agent's first recipes.
+  const [agent, setAgent] = React.useState<string | null>(null);
 
   const targetByKey = React.useMemo(() => new Map((targets ?? []).map((t) => [`${t.templateId}::${t.missionType}`, t])), [targets]);
   const postsById = React.useMemo(() => new Map((summary?.recipes ?? []).map((r) => [r.recipeId, r.publications])), [summary]);
@@ -105,6 +128,8 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
       recipes: visible.filter((recipe) => recipe.templateId === templateId),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // An Agent whose recipes the filters hide falls back to every Agent.
+  const selected = families.find((family) => family.templateId === agent) ?? null;
 
   return (
     <section aria-label="Production Recipes" className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -137,42 +162,48 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
       ) : visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">No recipe matches these filters.</p>
       ) : (
-        // Families flow side by side: a family with few recipes does not take a whole row.
-        <div className="flex flex-wrap items-start gap-x-10 gap-y-8">
-          {families.map((family) => {
-            const expanded = expandedFamilies.has(family.templateId);
-            const shown = expanded ? family.recipes : family.recipes.slice(0, 6);
-            return (
-              <section key={family.templateId} aria-label={`Recipes for ${family.name}`} className="grid min-w-0 max-w-full gap-4">
-                <header className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-4">
-                    <AgentImage src={agentImages?.[family.templateId]} name={family.name} className="size-20 rounded-2xl text-xl shadow-md sm:size-20 sm:rounded-2xl" />
-                    <div className="grid min-w-0 gap-1.5">
-                      <h3 className="m-0 truncate text-xl font-bold text-foreground">{family.name}</h3>
-                      <span className="w-fit rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">{family.recipes.length} {family.recipes.length === 1 ? "recipe" : "recipes"}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                    {family.recipes.length > 6 ? (
-                      <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpandedFamilies((current) => {
-                        const next = new Set(current);
-                        if (next.has(family.templateId)) next.delete(family.templateId);
-                        else next.add(family.templateId);
-                        return next;
-                      })}>
-                        {expanded ? "Show fewer" : "View all recipes"}
+        <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+          <nav aria-label="Agents" className="lg:sticky lg:top-4 lg:self-start">
+            <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 lg:grid lg:overflow-visible">
+              <AgentFilter label="All recipes" count={visible.length} selected={selected === null} onSelect={() => setAgent(null)} icon={<Layers aria-hidden="true" className="size-6 p-0.5 text-muted-foreground" />} />
+              {families.map((family) => (
+                <AgentFilter
+                  key={family.templateId}
+                  label={family.name}
+                  count={family.recipes.length}
+                  selected={selected?.templateId === family.templateId}
+                  onSelect={() => setAgent(family.templateId)}
+                  icon={<AgentImage src={agentImages?.[family.templateId]} name={family.name} className="size-6 rounded-md text-[10px] sm:size-6 sm:rounded-md" />}
+                />
+              ))}
+            </ul>
+          </nav>
+          <div className="grid min-w-0 content-start gap-8">
+            {(selected ? [selected] : families).map((family) => {
+              const shown = selected ? family.recipes : family.recipes.slice(0, FIRST_RECIPES);
+              return (
+                <section key={family.templateId} aria-label={`Recipes for ${family.name}`} className="grid min-w-0 gap-3">
+                  <header className="flex items-center justify-between gap-3">
+                    <h3 className="m-0 flex min-w-0 items-baseline gap-2 text-lg font-semibold text-foreground">
+                      <span className="truncate">{family.name}</span>
+                      <span className="shrink-0 text-sm font-normal tabular-nums text-muted-foreground">{family.recipes.length} {family.recipes.length === 1 ? "recipe" : "recipes"}</span>
+                    </h3>
+                    {!selected && family.recipes.length > FIRST_RECIPES ? (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setAgent(family.templateId)}>
+                        View all
+                        <ChevronRight className="size-4" />
                       </Button>
                     ) : null}
-                  </div>
-                </header>
-                <ul className="m-0 flex list-none flex-wrap gap-3 p-0">
-                  {shown.map((recipe) => (
-                    <RecipeCard key={recipe._id} recipe={recipe} instanceId={instanceId} />
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+                  </header>
+                  <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 2xl:grid-cols-4">
+                    {shown.map((recipe) => (
+                      <RecipeCard key={recipe._id} recipe={recipe} instanceId={instanceId} />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
     </section>
