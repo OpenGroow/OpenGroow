@@ -80,4 +80,17 @@ describe("Standalone Run schema", () => {
     expect(running?.status).toBe("running");
     expect(other).toBe(false);
   });
+
+  it("recognises a Family Suggestion as the Agent's Standalone Run (ADR-103)", async () => {
+    const t = convexTest(schema, modules);
+    const { pending, inFlight, running } = await t.run(async (ctx) => {
+      const runId = await ctx.db.insert("runs", { ...base(1), status: "pending", familySuggestion: { sourceIds: [], tryCount: 1 } });
+      const pending = await standaloneInFlight(ctx, "project-a", "example/strategist");
+      await ctx.db.patch(runId, { status: "running" });
+      return { pending, inFlight: await standaloneInFlight(ctx, "project-a", "example/strategist"), running: await runningGenerationRun(ctx, "project-a", "example/strategist") };
+    });
+    expect(pending).toBe(true);
+    expect(inFlight).toBe(true);
+    expect(running && "familySuggestion" in running).toBe(true);
+  });
 });

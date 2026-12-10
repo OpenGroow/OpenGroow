@@ -71,8 +71,11 @@ async function resolveSources(ctx: MutationCtx, instanceId: string, ownerId: str
   return [...explicit, ...room.map(([id]) => id)];
 }
 
-/** The first active Agent of the Project whose Internal MCP declaration lists every tool a generation needs. */
-async function eligibleAgent(ctx: MutationCtx, instanceId: string): Promise<Doc<"projectAgents"> | null> {
+/**
+ * The first active Agent of the Project whose Internal MCP declaration lists every tool a generation needs: the
+ * Strategy Agent. It also runs a Family Suggestion (ADR-103).
+ */
+export async function eligibleAgent(ctx: MutationCtx, instanceId: string): Promise<Doc<"projectAgents"> | null> {
   const agents = await ctx.db
     .query("projectAgents")
     .withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "active"))
