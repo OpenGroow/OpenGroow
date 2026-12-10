@@ -11,6 +11,7 @@ import { analyticsDeclarationFor } from "@opengroow/agent-templates";
 import { analyticsMissV } from "./analytics_schema.js";
 import { LIST_LIMIT, publishedOf, SCAN_LIMIT } from "./analytics_window.js";
 import { hasPublicThumbnail, postFace } from "./analytics_face.js";
+import { recipeNames } from "./recipe_current_name.js";
 
 // Performance Snapshots (ADR-078, docs/domain/publishing.md): when a
 // Publication becomes `published`, its readings are scheduled and the core
@@ -207,6 +208,7 @@ export const listForProject = query({
     const publishers = await projectPublishers(ctx, args.instanceId);
     const adapters = await installedAnalyticsAdapters(ctx);
     const chosen = args.adapter ?? (await activatedAdapters(ctx, args.instanceId, adapters, publishers))[0]?.id;
+    const recipeNameOf = recipeNames(ctx, args.instanceId);
     // The reads of one Publication do not depend on another's: they run together.
     const rows = await Promise.all(
       publications.map(async (publication) => {
@@ -246,8 +248,9 @@ export const listForProject = query({
         ...face,
         ...(pageImage ? { thumbnailUrl: pageImage } : {}),
         publishedAt: row.publishedAt,
-        // Absent: Unattributed. The recipe name and version are those of the Mission's snapshot, not the live recipe.
-        ...(snapshot ? { attribution: { recipeId: snapshot.recipeId as string, recipeName: snapshot.recipeName, version: snapshot.version } } : {}),
+        // Absent: Unattributed. The recipe id and version are those of the Mission's snapshot, not the live recipe; the
+        // name is the recipe's current one while it exists (issue #395).
+        ...(snapshot ? { attribution: { recipeId: snapshot.recipeId as string, recipeName: await recipeNameOf(snapshot), version: snapshot.version } } : {}),
         publicationId: publication._id,
         missionId: mission._id,
         missionName: missionLabel(mission),

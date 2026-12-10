@@ -7,6 +7,7 @@ import { postFace } from "./analytics_face.js";
 import { publicationsInWindow } from "./analytics_window.js";
 import { claimStatus, measurementClaims } from "./analytics_claims.js";
 import { summarizeByRecipe, type RecipeSummary } from "./analytics_recipe.js";
+import { recipeNames } from "./recipe_current_name.js";
 
 import { SCAN_LIMIT } from "./analytics_window.js";
 
@@ -204,7 +205,7 @@ export type PublicationReading = {
   publishedAt: number;
   /** Whole days since publication. */
   ageDays: number;
-  /** Through the Mission's Recipe Snapshot (never the live recipe); `unattributed` when the Mission has none. */
+  /** Through the Mission's Recipe Snapshot (never the live recipe, whose current name only is shown); `unattributed` when the Mission has none. */
   attribution: PublicationAttribution;
   /** `unavailable`: the channel is linked to no adapter. `no_data`: linked, nothing read yet. `data`: at least one Snapshot. */
   status: "unavailable" | "no_data" | "data";
@@ -238,6 +239,7 @@ export async function listPublicationReadings(
 ): Promise<PublicationList> {
   const { inWindow, installed, scanLimited, oldestScannedCreatedAt } = await publicationsInWindow(ctx, instanceId, window, options.scanLimit ?? SCAN_LIMIT, options.platform);
   const now = options.now ?? Date.now();
+  const recipeNameOf = recipeNames(ctx, instanceId);
   const unattributed = inWindow.filter(({ mission }) => !mission.recipeSnapshot).length;
   const matching = inWindow
     .filter(({ mission }) => options.recipeId === undefined || mission.recipeSnapshot?.recipeId === options.recipeId)
@@ -262,7 +264,7 @@ export async function listPublicationReadings(
       attribution = {
         status: "attributed",
         recipeId: snapshot.recipeId,
-        recipeName: snapshot.recipeName,
+        recipeName: await recipeNameOf(snapshot),
         version: snapshot.version,
       };
     }

@@ -15,6 +15,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "recipes.remove": vi.fn(),
   "recipes.setTarget": vi.fn(),
   "recipes.duplicate": vi.fn(),
+  "recipes.updateDetails": vi.fn(),
 };
 const actions: Record<string, ReturnType<typeof vi.fn>> = {};
 const convexQuery = vi.fn();
@@ -46,6 +47,7 @@ vi.mock("@convex/_generated/api", () => ({
       setTarget: "recipes.setTarget",
       duplicate: "recipes.duplicate",
     },
+    production_recipe_details: { update: "recipes.updateDetails" },
     recipe_generation: { generateRecipe: "generation.generate" },
     recipe_generation_node: { createFromProposal: "generation.createFromProposal" },
     recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
@@ -269,6 +271,7 @@ describe("Production Recipes UI", () => {
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
     expect(buttons).toContain("Duplicate");
     expect(buttons).not.toContain("Edit");
+    expect(buttons).not.toContain("Rename");
     expect(buttons).not.toContain("Delete");
     expect(container.querySelector('select[data-slot="native-select"]')).toBeNull();
     expect(container.textContent).toContain("Bundled");
@@ -285,6 +288,29 @@ describe("Production Recipes UI", () => {
     expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Edit", "Delete"]));
     expect(container.querySelector('select[data-slot="native-select"]')).not.toBeNull();
     expect(container.textContent).toContain("Custom");
+  });
+
+  it("renames a Custom Recipe and changes its description, without saving a version (issue #395)", async () => {
+    recipe = { ...RECIPE, origin: "custom" };
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Rename");
+    expect((document.body.querySelector("#recipe-details-name") as HTMLInputElement).value).toBe("Reaction clip");
+    expect((document.body.querySelector("#recipe-details-description") as HTMLTextAreaElement).value).toBe("A reaction");
+    await fill("#recipe-details-name", "Calm reaction");
+    await fill("#recipe-details-description", "A calm reaction");
+    await submit();
+    expect(mutations["recipes.updateDetails"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1", name: "Calm reaction", description: "A calm reaction" });
+    expect(mutations["recipes.saveVersion"]).not.toHaveBeenCalled();
+  });
+
+  it("shows the server error when the rename is refused and keeps the dialog open", async () => {
+    recipe = { ...RECIPE, origin: "custom" };
+    mutations["recipes.updateDetails"]!.mockRejectedValue(new Error("A Production Recipe needs a name"));
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Rename");
+    await submit();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("A Production Recipe needs a name");
+    expect(document.body.querySelector("#recipe-details-name")).not.toBeNull();
   });
 
   it("browses the version history", async () => {

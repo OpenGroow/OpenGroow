@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowLeft, BadgeCheck, Braces, Play, Check, Copy, FileText, History, Layers, Pencil, ShieldCheck, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Braces, Play, Check, Copy, FileText, History, Layers, Pencil, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { RecipeCover, RecipeOriginBadge } from "@/src/components/recipe-list";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
+import { RecipeDetailsDialog } from "@/src/components/recipe-details-dialog";
 import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
 import { isReadOnlyRecipe, type RecipeOrigin } from "@/src/lib/recipe-origin";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
@@ -67,6 +68,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   const convex = useConvex();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [validating, setValidating] = useState(false);
@@ -147,6 +149,12 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
                 <Copy className="size-4" />
                 Duplicate
               </Button>
+              {bundled ? null : (
+                <Button type="button" variant="outline" onClick={() => setRenaming(true)}>
+                  <Type className="size-4" />
+                  Rename
+                </Button>
+              )}
               {recipe.latest && !bundled ? (
                 <Button type="button" variant="outline" onClick={() => setEditing(true)}>
                   <Pencil className="size-4" />
@@ -234,6 +242,16 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
           </ul>
         </Card>
       </section>
+
+      {bundled ? null : (
+        <RecipeDetailsDialog
+          instanceId={instanceId}
+          recipeId={recipeId}
+          initial={{ name: recipe.name, description: recipe.description }}
+          open={renaming}
+          onOpenChange={setRenaming}
+        />
+      )}
 
       {recipe.production ? (
         <TechnicalRecipeEditorDialog

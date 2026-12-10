@@ -17,3 +17,10 @@ export function validateRecipeTarget(manifest: ManifestLike, missionType: string
     throw new Error(`Mission type "${missionType}" is not creative: only a creative Mission type can have a Production Recipe`);
   }
 }
+
+/** A recipe's name with its spaces collapsed; throws when nothing is left. Shared by creation, duplication and rename. */
+export function recipeName(raw: string): string {
+  const name = raw.trim().replace(/\s+/g, " ");
+  if (name === "") throw new Error("A Production Recipe needs a name");
+  return name;
+}

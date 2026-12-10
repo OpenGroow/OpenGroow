@@ -252,7 +252,7 @@ describe("analytics summary (issue #112)", () => {
       expect(res.unattributed).toBe(1);
       expect(res.recipes).toHaveLength(1);
       const [r] = res.recipes;
-      expect(r).toMatchObject({ recipeId: a, recipeName: "R", publications: 4 });
+      expect(r).toMatchObject({ recipeId: a, recipeName: "A", publications: 4 });
       expect(r.versions).toEqual([
         expect.objectContaining({ version: 1, publications: 1 }),
         expect.objectContaining({ version: 2, publications: 3 }),
@@ -386,12 +386,12 @@ describe("analytics summary (issue #112)", () => {
       expect(res.recipes[0]).toMatchObject({ recipeId: a, publications: 1, adapters: [], unavailable: [{ platform: "tiktok", publications: 1 }] });
     });
 
-    it("keeps the historical identity of an edited, then deleted, recipe", async () => {
+    it("keeps the historical identity of an edited, then deleted, recipe, named by its current name while it exists (issue #395)", async () => {
       const s = await seed();
       const a = await s.recipe("Old name");
       await s.post({ target: "instagram:me", type: "make_image", kind: "image", recipe: { id: a, name: "Old name", version: 1 } });
       await s.t.run((ctx) => ctx.db.patch(a, { name: "Renamed" }));
-      expect((await q(s)).recipes[0]).toMatchObject({ recipeId: a, recipeName: "Old name" });
+      expect((await q(s)).recipes[0]).toMatchObject({ recipeId: a, recipeName: "Renamed" });
       await s.t.run((ctx) => ctx.db.delete(a));
       const [r] = (await q(s)).recipes;
       expect(r).toMatchObject({ recipeId: a, recipeName: "Old name", publications: 1 });
