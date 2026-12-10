@@ -9,7 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { sourceTitle } from "@/src/lib/creative-library";
+import { postUrlOf, sourceTitle } from "@/src/lib/creative-library";
+import { isWebUrl } from "@/src/lib/web-url";
 import { SourceThumbnail } from "@/src/components/source-visuals";
 
 // The pieces of the Classification Proposal review page (family-suggestion-review-page.tsx): a Source row, with its
@@ -41,6 +42,7 @@ type SourceRowProps = {
 /** One Source of the proposal: kept or not, and the family it goes to. */
 export function ProposalSourceRow({ source, review, families, newFamilies, instanceId, onChange }: SourceRowProps) {
   const title = sourceTitle(source);
+  const postUrl = postUrlOf(source);
   const current = review.target;
   const known = current.kind !== "existing" || families.some((family) => family._id === current.familyId);
   return (
@@ -48,7 +50,19 @@ export function ProposalSourceRow({ source, review, families, newFamilies, insta
       <Card className="flex flex-col gap-4 px-5 py-3 lg:flex-row lg:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <Checkbox aria-label={`Keep ${title}`} checked={review.checked} onCheckedChange={(checked) => onChange({ checked: Boolean(checked) })} />
-          <SourceThumbnail source={source} className="size-16" />
+          {isWebUrl(postUrl) ? (
+            <a
+              href={postUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label={`Open original post of ${title}`}
+              className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <SourceThumbnail source={source} className="size-16" />
+            </a>
+          ) : (
+            <SourceThumbnail source={source} className="size-16" />
+          )}
           <Link
             href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(source._id)}`}
             className="min-w-0 truncate text-base font-semibold text-foreground"

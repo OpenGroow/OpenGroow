@@ -125,6 +125,14 @@ describe("Classification Proposal review", () => {
     expect(text()).toContain("1 Source of the batch was not proposed");
   });
 
+  it("opens the original post from a Source's thumbnail", async () => {
+    await render();
+    const link = byLabel("Open original post of Clip 3");
+    expect(link.getAttribute("href")).toBe("https://example.com/post-3");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.querySelector("img[src='https://example.com/thumb-3.jpg']")).not.toBeNull();
+  });
+
   it("applies the proposal as it is", async () => {
     await render();
     await click(button("Apply"));
