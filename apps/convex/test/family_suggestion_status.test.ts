@@ -111,7 +111,7 @@ describe("family_suggestion_status.get", () => {
     expect(await status()).toEqual({ running: { runId: newer, sourceCount: 1 }, waiting: { runId, sourceCount: 1, completedAt: NOW } });
 
     await t.run((ctx) => ctx.db.patch(runId, { reviewedAt: NOW }));
-    expect((await status()).waiting).toBeNull();
+    expect((await status())!.waiting).toBeNull();
   });
 
   it("tells nothing to a user who does not own the Project", async () => {
@@ -125,7 +125,7 @@ describe("suggestFamilies refusals carry a code", () => {
   const refusal = async (start: Promise<unknown>) => {
     const error = await start.then(() => null, (e: unknown) => e);
     expect(error).toBeInstanceOf(ConvexError);
-    return (error as ConvexError<Record<string, unknown>>).data;
+    return (error as ConvexError<Record<string, string | number>>).data;
   };
 
   it("too_many_sources, with the selected count and the cap", async () => {

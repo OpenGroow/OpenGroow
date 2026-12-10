@@ -35,7 +35,7 @@ export const get = query({
     if ((await readOwnerId(ctx, args.instanceId)) === null) return null;
     const inFlight = await suggestionInFlight(ctx, args.instanceId);
     const latest = await latestCompletedSuggestion(ctx, args.instanceId);
-    const waiting = latest && latest.reviewedAt === undefined ? latest : null;
+    const waiting = latest && !("reviewedAt" in latest && latest.reviewedAt !== undefined) ? latest : null;
     return {
       running: inFlight ? { runId: inFlight._id, sourceCount: inFlight.familySuggestion.sourceIds.length } : null,
       waiting: waiting ? { runId: waiting._id, sourceCount: waiting.familySuggestion.sourceIds.length, completedAt: waiting.completedAt ?? waiting.updatedAt } : null,
