@@ -82,22 +82,43 @@ const running = (runId: Id<"runs">) => t.run((ctx) => ctx.db.patch(runId, { stat
 const complete = (runId: Id<"runs">) =>
   t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "done" }, classificationProposalEnvelope: { kind: "no_suggestion" } });
 
+const completeProposal = (runId: Id<"runs">, sourceIds: Id<"sources">[]) =>
+  t.mutation(internal.runs.markCompleted, {
+    runId,
+    result: { status: "success", summary: "done" },
+    classificationProposalEnvelope: { kind: "proposal", assignments: sourceIds.map((sourceId) => ({ sourceId, familyId })), newFamilies: [], rationale: "Same mechanic" },
+  });
+/** A proposal completed at NOW, then a no_suggestion completed at NOW + 1000. */
+async function proposalThenNoSuggestion() {
+  const s0 = await addSource();
+  const { runId: proposalRun } = await suggest([s0]);
+  await running(proposalRun);
+  await completeProposal(proposalRun, [s0]);
+  vi.setSystemTime(NOW + 1000);
+  const s1 = await addSource();
+  const s2 = await addSource();
+  const { runId: noneRun } = await suggest([s1, s2]);
+  await running(noneRun);
+  await t.mutation(internal.runs.markCompleted, { runId: noneRun, result: { status: "success", summary: "done" }, classificationProposalEnvelope: { kind: "no_suggestion", rationale: "Nothing in common" } });
+  return { proposalRun, noneRun, s0 };
+}
+
 describe("family_suggestion_status.get", () => {
   it("is empty when no suggestion was ever started", async () => {
-    expect(await status()).toEqual({ running: null, waiting: null });
+    expect(await status()).toEqual({ running: null, waiting: null, pendingNoSuggestion: null });
   });
 
   it("shows a suggestion running from its start, its retries included, until it ends", async () => {
     await addSource();
     await addSource();
     const { runId } = await suggest();
-    expect(await status()).toEqual({ running: { runId, sourceCount: 2 }, waiting: null });
+    expect(await status()).toEqual({ running: { runId, sourceCount: 2 }, waiting: null, pendingNoSuggestion: null });
     await running(runId);
     await t.mutation(internal.runs.markFailed, { runId, code: "file_invalid", message: "Unexpected token", retryWithFeedback: true });
     const retry = (await t.run((ctx) => ctx.db.query("runs").collect())).find((r) => r.status === "pending")!;
-    expect(await status()).toEqual({ running: { runId: retry._id, sourceCount: 2 }, waiting: null });
+    expect(await status()).toEqual({ running: { runId: retry._id, sourceCount: 2 }, waiting: null, pendingNoSuggestion: null });
     await t.mutation(internal.runs.markFailed, { runId: retry._id, code: "dispatch_failed", message: "model unavailable" });
-    expect(await status()).toEqual({ running: null, waiting: null });
+    expect(await status()).toEqual({ running: null, waiting: null, pendingNoSuggestion: null });
   });
 
   it("shows the waiting proposal, kept while a newer suggestion runs, gone once reviewed", async () => {
@@ -105,13 +126,37 @@ describe("family_suggestion_status.get", () => {
     const { runId } = await suggest();
     await running(runId);
     await complete(runId);
-    expect(await status()).toEqual({ running: null, waiting: { runId, sourceCount: 1, completedAt: NOW } });
+    expect(await status()).toEqual({ running: null, waiting: { runId, sourceCount: 1, completedAt: NOW }, pendingNoSuggestion: null });
 
     const { runId: newer } = await suggest();
-    expect(await status()).toEqual({ running: { runId: newer, sourceCount: 1 }, waiting: { runId, sourceCount: 1, completedAt: NOW } });
+    expect(await status()).toEqual({ running: { runId: newer, sourceCount: 1 }, waiting: { runId, sourceCount: 1, completedAt: NOW }, pendingNoSuggestion: null });
 
     await t.run((ctx) => ctx.db.patch(runId, { reviewedAt: NOW }));
     expect((await status())!.waiting).toBeNull();
+  });
+
+  it("keeps the waiting proposal after a newer no_suggestion, and shows that one pending on its own", async () => {
+    const { proposalRun, noneRun } = await proposalThenNoSuggestion();
+    expect(await status()).toEqual({
+      running: null,
+      waiting: { runId: proposalRun, sourceCount: 1, completedAt: NOW },
+      pendingNoSuggestion: { runId: noneRun, sourceCount: 2, completedAt: NOW + 1000 },
+    });
+    await t.run((ctx) => ctx.db.patch(noneRun, { reviewedAt: NOW + 2000 }));
+    expect(await status()).toEqual({ running: null, waiting: { runId: proposalRun, sourceCount: 1, completedAt: NOW }, pendingNoSuggestion: null });
+  });
+
+  it("replaces the waiting proposal with a newer completed proposal", async () => {
+    const s0 = await addSource();
+    const { runId: old } = await suggest([s0]);
+    await running(old);
+    await completeProposal(old, [s0]);
+    vi.setSystemTime(NOW + 1000);
+    const s1 = await addSource();
+    const { runId: newer } = await suggest([s1]);
+    await running(newer);
+    await completeProposal(newer, [s1]);
+    expect(await status()).toEqual({ running: null, waiting: { runId: newer, sourceCount: 1, completedAt: NOW + 1000 }, pendingNoSuggestion: null });
   });
 
   it("tells nothing to a user who does not own the Project", async () => {
@@ -198,6 +243,18 @@ describe("family_suggestion_status.proposal", () => {
     expect(result!.sources.find((s) => s._id === s0)!.thumbnailUrl).toBeNull();
   });
 
+  it("returns the waiting proposal with the newer pending no_suggestion beside it", async () => {
+    const { proposalRun, noneRun, s0 } = await proposalThenNoSuggestion();
+    expect(await proposal()).toMatchObject({
+      runId: proposalRun,
+      rationale: "Same mechanic",
+      assignments: [{ sourceId: s0, familyId }],
+      pendingNoSuggestion: { runId: noneRun, completedAt: NOW + 1000, rationale: "Nothing in common", sourceCount: 2 },
+    });
+    await t.run((ctx) => ctx.db.patch(noneRun, { reviewedAt: NOW + 2000 }));
+    expect(await proposal()).toMatchObject({ runId: proposalRun, pendingNoSuggestion: null });
+  });
+
   it("returns an empty proposal for a no-suggestion result, and leaves out a Source deleted since", async () => {
     const s0 = await addSource();
     await addSource();
@@ -205,6 +262,6 @@ describe("family_suggestion_status.proposal", () => {
     await running(runId);
     await complete(runId);
     await t.run((ctx) => ctx.db.delete(s0));
-    expect(await proposal()).toMatchObject({ runId, rationale: null, assignments: [], newFamilies: [], sources: [], unproposedCount: 2 });
+    expect(await proposal()).toMatchObject({ runId, rationale: null, assignments: [], newFamilies: [], sources: [], unproposedCount: 2, pendingNoSuggestion: null });
   });
 });

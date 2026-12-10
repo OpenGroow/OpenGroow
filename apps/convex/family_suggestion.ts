@@ -209,8 +209,8 @@ export async function validateClassificationResult(ctx: MutationCtx, run: Sugges
 }
 
 /**
- * The result file of a Family Suggestion Run: validated, then stored on the Run as its `classificationProposal`, which
- * becomes the waiting one. A refused result fails the Run and, within the tries budget, starts the next try with the
+ * The result file of a Family Suggestion Run: validated, then stored on the Run as its `classificationProposal`. A real
+ * proposal becomes the waiting one; a "no suggestion" leaves the waiting proposal alone ({@link pendingReviews}). A refused result fails the Run and, within the tries budget, starts the next try with the
  * reasons. A Run already settled is left as it is.
  */
 export async function settleFamilySuggestionRun(ctx: MutationCtx, run: Doc<"runs">, result: RunResult, envelope: unknown): Promise<void> {
@@ -231,8 +231,8 @@ export async function settleFamilySuggestionRun(ctx: MutationCtx, run: Doc<"runs
 export const awaitsReview = (run: SuggestionRun): boolean => !("reviewedAt" in run && run.reviewedAt !== undefined);
 
 /**
- * The Instance's latest completed Family Suggestion, or null. Its proposal is the waiting one while it
- * {@link awaitsReview}. One bounded read per try number, since only one try of a suggestion completes.
+ * The Instance's latest completed Family Suggestion, or null, whatever its result; {@link pendingReviews} tells what
+ * waits for review. One bounded read per try number, since only one try of a suggestion completes.
  */
 export async function latestCompletedSuggestion(ctx: Pick<QueryCtx, "db">, instanceId: string): Promise<SuggestionRun | null> {
   let latest: SuggestionRun | null = null;
@@ -245,6 +245,47 @@ export async function latestCompletedSuggestion(ctx: Pick<QueryCtx, "db">, insta
     if (isSuggestionRun(run) && (latest === null || (run.completedAt ?? 0) > (latest.completedAt ?? 0))) latest = run;
   }
   return latest;
+}
+
+/** True for a completed Family Suggestion whose result is a real proposal, not a "no suggestion". */
+export const isProposalRun = (run: SuggestionRun): boolean => "classificationProposal" in run && run.classificationProposal?.kind === "proposal";
+
+/**
+ * The most completed Family Suggestions read per try number, newest first, while looking for the latest real proposal
+ * past newer "no suggestion" results. Past it, an older proposal is no longer found as waiting.
+ */
+export const PROPOSAL_SCAN_CAP = 25;
+
+/**
+ * What waits for the user's review on an Instance (ADR-103). `proposal`: the latest completed suggestion whose result is
+ * a real proposal, while it {@link awaitsReview}; a newer real proposal replaces it, a newer "no suggestion" does not.
+ * `noSuggestion`: the latest completed suggestion when it is a "no suggestion" newer than that proposal and not
+ * reviewed; it is marked as reviewed on its own. Bounded: per try number, at most {@link PROPOSAL_SCAN_CAP} Runs.
+ */
+export async function pendingReviews(ctx: Pick<QueryCtx, "db">, instanceId: string): Promise<{ proposal: SuggestionRun | null; noSuggestion: SuggestionRun | null }> {
+  let latest: SuggestionRun | null = null;
+  let latestProposal: SuggestionRun | null = null;
+  const newer = (run: SuggestionRun, than: SuggestionRun | null) => than === null || (run.completedAt ?? 0) > (than.completedAt ?? 0);
+  for (let tryCount = 1; tryCount <= MAX_FAMILY_SUGGESTION_TRIES; tryCount++) {
+    const completed = ctx.db
+      .query("runs")
+      .withIndex("by_instance_suggestion_try_status_completed", (q) => q.eq("instanceId", instanceId).eq("familySuggestion.tryCount", tryCount).eq("status", "completed"))
+      .order("desc");
+    let read = 0;
+    for await (const run of completed) {
+      if (read++ >= PROPOSAL_SCAN_CAP) break;
+      if (!isSuggestionRun(run)) continue;
+      if (read === 1 && newer(run, latest)) latest = run;
+      if (isProposalRun(run)) {
+        if (newer(run, latestProposal)) latestProposal = run;
+        break;
+      }
+    }
+  }
+  return {
+    proposal: latestProposal && awaitsReview(latestProposal) ? latestProposal : null,
+    noSuggestion: latest && !isProposalRun(latest) && awaitsReview(latest) ? latest : null,
+  };
 }
 
 export const isFamilySuggestionRun = internalQuery({

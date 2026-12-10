@@ -128,6 +128,15 @@ async function proposed(count = 4) {
   return { runId, sources };
 }
 
+/** A completed Family Suggestion over `count` fresh Sources whose result is "no suggestion". */
+async function noSuggestion(count = 2) {
+  const sources = await addSources(count);
+  const { runId } = await suggest({ sources });
+  await running(runId);
+  await complete(runId, { kind: "no_suggestion", rationale: "Nothing in common" });
+  return { runId, sources };
+}
+
 describe("applyClassification", () => {
   it("assigns the kept Sources, creates the kept new families and returns the counts", async () => {
     const { runId, sources: [s0, s1, s2, s3] } = await proposed();
@@ -161,14 +170,20 @@ describe("applyClassification: only the waiting proposal, once", () => {
     await expect(apply(runId, EMPTY)).rejects.toThrow(/already been applied/);
   });
 
-  it("refuses a proposal replaced by a newer completed suggestion, and applies the newer one", async () => {
+  it("refuses a proposal replaced by a newer completed proposal, and applies the newer one", async () => {
     const { runId: old, sources } = await proposed();
-    const { runId: newer } = await suggest({ sources: await addSources(1) });
-    await running(newer);
-    await complete(newer, { kind: "no_suggestion" });
+    vi.setSystemTime(NOW + 1000);
+    const { runId: newer, sources: [n0] } = await proposed(2);
     await expect(apply(old, { assignments: [{ sourceId: sources[0], familyId }], newFamilies: [] })).rejects.toThrow(/no longer the waiting one/);
-    await nothingWritten(old, sources);
-    await expect(apply(newer, EMPTY)).resolves.toEqual({ created: 0, classified: 0, skipped: { sources: 0, families: 0 } });
+    await nothingWritten(old, sources, 1);
+    expect((await apply(newer, { assignments: [{ sourceId: n0, familyId }], newFamilies: [] })).classified).toBe(1);
+  });
+
+  it("refuses a no_suggestion replaced by a newer completed proposal", async () => {
+    const { runId: none } = await noSuggestion();
+    vi.setSystemTime(NOW + 1000);
+    await proposed();
+    await expect(apply(none, EMPTY)).rejects.toThrow(/no longer the waiting one/);
   });
 
   it("leaves the previous proposal applicable while a newer suggestion runs, and after it fails", async () => {
@@ -359,5 +374,50 @@ describe("applyClassification: what it writes", () => {
     expect(await apply(runId, EMPTY)).toEqual({ created: 0, classified: 0, skipped: { sources: 0, families: 0 } });
     for (const id of sources) expect(await getSource(id)).toMatchObject({ lastClassificationReviewedAt: NOW });
     expect(await families()).toHaveLength(1);
+  });
+});
+
+// The user's decision on #386: a newer "no suggestion" result does not replace the waiting proposal; it is reviewed on its own.
+describe("applyClassification: a newer no_suggestion leaves the waiting proposal alone", () => {
+  it("keeps the proposal waiting and applicable after a newer no_suggestion", async () => {
+    const { runId: old, sources: [s0, s1] } = await proposed();
+    vi.setSystemTime(NOW + 1000);
+    await noSuggestion();
+    const out = await apply(old, { assignments: [{ sourceId: s0, familyId }, { sourceId: s1, familyId }], newFamilies: [] });
+    expect(out.classified).toBe(2);
+    expect(await getRun(old)).toMatchObject({ reviewedAt: NOW + 1000 });
+  });
+
+  it("marks the no_suggestion reviewed on its own batch only, and leaves the proposal waiting, unstamped and applicable", async () => {
+    const { runId: old, sources } = await proposed();
+    vi.setSystemTime(NOW + 1000);
+    const { runId: none, sources: empty } = await noSuggestion();
+    vi.setSystemTime(NOW + 2000);
+    expect(await apply(none, EMPTY)).toEqual({ created: 0, classified: 0, skipped: { sources: 0, families: 0 } });
+    for (const id of empty) expect(await getSource(id)).toMatchObject({ lastClassificationReviewedAt: NOW + 2000 });
+    expect(await getRun(none)).toMatchObject({ reviewedAt: NOW + 2000 });
+    await nothingWritten(old, sources);
+    await expect(apply(none, EMPTY)).rejects.toThrow(/already been applied/);
+    const out = await apply(old, { assignments: [{ sourceId: sources[0], familyId }], newFamilies: [] });
+    expect(out.classified).toBe(1);
+  });
+
+  it("refuses a non-empty review on a no_suggestion Run", async () => {
+    const { runId: old, sources } = await proposed();
+    vi.setSystemTime(NOW + 1000);
+    const { runId: none, sources: empty } = await noSuggestion();
+    await expect(apply(none, { assignments: [{ sourceId: empty[0], familyId }], newFamilies: [] })).rejects.toThrow(/no suggestion.*only be marked as reviewed/);
+    await expect(apply(none, { assignments: [], newFamilies: [{ name: "Split screen", description: "d", sourceIds: empty }] })).rejects.toThrow(/only be marked as reviewed/);
+    await nothingWritten(none, empty);
+    await nothingWritten(old, sources);
+  });
+
+  it("refuses an older no_suggestion once a newer one completed", async () => {
+    await proposed();
+    vi.setSystemTime(NOW + 1000);
+    const { runId: first } = await noSuggestion();
+    vi.setSystemTime(NOW + 2000);
+    await noSuggestion();
+    await expect(apply(first, EMPTY)).rejects.toThrow(/no longer the waiting one/);
   });
 });

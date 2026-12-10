@@ -47,7 +47,8 @@ const source = (i: number) => ({
   origin: `https://example.com/post-${i}`, createdAt: Date.UTC(2026, 0, 15), marketing: { summary: `Clip ${i}` }, analysis: {},
 });
 
-type Status = { running: { runId: string; sourceCount: number } | null; waiting: { runId: string; sourceCount: number; completedAt: number } | null };
+type ReviewItem = { runId: string; sourceCount: number; completedAt: number };
+type Status = { running: { runId: string; sourceCount: number } | null; waiting: ReviewItem | null; pendingNoSuggestion: ReviewItem | null };
 let status: Status | undefined;
 
 describe("Suggest families", () => {
@@ -61,7 +62,7 @@ describe("Suggest families", () => {
   const alert = () => container.querySelector("[role=alert]")?.textContent ?? "";
 
   beforeEach(() => {
-    status = { running: null, waiting: null };
+    status = { running: null, waiting: null, pendingNoSuggestion: null };
     useQueryMock.mockReset().mockImplementation((key: string) => (key === "family_suggestion_status.get" ? status : key === "creative_families.list" ? [] : []));
     usePaginatedQueryMock.mockReset().mockReturnValue({ results: [source(1), source(2), source(3)], status: "Exhausted", loadMore: vi.fn() });
     suggestMock.mockReset().mockResolvedValue({ runId: "run-1", sourceCount: 3, leftOut: 0 });
@@ -117,17 +118,30 @@ describe("Suggest families", () => {
   });
 
   it("says a suggestion is running and does not start another", async () => {
-    status = { running: { runId: "run-1", sourceCount: 12 }, waiting: null };
+    status = { running: { runId: "run-1", sourceCount: 12 }, waiting: null, pendingNoSuggestion: null };
     await render();
     expect(container.textContent).toContain("A Family Suggestion is running on 12 Sources.");
     expect(button().disabled).toBe(true);
   });
 
   it("links a waiting proposal to its review page", async () => {
-    status = { running: null, waiting: { runId: "run-0", sourceCount: 8, completedAt: Date.UTC(2026, 0, 16) } };
+    status = { running: null, waiting: { runId: "run-0", sourceCount: 8, completedAt: Date.UTC(2026, 0, 16) }, pendingNoSuggestion: null };
     await render();
     expect(container.textContent).toContain("A Classification Proposal for 8 Sources is waiting for your review.");
     const link = Array.from(container.querySelectorAll("a")).find((a) => a.textContent === "Review the proposal")!;
     expect(link.getAttribute("href")).toBe("/projects/instance-1/library/suggestion");
+  });
+
+  it("keeps linking the waiting proposal when a newer no-suggestion is pending beside it", async () => {
+    status = {
+      running: null,
+      waiting: { runId: "run-0", sourceCount: 8, completedAt: Date.UTC(2026, 0, 16) },
+      pendingNoSuggestion: { runId: "run-2", sourceCount: 3, completedAt: Date.UTC(2026, 0, 17) },
+    };
+    await render();
+    expect(container.textContent).toContain("A Classification Proposal for 8 Sources is waiting for your review.");
+    expect(container.textContent).toContain("A newer Family Suggestion on 3 Sources found no family to suggest.");
+    const links = Array.from(container.querySelectorAll("a")).filter((a) => a.getAttribute("href") === "/projects/instance-1/library/suggestion");
+    expect(links).toHaveLength(1);
   });
 });

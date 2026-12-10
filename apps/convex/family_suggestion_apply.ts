@@ -4,11 +4,12 @@ import { mutation, type MutationCtx } from "./_generated/server.js";
 import { familyAssignmentV, newFamilyV, type ClassificationProposal } from "./classification_proposal.js";
 import { isActiveFamily } from "./creative_families.js";
 import { cleanFamilyName, familySlug, normalizeFamilyName } from "./family_slug.js";
-import { awaitsReview, isSuggestionRun, latestCompletedSuggestion } from "./family_suggestion.js";
+import { awaitsReview, isProposalRun, isSuggestionRun, pendingReviews } from "./family_suggestion.js";
 import { ownerIdsFor } from "./instance_ownership.js";
 import { isReadableSource } from "./recipe_generation_shared.js";
 
 // Applying a Classification Proposal (ADR-103): the user's review of the waiting proposal, written in one transaction.
+// A newer "no suggestion" result does not replace that proposal: it is marked as reviewed on its own.
 // What became invalid since the Run is skipped and counted; a malformed review or a colliding new family is refused as a
 // whole. "Mark as reviewed" is the same call with an empty review.
 
@@ -93,6 +94,8 @@ async function checkedNewFamilies(ctx: MutationCtx, instanceId: string, kept: Ke
  * Applies the user's review of the waiting Classification Proposal of a Family Suggestion Run, at most once: creates
  * the kept new families that still keep a Source, assigns the checked Sources still classifiable, and marks the batch
  * reviewed. Refused unless the Run holds the waiting proposal, for a malformed review, and for a colliding new family.
+ * A pending "no suggestion" Run is only marked as reviewed (an empty review): that writes its own batch and Run only,
+ * and leaves an older waiting proposal applicable.
  */
 export const applyClassification = mutation({
   args: { runId: v.id("runs"), review: reviewV },
@@ -102,8 +105,12 @@ export const applyClassification = mutation({
     const ownerIds = await ownerIdsFor(ctx, run.instanceId);
     if (!ownerIds) throw new Error("Forbidden");
     if (!awaitsReview(run)) throw new Error("This Classification Proposal has already been applied.");
-    const waiting = await latestCompletedSuggestion(ctx, run.instanceId);
+    const pending = await pendingReviews(ctx, run.instanceId);
+    const waiting = isProposalRun(run) ? pending.proposal : pending.noSuggestion;
     if (run.status !== "completed" || waiting?._id !== run._id) throw new Error("This Classification Proposal is no longer the waiting one: a newer Family Suggestion replaced it.");
+    if (!isProposalRun(run) && (review.assignments.length > 0 || review.newFamilies.length > 0)) {
+      throw new Error("This Family Suggestion found no suggestion: it can only be marked as reviewed, with an empty review.");
+    }
 
     // Well formed: every Source one the proposal assigned or put in a new family, cited once; every family of the
     // Instance or of the proposal.

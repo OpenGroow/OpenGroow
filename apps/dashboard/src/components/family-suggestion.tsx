@@ -94,7 +94,8 @@ export function SuggestFamiliesButton({ instanceId, selected, onStarted }: { ins
   );
 }
 
-/** A suggestion running and the proposal waiting, each on its own line; nothing when there is neither. */
+/** A suggestion running and the proposal waiting, each on its own line, and a newer "no suggestion" pending beside the
+ * proposal (the review page shows both); nothing when there is neither. */
 export function FamilySuggestionBanner({ instanceId }: { instanceId: string }) {
   const status = useFamilySuggestionStatus(instanceId);
   if (!status || (!status.running && !status.waiting)) return null;
@@ -117,6 +118,11 @@ export function FamilySuggestionBanner({ instanceId }: { instanceId: string }) {
             <ArrowRight aria-hidden="true" className="size-4" />
           </Link>
         </div>
+      ) : null}
+      {status.pendingNoSuggestion ? (
+        <p className="m-0 text-sm text-muted-foreground">
+          {`A newer Family Suggestion on ${plural(status.pendingNoSuggestion.sourceCount, "Source")} found no family to suggest.`}
+        </p>
       ) : null}
     </Card>
   );

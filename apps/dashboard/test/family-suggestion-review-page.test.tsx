@@ -55,6 +55,7 @@ const PROPOSAL = {
     { _id: "fam-1", name: "Reaction", description: "A close-up reaction" },
     { _id: "fam-2", name: "Tutorial", description: "Steps shown one by one" },
   ],
+  pendingNoSuggestion: null,
 };
 
 const FULL_REVIEW = {
@@ -224,6 +225,21 @@ describe("Classification Proposal review", () => {
     expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "Apply")).toBe(false);
     await click(button("Mark as reviewed"));
     expect(applyMock).toHaveBeenCalledWith({ runId: "run-1", review: { assignments: [], newFamilies: [] } });
+  });
+
+  it("shows a newer no-suggestion beside the waiting proposal, marked as reviewed on its own run", async () => {
+    proposal = { ...PROPOSAL, pendingNoSuggestion: { runId: "run-2", sourceCount: 3, completedAt: Date.UTC(2026, 0, 17), rationale: "Nothing repeats." } };
+    await render();
+    const notice = container.querySelector("[aria-label='Newer Family Suggestion without a proposal']")!;
+    expect(notice.textContent).toContain("A newer Family Suggestion on 3 Sources found no family to suggest.");
+    expect(notice.textContent).toContain("Nothing repeats.");
+    expect(byLabel("Keep Clip 1").getAttribute("aria-checked")).toBe("true");
+    await click(notice.querySelector("button")!);
+    expect(applyMock).toHaveBeenCalledWith({ runId: "run-2", review: { assignments: [], newFamilies: [] } });
+    expect(notice.textContent).toContain("Marked as reviewed");
+    expect(container.querySelector("[aria-label='Newer Family Suggestion without a proposal'] button")).toBeNull();
+    await click(button("Apply"));
+    expect(applyMock).toHaveBeenLastCalledWith({ runId: "run-1", review: FULL_REVIEW });
   });
 
   it("says when no proposal is waiting", async () => {

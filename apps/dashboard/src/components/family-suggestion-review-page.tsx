@@ -29,7 +29,8 @@ import {
 
 // The review page of the waiting Classification Proposal (ADR-103): every Source checked in the family the Agent
 // proposed, existing families first. The user unchecks, moves, renames, refuses or merges, then applies once; nothing
-// is written before. "Mark as reviewed" applies an empty review.
+// is written before. "Mark as reviewed" applies an empty review. A newer "no suggestion" result does not replace the
+// waiting proposal: it is shown above it, with its own "Mark as reviewed", which writes that Run and its batch only.
 
 /** What Apply returned (ApplyClassificationResult), or a "Mark as reviewed". */
 type Outcome = ({ kind: "applied" } & FunctionReturnType<typeof api.family_suggestion_apply.applyClassification>) | { kind: "reviewed" };
@@ -109,9 +110,44 @@ export function FamilySuggestionReviewContent({ instanceId }: { instanceId: stri
           </p>
         </Card>
       ) : (
-        <ProposalReview key={proposal.runId} proposal={proposal} onDone={setOutcome} instanceId={instanceId} />
+        <>
+          {proposal.pendingNoSuggestion ? <PendingNoSuggestion key={proposal.pendingNoSuggestion.runId} pending={proposal.pendingNoSuggestion} /> : null}
+          <ProposalReview key={proposal.runId} proposal={proposal} onDone={setOutcome} instanceId={instanceId} />
+        </>
       )}
     </div>
+  );
+}
+
+/** A "no suggestion" result newer than the waiting proposal: marked as reviewed on its own, the proposal stays. */
+function PendingNoSuggestion({ pending }: { pending: NonNullable<Proposal["pendingNoSuggestion"]> }) {
+  const apply = useMutation(api.family_suggestion_apply.applyClassification);
+  const [state, setState] = useState<"idle" | "pending" | "done">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const markReviewed = async () => {
+    setState("pending");
+    setError(null);
+    try {
+      await apply({ runId: pending.runId, review: { assignments: [], newFamilies: [] } });
+      setState("done");
+    } catch (err) {
+      setError(refusalMessage(err, "The result could not be marked as reviewed."));
+      setState("idle");
+    }
+  };
+  return (
+    <Card aria-label="Newer Family Suggestion without a proposal" className="grid gap-2 px-5 py-4">
+      <p className="m-0 text-sm text-foreground">{`A newer Family Suggestion on ${plural(pending.sourceCount, "Source")} found no family to suggest.`}</p>
+      {pending.rationale ? <p className="m-0 text-sm text-muted-foreground">{pending.rationale}</p> : null}
+      {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
+      {state === "done" ? (
+        <p role="status" className="m-0 text-sm text-muted-foreground">Marked as reviewed: its Sources come after the others in the next suggestion.</p>
+      ) : (
+        <Button type="button" variant="outline" className="w-fit" loading={state === "pending"} disabled={state === "pending"} onClick={() => void markReviewed()}>
+          Mark as reviewed
+        </Button>
+      )}
+    </Card>
   );
 }
 
