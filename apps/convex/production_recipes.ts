@@ -159,13 +159,15 @@ function versionView(version: Doc<"productionRecipeVersions">) {
 }
 
 /**
- * The Run holding a Recipe Proposal of this Project that has created no Recipe yet, or throws. The recipe saved from it
- * keeps the proposal's target, its Starting Recipe's (ADR-104).
+ * The Run holding an Adapt Recipe Proposal of this Project that has created no Recipe yet, or throws. The recipe saved
+ * from it keeps the proposal's target, its Starting Recipe's (ADR-104).
  */
 export async function requireOpenProposal(ctx: QueryCtx, instanceId: string, runId: Id<"runs">, target: { templateId: string; missionType: string }) {
   const run = await ctx.db.get(runId);
-  if (!run || run.instanceId !== instanceId || !("recipeGeneration" in run)) throw new Error("Recipe Proposal not found");
+  if (!run || run.instanceId !== instanceId || !("recipeGeneration" in run) || !run.recipeGeneration) throw new Error("Recipe Proposal not found");
   if (!run.recipeProposal || typeof run.recipeProposal !== "object" || !("proposal" in run.recipeProposal)) throw new Error("This generation holds no Recipe Proposal");
+  // ADR-104: a Modify proposal becomes the next version of the recipe it modifies (`recipe_generation_node.saveModification`).
+  if (run.recipeGeneration.startingRecipe.use !== "adapt") throw new Error("This Recipe Proposal is a modification: save it on the recipe it modifies");
   if (run.recipeId) throw new Error("A Production Recipe was already created from this Recipe Proposal");
   const proposal = (run.recipeProposal as { proposal: { templateId?: string; missionType?: string } }).proposal;
   if (proposal.templateId !== target.templateId || proposal.missionType !== target.missionType) {
