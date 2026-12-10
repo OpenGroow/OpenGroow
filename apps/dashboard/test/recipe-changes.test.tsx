@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ComparedRecipe } from "@opengroow/agent-templates/recipe-changes";
 import { RecipeChanges } from "../src/components/recipe-changes";
+import type { JsonSchema } from "../src/components/schema-value";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -40,7 +41,7 @@ describe("RecipeChanges", () => {
     await act(async () => root.unmount());
     container.remove();
   });
-  const render = (after: ComparedRecipe, schema: object | undefined = SCHEMA) =>
+  const render = (after: ComparedRecipe, schema: JsonSchema | undefined = SCHEMA) =>
     act(async () => root.render(<RecipeChanges before={STARTING} after={after} schema={schema} />));
   const panel = () => container.querySelector('[aria-label="What changes"]') as HTMLElement;
   const advanced = () => panel().querySelector("details") as HTMLDetailsElement;
