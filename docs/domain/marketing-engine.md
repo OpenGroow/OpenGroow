@@ -87,10 +87,10 @@ See ADR-051, ADR-082, ADR-103.
 
 An on-demand action of the user, from the Unclassified Sources page: the Strategy Agent reads a batch of unclassified Sources and the Instance's active Creative Families, and returns one **Classification Proposal**. It is a **Standalone Run**, not a **Job**: nothing recurs. It creates no family and classifies no Source by itself (ADR-103).
 
-- **The batch is pinned on the Run**: the Sources the user selected, or by default the unclassified, `ready`, non-excluded Sources. A Source the user has never reviewed in a suggestion comes first, newest first, then the ones reviewed longest ago. At most 50 Sources: a larger selection is refused with its count, and the selected Sources that are not eligible (still processing, excluded, already classified) are left out, their number shown before the start.
-- **Classified by creative mechanic**: what is done on screen and in which order, never the subject, the emotion or the platform.
+- **The batch is pinned on the Run**: the Sources the user selected, or by default the unclassified, `ready`, non-excluded Sources. A Source the user has never reviewed in a suggestion comes first, newest first, then the ones reviewed longest ago. At most 50 Sources: a selection of more than 50 is refused with its count, counted before anything is filtered out; then the selected Sources that are not eligible (still processing, excluded, already classified) are left out, their number shown before the start.
+- **Classified by creative mechanic**: a repeatable content structure, narrative device, visual composition or presentation technique that can be reproduced across different subjects, audiences and platforms; never the subject, the emotion or the platform themselves. It holds for every content type (video, carousel, image, article).
 - **The Agent sees each existing family by its name and description only**, never its Sources.
-- **One at a time per Agent**, like every Standalone Run (ADR-087).
+- **Run by the Recipe Generation's Agent** (the Strategy Agent), and **one at a time per Agent**, like every Standalone Run (ADR-087).
 - _Avoid_: "classification job", "auto-classification".
 
 ### Classification Proposal
@@ -98,8 +98,8 @@ An on-demand action of the user, from the Unclassified Sources page: the Strateg
 What a Family Suggestion returns, stored on its Run: assignments of Sources to existing active families, and new families (a name, a description of the mechanic, at least two Sources). A Source may be left without a proposal. OpenGroow refuses a result that cites a Source outside the batch, cites a Source twice, cites a family that is not active, proposes a new family with fewer than two Sources, or proposes a name whose slug matches an active family or another new family of the same proposal; the Agent then tries again.
 
 - **Reviewed by the user**, on its own page, grouped by family, every Source checked. The user unchecks a Source to leave it unclassified, moves it to another family (an existing one or another new one of the proposal), edits, refuses, or redirects a new family to an existing one. A new family the user keeps may end up with a single Source; one left with none is not created.
-- **Applied once**: applying creates the kept families and classifies the checked Sources, nothing else. What became invalid since the Run (a Source classified meanwhile, a family no longer active) is skipped and counted. A proposal with nothing to apply is closed with "Mark as reviewed". Either way the proposal is consumed and every Source of its batch counts as reviewed, so the next suggestion starts with others.
-- **One waiting per Instance**: a new Family Suggestion replaces the proposal not applied; Sources of a replaced proposal do not count as reviewed.
+- **Applied once**: applying creates the kept families and classifies the checked Sources, nothing else. What became invalid since the Run (a Source classified, excluded or no longer `ready` meanwhile, a family no longer active) is skipped and counted. A name the user typed may not match an active family or another kept new family. A proposal with nothing to apply is closed with "Mark as reviewed". Either way the proposal is consumed and every Source of its batch counts as reviewed, so the next suggestion starts with others.
+- **One waiting per Instance**: the proposal of the latest Family Suggestion that completed. A new suggestion replaces the one not applied only once it completes: while it runs, or if it fails, the previous proposal stays waiting and can still be applied. Sources of a replaced proposal do not count as reviewed.
 
 ### Production Recipe
 

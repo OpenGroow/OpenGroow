@@ -19,7 +19,7 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 3. As a Project owner, I want Sources I have never reviewed in a suggestion to come first, so that repeated suggestions do not keep showing the same Sources.
 4. As a Project owner, I want a selection of more than 50 Sources to be refused with its count, and to see how many selected Sources were left out (still processing, excluded or already classified), so that nothing is dropped silently.
 5. As a Project owner, I want to be told the Agent is busy when the Strategy Agent is already running something, so that I know why I cannot start.
-6. As a Project owner, I want the Agent to classify by creative mechanic, never by subject, emotion or platform, so that a family is something a Recipe can reuse.
+6. As a Project owner, I want the Agent to classify by creative mechanic (a repeatable structure, narrative device, visual composition or presentation technique), never by subject, emotion or platform, whatever the content type, so that a family is something a Recipe can reuse.
 7. As a Project owner, I want the Agent to attach Sources to my existing families before it invents new ones, so that I do not get duplicates.
 8. As a Project owner, I want a new family to be proposed only when at least two Sources share it, so that the proposal does not create one family per Source.
 9. As a Project owner, I want an invalid answer from the Agent to be retried automatically, so that I only ever review a consistent proposal.
@@ -29,10 +29,10 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 13. As a Project owner, I want to rename a proposed family, edit its description, refuse it, or redirect it to an existing family, so that the result matches my vocabulary.
 14. As a Project owner, I want to keep a proposed family even if I leave it a single Source, so that the two-Source rule constrains only the Agent.
 15. As a Project owner, I want Apply to create only the families that keep at least one Source and to classify only the checked Sources, so that nothing else changes.
-16. As a Project owner, I want what became invalid since the Run (a Source I classified meanwhile, a family I deleted or merged) to be skipped and counted rather than block Apply, so that the rest still goes through.
-17. As a Project owner, I want a name I type that collides with an existing family to be refused on that field, so that I never create a duplicate by hand either.
+16. As a Project owner, I want what became invalid since the Run (a Source I classified or excluded meanwhile, a family I deleted or merged) to be skipped and counted rather than block Apply, so that the rest still goes through.
+17. As a Project owner, I want a name I type that collides with an existing family or with another new family I keep to be refused on that field, so that I never create a duplicate by hand either.
 18. As a Project owner, I want to close an empty or useless proposal with "Mark as reviewed", so that its Sources move behind the others.
-19. As a Project owner, I want a proposal to be applied at most once, and a new suggestion to replace the one I did not apply, so that there is only ever one proposal waiting.
+19. As a Project owner, I want a proposal to be applied at most once, and a new suggestion to replace the one I did not apply only once it succeeds, so that there is only ever one proposal waiting and a failed suggestion never loses the previous one.
 20. As a Project owner, I want the Unclassified Sources page to show that a proposal is waiting, with a link to it, so that I do not lose it.
 
 ## Implementation Decisions
@@ -40,15 +40,15 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 **Run (ADR-103)**
 - The `runs` union gains a Standalone form with a required `familySuggestion` pin (`sourceIds`, `tryCount`, `generationId`, `feedback`), a `classificationProposal` and a `reviewedAt`. The Recipe Generation form is untouched, so no migration is needed.
 - `standaloneInFlight` and `runningGenerationRun` recognise both pins. `runInFlight` is reused as is. The settle and fail hooks, the workspace paths and the `runParent` readers dispatch on the pin.
-- An index finds the Instance's latest Family Suggestion (as `by_instance_try` does for Recipe Generation).
+- An index finds the Instance's latest completed Family Suggestion. Its proposal is the waiting one unless it has `reviewedAt`. A suggestion that runs or fails leaves the previous proposal waiting.
 
 **Start**
-- A new mutation, `suggestFamilies(instanceId, sourceIds?)`, resolves the batch, picks the first active Agent that declares `list_generation_sources` and `get_source`, applies the ADR-087 checks, and inserts the Run, all in one transaction.
-- **Batch:** with a selection, its eligible Sources (`ready`, not excluded, unclassified). It is refused above `MAX_FAMILY_SUGGESTION_SOURCES = 50`, and the number left out is returned. Without a selection: unclassified eligible Sources, never reviewed newest first, then reviewed longest ago, up to 50. A start with an empty batch is refused.
+- A new mutation, `suggestFamilies(instanceId, sourceIds?)`, resolves the batch, picks the Agent with the Recipe Generation's `eligibleAgent` (the Template declares all the Recipe Generation tools, so the Strategy Agent; exposing the two Source tools alone is not enough), applies the ADR-087 checks, and inserts the Run, all in one transaction.
+- **Batch:** with a selection, the raw selection is refused above `MAX_FAMILY_SUGGESTION_SOURCES = 50`, before any filtering. Then only its eligible Sources (`ready`, not excluded, unclassified) are kept, and the number left out is returned. Without a selection: unclassified eligible Sources, never reviewed newest first, then reviewed longest ago, up to 50. A start with an empty batch is refused.
 - `sources` gains an optional `lastClassificationReviewedAt`, and one index `[instanceId, ownerId, creativeFamilyId, lastClassificationReviewedAt, createdAt]`.
 
 **Agent side**
-- OpenGroow writes `run.md`: the workflow, the classification rule (creative mechanic: what is done on screen and in which order, never the subject, the emotion or the platform), prefer existing families, at least two Sources per new family, an unproposed Source is fine, "no suggestion" is a valid outcome, the result format, and the active families (id, name, description).
+- OpenGroow writes `run.md`: the workflow, the classification rule (a creative mechanic is a repeatable content structure, narrative device, visual composition or presentation technique that can be reproduced across different subjects, audiences and platforms, for every content type; never the subject, the emotion or the platform themselves), prefer existing families, at least two Sources per new family, an unproposed Source is fine, "no suggestion" is a valid outcome, the result format, and the active families (id, name, description).
 - `list_generation_sources` and `get_source` read the running Standalone Run's pinned Sources, whichever action. Their descriptions are updated. The light rows gain `contentPatterns` and `reproducibleElements`. No new tool, so no Hub or CLI release.
 
 **Result**
@@ -65,9 +65,10 @@ Principles: the Agent proposes and the user decides. Families stay independent o
   - the kept assignments `{ sourceId, familyId }`;
   - the kept new families `{ name, description, sourceIds }`;
   - the new families redirected to an existing family, as assignments.
-- It refuses unless the Run is the Instance's latest Family Suggestion, completed, and has no `reviewedAt`.
-- It skips and counts Sources no longer unclassified or not of the batch, and families no longer active.
-- It refuses a user-typed slug that collides, naming the field.
+- It refuses unless the Run holds the waiting proposal and has no `reviewedAt`.
+- It refuses a malformed review as a whole: a Source cited more than once across kept assignments and kept new families, or a Source or family that is not of the proposal or the Instance.
+- It skips and counts Sources that are no longer of the batch, of the Instance, `ready`, non-excluded and unclassified, and families no longer active.
+- It refuses, naming the field, a kept new family whose slug as edited matches an active family or another kept new family.
 - It creates the families that keep at least one Source (slug as in the Library's manual creation) and assigns the Sources. It stamps `lastClassificationReviewedAt` on every Source of the batch and `reviewedAt` on the Run.
 - "Mark as reviewed" calls it with an empty review.
 
@@ -80,9 +81,10 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 - Test behavior through existing seams: what a mutation stores or refuses, what a tool returns, what the page shows. Follow `apps/convex/test/recipe_generation*.test.ts` and `creative-library-page.test.tsx`.
 - Convex:
   - batch resolution: order, cap, selection refusal and left-out count;
-  - the lock, both ways, with a Recipe Generation;
+  - the lock, both ways, with a Recipe Generation, a Strategic Review and a Content Planning (a due Job is postponed, a Run Now stays queued);
+  - agent eligibility: an Agent exposing only the two Source tools is not chosen;
   - each validation rule and the retry;
-  - apply: skipped and counted items, collisions, the double-apply refusal, the stale-proposal refusal, and the stamps on the batch only;
+  - apply: skipped and counted items (classified, excluded, no longer ready, family archived), a duplicate Source in the review, collisions against active families and between kept new families, the double-apply refusal, the replaced-proposal refusal, a failed newer suggestion leaving the previous proposal applicable, and the stamps on the batch only;
   - the tools serve the pinned Sources of a Family Suggestion and refuse outside it.
 - Dashboard: review interactions (uncheck, move, edit, redirect, refuse), the payload Apply sends, the waiting-proposal banner.
 
