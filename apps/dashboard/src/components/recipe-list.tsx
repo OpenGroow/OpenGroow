@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { NativeSelect } from "@/components/ui/native-select";
+import { AgentImage } from "@/src/components/agent-image";
 import type { RecipeTarget } from "@/src/lib/production-recipe-form";
 import { recipeOriginLabel, type RecipeOrigin } from "@/src/lib/recipe-origin";
 
@@ -60,7 +61,7 @@ export function RecipeOriginBadge({ recipe }: { recipe: { origin?: RecipeOrigin 
 function RecipeCard({ recipe, instanceId }: { recipe: RecipeRow; instanceId: string }) {
   const href = `/projects/${encodeURIComponent(instanceId)}/recipes/${encodeURIComponent(recipe._id)}`;
   return (
-    <li className="min-w-0">
+    <li className="w-52 min-w-0 max-w-full">
       <Card className="relative flex h-full min-w-0 flex-col overflow-hidden p-0 transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
         <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="aspect-square w-full shrink-0 rounded-none" />
         <div className="grid min-w-0 flex-1 content-start gap-2 p-3">
@@ -80,6 +81,7 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
   const recipes = useQuery(api.production_recipes.list, { instanceId }) as RecipeRow[] | undefined;
   const targets = useQuery(api.production_recipes.listTargets, { instanceId }) as RecipeTarget[] | undefined;
   // Published posts per recipe over the last year, from the Analytics read; absent until it arrives.
+  const agentImages = useQuery(api.template_images.agentImages, { projectId: instanceId }) as Record<string, string> | undefined;
   const summary = useQuery(api.analytics_summary.summaryForProject, { instanceId, days: 365, groupBy: "recipe" }) as { recipes?: RecipeStats[] } | null | undefined;
   const [search, setSearch] = React.useState("");
   const [type, setType] = React.useState("all");
@@ -135,14 +137,16 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
       ) : visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">No recipe matches these filters.</p>
       ) : (
-        <div className="grid gap-8">
+        // Families flow side by side: a family with few recipes does not take a whole row.
+        <div className="flex flex-wrap items-start gap-x-10 gap-y-8">
           {families.map((family) => {
             const expanded = expandedFamilies.has(family.templateId);
             const shown = expanded ? family.recipes : family.recipes.slice(0, 6);
             return (
-              <section key={family.templateId} aria-label={`Recipes for ${family.name}`} className="grid gap-4">
+              <section key={family.templateId} aria-label={`Recipes for ${family.name}`} className="grid min-w-0 max-w-full gap-4">
                 <header className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
+                    <AgentImage src={agentImages?.[family.templateId]} name={family.name} className="size-9 rounded-lg text-xs sm:size-9 sm:rounded-lg" />
                     <h3 className="m-0 text-xl font-bold text-foreground">{family.name}</h3>
                     <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">{family.recipes.length} {family.recipes.length === 1 ? "recipe" : "recipes"}</span>
                   </div>
@@ -159,7 +163,7 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
                     ) : null}
                   </div>
                 </header>
-                <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6">
+                <ul className="m-0 flex list-none flex-wrap gap-3 p-0">
                   {shown.map((recipe) => (
                     <RecipeCard key={recipe._id} recipe={recipe} instanceId={instanceId} />
                   ))}
