@@ -39,6 +39,12 @@ export function isActiveFamily(family: { status?: "active" | "archived" }): bool
   return family.status !== "archived";
 }
 
+/** The Instance's active families, up to {@link FAMILY_LIST_CAP} read: what a Family Suggestion lists and offers. */
+export async function activeFamilies(ctx: Pick<QueryCtx, "db">, instanceId: string): Promise<Doc<"creativeFamilies">[]> {
+  const families = await ctx.db.query("creativeFamilies").withIndex("by_instance", (q) => q.eq("instanceId", instanceId)).take(FAMILY_LIST_CAP);
+  return families.filter(isActiveFamily);
+}
+
 /** A family of the caller's Instance, or null (another Instance's family is "not found"). */
 export async function ownedFamily(ctx: QueryCtx, instanceId: string, familyId: Id<"creativeFamilies">) {
   const family = await ctx.db.get(familyId);

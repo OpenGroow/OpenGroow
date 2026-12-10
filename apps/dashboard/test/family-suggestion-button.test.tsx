@@ -107,6 +107,8 @@ describe("Suggest families", () => {
     [{ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." }, "The Strategy Agent is busy with another Run: try again when it is done."],
     [{ code: "too_many_sources", selected: 60, max: 50, message: "60 Sources are selected" }, "60 Sources are selected, a Family Suggestion reads at most 50: unselect some."],
     [{ code: "nothing_eligible", message: "No unclassified Source is ready" }, "No unclassified Source is ready to classify: wait for the Sources being processed, or select others."],
+    [{ code: "no_eligible_agent", message: "No active Agent of this Project declares the tools" }, "No active Agent of this Project can run a Family Suggestion: add or activate the Strategy Agent."],
+    [{ code: "not_project_source", sourceId: "s1", message: "Source s1 is not a Source of this Project" }, "A selected Source is no longer a Source of this Project: refresh the page and select again."],
   ])("shows the refusal %j as a clear message", async (data, expected) => {
     suggestMock.mockRejectedValue(new ConvexError(data));
     await render();

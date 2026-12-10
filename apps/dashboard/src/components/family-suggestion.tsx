@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { MAX_FAMILY_SUGGESTION_SOURCES } from "@convex/family_suggestion_limits";
 import { ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,10 +15,8 @@ import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 // Family Suggestion (ADR-103) on the Unclassified Sources page: the Suggest families button and the banner of a
 // suggestion running or a Classification Proposal waiting. The review page itself is /library/suggestion.
 
-/** The most Sources one Family Suggestion reads (MAX_FAMILY_SUGGESTION_SOURCES on the server). */
-export const MAX_FAMILY_SUGGESTION_SOURCES = 50;
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+/** "1 Source", "2 Sources": the counts of the Family Suggestion pages. */
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const tooManyMessage = (selected: number, max = MAX_FAMILY_SUGGESTION_SOURCES) =>
   `${selected} Sources are selected, a Family Suggestion reads at most ${max}: unselect some.`;
@@ -33,6 +32,10 @@ export function suggestionRefusalMessage(error: unknown): string {
       return tooManyMessage(Number(data.selected), Number(data.max));
     case "nothing_eligible":
       return "No unclassified Source is ready to classify: wait for the Sources being processed, or select others.";
+    case "no_eligible_agent":
+      return "No active Agent of this Project can run a Family Suggestion: add or activate the Strategy Agent.";
+    case "not_project_source":
+      return "A selected Source is no longer a Source of this Project: refresh the page and select again.";
   }
   if (typeof data?.message === "string") return data.message;
   return extractConvexErrorMessage(error, "The Family Suggestion could not start.");
