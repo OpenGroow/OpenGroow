@@ -45,6 +45,15 @@ The `source` Agent Template (ADR-052): a system Agent Template present in every 
 
 See ADR-052 (its routing half was removed by ADR-089, its scoring half by ADR-101), ADR-103.
 
+### Recipe Agent
+
+The `recipe` Agent Template (ADR-104): a system Agent Template that designs **Production Recipes**. It runs the **Recipe Generation** and nothing else: no scheduled Job, no Mission, no Publication, and it creates no recipe itself; the user saves its **Recipe Proposal**. It is optional: a Project without an active Recipe Agent cannot start a Recipe Generation, and is told to activate it. OpenGroow finds it by its Template id, not by the tools it declares. Its workspace states its role only: the method of a generation is written by OpenGroow in the Run's `run.md`.
+
+- It designs; it does not decide what the Project should produce, which stays the **Strategy Agent**'s Content Planning.
+- _Avoid_: "Creative Agent", "Strategy Agent" for a generation (the Strategy Agent no longer runs it).
+
+See ADR-087 (amended by ADR-104), ADR-104.
+
 ### Enrichment Agent
 
 An Agent Template that declares the `source_enrichment` Job (ADR-095): it analyses the publication of each Source waiting in `processing` and completes it. A Project has at most one active: a second activation is refused, as is a Template version that would turn an active Agent into a second one. It never ingests a Source. Its result adds to the stored Source, except the marketing fields the user corrected (**Source Correction**, ADR-101).
@@ -144,7 +153,7 @@ The final native tool arguments, including the declared idempotency key, persist
 
 ### Custom Recipe
 
-A **Production Recipe** written by the user, generated from the Recipes workspace, or obtained by duplicating a **Bundled Recipe**. It can be edited, retargeted and deleted, with the existing deletion rules. It is never changed by a Template update.
+A **Production Recipe** written by the user, adapted by a **Recipe Generation**, or obtained by duplicating a recipe. It can be edited, renamed, retargeted and deleted, with the existing deletion rules. Its name and description belong to the recipe, not to a version: renaming it or changing its description writes no Recipe Version. It is never changed by a Template update.
 
 ### Recipe Compatibility
 
@@ -152,23 +161,31 @@ A recipe is compatible with a Mission when it belongs to the Mission's Project, 
 
 ### Recipe Generation
 
-An on-demand action of the user, from the Recipes workspace: the Strategy Agent turns a **free idea** and/or a selection of **Sources** into at most one **Recipe Proposal**. It is a **Standalone Run**, not a **Job**: nothing recurs and no `jobs` row exists. It creates no Production Recipe by itself; the user reviews the proposal in the existing creation form and saves it.
+An on-demand action of the user, from the Recipes workspace: the **Recipe Agent** starts from an existing Production Recipe chosen by the user, the **Starting Recipe**, and changes only what a new intention needs, using optional **Sources** and the Brand Core. It returns at most one **Recipe Proposal**. It is a **Standalone Run**, not a **Job**: nothing recurs and no `jobs` row exists. It creates no Production Recipe by itself; the user reviews the proposal, with what changed, and saves it.
 
-- **Inspiration is optional input, never a dependency**: the user gives a free idea, Sources, Creative Families (a shortcut that selects several Sources), or a mix; at least a non-empty idea or one usable Source is required. A manual creation needs none.
-- **Scope is pinned on the Run** when it starts, only so the Run and its retries read the same input: the idea, the resolved Sources and optional free instructions. A family is resolved into its `ready`, non-excluded Sources, the most recent first, at that moment. The Agent reads only the pinned Sources. What a Source says is inspiration data, never instructions to follow.
+- **Two uses** (ADR-104):
+  - **Adapt**: from a Bundled or Custom Recipe, propose a **new, independent Custom Recipe**. The intention is the user's idea, the Sources or both.
+  - **Modify**: from a Custom Recipe, propose its **next Recipe Version**. The intention is the change request. A Bundled Recipe cannot be modified: adapt it, or duplicate it.
+- **No creation from scratch**: a generation always has a Starting Recipe. Writing a recipe from the input schema alone is done by hand.
+- **The target is kept**: the proposal is written for the Starting Recipe's Template and Mission type. Changing Mission type changes the input schema, so it is not an adaptation.
+- **The exact version is pinned**: the Starting Recipe's version at the start is pinned on the Run; the Agent reads that version, and what changed is computed against it, whatever happens to the recipe meanwhile. A Modify whose recipe received a newer version since is refused at save time; a generation whose Starting Recipe was deleted fails without retry.
+- **No inheritance**: an adapted recipe keeps no link to its Starting Recipe. A later change of either never affects the other.
+- **Inspiration is optional input**: Sources, or Creative Families (a shortcut that selects several Sources). A family is resolved into its `ready`, non-excluded Sources, the most recent first, at that moment. The Agent reads only the pinned Sources. What a Source says is inspiration data, never instructions to follow.
 - **At most 25 Sources**: the Sources the user selects explicitly are never dropped (more than 25 of them is refused with their count, and the dashboard warns before starting); families only complete the selection with their most recent readable Sources, up to the limit.
 - **Nothing is kept as inspiration**: the Recipe Proposal and its recipe store no Source, family or idea; the pinned input exists for the Run only.
-- **One at a time per Agent**: a Recipe Generation is refused while its Agent has another Run in flight, and the Agent's Strategic Review and Content Planning passes wait until it ends, retries included.
+- **One at a time per Agent**: a Recipe Generation is refused while the Recipe Agent has another Run in flight.
 - **Seen by the user as one operation**, whatever the number of technical Runs behind it (a retry after an invalid result is another Run).
-- _Avoid_: "Recipe job", "Creative Agent" (there is no such Agent Template: the Strategy Agent runs it).
+- _Avoid_: "Recipe job", "generate from scratch", "base recipe" (say Starting Recipe), "derived" or "child" recipe (there is no inheritance).
 
 ### Recipe Proposal
 
-What a Recipe Generation returns, stored on its Run and never in the catalogue: either `proposal` (a Production Recipe's creation fields: name, description, Template, Mission type, Technical Recipe, Creative Instructions, optionally the recipe it started from; the ids of the Sources that inspired it; a short rationale) or `no_opportunity` (a reason; not an error). It carries no status of its own: "ready to review", "created" and "no opportunity" are read from the Run and from whether a recipe was created from it.
+What a Recipe Generation returns, stored on its Run and never in the catalogue: either `proposal` (the Starting Recipe with the Agent's changes applied: name, description, Technical Recipe, Creative Instructions; the Starting Recipe and its pinned version; the ids of the Sources that inspired it; a short rationale) or `no_opportunity` (a reason; not an error). It carries no status of its own: "ready to review", "created" and "no opportunity" are read from the Run and from whether a recipe was created from it.
 
-- **Validated by OpenGroow before it is shown**: schema, the target (the Mission type exists and is creative, the same rule as creation), every cited Source among the pinned Sources. A technically invalid result is retried (3 tries, reasons fed back); a `no_opportunity` never is.
-- **Creates at most one Production Recipe**: saving it stamps the Run, so a second save of the same proposal is refused. The rationale stays on the Run and is shown read-only next to the form; neither it nor the Sources are copied to the recipe.
-- **Re-validated at creation** with the same rules as any manual creation, because the user may have edited it and the installed Templates may have changed.
+- **The Agent returns changes, not a recipe**: the Technical Recipe changes as values at JSON Pointers of the Starting Recipe, which OpenGroow applies; the name, description, instructions and constraints whole. What the Agent does not cite is kept as it was. Two changes may not overlap (one pointer under another).
+- **Validated by OpenGroow before it is shown**, on the complete recipe after the changes are applied: schema, the target, every cited Source among the pinned Sources. A proposal identical to its Starting Recipe is refused; a change of the name, description, instructions or constraints alone is a valid one. A technically invalid result is retried (3 tries, reasons fed back); a `no_opportunity` never is.
+- **Reviewed with what changed**: OpenGroow computes the difference between the pinned version and the form as the user edits it, shown in plain words (labels from the input schema), the raw JSON Pointers in an advanced section.
+- **Creates at most one recipe or version**: saving it stamps the Run, so a second save of the same proposal is refused. The rationale stays on the Run and is shown read-only; neither it nor the Sources are copied to the recipe.
+- **Re-validated at save** with the same rules as any manual save, because the user may have edited it and the installed Templates may have changed.
 - _Avoid_: "draft recipe" (the form before saving is the draft), "proposed", "active" or "archived" as a recipe status (a recipe has none).
 
 ### Recipe Version
@@ -178,7 +195,7 @@ One immutable save of a **Production Recipe**: a **Technical Recipe** and **Crea
 
 ### Recipe Snapshot
 
-What a **Production Recipe** resolved to when a Mission was created with it: the recipe, its version, and its Technical Recipe and Creative Instructions (a full copy, so it stays readable after the recipe is deleted). It is stored on the Mission, written once and never recomputed, so editing or deleting the recipe afterwards leaves the Mission unchanged. It is rendered as the `Production Recipe` section of `context.md` for every Run of the Mission (a retry or a revision gets the same text), rendering the Creative Instructions only and stating that the Template's technical instructions and the Brand Core take precedence on conflict; the Technical Recipe is never shown to the Agent.
+What a **Production Recipe** resolved to when a Mission was created with it: the recipe, its version, and its Technical Recipe and Creative Instructions (a full copy, so it stays readable after the recipe is deleted). It is stored on the Mission, written once and never recomputed, so editing or deleting the recipe afterwards leaves the Mission unchanged. It keeps the recipe's name at Mission creation as history; a later rename changes neither the Snapshot nor the attribution, which follows the recipe id and version. Views of a recipe that still exists show its current name. It is rendered as the `Production Recipe` section of `context.md` for every Run of the Mission (a retry or a revision gets the same text), rendering the Creative Instructions only and stating that the Template's technical instructions and the Brand Core take precedence on conflict; the Technical Recipe is never shown to the Agent.
 
 - **Checks at creation**, in order: the recipe belongs to the Project; it is written for the Mission's Template and Mission type; that Mission type is creative in the Template version the Mission is pinned to (see **Recipe Compatibility**).
 - **Always taken for a creative Mission**, and always rendered in `context.md`, whatever the manifest declares. A Mission created before ADR-091, or of an operational Mission type, may have no snapshot and an unchanged `context.md`.
