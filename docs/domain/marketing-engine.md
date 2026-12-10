@@ -41,11 +41,9 @@ A **Source** is one dated, machine-written record of something an Agent saw in t
 
 ### Source Agent
 
-The `source` Agent Template (ADR-052): a system Agent Template present in every Project, which declares the shared social publication Source types (ADR-095). It runs no Job: its scoring was removed by ADR-101.
+The `source` Agent Template (ADR-052): a system Agent Template present in every Project, responsible for ingesting and classifying Sources. It declares the shared social publication Source types (ADR-095) and runs the **Family Suggestion**, which proposes how to classify unclassified Sources into Creative Families (ADR-103; from its source@1.6.0 release, which declares `list_generation_sources` and `get_source`). It runs no scheduled Job: its scoring was removed by ADR-101. It never ranks or routes a Source, and its classification is only a proposal the user applies.
 
-- _Avoid_: expecting it to judge, rank or route a Source.
-
-See ADR-052 (its routing half was removed by ADR-089, its scoring half by ADR-101).
+See ADR-052 (its routing half was removed by ADR-089, its scoring half by ADR-101), ADR-103.
 
 ### Enrichment Agent
 
@@ -85,12 +83,12 @@ See ADR-051, ADR-082, ADR-103.
 
 ### Family Suggestion
 
-An on-demand action of the user, from the Unclassified Sources page: the Strategy Agent reads a batch of unclassified Sources and the Instance's active Creative Families, and returns one **Classification Proposal**. It is a **Standalone Run**, not a **Job**: nothing recurs. It creates no family and classifies no Source by itself (ADR-103).
+An on-demand action of the user, from the Unclassified Sources page: the **Source Agent** reads a batch of unclassified Sources and the Instance's active Creative Families, and returns one **Classification Proposal**. It is a **Standalone Run**, not a **Job**: nothing recurs. It creates no family and classifies no Source by itself (ADR-103).
 
 - **The batch is pinned on the Run**: the Sources the user selected, or by default the unclassified, `ready`, non-excluded Sources. A Source the user has never reviewed in a suggestion comes first, newest first, then the ones reviewed longest ago. At most 50 Sources: a selection of more than 50 is refused with its count, counted before anything is filtered out; then the selected Sources that are not eligible (still processing, excluded, already classified) are left out, their number shown before the start.
 - **Classified by creative mechanic**: a repeatable content structure, narrative device, visual composition or presentation technique that can be reproduced across different subjects, audiences and platforms; never the subject, the emotion or the platform themselves. It holds for every content type (video, carousel, image, article).
 - **The Agent sees each existing family by its name and description only**, never its Sources.
-- **Run by the Recipe Generation's Agent** (the Strategy Agent), and **one at a time per Agent**, like every Standalone Run (ADR-087).
+- **Run by the Source Agent**, not the Strategy Agent: classification concerns Sources, not strategy. **One at a time per Agent**, like every Standalone Run (ADR-087): it waits for the Source Agent's Runs only, so it never blocks a Recipe Generation nor postpones the Strategy Agent's Jobs. A Source Agent whose Template predates source@1.6.0 cannot run it.
 - _Avoid_: "classification job", "auto-classification".
 
 ### Classification Proposal

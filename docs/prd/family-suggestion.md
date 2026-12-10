@@ -8,9 +8,9 @@ A Source arrives unclassified, and only the user creates Creative Families and a
 
 ## Solution
 
-From the Unclassified Sources page, the user starts a **Family Suggestion**. The Strategy Agent reads a batch of unclassified Sources (the selection, or by default up to 50 eligible ones) together with the Instance's active families. It returns a **Classification Proposal**: Sources to attach to existing families, and new families, each with a name, a description of the mechanic and at least two Sources. OpenGroow validates the proposal. The user reviews it on a dedicated page with every Source checked by default, adjusts it, and applies it once. Nothing is written before that.
+From the Unclassified Sources page, the user starts a **Family Suggestion**. The Source Agent reads a batch of unclassified Sources (the selection, or by default up to 50 eligible ones) together with the Instance's active families. It returns a **Classification Proposal**: Sources to attach to existing families, and new families, each with a name, a description of the mechanic and at least two Sources. OpenGroow validates the proposal. The user reviews it on a dedicated page with every Source checked by default, adjusts it, and applies it once. Nothing is written before that.
 
-Principles: the Agent proposes and the user decides. Families stay independent of Planning, Recipes and Performance. No score comes back. No new orchestration: the Recipe Generation's Standalone Run, lock, retry and tools are reused.
+Principles: the Agent proposes and the user decides. Families stay independent of Planning, Recipes and Performance. No score comes back. No new orchestration: the Recipe Generation's Standalone Run, lock, retry and tools are reused, on the Source Agent, which is responsible for ingesting and classifying Sources (the Strategy Agent keeps the Recipe Generation, the Content Planning and the Strategic Review).
 
 ## User Stories
 
@@ -18,7 +18,7 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 2. As a Project owner, I want the suggestion to read my selected Sources when I have selected some, and otherwise the unclassified Sources whose Enrichment is done, so that I can target a batch or let it choose.
 3. As a Project owner, I want Sources I have never reviewed in a suggestion to come first, so that repeated suggestions do not keep showing the same Sources.
 4. As a Project owner, I want a selection of more than 50 Sources to be refused with its count, and to see how many selected Sources were left out (still processing, excluded or already classified), so that nothing is dropped silently.
-5. As a Project owner, I want to be told the Agent is busy when the Strategy Agent is already running something, so that I know why I cannot start.
+5. As a Project owner, I want to be told the Agent is busy when the Source Agent is already running something, so that I know why I cannot start.
 6. As a Project owner, I want the Agent to classify by creative mechanic (a repeatable structure, narrative device, visual composition or presentation technique), never by subject, emotion or platform, whatever the content type, so that a family is something a Recipe can reuse.
 7. As a Project owner, I want the Agent to attach Sources to my existing families before it invents new ones, so that I do not get duplicates.
 8. As a Project owner, I want a new family to be proposed only when at least two Sources share it, so that the proposal does not create one family per Source.
@@ -34,6 +34,8 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 18. As a Project owner, I want to close an empty or useless proposal with "Mark as reviewed", so that its Sources move behind the others.
 19. As a Project owner, I want a proposal to be applied at most once, and a new suggestion to replace the one I did not apply only once it succeeds with a real proposal, so that there is only ever one proposal waiting and neither a failed suggestion nor a "no suggestion" result loses the previous one. A newer "no suggestion" result is shown beside the waiting proposal, and I can mark it as reviewed on its own without touching that proposal.
 20. As a Project owner, I want the Unclassified Sources page to show that a proposal is waiting, with a link to it, so that I do not lose it.
+21. As a Project owner, I want a Family Suggestion not to block my Recipe Generations, Strategic Reviews or Content Plannings, so that classifying Sources never holds up the strategy.
+22. As a Project owner, I want to be told clearly when my Source Agent is missing or its Template is too old (before source@1.6.0) to run a Family Suggestion, so that I know what to update.
 
 ## Implementation Decisions
 
@@ -44,13 +46,13 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 - The **pending no-suggestion** is the latest completed Family Suggestion when its result is "no suggestion" and it has no `reviewedAt`. It is newer than the waiting proposal, if any, and is reviewed on its own. No new field and no migration.
 
 **Start**
-- A new mutation, `suggestFamilies(instanceId, sourceIds?)`, resolves the batch, picks the Agent with the Recipe Generation's `eligibleAgent` (the Template declares all the Recipe Generation tools, so the Strategy Agent; exposing the two Source tools alone is not enough), applies the ADR-087 checks, and inserts the Run, all in one transaction.
+- A new mutation, `suggestFamilies(instanceId, sourceIds?)`, resolves the batch, picks the Project's active Source Agent (the `projectAgents` row of the system `source` Template, with a workspace, whose Template declares `list_generation_sources` and `get_source`; refused with `no_source_agent` when there is none, `source_agent_outdated` when its release predates source@1.6.0; no other Agent is chosen in its place), applies the ADR-087 checks on the Source Agent's Runs, and inserts the Run, all in one transaction.
 - **Batch:** with a selection, the raw selection is refused above `MAX_FAMILY_SUGGESTION_SOURCES = 50`, before any filtering. Then only its eligible Sources (`ready`, not excluded, unclassified) are kept, and the number left out is returned. Without a selection: unclassified eligible Sources, never reviewed newest first, then reviewed longest ago, up to 50. A start with an empty batch is refused.
 - `sources` gains an optional `lastClassificationReviewedAt`, and one index `[instanceId, ownerId, creativeFamilyId, lastClassificationReviewedAt, createdAt]`.
 
 **Agent side**
 - OpenGroow writes `run.md`: the workflow, the classification rule (a creative mechanic is a repeatable content structure, narrative device, visual composition or presentation technique that can be reproduced across different subjects, audiences and platforms, for every content type; never the subject, the emotion or the platform themselves), prefer existing families, at least two Sources per new family, an unproposed Source is fine, "no suggestion" is a valid outcome, the result format, and the active families (id, name, description).
-- `list_generation_sources` and `get_source` read the running Standalone Run's pinned Sources, whichever action. Their descriptions are updated. The light rows gain `contentPatterns` and `reproducibleElements`. No new tool, so no Hub or CLI release.
+- `list_generation_sources` and `get_source` read the running Standalone Run's pinned Sources, whichever action. Their descriptions are updated. The light rows gain `contentPatterns` and `reproducibleElements`. No new tool. The Source Template declares the two tools from its source@1.6.0 release, which the product must pin before a Family Suggestion can run.
 
 **Result**
 - Shape: `{ assignments: [{ sourceId, familyId }], newFamilies: [{ name, description, sourceIds }], rationale? }`, or no suggestion.
@@ -75,7 +77,7 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 - "Mark as reviewed" calls it with an empty review.
 
 **Dashboard**
-- Unclassified Sources page: a **Suggest families** button that uses the current selection if there is one. Before the start it shows the counts and the refusals ("Agent busy", "too many", "nothing eligible"). It shows a banner when a proposal is waiting or a suggestion is running, and a line when a newer "no suggestion" result is pending beside the waiting proposal.
+- Unclassified Sources page: a **Suggest families** button that uses the current selection if there is one. Before the start it shows the counts and the refusals ("Agent busy", "too many", "nothing eligible", no Source Agent, Source Agent too old). It shows a banner when a proposal is waiting or a suggestion is running, and a line when a newer "no suggestion" result is pending beside the waiting proposal.
 - `/projects/[projectId]/library/suggestion`: the proposal grouped by family (existing families first, then new ones), with thumbnails, a checkbox and a family selector per Source, editable name and description, Refuse and "Merge into existing" per new family, and Apply or Mark as reviewed. After Apply it shows what was created, classified and skipped. When a newer "no suggestion" result is pending beside the waiting proposal, a short notice above it shows its rationale and its own "Mark as reviewed". When only a "no suggestion" result is pending, the page shows it alone, with "Mark as reviewed".
 - The status query returns `waiting` (the waiting proposal, else the pending no-suggestion) and `pendingNoSuggestion` (a pending no-suggestion beside a waiting proposal). The review page's proposal query carries the same `pendingNoSuggestion`, with its rationale.
 
@@ -84,11 +86,11 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 - Test behavior through existing seams: what a mutation stores or refuses, what a tool returns, what the page shows. Follow `apps/convex/test/recipe_generation*.test.ts` and `creative-library-page.test.tsx`.
 - Convex:
   - batch resolution: order, cap, selection refusal and left-out count;
-  - the lock, both ways, with a Recipe Generation, a Strategic Review and a Content Planning (a due Job is postponed, a Run Now stays queued);
-  - agent eligibility: an Agent exposing only the two Source tools is not chosen;
+  - the lock on the Source Agent's Runs: a Family Suggestion is refused while the Source Agent has a Run in flight, and it neither blocks a Recipe Generation nor postpones the Strategy Agent's Strategic Review or Content Planning;
+  - the Agent: the Source Agent is chosen, the Strategy Agent is not, and a Source Agent whose Template lacks the two tools (a release before source@1.6.0) is refused clearly;
   - each validation rule and the retry;
   - apply: skipped and counted items (classified, excluded, no longer ready, family archived), a duplicate Source in the review, collisions against active families and between kept new families, the double-apply refusal, the replaced-proposal refusal, a failed newer suggestion or a newer "no suggestion" leaving the previous proposal applicable, marking that "no suggestion" reviewed on its own batch only, a non-empty review of a "no suggestion" refused, and the stamps on the batch only;
-  - the tools serve the pinned Sources of a Family Suggestion and refuse outside it.
+  - the tools serve the pinned Sources of a Family Suggestion, run by the Source Agent, and refuse outside it.
 - Dashboard: review interactions (uncheck, move, edit, redirect, refuse), the payload Apply sends, the waiting-proposal banner, the pending no-suggestion notice and its own "Mark as reviewed".
 
 ## Out of Scope
