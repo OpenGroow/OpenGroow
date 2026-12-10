@@ -1,6 +1,6 @@
 # PRD — Family Suggestion
 
-**Status:** Approved after a grilling session, not implemented. Decisions: ADR-103 (amends ADR-082, generalizes ADR-087). Terms: **Family Suggestion**, **Classification Proposal** in `docs/domain/marketing-engine.md`.
+**Status:** Approved after a grilling session, not implemented. Parent issue #386. Decisions: ADR-103 (amends ADR-082, generalizes ADR-087). Terms: **Family Suggestion**, **Classification Proposal** in `docs/domain/marketing-engine.md`.
 
 ## Problem Statement
 
@@ -96,8 +96,8 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 
 ## Tickets
 
-1. Family Suggestion Run: start a suggestion and let the Agent read its batch.
-2. Classification Proposal: validate the result and retry.
-3. Apply a Classification Proposal.
-4. Dashboard: Suggest families from the Unclassified Sources page.
-5. Dashboard: review page for the Classification Proposal.
+1. #387 Family Suggestion Run: start a suggestion and let the Agent read its batch.
+2. #388 Classification Proposal: validate the result and retry.
+3. #389 Apply a Classification Proposal.
+4. #390 Dashboard: Suggest families from the Unclassified Sources page.
+5. #391 Dashboard: review page for the Classification Proposal.
