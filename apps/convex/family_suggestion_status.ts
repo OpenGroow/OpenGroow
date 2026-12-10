@@ -2,9 +2,10 @@ import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { isSuggestionRun, latestCompletedSuggestion, MAX_FAMILY_SUGGESTION_TRIES } from "./family_suggestion.js";
+import { awaitsReview, isSuggestionRun, latestCompletedSuggestion, MAX_FAMILY_SUGGESTION_TRIES } from "./family_suggestion.js";
 import { IN_FLIGHT_STATUSES } from "./recipe_generation_shared.js";
-import { FAMILY_LIST_CAP, isActiveFamily } from "./creative_families.js";
+import { activeFamilies } from "./creative_families.js";
+import type { FamilyAssignment, NewFamily } from "./classification_proposal.js";
 import { sourceListItem, type SourceListItem } from "./source_exploration.js";
 
 // What the dashboard shows of the Family Suggestion (ADR-103): on the Unclassified Sources page, a suggestion running
@@ -37,7 +38,7 @@ export const get = query({
     if ((await readOwnerId(ctx, args.instanceId)) === null) return null;
     const inFlight = await suggestionInFlight(ctx, args.instanceId);
     const latest = await latestCompletedSuggestion(ctx, args.instanceId);
-    const waiting = latest && !("reviewedAt" in latest && latest.reviewedAt !== undefined) ? latest : null;
+    const waiting = latest && awaitsReview(latest) ? latest : null;
     return {
       running: inFlight ? { runId: inFlight._id, sourceCount: inFlight.familySuggestion.sourceIds.length } : null,
       waiting: waiting ? { runId: waiting._id, sourceCount: waiting.familySuggestion.sourceIds.length, completedAt: waiting.completedAt ?? waiting.updatedAt } : null,
@@ -51,8 +52,8 @@ export type WaitingProposal = {
   completedAt: number;
   rationale: string | null;
   /** Empty for a "no suggestion" result. */
-  assignments: { sourceId: Id<"sources">; familyId: Id<"creativeFamilies"> }[];
-  newFamilies: { name: string; description: string; sourceIds: Id<"sources">[] }[];
+  assignments: FamilyAssignment[];
+  newFamilies: NewFamily[];
   /** The Sources the proposal cites that still exist, with their thumbnail. */
   sources: SourceListItem[];
   /** Sources of the batch the Agent left out of the proposal. */
@@ -67,14 +68,14 @@ export const proposal = query({
   handler: async (ctx, args): Promise<WaitingProposal | null> => {
     if ((await readOwnerId(ctx, args.instanceId)) === null) return null;
     const run = await latestCompletedSuggestion(ctx, args.instanceId);
-    if (!run || ("reviewedAt" in run && run.reviewedAt !== undefined)) return null;
+    if (!run || !awaitsReview(run)) return null;
     const stored = "classificationProposal" in run ? run.classificationProposal : undefined;
     const assignments = stored?.kind === "proposal" ? stored.assignments : [];
     const newFamilies = stored?.kind === "proposal" ? stored.newFamilies : [];
     const cited = [...assignments.map((a) => a.sourceId), ...newFamilies.flatMap((f) => f.sourceIds)];
     const documents = await Promise.all(cited.map((id) => ctx.db.get(id)));
     const present = documents.filter((source): source is Doc<"sources"> => source !== null && source.instanceId === args.instanceId);
-    const families = await ctx.db.query("creativeFamilies").withIndex("by_instance", (q) => q.eq("instanceId", args.instanceId)).take(FAMILY_LIST_CAP);
+    const families = await activeFamilies(ctx, args.instanceId);
     return {
       runId: run._id,
       completedAt: run.completedAt ?? run.updatedAt,
@@ -83,7 +84,7 @@ export const proposal = query({
       newFamilies,
       sources: await Promise.all(present.map((source) => sourceListItem(ctx, source))),
       unproposedCount: run.familySuggestion.sourceIds.length - new Set(cited).size,
-      families: families.filter(isActiveFamily).map((family) => ({ _id: family._id, name: family.name, description: family.description })),
+      families: families.map((family) => ({ _id: family._id, name: family.name, description: family.description })),
     };
   },
 });

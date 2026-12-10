@@ -5,9 +5,9 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { enqueueCommand } from "./commands.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
-import { FAMILY_LIST_CAP, isActiveFamily } from "./creative_families.js";
+import { activeFamilies } from "./creative_families.js";
 import { buildFamilySuggestionRunFile } from "./family_suggestion_run_file.js";
-import { parseClassificationProposal, type ProposalOutcome } from "./classification_proposal.js";
+import { familyLookups, MAX_FAMILY_SUGGESTION_SOURCES, parseClassificationProposal, type ProposalFamily, type ProposalOutcome } from "./classification_proposal.js";
 import { eligibleAgent } from "./recipe_generation.js";
 import type { RunResult } from "./run_result.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
@@ -18,13 +18,16 @@ import { isReadableSource, MAX_RECIPE_GENERATION_TRIES, runInFlight } from "./re
 // the Recipe Generation), the settle and fail hooks of its Runs, their retry and their dispatch inputs. Nothing here
 // creates a family or classifies a Source.
 
-/** The most Sources one Family Suggestion reads; a larger selection is refused, not cut. */
-export const MAX_FAMILY_SUGGESTION_SOURCES = 50;
+export { MAX_FAMILY_SUGGESTION_SOURCES };
 /** Tries of one suggestion: the first Run and its retries after a refused result (the Recipe Generation's budget). */
 export const MAX_FAMILY_SUGGESTION_TRIES = MAX_RECIPE_GENERATION_TRIES;
 
-/** Unclassified Sources read per range while looking for eligible ones (most are, so the batch fills well before). */
-const BATCH_SCAN_LIMIT = 1000;
+/**
+ * The most unclassified Sources the default batch reads, across both of its ranges, while it looks for eligible ones
+ * (excluded or still processing ones are passed over). It keeps the start well inside a mutation's read limits; past
+ * it, the batch is what was found.
+ */
+export const BATCH_SCAN_BUDGET = 2000;
 
 type Pin = NonNullable<Extract<Doc<"runs">, { familySuggestion?: unknown }>["familySuggestion"]>;
 type SuggestionRun = Doc<"runs"> & { familySuggestion: Pin };
@@ -36,7 +39,9 @@ export const isSuggestionRun = (run: Doc<"runs"> | null): run is SuggestionRun =
 export type FamilySuggestionRefusal =
   | { code: "too_many_sources"; selected: number; max: number; message: string }
   | { code: "nothing_eligible"; message: string }
-  | { code: "agent_busy"; message: string };
+  | { code: "agent_busy"; message: string }
+  | { code: "not_project_source"; sourceId: string; message: string }
+  | { code: "no_eligible_agent"; message: string };
 
 const refuse = (refusal: FamilySuggestionRefusal) => new ConvexError(refusal);
 
@@ -60,28 +65,35 @@ async function defaultBatch(ctx: MutationCtx, instanceId: string, ownerId: strin
       )
       .order("asc"),
   ];
+  // Each range is read page by page as it is iterated; one budget covers both.
+  let scanned = 0;
   for (const range of ranges) {
-    let scanned = 0;
     for await (const source of range) {
-      if (batch.length >= MAX_FAMILY_SUGGESTION_SOURCES || ++scanned > BATCH_SCAN_LIMIT) break;
+      if (batch.length >= MAX_FAMILY_SUGGESTION_SOURCES || scanned >= BATCH_SCAN_BUDGET) return batch;
+      scanned++;
       if (isEligibleSource(source)) batch.push(source._id);
     }
   }
   return batch;
 }
 
-/** A selection: refused above the cap before anything is filtered, then only its eligible Sources are kept. */
+/**
+ * A selection: its raw length, duplicates included, is refused above the cap before anything is filtered; then only its
+ * eligible Sources are kept.
+ */
 async function selectedBatch(ctx: MutationCtx, instanceId: string, ownerId: string, selected: Id<"sources">[]): Promise<{ sourceIds: Id<"sources">[]; leftOut: number }> {
-  const unique = [...new Set(selected)];
-  if (unique.length > MAX_FAMILY_SUGGESTION_SOURCES) {
-    const message = `${unique.length} Sources are selected, a Family Suggestion reads at most ${MAX_FAMILY_SUGGESTION_SOURCES}: unselect some.`;
-    throw refuse({ code: "too_many_sources", selected: unique.length, max: MAX_FAMILY_SUGGESTION_SOURCES, message });
+  if (selected.length > MAX_FAMILY_SUGGESTION_SOURCES) {
+    const message = `${selected.length} Sources are selected, a Family Suggestion reads at most ${MAX_FAMILY_SUGGESTION_SOURCES}: unselect some.`;
+    throw refuse({ code: "too_many_sources", selected: selected.length, max: MAX_FAMILY_SUGGESTION_SOURCES, message });
   }
+  const unique = [...new Set(selected)];
   const documents = await Promise.all(unique.map((id) => ctx.db.get(id)));
   const sourceIds: Id<"sources">[] = [];
   unique.forEach((id, i) => {
     const source = documents[i];
-    if (!source || source.instanceId !== instanceId || source.ownerId !== ownerId) throw new Error(`Source ${id} is not a Source of this Project`);
+    if (!source || source.instanceId !== instanceId || source.ownerId !== ownerId) {
+      throw refuse({ code: "not_project_source", sourceId: id, message: `Source ${id} is not a Source of this Project` });
+    }
     if (isEligibleSource(source)) sourceIds.push(id);
   });
   return { sourceIds, leftOut: unique.length - sourceIds.length };
@@ -100,7 +112,7 @@ export const suggestFamilies = mutation({
       : { sourceIds: await defaultBatch(ctx, args.instanceId, ownerId), leftOut: 0 };
     if (sourceIds.length === 0) throw refuse({ code: "nothing_eligible", message: "No unclassified Source is ready to classify: wait for the Sources being processed, or select others." });
     const agent = await eligibleAgent(ctx, args.instanceId);
-    if (!agent) throw new Error("No active Agent of this Project declares the tools a Family Suggestion needs (those of a Recipe Generation).");
+    if (!agent) throw refuse({ code: "no_eligible_agent", message: "No active Agent of this Project declares the tools a Family Suggestion needs (those of a Recipe Generation)." });
     await assertNewRunAllowed(ctx, args.instanceId, agent.templateId);
     if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw refuse({ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." });
     const now = Date.now();
@@ -120,12 +132,16 @@ export const suggestFamilies = mutation({
   },
 });
 
-/** A suggestion has ended (its last try settled): deletes every try's run and result files, best effort. */
-async function scheduleSuggestionFilesCleanup(ctx: MutationCtx, run: SuggestionRun): Promise<void> {
-  const agent = await ctx.db
+/** The Project Agent a Family Suggestion Run runs on, or null. */
+const runAgent = (ctx: Pick<QueryCtx, "db">, run: SuggestionRun) =>
+  ctx.db
     .query("projectAgents")
     .withIndex("by_instance_template", (q) => q.eq("instanceId", run.instanceId).eq("templateId", run.templateId))
     .unique();
+
+/** A suggestion has ended (its last try settled): deletes every try's run and result files, best effort. */
+async function scheduleSuggestionFilesCleanup(ctx: MutationCtx, run: SuggestionRun): Promise<void> {
+  const agent = await runAgent(ctx, run);
   if (!agent?.workspaceKey) return;
   const generationId = run.familySuggestion.generationId ?? run._id;
   const tries = await ctx.db.query("runs").withIndex("by_suggestion_generation", (q) => q.eq("familySuggestion.generationId", generationId)).take(MAX_FAMILY_SUGGESTION_TRIES + 1);
@@ -173,12 +189,23 @@ export async function failFamilySuggestionRun(ctx: MutationCtx, run: Doc<"runs">
 }
 
 /**
- * Validates the result file of a Family Suggestion Run against its pinned batch and the Instance's active families
- * (read now, so a family archived since the start is refused). Returns the proposal to store, or the reasons it is refused.
+ * Validates the result file of a Family Suggestion Run against its pinned batch and the Instance's families the result
+ * refers to, read now and directly: each cited family by id (so one archived since the start is refused), and the
+ * family, archived included, holding the slug of each proposed new family. Returns the proposal to store, or the reasons.
  */
 export async function validateClassificationResult(ctx: MutationCtx, run: SuggestionRun, envelope: unknown): Promise<ProposalOutcome> {
-  const families = await ctx.db.query("creativeFamilies").withIndex("by_instance", (q) => q.eq("instanceId", run.instanceId)).take(FAMILY_LIST_CAP);
-  return parseClassificationProposal(envelope, { batch: run.familySuggestion.sourceIds, activeFamilies: families.filter(isActiveFamily) });
+  const { familyIds, slugs } = familyLookups(envelope);
+  const families: ProposalFamily[] = [];
+  for (const raw of familyIds) {
+    const id = ctx.db.normalizeId("creativeFamilies", raw);
+    const family = id ? await ctx.db.get(id) : null;
+    if (family && family.instanceId === run.instanceId) families.push(family);
+  }
+  for (const slug of slugs) {
+    const family = await ctx.db.query("creativeFamilies").withIndex("by_instance_slug", (q) => q.eq("instanceId", run.instanceId).eq("slug", slug)).first();
+    if (family) families.push(family);
+  }
+  return parseClassificationProposal(envelope, { batch: run.familySuggestion.sourceIds, families });
 }
 
 /**
@@ -200,9 +227,12 @@ export async function settleFamilySuggestionRun(ctx: MutationCtx, run: Doc<"runs
   await scheduleSuggestionFilesCleanup(ctx, run);
 }
 
+/** True for a completed Family Suggestion the user has neither applied nor marked as reviewed. */
+export const awaitsReview = (run: SuggestionRun): boolean => !("reviewedAt" in run && run.reviewedAt !== undefined);
+
 /**
- * The Instance's latest completed Family Suggestion, or null. Its proposal is the waiting one unless it has
- * `reviewedAt`. One bounded read per try number, since only one try of a suggestion completes.
+ * The Instance's latest completed Family Suggestion, or null. Its proposal is the waiting one while it
+ * {@link awaitsReview}. One bounded read per try number, since only one try of a suggestion completes.
  */
 export async function latestCompletedSuggestion(ctx: Pick<QueryCtx, "db">, instanceId: string): Promise<SuggestionRun | null> {
   let latest: SuggestionRun | null = null;
@@ -217,12 +247,6 @@ export async function latestCompletedSuggestion(ctx: Pick<QueryCtx, "db">, insta
   return latest;
 }
 
-/** The Instance's active families, as the run file lists them (the user's own text). */
-async function activeFamilies(ctx: QueryCtx, instanceId: string) {
-  const families = await ctx.db.query("creativeFamilies").withIndex("by_instance", (q) => q.eq("instanceId", instanceId)).take(FAMILY_LIST_CAP);
-  return families.filter(isActiveFamily).map((family) => ({ id: family._id as string, name: family.name, description: family.description }));
-}
-
 export const isFamilySuggestionRun = internalQuery({
   args: { runId: v.id("runs") },
   handler: async (ctx, args) => isSuggestionRun(await ctx.db.get(args.runId)),
@@ -234,10 +258,7 @@ export const loadDispatchInputs = internalQuery({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!isSuggestionRun(run)) return null;
-    const agent = await ctx.db
-      .query("projectAgents")
-      .withIndex("by_instance_template", (q) => q.eq("instanceId", run.instanceId).eq("templateId", run.templateId))
-      .unique();
+    const agent = await runAgent(ctx, run);
     if (!agent?.workspaceKey) return null;
     return {
       run: { _id: run._id, agentName: run.agentName, sessionKey: run.sessionKey },
@@ -246,7 +267,7 @@ export const loadDispatchInputs = internalQuery({
       templateId: run.templateId,
       runFile: buildFamilySuggestionRunFile({
         sourceCount: run.familySuggestion.sourceIds.length,
-        families: await activeFamilies(ctx, run.instanceId),
+        families: (await activeFamilies(ctx, run.instanceId)).map((family) => ({ id: family._id as string, name: family.name, description: family.description })),
         ...(run.familySuggestion.feedback ? { feedback: run.familySuggestion.feedback } : {}),
       }),
     };

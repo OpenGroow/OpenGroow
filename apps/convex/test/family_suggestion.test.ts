@@ -145,6 +145,21 @@ describe("suggestFamilies: the default batch", () => {
     expect(pinned).not.toContain(reviewed[0]);
   });
 
+  it("pages past many ineligible unclassified Sources to fill the batch", async () => {
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 1100; i++) {
+        await ctx.db.insert("sources", {
+          instanceId: INSTANCE, ownerId: OWNER.subject, templateId: "example/source", sourceId: "post", label: "Excluded", family: "fam",
+          status: "ready", marketing: { summary: "about" }, analysis: {}, origin: "https://example.com/p", capturedAt: NOW - i, createdAt: NOW - i, excluded: true,
+        } as never);
+      }
+    });
+    const older = await addSources(2, { createdAt: NOW - 500_000 });
+    const { runId, sourceCount } = await suggest();
+    expect(sourceCount).toBe(2);
+    expect(pinOf(await getRun(runId))!.sourceIds).toEqual([...older].reverse());
+  });
+
   it("refuses an empty batch and creates no Run", async () => {
     await addSource({ family: familyId });
     await addSource({ status: "processing" });
@@ -167,6 +182,12 @@ describe("suggestFamilies: a selection", () => {
     expect(await runs()).toEqual([]);
   });
 
+  it("counts a selection's length before removing its duplicates", async () => {
+    const selected = await addSources(26);
+    await expect(suggest({ sources: [...selected, ...selected] })).rejects.toMatchObject({ data: { code: "too_many_sources", selected: 52, max: 50 } });
+    expect(await runs()).toEqual([]);
+  });
+
   it("keeps only the eligible selected Sources, in the selection's order, and counts the ones left out", async () => {
     const [a, b] = await addSources(2);
     const classified = await addSource({ family: familyId });
@@ -184,7 +205,7 @@ describe("suggestFamilies: a selection", () => {
 
   it("refuses a Source of another Project", async () => {
     const foreign = await addSource({ instanceId: OTHER_INSTANCE, ownerId: STRANGER.subject });
-    await expect(suggest({ sources: [foreign] })).rejects.toThrow(/not a Source of this Project/);
+    await expect(suggest({ sources: [foreign] })).rejects.toMatchObject({ data: { code: "not_project_source", message: expect.stringMatching(/not a Source of this Project/) } });
   });
 });
 
@@ -201,7 +222,7 @@ describe("suggestFamilies: the Agent", () => {
     restoreRegistry();
     await setup([agentTemplate(OTHER_TEMPLATE, ["list_generation_sources", "get_source"])]);
     await addSource();
-    await expect(suggest()).rejects.toThrow(/No active Agent of this Project declares the tools a Family Suggestion needs/);
+    await expect(suggest()).rejects.toMatchObject({ data: { code: "no_eligible_agent", message: expect.stringMatching(/No active Agent of this Project declares the tools a Family Suggestion needs/) } });
     expect(await runs()).toEqual([]);
   });
 });
@@ -434,16 +455,16 @@ describe("validating the Classification Proposal (#388)", () => {
         { name: "Split screen", description: "One", sourceIds: pair(2) },
         { name: "split-screen", description: "The same, spelled otherwise", sourceIds: pair(3) },
       ],
-    }, /New family "Example Family!" has the slug "example-family" of an active family/);
+    }, /New family "Example Family!" has the slug "example-family" of the active family "Example family"/);
     const feedback = pinOf(retry)!.feedback!;
-    expect(feedback).toMatch(/New family "First name" has the slug "first-name" of an active family/);
+    expect(feedback).toMatch(/New family "First name" has the slug "first-name" of the active family "Later name"/);
     expect(feedback).toMatch(/New family "split-screen" has the slug "split-screen" of another new family/);
     expect(feedback).not.toMatch(/New family "Split screen" has/);
   });
 
-  it("accepts a new family named like an archived family, and refuses a name without letters or digits", async () => {
+  it("refuses a new family named like an archived family, naming it, and a name without letters or digits", async () => {
     const { runId, sources: [a, b, c, d] } = await startedOn(4);
-    await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "retired-mechanic", name: "Retired mechanic", description: "Old", status: "archived" }));
+    await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "retired-mechanic", name: "Old retired", description: "Old", status: "archived" }));
     const retry = await refusedWith(runId, {
       kind: "proposal",
       newFamilies: [
@@ -451,7 +472,25 @@ describe("validating the Classification Proposal (#388)", () => {
         { name: " !!! ", description: "No slug", sourceIds: [c, d] },
       ],
     }, /New family "!!!" needs a name with letters or digits/);
-    expect(pinOf(retry)!.feedback).not.toMatch(/Retired mechanic/);
+    expect(pinOf(retry)!.feedback).toMatch(/New family "Retired mechanic" has the slug "retired-mechanic" of the archived family "Old retired"/);
+  });
+
+  it("names the active family a new family's slug clashes with", async () => {
+    const { runId, sources: [a, b] } = await startedOn(2);
+    await refusedWith(runId, { kind: "proposal", newFamilies: [{ name: "Example Family", description: "Same", sourceIds: [a, b] }] },
+      new RegExp(`of the active family "Example family" \\(${familyId}\\)`));
+  });
+
+  it("accepts an active family cited past the families listed at once, and checks a slug against every family", async () => {
+    const { runId, sources: [a, b, c] } = await startedOn(3);
+    const late = await t.run(async (ctx) => {
+      for (let i = 0; i < 210; i++) await ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: `family-${i}`, name: `Family ${i}`, description: "Filler" });
+      return await ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "late-family", name: "Late family", description: "Created last" });
+    });
+    await complete(runId, { kind: "proposal", assignments: [{ sourceId: a, familyId: late }], newFamilies: [{ name: "Family 205", description: "Taken", sourceIds: [b, c] }] });
+    const retry = await pending();
+    expect(pinOf(retry!)!.feedback).not.toMatch(/not an active family/);
+    expect(pinOf(retry!)!.feedback).toMatch(/New family "Family 205" has the slug "family-205" of the active family "Family 205"/);
   });
 
   it("accepts no suggestion, with its rationale", async () => {
