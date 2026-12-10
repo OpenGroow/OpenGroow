@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { ArrowRight, Check, Info, Layers, Sparkles, SquarePlay } from "lucide-react";
@@ -11,31 +10,15 @@ import { StatusBadge } from "@/components/opengroow/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { refusalMessage } from "@/src/lib/convex-error";
+import { StartingRecipePicker } from "@/src/components/starting-recipe-picker";
 import { sourceCountValue } from "@/src/lib/creative-library";
 
 // Recipe Generation (ADR-087, ADR-088, ADR-104): asks the Recipe Agent to adapt a Starting Recipe (Bundled or Custom)
 // into a new Custom Recipe, from a free idea and/or optional inspiration (Sources, or Creative Families as a shortcut
 // that selects several), and lists the latest generations with their state. States come from the Runs, nothing is
 // stored here.
-
-/** The text for a refused start: the server's code picks it, anything else keeps the server's message. */
-export function generationRefusalMessage(error: unknown, fallback: string): string {
-  const data = error instanceof ConvexError ? (error.data as Record<string, unknown> | string | null) : null;
-  if (typeof data === "string") return data;
-  switch (data?.code) {
-    case "no_recipe_agent":
-      return "No active Recipe Agent in this Project can run a Recipe Generation: activate the Recipe Agent.";
-    case "recipe_agent_outdated":
-      return "The Recipe Agent's Template is too old to run a Recipe Generation: update the Recipe Agent to its latest release.";
-    case "agent_busy":
-      return "The Recipe Agent is busy with another Run: try again when it is done.";
-  }
-  if (typeof data?.message === "string") return data.message;
-  return extractConvexErrorMessage(error, fallback);
-}
 
 /**
  * Mirror `MAX_INSTRUCTIONS_LENGTH` and `MAX_GENERATION_SOURCES` of apps/convex/recipe_generation_shared.ts (the
@@ -250,24 +233,6 @@ function InspirationPicker({
   );
 }
 
-type RecipeChoice = { _id: string; name: string; origin: string; latestVersion: number };
-
-/** The recipe to adapt, among the Project's recipes that have a version (Bundled or Custom). */
-function StartingRecipePicker({ instanceId, value, onChange }: { instanceId: string; value: string; onChange: (id: string) => void }) {
-  const recipes = useQuery(api.production_recipes.list, { instanceId }) as RecipeChoice[] | undefined;
-  const choices = (recipes ?? []).filter((recipe) => recipe.latestVersion > 0);
-  return (
-    <NativeSelect id="generation-starting-recipe" aria-label="Starting Recipe" value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="">{recipes === undefined ? "Loading…" : "Choose a recipe"}</option>
-      {choices.map((recipe) => (
-        <option key={recipe._id} value={recipe._id}>
-          {recipe.origin === "bundled" ? `${recipe.name} (Bundled)` : recipe.name}
-        </option>
-      ))}
-    </NativeSelect>
-  );
-}
-
 function GenerateRecipeDialog({
   instanceId,
   open,
@@ -327,7 +292,7 @@ function GenerateRecipeDialog({
       // The generation keeps running when the modal closes; its state shows in the history.
       onOpenChange(false);
     } catch (submitError: unknown) {
-      setError(generationRefusalMessage(submitError, "Failed to start the generation"));
+      setError(refusalMessage(submitError, "Failed to start the generation"));
     } finally {
       setSubmitting(false);
     }

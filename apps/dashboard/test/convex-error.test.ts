@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { extractConvexErrorMessage } from "../src/lib/convex-error";
+import { ConvexError } from "convex/values";
+import { extractConvexErrorMessage, refusalMessage } from "../src/lib/convex-error";
 
 describe("extractConvexErrorMessage", () => {
   it("extracts the thrown message from a wrapped Convex server error", () => {
@@ -28,4 +29,16 @@ describe("extractConvexErrorMessage", () => {
     expect(extractConvexErrorMessage("oops", "fallback")).toBe("fallback");
     expect(extractConvexErrorMessage(undefined, "fallback")).toBe("fallback");
   });
-})
+});
+
+describe("refusalMessage", () => {
+  it("shows the server's text of a refusal, given as a string or as a coded `{ code, message }`", () => {
+    expect(refusalMessage(new ConvexError("Choose this one first."), "fallback")).toBe("Choose this one first.");
+    expect(refusalMessage(new ConvexError({ code: "agent_busy", message: "Agent busy: try again when it is done." }), "fallback")).toBe("Agent busy: try again when it is done.");
+  });
+
+  it("falls back to the thrown message for any other error", () => {
+    expect(refusalMessage(new ConvexError({ code: "x" }), "fallback")).toBe("fallback");
+    expect(refusalMessage(new Error("Plain message"), "fallback")).toBe("Plain message");
+  });
+});

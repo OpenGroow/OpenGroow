@@ -187,10 +187,10 @@ describe("Modify with AI in the Recipe Editor", () => {
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Agent busy");
   });
 
-  it("tells the user to activate the Recipe Agent when the Project has none", async () => {
-    mutations["generation.start"]!.mockRejectedValue(new ConvexError({ code: "no_recipe_agent", message: "server text" }));
+  it("shows the server's text when the Project has no Recipe Agent", async () => {
+    mutations["generation.start"]!.mockRejectedValue(new ConvexError({ code: "no_recipe_agent", message: "No active Recipe Agent in this Project: activate the Recipe Agent." }));
     await fill("#recipe-ai-request", "Shorter");
     await press("Propose a change");
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toMatch(/No active Recipe Agent.*activate the Recipe Agent/);
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("No active Recipe Agent in this Project: activate the Recipe Agent.");
   });
 });

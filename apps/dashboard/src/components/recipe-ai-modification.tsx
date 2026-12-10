@@ -8,7 +8,7 @@ import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { generationRefusalMessage } from "@/src/components/recipe-generation";
+import { refusalMessage } from "@/src/lib/convex-error";
 
 // "Modify with AI" in the Recipe Editor (ADR-092, ADR-104, #399): the owner describes a change, the Recipe Generation
 // proposes the recipe's next state from its pinned version, and the editor's fields can be filled with it for review,
@@ -64,7 +64,7 @@ export function RecipeAiModification({ instanceId, recipeId, onApply }: Props) {
       setApplied(null);
       setRequest("");
     } catch (e: unknown) {
-      setError(generationRefusalMessage(e, "Failed to start the AI modification"));
+      setError(refusalMessage(e, "Failed to start the AI modification"));
     } finally {
       setSubmitting(false);
     }

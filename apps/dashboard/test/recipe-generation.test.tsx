@@ -137,16 +137,12 @@ describe("Generate Recipe", () => {
     expect(document.body.textContent).not.toContain("Strategy Agent");
   });
 
-  it.each([
-    ["no_recipe_agent", /No active Recipe Agent.*activate the Recipe Agent/],
-    ["recipe_agent_outdated", /Recipe Agent's Template is too old.*update the Recipe Agent/],
-    ["agent_busy", /Recipe Agent is busy/],
-  ])("shows a distinct refusal for %s", async (code, text) => {
-    generate.mockRejectedValue(new ConvexError({ code, message: "server text" }));
+  it.each(["no_recipe_agent", "recipe_agent_outdated", "agent_busy"])("shows the server's text of a %s refusal", async (code) => {
+    generate.mockRejectedValue(new ConvexError({ code, message: `The server's text for ${code}.` }));
     await pick("rec-1");
     await type("#generation-idea", "A calm reaction");
     await act(async () => submitButton().click());
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toMatch(text);
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(`The server's text for ${code}.`);
   });
 
   it("warns before starting when more than 25 Sources are selected, and does not start", async () => {
