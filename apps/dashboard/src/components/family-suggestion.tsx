@@ -27,13 +27,15 @@ export function suggestionRefusalMessage(error: unknown): string {
   if (typeof data === "string") return data;
   switch (data?.code) {
     case "agent_busy":
-      return "The Strategy Agent is busy with another Run: try again when it is done.";
+      return "The Source Agent is busy with another Run: try again when it is done.";
     case "too_many_sources":
       return tooManyMessage(Number(data.selected), Number(data.max));
     case "nothing_eligible":
       return "No unclassified Source is ready to classify: wait for the Sources being processed, or select others.";
-    case "no_eligible_agent":
-      return "No active Agent of this Project can run a Family Suggestion: add or activate the Strategy Agent.";
+    case "no_source_agent":
+      return "No active Source Agent in this Project can run a Family Suggestion: activate the Source Agent.";
+    case "source_agent_outdated":
+      return "The Source Agent's Template is too old to run a Family Suggestion: update it to source@1.6.0 or later.";
     case "not_project_source":
       return "A selected Source is no longer a Source of this Project: refresh the page and select again.";
   }

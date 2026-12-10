@@ -4,11 +4,12 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
+import { SOURCE_TEMPLATE_ID } from "../source_agent";
 import { latestCompletedSuggestion } from "../family_suggestion";
 
-// ADR-103 (ticket #387): suggestFamilies, the batch it pins, the Agent it picks and the per-Agent exclusion it shares
-// with the Recipe Generation.
+// ADR-103 (ticket #387): suggestFamilies, the batch it pins, the Agent it picks (the Source Agent) and the per-Agent
+// exclusion on that Agent's Runs.
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -27,7 +28,7 @@ const modules = {
 const INSTANCE = "instance-fs";
 const OTHER_INSTANCE = "instance-fs-other";
 const TEMPLATE = "strategy-capable";
-const OTHER_TEMPLATE = "sources-only";
+const SOURCE = SOURCE_TEMPLATE_ID;
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-fs", subject: "owner-fs" };
 const STRANGER = { name: "Other", email: "other@example.com", tokenIdentifier: "test|stranger-fs", subject: "stranger-fs" };
@@ -47,6 +48,9 @@ function agentTemplate(id: string, tools: string[]) {
   } as unknown as ReturnType<typeof loadFixtureTemplate>;
 }
 
+/** The Source Agent's Template as the source@1.6.0 release declares it: the two Source tools of a Family Suggestion. */
+const sourceAgent = () => repoPackageTemplate("source");
+
 type T = ReturnType<typeof convexTest>;
 let t: T;
 let restoreRegistry: () => void;
@@ -54,7 +58,7 @@ let familyId: Id<"creativeFamilies">;
 
 const owner = () => t.withIdentity(OWNER);
 
-async function setup(templates = [agentTemplate(TEMPLATE, NEEDED_TOOLS)]) {
+async function setup(templates = [sourceAgent(), agentTemplate(TEMPLATE, NEEDED_TOOLS)]) {
   restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], templates);
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
@@ -105,12 +109,12 @@ const pinOf = (run: Doc<"runs"> | null) => (run && "familySuggestion" in run ? r
 const running = (runId: Id<"runs">) => t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
 
 describe("suggestFamilies: the default batch", () => {
-  it("creates a pending Standalone Run on the eligible Agent, pinned on the batch, its first try", async () => {
+  it("creates a pending Standalone Run on the Source Agent, pinned on the batch, its first try", async () => {
     const [a, b] = await addSources(2);
     const out = await suggest();
     expect(out).toEqual({ runId: expect.any(String), sourceCount: 2, leftOut: 0 });
     const run = await getRun(out.runId);
-    expect(run).toMatchObject({ status: "pending", templateId: TEMPLATE, agentName: TEMPLATE, sessionKey: `mega-run-${out.runId}`, ownerId: OWNER.subject });
+    expect(run).toMatchObject({ status: "pending", templateId: SOURCE, agentName: SOURCE, sessionKey: `mega-run-${out.runId}`, ownerId: OWNER.subject });
     expect(pinOf(run)).toEqual({ sourceIds: [b, a], tryCount: 1, generationId: out.runId });
     expect(run).not.toHaveProperty("recipeGeneration");
   });
@@ -210,44 +214,60 @@ describe("suggestFamilies: a selection", () => {
 });
 
 describe("suggestFamilies: the Agent", () => {
-  it("does not choose an active Agent exposing only list_generation_sources and get_source", async () => {
-    restoreRegistry();
-    await setup([agentTemplate(OTHER_TEMPLATE, ["list_generation_sources", "get_source"]), agentTemplate(TEMPLATE, NEEDED_TOOLS)]);
+  it("chooses the Source Agent, not the Strategy Agent", async () => {
     await addSource();
     const { runId } = await suggest();
-    expect(await getRun(runId)).toMatchObject({ templateId: TEMPLATE });
+    expect(await getRun(runId)).toMatchObject({ templateId: SOURCE });
   });
 
-  it("refuses with a clear message when no Agent is eligible", async () => {
+  it("does not choose the Strategy Agent when the Project has no Source Agent", async () => {
     restoreRegistry();
-    await setup([agentTemplate(OTHER_TEMPLATE, ["list_generation_sources", "get_source"])]);
+    await setup([agentTemplate(TEMPLATE, NEEDED_TOOLS)]);
     await addSource();
-    await expect(suggest()).rejects.toMatchObject({ data: { code: "no_eligible_agent", message: expect.stringMatching(/No active Agent of this Project declares the tools a Family Suggestion needs/) } });
+    await expect(suggest()).rejects.toMatchObject({ data: { code: "no_source_agent", message: expect.stringMatching(/No active Source Agent/) } });
     expect(await runs()).toEqual([]);
+  });
+
+  it("refuses clearly a Source Agent whose Template release lacks the Family Suggestion tools", async () => {
+    restoreRegistry();
+    await setup([fixtureTemplate(SOURCE), agentTemplate(TEMPLATE, NEEDED_TOOLS)]);
+    await addSource();
+    await expect(suggest()).rejects.toMatchObject({
+      data: { code: "source_agent_outdated", message: expect.stringMatching(/list_generation_sources and get_source.*source@1\.6\.0/) },
+    });
+    expect(await runs()).toEqual([]);
+  });
+
+  it("refuses a Source Agent that is not active", async () => {
+    await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: SOURCE, status: "inactive", workspaceKey: `ws-${SOURCE}`, openclawAgentName: SOURCE });
+    await addSource();
+    await expect(suggest()).rejects.toMatchObject({ data: { code: "no_source_agent" } });
   });
 });
 
 describe("the per-Agent lock", () => {
-  it.each(["pending", "dispatching", "running", "awaiting_job"] as const)("refuses with Agent busy while a Run of the Agent is %s", async (status) => {
+  it.each(["pending", "dispatching", "running", "awaiting_job"] as const)("refuses with Agent busy while a Run of the Source Agent is %s", async (status) => {
     await addSource();
     await t.run(async (ctx) => {
-      const missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: "make_post", payload: {}, status: "doing", createdAt: NOW, updatedAt: NOW });
-      await ctx.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: TEMPLATE, sessionKey: "s", status, createdAt: NOW, updatedAt: NOW, missionId });
+      const missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: SOURCE, type: "make_post", payload: {}, status: "doing", createdAt: NOW, updatedAt: NOW });
+      await ctx.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: SOURCE, agentName: SOURCE, sessionKey: "s", status, createdAt: NOW, updatedAt: NOW, missionId });
     });
     await expect(suggest()).rejects.toThrow(/Agent busy/);
     expect(await runs()).toHaveLength(1);
   });
 
-  it("refuses a Family Suggestion while a Recipe Generation is in flight", async () => {
+  it("starts a Family Suggestion while the Strategy Agent runs a Recipe Generation", async () => {
     await addSource();
     await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" });
-    await expect(suggest()).rejects.toThrow(/Agent busy/);
+    const { runId } = await suggest();
+    expect(await getRun(runId)).toMatchObject({ templateId: SOURCE, status: "pending" });
   });
 
-  it("refuses a Recipe Generation while a Family Suggestion is in flight", async () => {
+  it("a Family Suggestion in flight does not block a Recipe Generation", async () => {
     await addSource();
     await suggest();
-    await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" })).rejects.toThrow(/Agent busy/);
+    const { runId } = await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" });
+    expect(await getRun(runId)).toMatchObject({ templateId: TEMPLATE, status: "pending" });
   });
 
   it("starts only one of two clashing starts", async () => {
@@ -257,32 +277,22 @@ describe("the per-Agent lock", () => {
     expect(await runs()).toHaveLength(1);
   });
 
-  describe("the Agent's Jobs while a Family Suggestion is in flight", () => {
+  describe("the Strategy Agent's Jobs while a Family Suggestion is in flight", () => {
     const job = async (type: string) => (await t.run((ctx) => ctx.db.query("jobs").collect())).find((j) => j.type === type && j.templateId === TEMPLATE)!;
     const reload = (id: Id<"jobs">) => t.run((ctx) => ctx.db.get(id));
-    const dueNow = async (type: string) => {
-      const j = await job(type);
-      await t.run((ctx) => ctx.db.patch(j._id, { nextRunAt: NOW - 1000 }));
-      return j._id;
-    };
     const tick = (type: string) => t.mutation(type === "strategic_review" ? internal.strategic_review_jobs.tick : internal.content_planning_jobs.tick, {});
 
-    it.each(["strategic_review", "content_planning"])("%s: a due Job stays due and a Run Now stays queued, then it starts once the suggestion ends", async (type) => {
-      const jobId = await dueNow(type);
+    it.each(["strategic_review", "content_planning"])("%s: a Run Now starts, not postponed by the Source Agent's suggestion", async (type) => {
+      const jobId = (await job(type))._id;
+      await t.run((ctx) => ctx.db.patch(jobId, { nextRunAt: NOW - 1000 }));
       await owner().mutation(api.jobs.runNow, { jobId });
       await addSource();
       const { runId } = await suggest();
       await running(runId);
+
       const before = await reload(jobId);
-      const runsBefore = (await runs()).length;
-
       await tick(type);
-      expect(await reload(jobId)).toEqual(before);
-      expect((await reload(jobId))!.runNowAt).toBeDefined();
-      expect(await runs()).toHaveLength(runsBefore);
-
-      await t.mutation(internal.runs.markFailed, { runId, code: "dispatch_failed", message: "model unavailable" });
-      await tick(type);
+      expect(await reload(jobId)).not.toEqual(before);
       expect((await reload(jobId))!.runNowAt).toBeUndefined();
     });
   });
@@ -531,11 +541,10 @@ describe("validating the Classification Proposal (#388)", () => {
     await expect(suggest()).resolves.toBeDefined();
   });
 
-  it("holds the Agent's lock between two tries of a refused proposal", async () => {
+  it("holds the Source Agent's lock between two tries of a refused proposal", async () => {
     const { runId, sources: [a] } = await startedOn(2);
     await refusedWith(runId, { kind: "proposal", newFamilies: [{ name: "Lonely", description: "Once", sourceIds: [a] }] }, /has 1 Source/);
     await expect(suggest()).rejects.toThrow(/Agent busy/);
-    await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" })).rejects.toThrow(/Agent busy/);
     expect((await runs()).filter((r) => r.status === "pending")).toHaveLength(1);
   });
 });

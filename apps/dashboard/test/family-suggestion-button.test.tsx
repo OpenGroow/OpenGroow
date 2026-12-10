@@ -105,10 +105,11 @@ describe("Suggest families", () => {
   });
 
   it.each([
-    [{ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." }, "The Strategy Agent is busy with another Run: try again when it is done."],
+    [{ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." }, "The Source Agent is busy with another Run: try again when it is done."],
     [{ code: "too_many_sources", selected: 60, max: 50, message: "60 Sources are selected" }, "60 Sources are selected, a Family Suggestion reads at most 50: unselect some."],
     [{ code: "nothing_eligible", message: "No unclassified Source is ready" }, "No unclassified Source is ready to classify: wait for the Sources being processed, or select others."],
-    [{ code: "no_eligible_agent", message: "No active Agent of this Project declares the tools" }, "No active Agent of this Project can run a Family Suggestion: add or activate the Strategy Agent."],
+    [{ code: "no_source_agent", message: "No active Source Agent in this Project" }, "No active Source Agent in this Project can run a Family Suggestion: activate the Source Agent."],
+    [{ code: "source_agent_outdated", message: "The Source Agent's Template does not declare" }, "The Source Agent's Template is too old to run a Family Suggestion: update it to source@1.6.0 or later."],
     [{ code: "not_project_source", sourceId: "s1", message: "Source s1 is not a Source of this Project" }, "A selected Source is no longer a Source of this Project: refresh the page and select again."],
   ])("shows the refusal %j as a clear message", async (data, expected) => {
     suggestMock.mockRejectedValue(new ConvexError(data));

@@ -92,7 +92,7 @@ export function FamilySuggestionReviewContent({ instanceId }: { instanceId: stri
           <ArrowLeft className="size-4" />
           Unclassified Sources
         </Link>
-        <PageHeader title="Family Suggestion" description="Review the families the Strategy Agent proposes. Nothing changes until you apply." />
+        <PageHeader title="Family Suggestion" description="Review the families the Source Agent proposes. Nothing changes until you apply." />
       </div>
       {outcome ? (
         <OutcomeSummary outcome={outcome} instanceId={instanceId} />

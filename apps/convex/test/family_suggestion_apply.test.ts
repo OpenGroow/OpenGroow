@@ -4,7 +4,7 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { installTemplateRegistry, repoPackageTemplate } from "./helpers/template_registry.helpers";
 
 // ADR-103 (ticket #389): applyClassification, the user's review of the waiting Classification Proposal.
 
@@ -26,26 +26,9 @@ const modules = {
 
 const INSTANCE = "instance-fsa";
 const OTHER_INSTANCE = "instance-fsa-other";
-const TEMPLATE = "strategy-capable";
-const OTHER_TEMPLATE = "sources-only";
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-fs", subject: "owner-fs" };
 const STRANGER = { name: "Other", email: "other@example.com", tokenIdentifier: "test|stranger-fs", subject: "stranger-fs" };
-
-const NEEDED_TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
-
-function agentTemplate(id: string, tools: string[]) {
-  const base = loadFixtureTemplate(TEMPLATE);
-  return {
-    ...base,
-    manifest: {
-      ...base.manifest,
-      id,
-      mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } }],
-      missionTypes: [{ type: "make_post", label: "Post", agentsMd: "a.md", kind: "creative" }],
-    },
-  } as unknown as ReturnType<typeof loadFixtureTemplate>;
-}
 
 type T = ReturnType<typeof convexTest>;
 let t: T;
@@ -54,7 +37,8 @@ let familyId: Id<"creativeFamilies">;
 
 const owner = () => t.withIdentity(OWNER);
 
-async function setup(templates = [agentTemplate(TEMPLATE, NEEDED_TOOLS)]) {
+// The Source Agent, which runs the Family Suggestion (ADR-103).
+async function setup(templates = [repoPackageTemplate("source")]) {
   restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], templates);
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {

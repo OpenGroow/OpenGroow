@@ -5,7 +5,8 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { installTemplateRegistry, repoPackageTemplate } from "./helpers/template_registry.helpers";
+import { SOURCE_TEMPLATE_ID } from "../source_agent";
 
 // ADR-103 (ticket #390): what the Unclassified Sources page reads of the Family Suggestion (a suggestion running, a
 // proposal waiting) and the codes of the refusals it tells apart.
@@ -23,24 +24,11 @@ const modules = {
 
 const INSTANCE = "instance-fss";
 const OTHER_INSTANCE = "instance-fss-other";
-const TEMPLATE = "strategy-capable";
+// The Source Agent, which runs the Family Suggestion (ADR-103).
+const TEMPLATE = SOURCE_TEMPLATE_ID;
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-fss", subject: "owner-fss" };
 const STRANGER = { name: "Other", email: "other@example.com", tokenIdentifier: "test|stranger-fss", subject: "stranger-fss" };
-const NEEDED_TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
-
-function agentTemplate(id: string) {
-  const base = loadFixtureTemplate(TEMPLATE);
-  return {
-    ...base,
-    manifest: {
-      ...base.manifest,
-      id,
-      mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools: NEEDED_TOOLS } }],
-      missionTypes: [{ type: "make_post", label: "Post", agentsMd: "a.md", kind: "creative" }],
-    },
-  } as unknown as ReturnType<typeof loadFixtureTemplate>;
-}
 
 let t: ReturnType<typeof convexTest>;
 let restoreRegistry: () => void;
@@ -50,7 +38,7 @@ const owner = () => t.withIdentity(OWNER);
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [agentTemplate(TEMPLATE)]);
+  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [repoPackageTemplate("source")]);
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
     for (const [id, user] of [[INSTANCE, OWNER.subject], [OTHER_INSTANCE, STRANGER.subject]] as const) {

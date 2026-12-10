@@ -9,15 +9,16 @@ import { activeFamilies } from "./creative_families.js";
 import { MAX_FAMILY_SUGGESTION_SOURCES } from "./family_suggestion_limits.js";
 import { buildFamilySuggestionRunFile } from "./family_suggestion_run_file.js";
 import { familyLookups, parseClassificationProposal, type ProposalFamily, type ProposalOutcome } from "./classification_proposal.js";
-import { eligibleAgent } from "./recipe_generation.js";
+import { SOURCE_TEMPLATE_ID } from "./source_agent.js";
+import { getTemplateRegistry } from "./template_registry.js";
 import type { RunResult } from "./run_result.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
 import { isReadableSource, MAX_RECIPE_GENERATION_TRIES, runInFlight } from "./recipe_generation_shared.js";
 
-// Family Suggestion (ADR-103): a Standalone Run of the Strategy Agent that returns one Classification Proposal for a
-// batch of unclassified Sources. This module owns the start (the batch, the Agent, the per-Agent exclusion shared with
-// the Recipe Generation), the settle and fail hooks of its Runs, their retry and their dispatch inputs. Nothing here
-// creates a family or classifies a Source.
+// Family Suggestion (ADR-103): a Standalone Run of the Source Agent that returns one Classification Proposal for a
+// batch of unclassified Sources. This module owns the start (the batch, the Agent, the per-Agent exclusion on the Source
+// Agent's Runs), the settle and fail hooks of its Runs, their retry and their dispatch inputs. Nothing here creates a
+// family or classifies a Source.
 
 /** Tries of one suggestion: the first Run and its retries after a refused result (the Recipe Generation's budget). */
 export const MAX_FAMILY_SUGGESTION_TRIES = MAX_RECIPE_GENERATION_TRIES;
@@ -41,9 +42,33 @@ export type FamilySuggestionRefusal =
   | { code: "nothing_eligible"; message: string }
   | { code: "agent_busy"; message: string }
   | { code: "not_project_source"; sourceId: string; message: string }
-  | { code: "no_eligible_agent"; message: string };
+  | { code: "no_source_agent"; message: string }
+  | { code: "source_agent_outdated"; message: string };
 
 const refuse = (refusal: FamilySuggestionRefusal) => new ConvexError(refusal);
+
+/** The Internal MCP tools a Family Suggestion reads its batch with; the Source Agent's Template declares them from source@1.6.0. */
+export const FAMILY_SUGGESTION_TOOLS = ["list_generation_sources", "get_source"] as const;
+
+/** The Project's active Source Agent, refused when there is none or when its Template release lacks the tools. */
+async function sourceAgent(ctx: MutationCtx, instanceId: string): Promise<Doc<"projectAgents">> {
+  const agent = await ctx.db
+    .query("projectAgents")
+    .withIndex("by_instance_template", (q) => q.eq("instanceId", instanceId).eq("templateId", SOURCE_TEMPLATE_ID))
+    .unique();
+  if (!agent || agent.status !== "active" || agent.workspaceKey === undefined) {
+    throw refuse({ code: "no_source_agent", message: "No active Source Agent in this Project: a Family Suggestion runs on it." });
+  }
+  const template = await getTemplateRegistry(ctx).resolve(instanceId, agent.templateId);
+  const declared = new Set((template?.manifest.mcpServers ?? []).flatMap((server) => server.internal?.tools ?? []));
+  if (!FAMILY_SUGGESTION_TOOLS.every((tool) => declared.has(tool))) {
+    throw refuse({
+      code: "source_agent_outdated",
+      message: "The Source Agent's Template does not declare list_generation_sources and get_source: a Family Suggestion needs the source@1.6.0 release or later.",
+    });
+  }
+  return agent;
+}
 
 /** True for a Source a Family Suggestion may classify: readable and not in a family yet. */
 const isEligibleSource = (source: Doc<"sources">) => isReadableSource(source) && source.creativeFamilyId === undefined;
@@ -100,7 +125,7 @@ async function selectedBatch(ctx: MutationCtx, instanceId: string, ownerId: stri
 }
 
 /**
- * Asks the Strategy Agent for a Classification Proposal of the selected Sources, or by default of up to 50 unclassified
+ * Asks the Source Agent for a Classification Proposal of the selected Sources, or by default of up to 50 unclassified
  * ones. `leftOut` counts the selected Sources that are not eligible (still processing, excluded, already classified).
  */
 export const suggestFamilies = mutation({
@@ -111,8 +136,7 @@ export const suggestFamilies = mutation({
       ? await selectedBatch(ctx, args.instanceId, ownerId, args.sourceIds)
       : { sourceIds: await defaultBatch(ctx, args.instanceId, ownerId), leftOut: 0 };
     if (sourceIds.length === 0) throw refuse({ code: "nothing_eligible", message: "No unclassified Source is ready to classify: wait for the Sources being processed, or select others." });
-    const agent = await eligibleAgent(ctx, args.instanceId);
-    if (!agent) throw refuse({ code: "no_eligible_agent", message: "No active Agent of this Project declares the tools a Family Suggestion needs (those of a Recipe Generation)." });
+    const agent = await sourceAgent(ctx, args.instanceId);
     await assertNewRunAllowed(ctx, args.instanceId, agent.templateId);
     if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw refuse({ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." });
     const now = Date.now();

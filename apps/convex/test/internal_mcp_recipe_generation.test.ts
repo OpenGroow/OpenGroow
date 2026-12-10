@@ -6,6 +6,7 @@ import { generateAgentToken } from "../internal_mcp/agent_token";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
 import { api } from "../_generated/api";
+import { SOURCE_TEMPLATE_ID } from "../source_agent";
 
 // ADR-087 (ticket #190): the Internal MCP's Creative Family tools, locked to the running Recipe Generation.
 
@@ -30,6 +31,8 @@ const modules = {
 const PROJECT_A = "project-a";
 const PROJECT_B = "project-b";
 const STRATEGIST = "example/strategist";
+// The Source Agent's Template (the repository fixture, as the source@1.6.0 release declares it), which runs a Family Suggestion.
+const SOURCE_AGENT = SOURCE_TEMPLATE_ID;
 const TOOLS = ["list_mission_types", "list_sources", "list_generation_sources", "get_source", "get_production_recipe"];
 const internalServer = (tools: string[]) => ({ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } });
 
@@ -40,6 +43,7 @@ useTemplateRegistry(
       schemaVersion: 3,
       missionTypes: [{ type: "render", kind: "creative", production: { server: "studio", produceTool: "render" } }],
     } as never),
+    SOURCE_AGENT,
     fixtureTemplate(STRATEGIST, {
       schemaVersion: 4,
       mcpServers: [internalServer(TOOLS)],
@@ -257,6 +261,22 @@ describe("during a Family Suggestion (ADR-103)", () => {
     const { token, runId } = await seed(PROJECT_A);
     await suggestion(runId, []);
     expect((await call(token, "list_sources")).error).toMatch(/list_generation_sources/);
+  });
+
+  it("the Source Agent, whose Template declares only the two Source tools, reads its batch", async () => {
+    const token = generateAgentToken(PROJECT_A, SOURCE_AGENT);
+    const pinned = await source(PROJECT_A, "pinned");
+    const notPinned = await source(PROJECT_A, "not pinned");
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await insertInstance(ctx, { jobId: "job-src", status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: new Date().toISOString(), openclawId: PROJECT_A, updatedAt: new Date().toISOString(), userId: "test|owner" });
+      await ctx.db.insert("projectAgents", { instanceId: PROJECT_A, templateId: SOURCE_AGENT, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
+      await ctx.db.insert("runs", { ownerId: "owner", instanceId: PROJECT_A, templateId: SOURCE_AGENT, agentName: "source", sessionKey: "s-src", status: "running", createdAt: now, updatedAt: now, familySuggestion: { sourceIds: [pinned], tryCount: 1 } } as never);
+    });
+    const out = await call(token, "list_generation_sources");
+    expect(out.sources.map((s: { label: string }) => s.label)).toEqual(["pinned"]);
+    expect(await call(token, "get_source", { sourceId: pinned })).toMatchObject({ sourceId: pinned, label: "pinned" });
+    expect((await call(token, "get_source", { sourceId: notPinned })).error).toMatch(/not readable/);
   });
 
   it("the Source tools still refuse outside a Standalone Run", async () => {

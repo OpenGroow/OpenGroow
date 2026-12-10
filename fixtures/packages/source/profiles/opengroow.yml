@@ -1,6 +1,12 @@
 schemaVersion: 3
 category: system
-mcpServers: []
+# The Internal MCP tools of a Family Suggestion (ADR-103), from the source@1.6.0
+# release: the Source Agent reads the Sources pinned on its Standalone Run.
+mcpServers:
+  - name: opengroow
+    transport: streamable-http
+    internal:
+      tools: [list_generation_sources, get_source]
 # The social publication Source types of every Project (ADR-095): this Template
 # declares them, producing Templates write them through `sharedSources`.
 sources:
