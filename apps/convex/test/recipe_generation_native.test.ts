@@ -149,7 +149,7 @@ describe("starting an adaptation", () => {
 
   it("refuses an adaptation with no idea and no Source", async () => {
     const recipeId = await customRecipe();
-    await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, adaptFromRecipeId: recipeId })).rejects.toThrow(/idea or at least one Source/);
+    await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, adaptFromRecipeId: recipeId })).rejects.toThrow(/an idea, a Source or a Creative Family/);
   });
 });
 
