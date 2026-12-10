@@ -87,7 +87,7 @@ export function FamilySuggestionReviewContent({ instanceId }: { instanceId: stri
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
-      <div className="grid gap-4">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         <Link href={unclassifiedHref} className="flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" />
           Unclassified Sources
@@ -99,7 +99,7 @@ export function FamilySuggestionReviewContent({ instanceId }: { instanceId: stri
       ) : proposal === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : proposal === null ? (
-        <Card className="grid gap-2 px-5 py-4">
+        <Card className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-5 py-4">
           <p className="m-0 text-sm text-foreground">No Classification Proposal is waiting for your review.</p>
           <p className="m-0 text-sm text-muted-foreground">
             Start a Family Suggestion from the{" "}
@@ -136,7 +136,7 @@ function PendingNoSuggestion({ pending }: { pending: NonNullable<Proposal["pendi
     }
   };
   return (
-    <Card aria-label="Newer Family Suggestion without a proposal" className="grid gap-2 px-5 py-4">
+    <Card aria-label="Newer Family Suggestion without a proposal" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-5 py-4">
       <p className="m-0 text-sm text-foreground">{`A newer Family Suggestion on ${plural(pending.sourceCount, "Source")} found no family to suggest.`}</p>
       {pending.rationale ? <p className="m-0 text-sm text-muted-foreground">{pending.rationale}</p> : null}
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
@@ -154,7 +154,7 @@ function PendingNoSuggestion({ pending }: { pending: NonNullable<Proposal["pendi
 function OutcomeSummary({ outcome, instanceId }: { outcome: Outcome; instanceId: string }) {
   const project = `/projects/${encodeURIComponent(instanceId)}`;
   return (
-    <Card role="status" className="grid gap-3 px-5 py-4">
+    <Card role="status" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 px-5 py-4">
       {outcome.kind === "reviewed" ? (
         <p className="m-0 text-sm text-foreground">The proposal is marked as reviewed: its Sources stay unclassified and come after the others in the next suggestion.</p>
       ) : (
@@ -247,8 +247,8 @@ function ProposalReview({ proposal, onDone, instanceId }: { proposal: Proposal; 
 
   if (empty) {
     return (
-      <div className="grid gap-4">
-        <Card className="grid gap-2 px-5 py-4">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        <Card className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-5 py-4">
           <p className="m-0 text-sm text-foreground">The Agent found no family to suggest for these Sources.</p>
           {proposal.rationale ? <p className="m-0 text-sm text-muted-foreground">{proposal.rationale}</p> : null}
         </Card>
@@ -264,9 +264,9 @@ function ProposalReview({ proposal, onDone, instanceId }: { proposal: Proposal; 
   const willClassify = preview.assignments.length + preview.newFamilies.reduce((n, f) => n + f.sourceIds.length, 0);
 
   return (
-    <div className="grid gap-8">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
       {proposal.rationale || proposal.unproposedCount > 0 ? (
-        <Card className="grid gap-2 px-5 py-4">
+        <Card className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-5 py-4">
           {proposal.rationale ? <p className="m-0 text-sm text-foreground">{proposal.rationale}</p> : null}
           {proposal.unproposedCount > 0 ? (
             <p className="m-0 text-sm text-muted-foreground">
@@ -279,12 +279,12 @@ function ProposalReview({ proposal, onDone, instanceId }: { proposal: Proposal; 
       {existingIds.map((familyId) => {
         const description = proposal.families.find((family) => family._id === familyId)?.description;
         return (
-          <section key={familyId} className="grid gap-3">
-            <div className="grid gap-1">
+          <section key={familyId} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
               <h2 className="m-0 text-xl font-semibold text-foreground">{familyName.get(familyId) ?? "A family no longer active"}</h2>
               {description ? <p className="m-0 text-sm text-muted-foreground">{description}</p> : null}
             </div>
-            <ul className="grid gap-3">{proposal.sources.filter(inGroup({ kind: "existing", familyId })).map(sourceRow)}</ul>
+            <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">{proposal.sources.filter(inGroup({ kind: "existing", familyId })).map(sourceRow)}</ul>
           </section>
         );
       })}
@@ -292,7 +292,7 @@ function ProposalReview({ proposal, onDone, instanceId }: { proposal: Proposal; 
       {newFamilies.map((family, index) => {
         const members = proposal.sources.filter(inGroup({ kind: "new", index }));
         return (
-          <section key={`new-${index}`} className="grid gap-3">
+          <section key={`new-${index}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
             <NewFamilyCard
               family={family}
               index={index}
@@ -301,7 +301,7 @@ function ProposalReview({ proposal, onDone, instanceId }: { proposal: Proposal; 
               fieldError={fieldError}
               onChange={(change) => setFamily(index, change)}
             />
-            {members.length > 0 ? <ul className="grid gap-3">{members.map(sourceRow)}</ul> : null}
+            {members.length > 0 ? <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">{members.map(sourceRow)}</ul> : null}
           </section>
         );
       })}

@@ -44,7 +44,7 @@ export function ProposalSourceRow({ source, review, families, newFamilies, insta
   const current = review.target;
   const known = current.kind !== "existing" || families.some((family) => family._id === current.familyId);
   return (
-    <li>
+    <li className="min-w-0">
       <Card className="flex flex-col gap-4 px-5 py-3 lg:flex-row lg:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <Checkbox aria-label={`Keep ${title}`} checked={review.checked} onCheckedChange={(checked) => onChange({ checked: Boolean(checked) })} />
@@ -58,7 +58,7 @@ export function ProposalSourceRow({ source, review, families, newFamilies, insta
         </div>
         <NativeSelect
           aria-label={`Family for ${title}`}
-          className="h-11 lg:w-64"
+          className="h-11 lg:w-64 lg:shrink-0"
           value={encodeTarget(current)}
           onChange={(event) => onChange({ target: decodeTarget(event.target.value) })}
         >
@@ -97,13 +97,13 @@ export function NewFamilyCard({ family, index, families, memberCount, fieldError
   const errorOf = (field: FieldError["field"]) => (fieldError?.index === index && fieldError.field === field ? fieldError.message : null);
   const mergedName = families.find((existing) => existing._id === family.mergeInto)?.name;
   return (
-    <Card className="grid gap-3 px-5 py-4">
+    <Card className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 px-5 py-4">
       <h2 className="m-0 text-xl font-semibold text-foreground">{`New family: ${newFamilyLabel(family, index)}`}</h2>
-      <div className="grid gap-1">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
         <Input aria-label={`Name of new family ${n}`} value={family.name} disabled={locked} onChange={(event) => onChange({ name: event.target.value })} />
         {errorOf("name") ? <p role="alert" className="m-0 text-sm text-destructive">{errorOf("name")}</p> : null}
       </div>
-      <div className="grid gap-1">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
         <Textarea
           aria-label={`Description of new family ${n}`}
           rows={2}
