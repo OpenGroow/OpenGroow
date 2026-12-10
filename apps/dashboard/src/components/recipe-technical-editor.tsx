@@ -9,8 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { parseTechnicalRecipe, readTechnicalRecipe, technicalRecipeText } from "@/src/lib/technical-recipe-json";
 import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
 import { StartingRecipeChanges } from "@/src/components/recipe-changes";
 
@@ -72,7 +72,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
 
   React.useEffect(() => {
     if (!open) return;
-    setTechnical(JSON.stringify(initial?.technicalRecipe ?? {}, null, 2));
+    setTechnical(technicalRecipeText(initial?.technicalRecipe));
     setInstructions(initial?.instructions ?? "");
     setConstraints((initial?.constraints ?? []).join("\n"));
     setMessage(null);
@@ -84,14 +84,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
   }, [open]);
 
   // The Technical Recipe as edited, when it is a JSON object: what a loaded proposal's changes are computed from.
-  const edited = React.useMemo(() => {
-    try {
-      const value: unknown = JSON.parse(technical);
-      return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-    } catch {
-      return undefined;
-    }
-  }, [technical]);
+  const edited = React.useMemo(() => readTechnicalRecipe(technical), [technical]);
 
   const disabled = submitting || !schema || instructions.trim() === "" || modification?.name.trim() === "";
 
@@ -100,26 +93,14 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
     if (disabled) return;
     setMessage(null);
     setIssues([]);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(technical);
-    } catch (e) {
-      setMessage(`The Technical Recipe is not valid JSON: ${e instanceof Error ? e.message : "parse error"}`);
-      return;
-    }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      setMessage("The Technical Recipe must be a JSON object.");
-      return;
-    }
-    // A key Convex cannot store (MVP limitation of the storage) is refused here, before it crosses a Convex call.
-    const keyProblem = technicalRecipeKeyProblem(parsed);
-    if (keyProblem) {
-      setMessage(keyProblem);
+    const parsed = parseTechnicalRecipe(technical);
+    if (!parsed.ok) {
+      setMessage(parsed.message);
       return;
     }
     setSubmitting(true);
     try {
-      const content = { technicalRecipe: parsed as Record<string, unknown>, instructions: instructions.trim(), constraints: lines(constraints) };
+      const content = { technicalRecipe: parsed.technicalRecipe, instructions: instructions.trim(), constraints: lines(constraints) };
       // A loaded Modify proposal is saved on its Run: name, description and next version together, or nothing (ADR-104).
       const result = modification
         ? await saveModification({
@@ -183,7 +164,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
                     disabled={source === ""}
                     onClick={() => {
                       const chosen = sources.find((s) => s.recipeId === source);
-                      if (chosen) setTechnical(JSON.stringify(chosen.technicalRecipe, null, 2));
+                      if (chosen) setTechnical(technicalRecipeText(chosen.technicalRecipe));
                     }}
                   >
                     Copy its Technical Recipe
@@ -201,7 +182,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
             recipeId={recipeId}
             onApply={(proposal, proposalRunId) => {
               setModification({ proposalRunId, name: proposal.name, description: proposal.description });
-              setTechnical(JSON.stringify(proposal.technicalRecipe ?? {}, null, 2));
+              setTechnical(technicalRecipeText(proposal.technicalRecipe));
               setInstructions(proposal.instructions);
               setConstraints(proposal.constraints.join("\n"));
               setMessage(null);

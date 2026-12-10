@@ -124,11 +124,45 @@ describe("RecipeProposalReview", () => {
     const TECHNICAL = { scenes: [{ layout: "full" }] };
     const WITH_TECHNICAL: Generation = { ...GENERATION, proposal: { ...PROPOSAL, technicalRecipe: TECHNICAL } };
 
-    it("shows the Technical Recipe read-only and saves nothing until the owner saves", async () => {
+    const technicalField = () => document.body.querySelector("#recipe-technical") as HTMLTextAreaElement;
+    const editTechnical = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(technicalField(), value);
+        technicalField().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const panel = () => document.body.querySelector('[aria-label="What changes"]') as HTMLElement;
+
+    it("opens the Technical Recipe as editable JSON and saves nothing until the owner saves", async () => {
       await render(WITH_TECHNICAL);
-      expect(document.body.querySelector('[aria-label="Technical Recipe"]')?.textContent).toContain('"layout": "full"');
+      expect(JSON.parse(technicalField().value)).toEqual(TECHNICAL);
+      expect(technicalField().readOnly).toBe(false);
       expect(create).not.toHaveBeenCalled();
       expect(createFromProposal).not.toHaveBeenCalled();
+    });
+
+    it("saves the Technical Recipe as the owner edited it, and the changes panel follows the edit", async () => {
+      createFromProposal.mockResolvedValue({ ok: true, version: 1, fingerprint: "sha256:example", recipeId: "rec-9" });
+      await render(WITH_TECHNICAL);
+      expect(panel().textContent).toContain("Scenes › Item 1 › Scene layout");
+      await editTechnical(JSON.stringify({ scenes: [{ layout: "split" }] }));
+      expect(panel().textContent).not.toContain("Scene layout");
+      await editTechnical(JSON.stringify({ scenes: [{ layout: "grid" }] }));
+      expect(panel().textContent).toMatch(/Scene layout.*split.*grid/);
+      await submit();
+      expect(createFromProposal).toHaveBeenCalledWith(expect.objectContaining({ technicalRecipe: { scenes: [{ layout: "grid" }] } }));
+    });
+
+    it("refuses a Technical Recipe that is not a JSON object, and saves nothing", async () => {
+      await render(WITH_TECHNICAL);
+      await editTechnical("{ not json");
+      expect(panel().textContent).toContain("not a valid JSON object");
+      await submit();
+      expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("not valid JSON");
+      await editTechnical("[1]");
+      await submit();
+      expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("must be a JSON object");
+      expect(createFromProposal).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
     });
 
     it("creates the recipe through the validating action, tied to the proposal's Run", async () => {
