@@ -145,10 +145,12 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
             return (
               <section key={family.templateId} aria-label={`Recipes for ${family.name}`} className="grid min-w-0 max-w-full gap-4">
                 <header className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <AgentImage src={agentImages?.[family.templateId]} name={family.name} className="size-9 rounded-lg text-xs sm:size-9 sm:rounded-lg" />
-                    <h3 className="m-0 text-xl font-bold text-foreground">{family.name}</h3>
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">{family.recipes.length} {family.recipes.length === 1 ? "recipe" : "recipes"}</span>
+                  <div className="flex min-w-0 items-center gap-4">
+                    <AgentImage src={agentImages?.[family.templateId]} name={family.name} className="size-20 rounded-2xl text-xl shadow-md sm:size-20 sm:rounded-2xl" />
+                    <div className="grid min-w-0 gap-1.5">
+                      <h3 className="m-0 truncate text-xl font-bold text-foreground">{family.name}</h3>
+                      <span className="w-fit rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">{family.recipes.length} {family.recipes.length === 1 ? "recipe" : "recipes"}</span>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                     {family.recipes.length > 6 ? (
