@@ -17,6 +17,7 @@ const modules = {
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
   "../family_suggestion.ts": () => import("../family_suggestion.js"),
   "../family_suggestion_apply.ts": () => import("../family_suggestion_apply.js"),
+  "../family_suggestion_status.ts": () => import("../family_suggestion_status.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
@@ -419,5 +420,89 @@ describe("applyClassification: a newer no_suggestion leaves the waiting proposal
     vi.setSystemTime(NOW + 2000);
     await noSuggestion();
     await expect(apply(first, EMPTY)).rejects.toThrow(/no longer the waiting one/);
+  });
+});
+
+// The user's decision on #386: the waiting proposal is found directly, with no limit on the newer Runs read past it.
+describe("applyClassification: the waiting proposal is found whatever came after it", () => {
+  const status = () => owner().query(api.family_suggestion_status.get, { instanceId: INSTANCE });
+  const waitingId = async () => (await status())?.waiting?.runId ?? null;
+  const pendingNoSuggestionId = async () => (await status())?.pendingNoSuggestion?.runId ?? null;
+
+  it("keeps a proposal waiting and applicable after 30 newer no_suggestion results", async () => {
+    const { runId: old, sources: [s0] } = await proposed();
+    let last: Id<"runs"> | null = null;
+    for (let i = 1; i <= 30; i++) {
+      vi.setSystemTime(NOW + i * 1000);
+      last = (await noSuggestion(1)).runId;
+    }
+    expect(await waitingId()).toBe(old);
+    expect(await pendingNoSuggestionId()).toBe(last);
+    expect((await apply(old, { assignments: [{ sourceId: s0, familyId }], newFamilies: [] })).classified).toBe(1);
+  });
+
+  it("does not bring back an older unreviewed proposal once the newer one is applied", async () => {
+    const { runId: old, sources } = await proposed();
+    vi.setSystemTime(NOW + 1000);
+    const { runId: newer, sources: [n0] } = await proposed(2);
+    await apply(newer, { assignments: [{ sourceId: n0, familyId }], newFamilies: [] });
+    expect(await waitingId()).toBeNull();
+    await expect(apply(old, { assignments: [{ sourceId: sources[0], familyId }], newFamilies: [] })).rejects.toThrow(/no longer the waiting one/);
+    await nothingWritten(old, sources, 1);
+  });
+
+  it("does not bring back an older unreviewed proposal once the newer one is marked as reviewed, even past a newer no_suggestion", async () => {
+    const { runId: old, sources } = await proposed();
+    vi.setSystemTime(NOW + 1000);
+    const { runId: newer } = await proposed(2);
+    vi.setSystemTime(NOW + 2000);
+    await apply(newer, EMPTY);
+    expect(await waitingId()).toBeNull();
+    const { runId: none } = await noSuggestion(1);
+    expect(await waitingId()).toBe(none);
+    expect(await pendingNoSuggestionId()).toBeNull();
+    await expect(apply(old, EMPTY)).rejects.toThrow(/no longer the waiting one/);
+    await nothingWritten(old, sources, 1);
+  });
+
+  it("keeps a replaced proposal out while the newer proposal waits, and after newer no_suggestion results", async () => {
+    const { runId: old } = await proposed();
+    vi.setSystemTime(NOW + 1000);
+    const { runId: newer } = await proposed(2);
+    expect(await waitingId()).toBe(newer);
+    vi.setSystemTime(NOW + 2000);
+    const { runId: none } = await noSuggestion(1);
+    expect(await waitingId()).toBe(newer);
+    expect(await pendingNoSuggestionId()).toBe(none);
+    await expect(apply(old, EMPTY)).rejects.toThrow(/no longer the waiting one/);
+  });
+
+  it("is not moved by retries, failed or running Runs, and finds a proposal completed on a retry", async () => {
+    const { runId: old } = await proposed();
+    // A newer suggestion refused once, its retry still running.
+    vi.setSystemTime(NOW + 1000);
+    const { runId: refused } = await suggest({ sources: await addSources(2) });
+    await running(refused);
+    await complete(refused, { kind: "bogus" });
+    const retry = (await runs()).find((r) => r.status === "pending")!;
+    await running(retry._id);
+    expect(await waitingId()).toBe(old);
+    // The retry fails without a result: the suggestion ends, the proposal still waits.
+    await t.mutation(internal.runs.markFailed, { runId: retry._id, code: "dispatch_failed", message: "model unavailable" });
+    expect(await waitingId()).toBe(old);
+    expect(await pendingNoSuggestionId()).toBeNull();
+    // A later suggestion whose retry completes with a real proposal replaces it.
+    vi.setSystemTime(NOW + 2000);
+    const later = await addSources(2);
+    const { runId: first } = await suggest({ sources: later });
+    await running(first);
+    await complete(first, { kind: "bogus" });
+    const second = (await runs()).find((r) => r.status === "pending")!;
+    await running(second._id);
+    vi.setSystemTime(NOW + 3000);
+    await complete(second._id, { kind: "proposal", assignments: [{ sourceId: later[0], familyId }], newFamilies: [] });
+    expect(pinOf(await getRun(second._id))).toMatchObject({ tryCount: 2 });
+    expect(await waitingId()).toBe(second._id);
+    await expect(apply(old, EMPTY)).rejects.toThrow(/no longer the waiting one/);
   });
 });

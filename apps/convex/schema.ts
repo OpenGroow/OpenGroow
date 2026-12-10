@@ -689,6 +689,9 @@ export default defineSchema({
     .index("by_suggestion_generation", ["familySuggestion.generationId"])
     // The Instance's latest completed Family Suggestion: one bounded read per try number, newest completion first.
     .index("by_instance_suggestion_try_status_completed", ["instanceId", "familySuggestion.tryCount", "status", "completedAt"])
+    // The Instance's latest completed Family Suggestion of each result kind (a real proposal or "no suggestion"), newest
+    // completion first: one point read each, however many Runs completed after it (ADR-103).
+    .index("by_instance_proposal_kind_status_completed", ["instanceId", "classificationProposal.kind", "status", "completedAt"])
     // The Trace list (#205): a Project's Runs, newest first, for any Agent and
     // status, without a per-Agent scan.
     .index("by_instance_created", ["instanceId", "createdAt"]),

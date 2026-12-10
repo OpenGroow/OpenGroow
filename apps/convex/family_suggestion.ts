@@ -250,41 +250,29 @@ export async function latestCompletedSuggestion(ctx: Pick<QueryCtx, "db">, insta
 /** True for a completed Family Suggestion whose result is a real proposal, not a "no suggestion". */
 export const isProposalRun = (run: SuggestionRun): boolean => "classificationProposal" in run && run.classificationProposal?.kind === "proposal";
 
-/**
- * The most completed Family Suggestions read per try number, newest first, while looking for the latest real proposal
- * past newer "no suggestion" results. Past it, an older proposal is no longer found as waiting.
- */
-export const PROPOSAL_SCAN_CAP = 25;
+/** The Instance's latest completed Family Suggestion whose result is of `kind`, or null: one indexed read. */
+const latestCompletedOfKind = async (ctx: Pick<QueryCtx, "db">, instanceId: string, kind: "proposal" | "no_suggestion"): Promise<SuggestionRun | null> => {
+  const run = await ctx.db
+    .query("runs")
+    .withIndex("by_instance_proposal_kind_status_completed", (q) => q.eq("instanceId", instanceId).eq("classificationProposal.kind", kind).eq("status", "completed"))
+    .order("desc")
+    .first();
+  return isSuggestionRun(run) ? run : null;
+};
 
 /**
  * What waits for the user's review on an Instance (ADR-103). `proposal`: the latest completed suggestion whose result is
- * a real proposal, while it {@link awaitsReview}; a newer real proposal replaces it, a newer "no suggestion" does not.
- * `noSuggestion`: the latest completed suggestion when it is a "no suggestion" newer than that proposal and not
- * reviewed; it is marked as reviewed on its own. Bounded: per try number, at most {@link PROPOSAL_SCAN_CAP} Runs.
+ * a real proposal, while it {@link awaitsReview}; a newer real proposal replaces it, a newer "no suggestion" does not,
+ * and an older one never comes back. `noSuggestion`: the latest completed "no suggestion" when it is newer than that
+ * proposal and not reviewed; it is marked as reviewed on its own. Two indexed reads, whatever completed in between.
  */
 export async function pendingReviews(ctx: Pick<QueryCtx, "db">, instanceId: string): Promise<{ proposal: SuggestionRun | null; noSuggestion: SuggestionRun | null }> {
-  let latest: SuggestionRun | null = null;
-  let latestProposal: SuggestionRun | null = null;
-  const newer = (run: SuggestionRun, than: SuggestionRun | null) => than === null || (run.completedAt ?? 0) > (than.completedAt ?? 0);
-  for (let tryCount = 1; tryCount <= MAX_FAMILY_SUGGESTION_TRIES; tryCount++) {
-    const completed = ctx.db
-      .query("runs")
-      .withIndex("by_instance_suggestion_try_status_completed", (q) => q.eq("instanceId", instanceId).eq("familySuggestion.tryCount", tryCount).eq("status", "completed"))
-      .order("desc");
-    let read = 0;
-    for await (const run of completed) {
-      if (read++ >= PROPOSAL_SCAN_CAP) break;
-      if (!isSuggestionRun(run)) continue;
-      if (read === 1 && newer(run, latest)) latest = run;
-      if (isProposalRun(run)) {
-        if (newer(run, latestProposal)) latestProposal = run;
-        break;
-      }
-    }
-  }
+  const latestProposal = await latestCompletedOfKind(ctx, instanceId, "proposal");
+  const latestNone = await latestCompletedOfKind(ctx, instanceId, "no_suggestion");
+  const noneIsLatest = (none: SuggestionRun) => latestProposal === null || (none.completedAt ?? 0) > (latestProposal.completedAt ?? 0);
   return {
     proposal: latestProposal && awaitsReview(latestProposal) ? latestProposal : null,
-    noSuggestion: latest && !isProposalRun(latest) && awaitsReview(latest) ? latest : null,
+    noSuggestion: latestNone && noneIsLatest(latestNone) && awaitsReview(latestNone) ? latestNone : null,
   };
 }
 
