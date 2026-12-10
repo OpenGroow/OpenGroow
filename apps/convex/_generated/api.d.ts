@@ -72,6 +72,7 @@ import type * as events_node from "../events_node.js";
 import type * as family_suggestion from "../family_suggestion.js";
 import type * as family_suggestion_apply from "../family_suggestion_apply.js";
 import type * as family_suggestion_run_file from "../family_suggestion_run_file.js";
+import type * as family_suggestion_status from "../family_suggestion_status.js";
 import type * as health from "../health.js";
 import type * as http from "../http.js";
 import type * as hub_package_kinds from "../hub_package_kinds.js";
@@ -364,6 +365,7 @@ declare const fullApi: ApiFromModules<{
   family_suggestion: typeof family_suggestion;
   family_suggestion_apply: typeof family_suggestion_apply;
   family_suggestion_run_file: typeof family_suggestion_run_file;
+  family_suggestion_status: typeof family_suggestion_status;
   health: typeof health;
   http: typeof http;
   hub_package_kinds: typeof hub_package_kinds;

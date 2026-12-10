@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import { internalQuery, mutation, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -31,6 +31,14 @@ type SuggestionRun = Doc<"runs"> & { familySuggestion: Pin };
 
 export const isSuggestionRun = (run: Doc<"runs"> | null): run is SuggestionRun =>
   run !== null && "familySuggestion" in run && run.familySuggestion !== undefined;
+
+/** A refusal of `suggestFamilies` the page tells apart by its code; `message` is the text to show. */
+export type FamilySuggestionRefusal =
+  | { code: "too_many_sources"; selected: number; max: number; message: string }
+  | { code: "nothing_eligible"; message: string }
+  | { code: "agent_busy"; message: string };
+
+const refuse = (refusal: FamilySuggestionRefusal) => new ConvexError(refusal);
 
 /** True for a Source a Family Suggestion may classify: readable and not in a family yet. */
 const isEligibleSource = (source: Doc<"sources">) => isReadableSource(source) && source.creativeFamilyId === undefined;
@@ -66,7 +74,8 @@ async function defaultBatch(ctx: MutationCtx, instanceId: string, ownerId: strin
 async function selectedBatch(ctx: MutationCtx, instanceId: string, ownerId: string, selected: Id<"sources">[]): Promise<{ sourceIds: Id<"sources">[]; leftOut: number }> {
   const unique = [...new Set(selected)];
   if (unique.length > MAX_FAMILY_SUGGESTION_SOURCES) {
-    throw new Error(`${unique.length} Sources are selected, a Family Suggestion reads at most ${MAX_FAMILY_SUGGESTION_SOURCES}: unselect some.`);
+    const message = `${unique.length} Sources are selected, a Family Suggestion reads at most ${MAX_FAMILY_SUGGESTION_SOURCES}: unselect some.`;
+    throw refuse({ code: "too_many_sources", selected: unique.length, max: MAX_FAMILY_SUGGESTION_SOURCES, message });
   }
   const documents = await Promise.all(unique.map((id) => ctx.db.get(id)));
   const sourceIds: Id<"sources">[] = [];
@@ -89,11 +98,11 @@ export const suggestFamilies = mutation({
     const { sourceIds, leftOut } = args.sourceIds && args.sourceIds.length > 0
       ? await selectedBatch(ctx, args.instanceId, ownerId, args.sourceIds)
       : { sourceIds: await defaultBatch(ctx, args.instanceId, ownerId), leftOut: 0 };
-    if (sourceIds.length === 0) throw new Error("No unclassified Source is ready to classify: wait for the Sources being processed, or select others.");
+    if (sourceIds.length === 0) throw refuse({ code: "nothing_eligible", message: "No unclassified Source is ready to classify: wait for the Sources being processed, or select others." });
     const agent = await eligibleAgent(ctx, args.instanceId);
     if (!agent) throw new Error("No active Agent of this Project declares the tools a Family Suggestion needs (those of a Recipe Generation).");
     await assertNewRunAllowed(ctx, args.instanceId, agent.templateId);
-    if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw new Error("Agent busy: it is working on another Run, try again when it is done.");
+    if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw refuse({ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." });
     const now = Date.now();
     const runId = await ctx.db.insert("runs", {
       ownerId,
