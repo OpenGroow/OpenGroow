@@ -15,8 +15,9 @@ import { createManualMission, insertMissionAndDispatch } from "./missions.js";
 import { normalizeMissionBrief } from "./mission_brief.js";
 import { newRunBlock } from "./template_runnable.js";
 import { assertValidPublishAt } from "./publish_at.js";
-import { assertScheduleRunnable, bundledRecipeOf, resolveScheduleRecipe } from "./schedule_recipes.js";
+import { assertScheduleRunnable, bundledRecipeOf, pauseForUnavailableRecipe, resolveScheduleRecipe } from "./schedule_recipes.js";
 import { isCreativeMissionType } from "./mission_recipe.js";
+import { isBundledRecipeDeleted } from "./deleted_bundled_recipes.js";
 import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets.js";
 
 export const create = mutation({
@@ -91,7 +92,9 @@ export const createDefaults = internalMutation({
     // one is an integrity problem (recipes not provisioned, Template outdated): fail with nothing created rather
     // than skip it silently. The caller (Agent activation) records the error without failing the activation, and
     // the next activation retries.
-    const pending: { entry: (typeof args.defaults)[number]; recipeId: Id<"productionRecipes"> | undefined }[] = [];
+    // A Bundled Recipe the user deleted is not missing: its Schedule is created paused, as if the recipe had been
+    // deleted after it (ADR-105).
+    const pending: { entry: (typeof args.defaults)[number]; recipeId: Id<"productionRecipes"> | undefined; recipeDeleted?: true }[] = [];
     const problems: string[] = [];
     for (const entry of args.defaults) {
       if (existing.some((schedule) => schedule.type === entry.type)) continue;
@@ -105,14 +108,16 @@ export const createDefaults = internalMutation({
       }
       const recipe = await bundledRecipeOf(ctx, args.instanceId, args.templateId, entry.type, entry.recipe);
       if (recipe) pending.push({ entry, recipeId: recipe._id });
-      else problems.push(`the recipe "${entry.recipe}" of ${entry.type} is not provisioned`);
+      else if (await isBundledRecipeDeleted(ctx, { instanceId: args.instanceId, templateId: args.templateId, missionType: entry.type, bundledId: entry.recipe })) {
+        pending.push({ entry, recipeId: undefined, recipeDeleted: true });
+      } else problems.push(`the recipe "${entry.recipe}" of ${entry.type} is not provisioned`);
     }
     if (problems.length > 0) {
       throw new Error(`Default Schedules of ${args.templateId} not created: ${problems.join("; ")}`);
     }
-    for (const { entry, recipeId } of pending) {
+    for (const { entry, recipeId, recipeDeleted } of pending) {
       const frequency = frequencyOf(entry.frequency);
-      await ctx.db.insert("schedules", {
+      const scheduleId = await ctx.db.insert("schedules", {
         ownerId,
         instanceId: args.instanceId,
         templateId: args.templateId,
@@ -126,6 +131,7 @@ export const createDefaults = internalMutation({
         createdAt: now,
         updatedAt: now,
       });
+      if (recipeDeleted) await pauseForUnavailableRecipe(ctx, (await ctx.db.get(scheduleId))!);
     }
   },
 });

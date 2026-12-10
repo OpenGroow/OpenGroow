@@ -1,4 +1,5 @@
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { deleteProjectMarks } from "./deleted_bundled_recipes.js";
 import { loopRecordOf } from "./marketing_loop_jobs.js";
 import { isOptionalPluginEnabled } from "./optional_plugins.js";
 import { v } from "convex/values";
@@ -829,6 +830,7 @@ async function deleteProjectRecipes(ctx: MutationCtx, instanceId: string): Promi
     for (const version of versions) await ctx.db.delete(version._id);
     await ctx.db.delete(recipe._id);
   }
+  await deleteProjectMarks(ctx, instanceId);
 }
 
 export const deleteByJobId = internalMutation({

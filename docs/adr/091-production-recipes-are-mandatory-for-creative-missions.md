@@ -1,6 +1,6 @@
 # ADR-091: Production Recipes are mandatory for creative Missions, and Templates bundle them
 
-**Status:** Accepted. Amends ADR-083 ("never selected automatically", the `production-recipe` provider) and ADR-090 ("deleting a recipe is never refused").
+**Status:** Accepted. Amends ADR-083 ("never selected automatically", the `production-recipe` provider) and ADR-090 ("deleting a recipe is never refused"). Amended by ADR-105: a Bundled Recipe can be deleted, and is then never provisioned again.
 
 ## Context
 

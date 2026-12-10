@@ -35,11 +35,13 @@ export function contentFromDraft(draft: RecipeDraft): RecipeVersionContent {
 export type RecipeTarget = { templateId: string; templateName: string; missionType: string; label: string };
 
 /** The confirmation before deleting a recipe: what goes with it (its Planned Contents not produced yet) and what stays. */
-export function recipeDeletionMessage(plannedContents: number): string {
+export function recipeDeletionMessage(plannedContents: number, options: { bundled?: boolean } = {}): string {
   const planned = plannedContents === 0
     ? ""
     : ` ${plannedContents} planned ${plannedContents === 1 ? "content that is" : "contents that are"} not produced yet will also be deleted.`;
-  return `Permanently delete this Production Recipe and its versions?${planned} Missions already created with it, their Publications and their performance are kept.`;
+  // A deleted Bundled Recipe is never provisioned again (ADR-105).
+  const bundled = options.bundled ? " It will not be recreated automatically, even if its Agent is updated or added again." : "";
+  return `Permanently delete this Production Recipe and its versions?${planned}${bundled} Missions already created with it, their Publications and their performance are kept.`;
 }
 
 export const recipeTargetLabel = (t: RecipeTarget): string => `${t.templateName} · ${t.label}`;

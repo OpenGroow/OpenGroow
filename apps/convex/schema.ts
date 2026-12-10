@@ -953,6 +953,15 @@ export default defineSchema({
   })
     // The Create Mission picker: a Project's recipes for one Mission type of one Template.
     .index("by_instance_target", ["instanceId", "templateId", "missionType"]),
+
+  // A Bundled Recipe the user deleted (ADR-105): provisioning never creates it again in this Project. Goes only with
+  // the Project.
+  deletedBundledRecipes: defineTable({
+    instanceId: v.string(),
+    templateId: v.string(),
+    missionType: v.string(),
+    bundledId: v.string(),
+  }).index("by_instance_template_type_bundled", ["instanceId", "templateId", "missionType", "bundledId"]),
   // A Recipe Version: append-only, never patched. An edit inserts the next one.
   productionRecipeVersions: defineTable({
     instanceId: v.string(),

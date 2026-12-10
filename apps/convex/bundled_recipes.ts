@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { isBundledRecipeDeleted } from "./deleted_bundled_recipes.js";
 import { clawPackageToTemplate, isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-templates";
 import { internalMutation, type MutationCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -70,6 +71,8 @@ export async function provisionBundledRecipes(
     const existing = bundled.get(key);
     bundled.delete(key);
     if (!existing) {
+      // One the user deleted stays deleted (ADR-105).
+      if (await isBundledRecipeDeleted(ctx, { instanceId: args.projectId, templateId: args.templateId, missionType: recipe.missionType, bundledId: recipe.id })) continue;
       const recipeId = await ctx.db.insert("productionRecipes", {
         instanceId: args.projectId,
         templateId: args.templateId,

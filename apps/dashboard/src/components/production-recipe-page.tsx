@@ -7,6 +7,7 @@ import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
@@ -94,7 +95,8 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   const shown = (selected !== null ? versions?.find((v) => v.version === selected) : undefined) ?? recipe.latest;
   // The recipe's own type stays listed even when no installed Template offers it any more.
   const offered = targets ?? [];
-  const options = offered.some((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType)
+  const compatible = offered.some((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType);
+  const options = compatible
     ? offered
     : [...offered, { templateId: recipe.templateId, templateName: recipe.templateId, missionType: recipe.missionType, label: recipe.missionType }];
   const viewingOld = shown !== null && recipe.latest !== null && shown.version !== recipe.latest.version;
@@ -130,7 +132,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
     setError(null);
     try {
       const impact = await convex.query(api.production_recipes.deletionImpact, { instanceId, recipeId: id });
-      if (!window.confirm(recipeDeletionMessage(impact?.plannedContents ?? 0))) return;
+      if (!window.confirm(recipeDeletionMessage(impact?.plannedContents ?? 0, { bundled }))) return;
       await removeRecipe({ instanceId, recipeId: id });
       router.replace(`/projects/${encodeURIComponent(instanceId)}/recipes`);
     } catch (e) {
@@ -156,6 +158,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="m-0 text-3xl font-semibold tracking-tight text-foreground">{recipe.name}</h1>
               <RecipeOriginBadge recipe={recipe} />
+              {targets !== undefined && !compatible ? <Badge variant="outline">No compatible Agent</Badge> : null}
             </div>
             {recipe.description ? <p className="m-0 text-base text-muted-foreground">{recipe.description}</p> : null}
             <RecipeMeta recipe={recipe} shown={shown} />
@@ -182,12 +185,10 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
                 {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
               </Button>
             ) : null}
-            {bundled ? null : (
-              <Button type="button" variant="outline" onClick={handleDelete}>
-                <Trash2 className="size-4" />
-                Delete
-              </Button>
-            )}
+            <Button type="button" variant="outline" onClick={handleDelete}>
+              <Trash2 className="size-4" />
+              Delete
+            </Button>
           </div>
         </header>
         {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}

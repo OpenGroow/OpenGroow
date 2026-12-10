@@ -64,6 +64,7 @@ import type * as creative_family_details from "../creative_family_details.js";
 import type * as creative_family_merge from "../creative_family_merge.js";
 import type * as creative_family_sources from "../creative_family_sources.js";
 import type * as crons from "../crons.js";
+import type * as deleted_bundled_recipes from "../deleted_bundled_recipes.js";
 import type * as editorial_calendar from "../editorial_calendar.js";
 import type * as enrichment_agent from "../enrichment_agent.js";
 import type * as env from "../env.js";
@@ -368,6 +369,7 @@ declare const fullApi: ApiFromModules<{
   creative_family_merge: typeof creative_family_merge;
   creative_family_sources: typeof creative_family_sources;
   crons: typeof crons;
+  deleted_bundled_recipes: typeof deleted_bundled_recipes;
   editorial_calendar: typeof editorial_calendar;
   enrichment_agent: typeof enrichment_agent;
   env: typeof env;

@@ -133,6 +133,17 @@ describe("Production Recipes UI", () => {
     expect(family?.querySelector("a")?.getAttribute("href")).toBe("/projects/p1/recipes/rec-1");
   });
 
+  it("marks the recipes no installed Agent can use", async () => {
+    recipes = [
+      { _id: "rec-1", templateId: "@example/video-demo", missionType: "create_letter_video", name: "Reaction clip", description: "A reaction", latestVersion: 2 },
+      { _id: "rec-2", templateId: "@example/gone", missionType: "create_reel", name: "Orphan", description: "From a deleted Agent", latestVersion: 1 },
+    ];
+    await act(async () => root.render(<RecipesContent instanceId="p1" />));
+    const card = (name: string) => Array.from(container.querySelectorAll("li")).find((li) => li.textContent?.includes(name))!;
+    expect(card("Orphan").textContent).toContain("No compatible Agent");
+    expect(card("Reaction clip").textContent).not.toContain("No compatible Agent");
+  });
+
   const REC = (over: Record<string, unknown>) => ({ _id: "rec-1", createdAt: 1, templateId: "@example/video-demo", missionType: "create_letter_video", name: "Reaction clip", description: "A reaction", latestVersion: 1, ...over });
   const names = () => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li a')).map((a) => a.textContent);
   const change = async (label: string, value: string) => {
@@ -237,7 +248,7 @@ describe("Production Recipes UI", () => {
     });
   });
 
-  it("shows a Bundled Recipe read-only: no Edit, Delete or Mission type change, but Duplicate and Adapt with AI", async () => {
+  it("shows a Bundled Recipe read-only: no Edit or Mission type change, but Duplicate, Adapt with AI and Delete", async () => {
     mutations["recipes.duplicate"]!.mockResolvedValue({ recipeId: "rec-copy" });
     recipe = { ...RECIPE, origin: "bundled" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
@@ -245,7 +256,7 @@ describe("Production Recipes UI", () => {
     expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Adapt with AI"]));
     expect(buttons).not.toContain("Edit");
     expect(buttons).not.toContain("Rename");
-    expect(buttons).not.toContain("Delete");
+    expect(buttons).toContain("Delete");
     expect(container.querySelector('select[data-slot="native-select"]')).toBeNull();
     expect(container.textContent).toContain("Bundled");
     expect(container.textContent).not.toContain("Default");
@@ -305,6 +316,23 @@ describe("Production Recipes UI", () => {
     await act(async () => (container.querySelector('button[aria-label="Copy prompt"]') as HTMLElement).click());
     expect(writeText).toHaveBeenCalledWith(expect.any(String));
     expect(writeText.mock.calls[0]![0].length).toBeGreaterThan(0);
+  });
+
+  it("says a deleted Bundled Recipe will not be recreated automatically (ADR-105)", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    recipe = { ...RECIPE, origin: "bundled" };
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Delete");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("It will not be recreated automatically, even if its Agent is updated or added again."));
+    confirm.mockRestore();
+  });
+
+  it("says when no installed Agent can use the recipe", async () => {
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.textContent).not.toContain("No compatible Agent");
+    targets = [];
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    expect(container.querySelector("header")?.textContent).toContain("No compatible Agent");
   });
 
   it("deletes after a confirmation, then returns to the Recipes page", async () => {
