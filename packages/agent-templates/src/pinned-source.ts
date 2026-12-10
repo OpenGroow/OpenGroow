@@ -30,7 +30,7 @@ export type PinnedRelease = {
  */
 export const PINNED_SOURCE_RELEASE: PinnedRelease = {
   repository: "OpenGroow/groowhub",
-  tag: "source@1.4.1",
-  asset: "opengroow-source-1.4.1.tgz",
-  digest: "sha256:17c9f3632f8d64a9f999a002133ed8c9271cd50c7275c9d5ac06d8e2a3afc368",
+  tag: "source@1.6.0",
+  asset: "opengroow-source-1.6.0.tgz",
+  digest: "sha256:ad6b18d4fdc8ddeea17ae3326f3822b1dc9b7ca7def7cab295c44e726bc3d5a8",
 };

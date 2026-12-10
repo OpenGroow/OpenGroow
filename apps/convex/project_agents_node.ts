@@ -47,6 +47,7 @@ import { createDefaultSchedules } from "./project_agents/default_schedules.js";
 import { provisionBundledRecipesOf } from "./project_agents/bundled_recipes.js";
 import { resolveMcpServers } from "./project_agents/mcp_servers.js";
 import { resyncMcpIsolation } from "./project_agents/mcp_isolation.js";
+import { syncInternalMcp, usesInternalMcp } from "./project_agents/internal_mcp_sync.js";
 import {
   type ActivationResult,
   type RefreshResult,
@@ -377,7 +378,7 @@ async function refreshFromRegistry(
   ctx: ActionCtx,
   instanceId: string,
   templateId: string,
-  options: { ensureWorkspace: boolean },
+  options: { ensureWorkspace: boolean; syncInternalMcp: boolean },
 ): Promise<RefreshResult & { pluginsChanged?: boolean }> {
   try {
     const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
@@ -447,6 +448,9 @@ async function refreshFromRegistry(
       openclawAgentName: openClawAgentSlug(templateId),
     });
 
+    // The Template may have added or dropped the Internal MCP (ADR-080).
+    if (options.syncInternalMcp) await syncInternalMcp(ctx, instanceId, { force: usesInternalMcp(template) });
+
     if (!isolation.ok) return { status: "error", errorMessage: isolation.errorMessage };
     return { status: "refreshed", workspaceKey: agent.workspaceKey, pluginsChanged: provisioned.pluginsChanged };
   } catch (error) {
@@ -472,6 +476,7 @@ export const applyHiddenMissionTypes = action({
     await ctx.runMutation(internal.project_agents.setHiddenMissionTypes, args);
     const { pluginsChanged, ...result } = await refreshFromRegistry(ctx, args.instanceId, args.templateId, {
       ensureWorkspace: false,
+      syncInternalMcp: true,
     });
     if (pluginsChanged) await restartGatewayForPlugins(ctx, args.instanceId);
     return result;
@@ -496,6 +501,7 @@ export const refreshProjectAgent = internalAction({
 
     const { pluginsChanged, ...result } = await refreshFromRegistry(ctx, instanceId, templateId, {
       ensureWorkspace: false,
+      syncInternalMcp: true,
     });
     if (pluginsChanged) await restartGatewayForPlugins(ctx, instanceId);
     return result;
@@ -540,13 +546,24 @@ export const reconcileInstanceAgents = internalAction({
     let pluginsChanged = false;
     for (const agent of active) {
       if (args.templateId !== undefined && agent.templateId !== args.templateId) continue;
-      const result = await refreshFromRegistry(ctx, args.instanceId, agent.templateId, { ensureWorkspace: true });
+      // The Internal MCP is synced once below, for every Agent at a time.
+      const result = await refreshFromRegistry(ctx, args.instanceId, agent.templateId, {
+        ensureWorkspace: true,
+        syncInternalMcp: false,
+      });
       pluginsChanged ||= result.pluginsChanged === true;
       outcomes.push({
         templateId: agent.templateId,
         status: result.status,
         ...(result.status === "error" ? { errorMessage: result.errorMessage } : {}),
       });
+    }
+    // Once, after every Agent is reconciled (ADR-080). The Instance is not isolated if it fails: every outcome says so.
+    try {
+      await syncInternalMcp(ctx, args.instanceId);
+    } catch (error) {
+      const errorMessage = `Internal MCP isolation failed: ${error instanceof Error ? error.message : "Unknown error"}`;
+      for (const outcome of outcomes) Object.assign(outcome, { status: "error", errorMessage });
     }
     // Once, after every Agent is reconciled: the Instance is unreachable while the Gateway restarts.
     if (pluginsChanged) await restartGatewayForPlugins(ctx, args.instanceId);
@@ -808,6 +825,15 @@ async function deactivateAgent(ctx: ActionCtx, instanceId: string, templateId: s
       const errorMessage = removePayload?.error ?? "MCP remove failed";
       return { status: "error", errorMessage };
     }
+  }
+
+  // Its Internal MCP server goes, and the other Agents stop denying it (ADR-080). The server of a Template no longer
+  // in the registry is removed at the next sync: its token is refused anyway, as the Agent has no Run.
+  try {
+    const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
+    await syncInternalMcp(ctx, instanceId, { exclude: templateId, force: template ? usesInternalMcp(template) : false });
+  } catch (error) {
+    return { status: "error", errorMessage: error instanceof Error ? error.message : "Internal MCP isolation failed" };
   }
 
   await deleteNativeOpenClawAgent(ctx, instanceId, agent.openclawAgentName ?? openClawAgentSlug(templateId));

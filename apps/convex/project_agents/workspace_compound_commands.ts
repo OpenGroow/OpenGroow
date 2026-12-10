@@ -120,11 +120,13 @@ export async function registerNativeOpenClawAgent(
   templateId: string,
   workspaceAbsolutePath: string,
   profile: OpenClawProfile | undefined,
+  /** The other Agents' Internal MCP server globs, written with the profile's deny list (ADR-080). */
+  isolationDeny: readonly string[] = [],
 ): Promise<void> {
   const agentId = openClawAgentSlug(templateId);
   const listCommandText = "openclaw agents list --json";
   const registerCommandText = `openclaw agents add ${shellQuote(agentId)} --workspace ${shellQuote(workspaceAbsolutePath)} --non-interactive --json`;
-  const configureCommandText = openClawToolsConfigCommand(agentId, profile);
+  const configureCommandText = openClawToolsConfigCommand(agentId, profile, isolationDeny);
   const rebindCommandText = openClawWorkspaceRebindCommand(agentId, workspaceAbsolutePath);
   // list + add or rebind + configure.
   const steps = configureCommandText ? 3 : 2;
@@ -254,9 +256,13 @@ function openClawWorkspaceRebindCommand(agentId: string, workspaceAbsolutePath: 
  * The `openclaw config set` command applying a Template's OpenClaw profile to
  * its Agent, or undefined when the profile restricts nothing (OpenClaw defaults).
  */
-function openClawToolsConfigCommand(agentId: string, profile: OpenClawProfile | undefined): string | undefined {
+function openClawToolsConfigCommand(
+  agentId: string,
+  profile: OpenClawProfile | undefined,
+  isolationDeny: readonly string[],
+): string | undefined {
   const toolsConfig = {
-    ...(profile?.toolDeny && profile.toolDeny.length > 0 ? { deny: profile.toolDeny } : {}),
+    ...(profile?.toolDeny && profile.toolDeny.length > 0 ? { deny: [...profile.toolDeny, ...isolationDeny] } : {}),
     ...(profile?.execNode ? { exec: { host: "node", node: profile.execNode } } : {}),
   };
   if (Object.keys(toolsConfig).length === 0) return undefined;

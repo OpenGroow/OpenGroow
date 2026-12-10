@@ -16,6 +16,12 @@ export function deepMergeRecords(
 export type ResolvedMcpServers = {
   servers: Record<string, Record<string, unknown>>;
   activationUrls: Record<string, string | undefined>;
+  /**
+   * The Internal MCP's runtime config, without its header: not in `servers`,
+   * as each Agent gets its own entry under its own key (ADR-080,
+   * `internal_mcp_sync.ts`).
+   */
+  internal?: Record<string, unknown>;
 };
 
 /**
@@ -32,13 +38,14 @@ export function productionServerNames(template: AgentTemplate): Set<string> {
 }
 
 /**
- * `servers` is what the runtime gets (production servers left out);
+ * `servers` is what the runtime gets (production servers and the Internal MCP left out);
  * `activationUrls` keeps every server, as Convex itself still calls them
  * (activation status check, reconfiguration).
  */
 export function resolveMcpServers(template: AgentTemplate): ResolvedMcpServers {
   const servers: Record<string, Record<string, unknown>> = {};
   const activationUrls: Record<string, string | undefined> = {};
+  let internalServer: Record<string, unknown> | undefined;
   const productionServers = productionServerNames(template);
   for (const serverConfig of template.manifest.mcpServers) {
     const { name, activationUrl: _activationUrl, publicBaseUrl: _publicBaseUrl, headers: _headers, internal, ...runtimeConfig } = serverConfig;
@@ -50,12 +57,12 @@ export function resolveMcpServers(template: AgentTemplate): ResolvedMcpServers {
     if (internal) {
       // The Template holds no URL for the Internal MCP: it is derived from the deployment (ADR-080).
       const url = internalMcpRuntimeUrl();
-      servers[name] = { ...runtimeConfig, url };
+      internalServer = { ...runtimeConfig, url };
       activationUrls[name] = url;
       continue;
     }
     servers[name] = runtimeConfig;
     activationUrls[name] = resolveMcpActivationUrl(serverConfig);
   }
-  return { servers, activationUrls };
+  return { servers, activationUrls, ...(internalServer ? { internal: internalServer } : {}) };
 }

@@ -47,6 +47,7 @@ import {
 } from "./mission_dispatcher/blocker_codes.js";
 import { dispatchProductionContext, submitProduction } from "./mission_dispatcher/native_production_node.js";
 import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command.js";
+import { runtimeMcpServerKey } from "./internal_mcp/isolation.js";
 import {
   pollExternalJobRun,
   normalizeExternalJobPollPayload,
@@ -90,11 +91,13 @@ function buildOpenClawExecCommandText(args: {
  * real cause when one does not answer, instead of letting the Agent work for
  * minutes and only then notice a tool is missing.
  */
-function requiredMcpServers(template: AgentTemplate | null | undefined): string[] {
+function requiredMcpServers(template: AgentTemplate | null | undefined, agentName: string): string[] {
   if (!template) return [];
   // A production server is not in the Agent's runtime (ADR-094): it cannot be probed from the Gateway.
   const production = productionServerNames(template);
-  return template.manifest.mcpServers.map((server) => server.name).filter((name) => !production.has(name));
+  return template.manifest.mcpServers
+    .filter((server) => !production.has(server.name))
+    .map((server) => runtimeMcpServerKey(server, agentName));
 }
 
 export const tick = internalAction({
@@ -643,7 +646,7 @@ export const dispatchPendingRuns = internalAction({
             filesToWrite,
             runFilePath: runPath,
             outputsFilePath: outputsPath,
-            requiredMcpServers: requiredMcpServers(template),
+            requiredMcpServers: requiredMcpServers(template, run.agentName),
           },
         });
 
@@ -717,7 +720,7 @@ async function dispatchSourceJobRun(
         filesToWrite,
         runFilePath: runPath,
         outputsFilePath: outputsPath,
-        requiredMcpServers: requiredMcpServers(template),
+        requiredMcpServers: requiredMcpServers(template, inputs.run.agentName),
       },
     });
     await ctx.runMutation(internal.runs.markRunning, {
@@ -779,7 +782,7 @@ async function dispatchJobRun<I extends JobRunInputs>(
         ],
         runFilePath: runPath,
         outputsFilePath: outputsPath,
-        requiredMcpServers: requiredMcpServers(template),
+        requiredMcpServers: requiredMcpServers(template, inputs.run.agentName),
       },
     });
     await ctx.runMutation(internal.runs.markRunning, {

@@ -94,6 +94,7 @@ import type * as internal_mcp_activation from "../internal_mcp/activation.js";
 import type * as internal_mcp_agent_token from "../internal_mcp/agent_token.js";
 import type * as internal_mcp_catalog from "../internal_mcp/catalog.js";
 import type * as internal_mcp_http from "../internal_mcp/http.js";
+import type * as internal_mcp_isolation from "../internal_mcp/isolation.js";
 import type * as internal_mcp_mission_types from "../internal_mcp/mission_types.js";
 import type * as internal_mcp_run_liveness from "../internal_mcp/run_liveness.js";
 import type * as internal_mcp_server from "../internal_mcp/server.js";
@@ -183,6 +184,7 @@ import type * as project_agents_activation_helpers from "../project_agents/activ
 import type * as project_agents_auth from "../project_agents/auth.js";
 import type * as project_agents_bundled_recipes from "../project_agents/bundled_recipes.js";
 import type * as project_agents_default_schedules from "../project_agents/default_schedules.js";
+import type * as project_agents_internal_mcp_sync from "../project_agents/internal_mcp_sync.js";
 import type * as project_agents_mcp_isolation from "../project_agents/mcp_isolation.js";
 import type * as project_agents_mcp_servers from "../project_agents/mcp_servers.js";
 import type * as project_agents_runtime_calls from "../project_agents/runtime_calls.js";
@@ -390,6 +392,7 @@ declare const fullApi: ApiFromModules<{
   "internal_mcp/agent_token": typeof internal_mcp_agent_token;
   "internal_mcp/catalog": typeof internal_mcp_catalog;
   "internal_mcp/http": typeof internal_mcp_http;
+  "internal_mcp/isolation": typeof internal_mcp_isolation;
   "internal_mcp/mission_types": typeof internal_mcp_mission_types;
   "internal_mcp/run_liveness": typeof internal_mcp_run_liveness;
   "internal_mcp/server": typeof internal_mcp_server;
@@ -479,6 +482,7 @@ declare const fullApi: ApiFromModules<{
   "project_agents/auth": typeof project_agents_auth;
   "project_agents/bundled_recipes": typeof project_agents_bundled_recipes;
   "project_agents/default_schedules": typeof project_agents_default_schedules;
+  "project_agents/internal_mcp_sync": typeof project_agents_internal_mcp_sync;
   "project_agents/mcp_isolation": typeof project_agents_mcp_isolation;
   "project_agents/mcp_servers": typeof project_agents_mcp_servers;
   "project_agents/runtime_calls": typeof project_agents_runtime_calls;

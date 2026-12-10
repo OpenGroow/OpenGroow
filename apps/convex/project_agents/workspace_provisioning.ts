@@ -62,6 +62,7 @@ export async function deliverRequirementToInstance(
     throw new Error(payload?.error ?? `Delivery of "${field.key}" to the Project's runtime failed`);
   }
 }
+import { internalMcpAgentsOf, isolationDenyFor } from "./internal_mcp_sync.js";
 import {
   OPENCLAW_DEFAULT_FILES,
   deleteWorkspaceFiles,
@@ -287,7 +288,13 @@ export async function provisionWorkspaceContent(
     args.knownWorkspaceAbsolutePath ??
     (await resolveWorkspaceAbsolutePath(ctx, instanceId, workspaceKey));
 
-  await registerNativeOpenClawAgent(ctx, instanceId, templateId, workspaceAbsolutePath, template.manifest.openclawProfile);
+  // A profile's deny list replaces the agent's (`--merge` replaces arrays): it carries the Internal MCP isolation
+  // entries too, so the agent is never left able to call another Agent's server (ADR-080).
+  const profile = template.manifest.openclawProfile;
+  const isolationDeny = profile?.toolDeny?.length
+    ? isolationDenyFor(await internalMcpAgentsOf(ctx, instanceId, { exclude: templateId }), openClawAgentSlug(templateId))
+    : [];
+  await registerNativeOpenClawAgent(ctx, instanceId, templateId, workspaceAbsolutePath, profile, isolationDeny);
   await deliverRequirementToInstance(ctx, instanceId, templateId, template.manifest, args.agentConfig);
 
   // One batch for both: OpenClaw's re-seeded default files and the instruction

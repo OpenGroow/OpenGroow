@@ -73,7 +73,7 @@ async function resolveSources(ctx: MutationCtx, instanceId: string, ownerId: str
 
 /**
  * The first active Agent of the Project whose Internal MCP declaration lists every tool a generation needs: the
- * Strategy Agent. It also runs a Family Suggestion (ADR-103).
+ * Strategy Agent. A Family Suggestion runs on the Source Agent instead (ADR-103).
  */
 export async function eligibleAgent(ctx: MutationCtx, instanceId: string): Promise<Doc<"projectAgents"> | null> {
   const agents = await ctx.db
