@@ -26,8 +26,11 @@ type Props = {
   prefill?: { name: string; description: string; templateId: string; missionType: string };
   /** Replaces the default dialog title. */
   title?: string;
-  /** Create mode: a wide two-column review layout (the form on the left, read-only `aside` insights on the right). */
-  review?: { subtitle: string; aside: React.ReactNode };
+  /**
+   * Create mode: a wide two-column review layout (the form on the left, read-only `aside` insights on the right).
+   * `changes` renders above the form from its current values, so it follows the user's edits.
+   */
+  review?: { subtitle: string; aside: React.ReactNode; changes?: (current: { name: string; description: string } & RecipeVersionContent) => React.ReactNode };
   onSubmit: (fields: { name: string; description: string; templateId: string; missionType: string } & RecipeVersionContent) => void | Promise<void>;
 };
 
@@ -115,6 +118,7 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
                 <X className="size-4" />
               </Button>
             </DialogHeader>
+            {review.changes ? <div className="border-t border-border pt-5">{review.changes({ name, description, ...contentFromDraft(draft) })}</div> : null}
             <div className="grid gap-6 border-t border-border pt-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div className="grid min-w-0 content-start gap-5">
                 <h3 className="m-0 text-base font-semibold text-foreground">Recipe details</h3>

@@ -24,6 +24,7 @@ import {
   MAX_RECIPE_GENERATION_TRIES,
   RECIPE_GENERATION_TOOLS,
   runInFlight,
+  startingRecipeCompared,
   type StartingRecipePin,
 } from "./recipe_generation_shared.js";
 
@@ -344,14 +345,8 @@ async function proposalProblems(
   });
   if (problems.length === 0) {
     const pin = "recipeGeneration" in run && run.recipeGeneration ? run.recipeGeneration.startingRecipe : undefined;
-    const before = {
-      name: pin?.name ?? starting.recipe.name,
-      description: pin?.description ?? starting.recipe.description,
-      technicalRecipe: starting.version.technicalRecipe,
-      instructions: starting.version.instructions,
-      constraints: starting.version.constraints,
-    };
-    if (isSameRecipe(before, { ...proposal, technicalRecipe })) {
+    const before = pin ? startingRecipeCompared(pin, starting.recipe, starting.version) : undefined;
+    if (before && isSameRecipe(before, { ...proposal, technicalRecipe })) {
       problems.push(
         "The proposal is identical to the Starting Recipe: change what the owner's intention needs (a Technical Recipe value, the name, the description, the instructions or the constraints), or return no opportunity.",
       );

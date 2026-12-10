@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { RecipeAiModification } from "@/src/components/recipe-ai-modification";
+import { StartingRecipeChanges } from "@/src/components/recipe-changes";
 
 export type Issue = { path?: string; problem?: string; expected?: string; allowedValues?: unknown[] };
 
@@ -81,6 +82,16 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
     // The editor reloads from the version only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // The Technical Recipe as edited, when it is a JSON object: what a loaded proposal's changes are computed from.
+  const edited = React.useMemo(() => {
+    try {
+      const value: unknown = JSON.parse(technical);
+      return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+    } catch {
+      return undefined;
+    }
+  }, [technical]);
 
   const disabled = submitting || !schema || instructions.trim() === "" || modification?.name.trim() === "";
 
@@ -199,6 +210,14 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
           />
           {modification ? (
             <>
+              <StartingRecipeChanges
+                instanceId={instanceId}
+                runId={modification.proposalRunId}
+                templateId={templateId}
+                missionType={missionType}
+                after={{ name: modification.name, description: modification.description, ...(edited ? { technicalRecipe: edited } : {}), instructions, constraints: lines(constraints) }}
+                technicalUnreadable={edited === undefined}
+              />
               <div className="grid gap-2">
                 <Label htmlFor="recipe-name">Name</Label>
                 <Input id="recipe-name" value={modification.name} onChange={(e) => setModification({ ...modification, name: e.target.value })} />

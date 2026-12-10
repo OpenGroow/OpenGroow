@@ -14,14 +14,18 @@ const create = vi.fn();
 const createFromProposal = vi.fn();
 vi.mock("convex/react", () => ({
   useQuery: (key: string) =>
-    key === "views.proposalSources" ? [{ sourceId: "src-1", title: "Example source" }] : key === "recipes.listTargets" ? [{ templateId: "@example/video-demo", templateName: "Video Demo", missionType: "make_post", label: "Post" }] : undefined,
+    key === "views.proposalSources" ? [{ sourceId: "src-1", title: "Example source" }] : key === "views.startingRecipeVersion" ? STARTING : key === "schemas.input" ? { schemaJson: SCHEMA_JSON, fingerprint: "sha256:example" } : key === "recipes.listTargets" ? [{ templateId: "@example/video-demo", templateName: "Video Demo", missionType: "make_post", label: "Post" }] : undefined,
   useMutation: () => create,
   useAction: () => createFromProposal,
 }));
 vi.mock("@convex/_generated/api", () => ({
-  api: { production_recipes: { create: "recipes.create", listTargets: "recipes.listTargets" }, recipe_generation_node: { createFromProposal: "node.createFromProposal" }, recipe_generation_views: { proposalSources: "views.proposalSources" } },
+  api: { production_recipes: { create: "recipes.create", listTargets: "recipes.listTargets" }, recipe_generation_node: { createFromProposal: "node.createFromProposal" }, recipe_generation_views: { proposalSources: "views.proposalSources", startingRecipeVersion: "views.startingRecipeVersion" }, mcp_tool_schemas: { effectiveInputSchema: "schemas.input" } },
 }));
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
+
+// The Starting Recipe at its pinned version, as the review compares with it (ADR-104, #400).
+const STARTING = { name: "Reaction", description: "A reaction", technicalRecipe: { scenes: [{ layout: "split" }] }, instructions: "Write a hook", constraints: ["short", "calm"] };
+const SCHEMA_JSON = JSON.stringify({ properties: { scenes: { title: "Scenes", items: { properties: { layout: { title: "Scene layout" } } } } } });
 
 const PROPOSAL = {
   name: "Reaction clip", description: "A reaction", templateId: "@example/video-demo", missionType: "make_post",
@@ -89,6 +93,31 @@ describe("RecipeProposalReview", () => {
     expect(document.body.querySelector("form")).toBeNull();
     expect(document.body.querySelector('a[href="/projects/p1/recipes/rec-1"]')).not.toBeNull();
     expect(document.body.textContent).toContain("It works");
+  });
+
+  describe("what changes against the Starting Recipe (ADR-104)", () => {
+    const panel = () => document.body.querySelector('[aria-label="What changes"]') as HTMLElement;
+    const fillName = (value: string) =>
+      act(async () => {
+        const field = document.body.querySelector("#recipe-name") as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+    it("shows, above the form, what the proposal changes against the pinned version, technical values labelled from the schema", async () => {
+      await render({ ...GENERATION, proposal: { ...PROPOSAL, technicalRecipe: { scenes: [{ layout: "full" }] } } });
+      expect(panel().compareDocumentPosition(document.body.querySelector("#recipe-name")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(panel().textContent).toContain("Scenes › Item 1 › Scene layout");
+      expect(panel().textContent).toMatch(/Reaction.*Reaction clip/);
+      expect(panel().textContent).toMatch(/Constraint removed.*calm/);
+    });
+
+    it("follows the form as the user edits it", async () => {
+      await render(GENERATION);
+      await fillName("Reaction");
+      expect(panel().textContent).not.toContain("Reaction clip");
+      expect(Array.from(panel().querySelectorAll("[data-label]")).map((l) => l.textContent)).not.toContain("Name");
+    });
   });
 
   describe("a proposal with a Technical Recipe (ADR-092)", () => {

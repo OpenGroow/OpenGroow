@@ -259,3 +259,36 @@ describe("proposalSources", () => {
     expect(await sourcesOf(runId, t.withIdentity(STRANGER))).toEqual([]);
   });
 });
+
+describe("startingRecipeVersion", () => {
+  const startingOf = (runId: Id<"runs">, as = owner()) => as.query(api.recipe_generation_views.startingRecipeVersion, { instanceId: INSTANCE, runId });
+  const renameStarting = () => t.run((ctx) => ctx.db.patch(startingId, { name: "Renamed", description: "Since" }));
+
+  it("is the Starting Recipe at its pinned version, not its latest", async () => {
+    const { runId } = await generate();
+    await owner().mutation(api.production_recipes.saveVersion, { instanceId: INSTANCE, recipeId: startingId, instructions: "A newer method", constraints: ["new"] });
+    expect(await startingOf(runId)).toEqual({ name: "Starting recipe", description: "", instructions: "Keep it calm.", constraints: [] });
+  });
+
+  it("is the recipe's current name and description for an Adapt", async () => {
+    const { runId } = await generate();
+    await renameStarting();
+    expect(await startingOf(runId)).toMatchObject({ name: "Renamed", description: "Since" });
+  });
+
+  it("is the name and description pinned at the start of a Modify", async () => {
+    const { runId } = await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, modifyRecipeId: startingId, idea: "Shorter" });
+    await renameStarting();
+    expect(await startingOf(runId)).toMatchObject({ name: "Starting recipe", description: "" });
+  });
+
+  it("is null for a stranger, and once the Starting Recipe was deleted", async () => {
+    const { runId } = await generate();
+    expect(await startingOf(runId, t.withIdentity(STRANGER))).toBeNull();
+    await t.run(async (ctx) => {
+      for (const v of await ctx.db.query("productionRecipeVersions").collect()) await ctx.db.delete(v._id);
+      await ctx.db.delete(startingId);
+    });
+    expect(await startingOf(runId)).toBeNull();
+  });
+});

@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GuidelineRow, ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import type { Generation } from "@/src/components/recipe-generation";
+import { StartingRecipeChanges } from "@/src/components/recipe-changes";
 import { cn } from "@/lib/utils";
 import { recipeTargetLabel, type RecipeTarget } from "@/src/lib/production-recipe-form";
 
@@ -198,6 +199,16 @@ export function RecipeProposalReview({
       review={{
         subtitle: generation.startingRecipe?.name ? `Adapted from ${generation.startingRecipe.name}` : "Generated from your idea and Sources",
         aside: <ProposalContext instanceId={instanceId} generation={generation} proposal={proposal} />,
+        // ADR-104: the Technical Recipe is not edited here, so the proposal's one is compared with the pinned version.
+        changes: (current) => (
+          <StartingRecipeChanges
+            instanceId={instanceId}
+            runId={generation.runId}
+            templateId={proposal.templateId}
+            missionType={proposal.missionType}
+            after={{ ...current, ...(proposal.technicalRecipe ? { technicalRecipe: proposal.technicalRecipe } : {}) }}
+          />
+        ),
       }}
       // ADR-104: the proposal keeps its Starting Recipe's target, the only one offered.
       targets={targets?.filter((t) => t.templateId === proposal.templateId && t.missionType === proposal.missionType)}

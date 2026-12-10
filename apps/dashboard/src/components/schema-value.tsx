@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { jsonPointerTokens } from "@opengroow/agent-templates/json-pointer";
 import { Badge } from "@/components/ui/badge";
 
 // Generic, schema-driven rendering of any JSON value (ADR-051: no per-origin
@@ -51,6 +52,23 @@ function resolve(schema: JsonSchema | undefined, root: JsonSchema | undefined): 
 
 function labelFor(key: string, schema: JsonSchema | undefined): string {
   return typeof schema?.title === "string" && schema.title ? schema.title : humanizeKey(key);
+}
+
+/**
+ * The readable labels along a JSON Pointer's path, from the schema's titles (else humanized keys); an array element is
+ * `Item n`, as the rendering above shows it. `/scenes/0/duration` -> `["Scenes", "Item 1", "Duration"]`.
+ */
+export function schemaPathLabels(pointer: string, root: JsonSchema | undefined): string[] {
+  let schema = resolve(root, root);
+  return jsonPointerTokens(pointer).map((token) => {
+    const declared = schema?.properties?.[token];
+    if (declared === undefined && /^(0|[1-9]\d*)$/.test(token) && (schema?.items !== undefined || schema?.properties === undefined)) {
+      schema = resolve(schema?.items, root);
+      return `Item ${Number(token) + 1}`;
+    }
+    schema = resolve(declared, root);
+    return labelFor(token, schema);
+  });
 }
 
 /**
