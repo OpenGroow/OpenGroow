@@ -70,6 +70,7 @@ import type * as error_message from "../error_message.js";
 import type * as events from "../events.js";
 import type * as events_node from "../events_node.js";
 import type * as family_suggestion from "../family_suggestion.js";
+import type * as family_suggestion_apply from "../family_suggestion_apply.js";
 import type * as family_suggestion_run_file from "../family_suggestion_run_file.js";
 import type * as health from "../health.js";
 import type * as http from "../http.js";
@@ -361,6 +362,7 @@ declare const fullApi: ApiFromModules<{
   events: typeof events;
   events_node: typeof events_node;
   family_suggestion: typeof family_suggestion;
+  family_suggestion_apply: typeof family_suggestion_apply;
   family_suggestion_run_file: typeof family_suggestion_run_file;
   health: typeof health;
   http: typeof http;
