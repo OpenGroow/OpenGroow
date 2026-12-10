@@ -10,6 +10,7 @@ import { restartGatewayForPlugins } from "./template_plugins.js";
 import type { ConfigCompletenessResult } from "./status_check.js";
 import { upsertProjectAgentMutation } from "./shared_refs.js";
 import { deepMergeRecords, productionServerNames } from "./mcp_servers.js";
+import { syncInternalMcp, usesInternalMcp } from "./internal_mcp_sync.js";
 
 export type ActivationResult =
   | { status: "active"; workspaceKey: string; mcpServerKeys: string[] }
@@ -104,6 +105,8 @@ export async function mergeRuntimeMcpServers(
     for (const server of template.manifest.mcpServers) {
       // A production server is Convex-only: no entry, no credential (ADR-092).
       if (productionServers.has(server.name)) continue;
+      // The Internal MCP gets its own entry per Agent (ADR-080, internal_mcp_sync.ts).
+      if (server.internal) continue;
       authPatch[server.name] = { headers: { Authorization: `Bearer ${resolvedApiKey}` } };
     }
     serversToMerge = deepMergeRecords(serversToMerge, authPatch);
@@ -183,6 +186,10 @@ export async function provisionAndActivate(
     config: activateConfig,
     skills: provisioned.skills,
   });
+
+  // The Agent's own Internal MCP server, and every Agent's deny list, now that it is active (ADR-080).
+  // A failure throws to the caller, which records the Agent in error: it gets no Run.
+  await syncInternalMcp(ctx, instanceId, { force: usesInternalMcp(template) });
 
   // Last runtime call: the Instance is unreachable while the Gateway restarts.
   if (provisioned.pluginsChanged) await restartGatewayForPlugins(ctx, instanceId);

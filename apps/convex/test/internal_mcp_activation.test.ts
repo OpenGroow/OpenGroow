@@ -18,14 +18,15 @@ afterEach(() => {
 describe("Internal MCP URL", () => {
   it("follows the published Convex site port, reached from the runtime through the host", () => {
     vi.stubEnv("CONVEX_SITE_URL", "http://127.0.0.1:3299");
-    const { servers, activationUrls } = resolveMcpServers(internalTemplate);
-    expect(servers.opengroow).toEqual({ transport: "streamable-http", url: "http://host.docker.internal:3299/internal-mcp" });
+    const { servers, internal, activationUrls } = resolveMcpServers(internalTemplate);
+    expect(servers).toEqual({});
+    expect(internal).toEqual({ transport: "streamable-http", url: "http://host.docker.internal:3299/internal-mcp" });
     expect(activationUrls.opengroow).toBe("http://host.docker.internal:3299/internal-mcp");
   });
 
   it("uses a public HTTPS site address as is", () => {
     vi.stubEnv("CONVEX_SITE_URL", "https://deployment.example.com/");
-    expect(resolveMcpServers(internalTemplate).servers.opengroow.url).toBe("https://deployment.example.com/internal-mcp");
+    expect(resolveMcpServers(internalTemplate).internal?.url).toBe("https://deployment.example.com/internal-mcp");
   });
 
   it("fails clearly when the deployment does not know its site address", () => {
@@ -35,7 +36,7 @@ describe("Internal MCP URL", () => {
 
   it("does not send the declaration to the runtime", () => {
     vi.stubEnv("CONVEX_SITE_URL", "https://deployment.example.com");
-    expect(resolveMcpServers(internalTemplate).servers.opengroow).not.toHaveProperty("internal");
+    expect(resolveMcpServers(internalTemplate).internal).not.toHaveProperty("internal");
   });
 });
 
