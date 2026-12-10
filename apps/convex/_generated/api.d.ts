@@ -219,6 +219,7 @@ import type * as publisher_packages from "../publisher_packages.js";
 import type * as publisher_schema from "../publisher_schema.js";
 import type * as publishers from "../publishers.js";
 import type * as publishers_node from "../publishers_node.js";
+import type * as recipe_agent from "../recipe_agent.js";
 import type * as recipe_current_name from "../recipe_current_name.js";
 import type * as recipe_generation from "../recipe_generation.js";
 import type * as recipe_generation_node from "../recipe_generation_node.js";
@@ -519,6 +520,7 @@ declare const fullApi: ApiFromModules<{
   publisher_schema: typeof publisher_schema;
   publishers: typeof publishers;
   publishers_node: typeof publishers_node;
+  recipe_agent: typeof recipe_agent;
   recipe_current_name: typeof recipe_current_name;
   recipe_generation: typeof recipe_generation;
   recipe_generation_node: typeof recipe_generation_node;
