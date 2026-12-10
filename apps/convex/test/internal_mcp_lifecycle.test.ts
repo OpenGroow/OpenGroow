@@ -3,6 +3,10 @@ import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
+import { internalMcpServerKey } from "../internal_mcp/isolation";
+
+const READER = internalMcpServerKey("example--reader");
+const WRITER = internalMcpServerKey("example--writer");
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
 
 // The Internal MCP across an Agent's lifecycle (ADR-080): each Agent that uses
@@ -158,17 +162,17 @@ describe("Internal MCP isolation across the lifecycle", () => {
     expect((await activate(t, "@example/reader")).status).toBe("active");
     expect((await activate(t, "@example/writer")).status).toBe("active");
 
-    expect(Object.keys(runtime.servers).sort()).toEqual(["og-example--reader", "og-example--writer", "seo-mcp"]);
-    expect(bearer("og-example--reader")).toMatch(/^Bearer ogt_/);
-    expect(bearer("og-example--writer")).toMatch(/^Bearer ogt_/);
-    expect(bearer("og-example--reader")).not.toBe(bearer("og-example--writer"));
-    expect(runtime.servers["og-example--reader"].url).toBe("http://host.docker.internal:3211/internal-mcp");
+    expect(Object.keys(runtime.servers).sort()).toEqual([READER, WRITER, "seo-mcp"]);
+    expect(bearer(READER)).toMatch(/^Bearer ogt_/);
+    expect(bearer(WRITER)).toMatch(/^Bearer ogt_/);
+    expect(bearer(READER)).not.toBe(bearer(WRITER));
+    expect(runtime.servers[READER].url).toBe("http://host.docker.internal:3211/internal-mcp");
 
-    expect(deny("example--reader")).toEqual(["og-example--writer__*"]);
-    expect(deny("example--writer")).toEqual(["og-example--reader__*"]);
-    expect(deny("main")).toEqual(["og-example--reader__*", "og-example--writer__*"]);
+    expect(deny("example--reader")).toEqual([`${WRITER}__*`]);
+    expect(deny("example--writer")).toEqual([`${READER}__*`]);
+    expect(deny("main")).toEqual([`${READER}__*`, `${WRITER}__*`]);
     // The Template's own deny list is kept, the isolation entries follow it.
-    expect(deny("example--plain")).toEqual(["sessions_spawn", "og-example--reader__*", "og-example--writer__*"]);
+    expect(deny("example--plain")).toEqual(["sessions_spawn", `${READER}__*`, `${WRITER}__*`]);
   });
 
   it("writes the deny lists before the server they protect", async () => {
@@ -190,10 +194,10 @@ describe("Internal MCP isolation across the lifecycle", () => {
     runtime.sent = [];
     const refreshed = await t.action(internal.project_agents_node.refreshProjectAgent, { instanceId: INSTANCE_ID, templateId: "@example/plain" });
     expect(refreshed.status).toBe("refreshed");
-    expect(deny("example--plain")).toEqual(["sessions_spawn", "og-example--reader__*"]);
+    expect(deny("example--plain")).toEqual(["sessions_spawn", `${READER}__*`]);
     // The profile's deny list replaces the agent's: it carries the isolation entries itself, so they never lapse.
     const register = runtime.sent.find((command) => command.type === "runtime.agent.register_and_configure");
-    expect(register?.payload.configureCommandText).toContain('"deny":["sessions_spawn","og-example--reader__*"]');
+    expect(register?.payload.configureCommandText).toContain(`"deny":["sessions_spawn","${READER}__*"]`);
   });
 
   it("deactivation removes the Agent's server and the other agents stop denying it", async () => {
@@ -205,9 +209,9 @@ describe("Internal MCP isolation across the lifecycle", () => {
       templateId: "@example/writer",
     });
     expect(result.status).toBe("inactive");
-    expect(Object.keys(runtime.servers).sort()).toEqual(["og-example--reader", "seo-mcp"]);
+    expect(Object.keys(runtime.servers).sort()).toEqual([READER, "seo-mcp"]);
     expect(deny("example--reader")).toEqual([]);
-    expect(deny("main")).toEqual(["og-example--reader__*"]);
+    expect(deny("main")).toEqual([`${READER}__*`]);
     expect(runtime.entries).not.toHaveProperty("example--writer");
   });
 
@@ -226,11 +230,11 @@ describe("Internal MCP isolation across the lifecycle", () => {
     const t = await setup();
     await activate(t, "@example/reader");
     await activate(t, "@example/writer");
-    delete runtime.servers["og-example--writer"];
+    delete runtime.servers[WRITER];
     runtime.entries["example--reader"] = {};
     const outcomes = await t.action(internal.project_agents_node.reconcileInstanceAgents, { instanceId: INSTANCE_ID });
     expect(outcomes.every((outcome) => outcome.status === "refreshed")).toBe(true);
-    expect(Object.keys(runtime.servers).sort()).toEqual(["og-example--reader", "og-example--writer", "seo-mcp"]);
-    expect(deny("example--reader")).toEqual(["og-example--writer__*"]);
+    expect(Object.keys(runtime.servers).sort()).toEqual([READER, WRITER, "seo-mcp"]);
+    expect(deny("example--reader")).toEqual([`${WRITER}__*`]);
   });
 });

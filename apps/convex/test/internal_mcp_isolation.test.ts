@@ -12,18 +12,19 @@ import {
 // letter and is at most 30 characters (longer ones are cut, duplicates suffixed).
 
 describe("Internal MCP server key", () => {
-  it("is the Agent's OpenClaw id behind a fixed marker when it fits OpenClaw's prefix rules", () => {
-    expect(internalMcpServerKey("opengroow--source")).toBe("og-opengroow--source");
-    expect(internalMcpServerKey("opengroow--strategy")).toBe("og-opengroow--strategy");
+  it("is `opengroow-<name>` for an official Template's Agent when it fits OpenClaw's prefix rules", () => {
+    expect(internalMcpServerKey("opengroow--source")).toBe("opengroow-source");
+    expect(internalMcpServerKey("opengroow--strategy")).toBe("opengroow-strategy");
   });
 
   it("stays within 30 characters and distinct for long Agent ids", () => {
-    const a = internalMcpServerKey("opengroow--social-engagement");
-    const b = internalMcpServerKey("opengroow--social-engagement-2");
+    expect(internalMcpServerKey("opengroow--social-engagement")).toBe("opengroow-social-engagement");
+    const a = internalMcpServerKey("opengroow--a-template-name-far-too-long");
+    const b = internalMcpServerKey("opengroow--a-template-name-far-too-long-2");
     expect(a.length).toBeLessThanOrEqual(30);
     expect(b.length).toBeLessThanOrEqual(30);
     expect(a).not.toBe(b);
-    expect(a).toMatch(/^og_[a-z0-9-]+$/);
+    expect(a).toMatch(/^opengroow_[a-z0-9-]+$/);
   });
 
   it("never contains a double underscore, so `<key>__*` matches only that server's tools", () => {
@@ -37,33 +38,33 @@ describe("Internal MCP server key", () => {
   });
 
   it("cannot coincide between a readable and a shortened form", () => {
-    // A readable key starts with `og-`, a shortened one with `og_`.
+    // A readable key starts with `og-`, a shortened one with `opengroow_`.
     const shortened = internalMcpServerKey("an-agent-id-that-is-far-too-long-for-a-prefix");
-    expect(shortened.startsWith("og_")).toBe(true);
+    expect(shortened.startsWith("opengroow_")).toBe(true);
     expect(internalMcpServerKey(shortened.slice(3))).not.toBe(shortened);
   });
 });
 
 describe("Runtime key of a Template's MCP server", () => {
   it("is the Agent's own key for the Internal MCP and the declared name otherwise", () => {
-    expect(runtimeMcpServerKey({ name: "opengroow", internal: { tools: [] } }, "opengroow--source")).toBe("og-opengroow--source");
+    expect(runtimeMcpServerKey({ name: "opengroow", internal: { tools: [] } }, "opengroow--source")).toBe("opengroow-source");
     expect(runtimeMcpServerKey({ name: "seo-mcp" }, "opengroow--seo")).toBe("seo-mcp");
   });
 });
 
 describe("Isolated tool deny", () => {
   it("adds the other Agents' server globs after the existing entries", () => {
-    expect(isolatedToolDeny(["sessions_spawn", "sessions_yield"], ["og-opengroow--strategy"])).toEqual([
+    expect(isolatedToolDeny(["sessions_spawn", "sessions_yield"], ["opengroow-strategy"])).toEqual([
       "sessions_spawn",
       "sessions_yield",
-      "og-opengroow--strategy__*",
+      "opengroow-strategy__*",
     ]);
   });
 
   it("replaces the isolation entries of an earlier sync and keeps everything else", () => {
     expect(
-      isolatedToolDeny(["og-opengroow--gone__*", "browser", "og_abc-12345678__*"], ["og-opengroow--source"]),
-    ).toEqual(["browser", "og-opengroow--source__*"]);
+      isolatedToolDeny(["opengroow-gone__*", "browser", "opengroow_abc-12345678__*"], ["opengroow-source"]),
+    ).toEqual(["browser", "opengroow-source__*"]);
   });
 
   it("is empty when there is nothing to deny", () => {
@@ -91,16 +92,16 @@ describe("Internal MCP sync plan", () => {
     });
 
     expect(plan.serversToMerge).toEqual({
-      "og-opengroow--source": server("ogt_source"),
-      "og-opengroow--strategy": server("ogt_strategy"),
+      "opengroow-source": server("ogt_source"),
+      "opengroow-strategy": server("ogt_strategy"),
     });
     expect(plan.denyAssignments).toEqual([
-      { path: "agents.entries.main.tools.deny", value: ["og-opengroow--source__*", "og-opengroow--strategy__*"] },
-      { path: "agents.entries.opengroow--source.tools.deny", value: ["og-opengroow--strategy__*"] },
-      { path: "agents.entries.opengroow--strategy.tools.deny", value: ["og-opengroow--source__*"] },
+      { path: "agents.entries.main.tools.deny", value: ["opengroow-source__*", "opengroow-strategy__*"] },
+      { path: "agents.entries.opengroow--source.tools.deny", value: ["opengroow-strategy__*"] },
+      { path: "agents.entries.opengroow--strategy.tools.deny", value: ["opengroow-source__*"] },
       {
         path: "agents.entries.opengroow--social-engagement.tools.deny",
-        value: ["sessions_spawn", "sessions_yield", "og-opengroow--source__*", "og-opengroow--strategy__*"],
+        value: ["sessions_spawn", "sessions_yield", "opengroow-source__*", "opengroow-strategy__*"],
       },
     ]);
     expect(plan.keysToRemove).toEqual([]);
@@ -112,22 +113,22 @@ describe("Internal MCP sync plan", () => {
       runtimeAgents: { "opengroow--source": {} },
       runtimeServers: {
         opengroow: { url: "http://127.0.0.1:3211/internal-mcp" },
-        "og-opengroow--strategy": { url: "http://127.0.0.1:3211/internal-mcp" },
-        "og-opengroow--source": { url: "http://127.0.0.1:3211/internal-mcp" },
+        "opengroow-strategy": { url: "http://127.0.0.1:3211/internal-mcp" },
+        "opengroow-source": { url: "http://127.0.0.1:3211/internal-mcp" },
         "seo-mcp": { url: "http://127.0.0.1:4000/mcp" },
       },
     });
-    expect(plan.keysToRemove).toEqual(["opengroow", "og-opengroow--strategy"]);
+    expect(plan.keysToRemove).toEqual(["opengroow", "opengroow-strategy"]);
     expect(plan.denyAssignments).toEqual([]);
   });
 
   it("writes nothing for an Agent whose deny list is already isolated", () => {
     const plan = planInternalMcpSync({
       internalAgents: [
-        { agentId: "a", server: server("ogt_a") },
-        { agentId: "b", server: server("ogt_b") },
+        { agentId: "opengroow--a", server: server("ogt_a") },
+        { agentId: "opengroow--b", server: server("ogt_b") },
       ],
-      runtimeAgents: { a: { tools: { deny: ["og-b__*"] } }, b: { tools: { deny: ["og-a__*"] } } },
+      runtimeAgents: { "opengroow--a": { tools: { deny: ["opengroow-b__*"] } }, "opengroow--b": { tools: { deny: ["opengroow-a__*"] } } },
       runtimeServers: {},
     });
     expect(plan.denyAssignments).toEqual([]);
@@ -136,10 +137,10 @@ describe("Internal MCP sync plan", () => {
   it("drops the isolation entries of a deactivated Agent from the others", () => {
     const plan = planInternalMcpSync({
       internalAgents: [],
-      runtimeAgents: { a: { tools: { deny: ["sessions_spawn", "og-b__*"] } } },
-      runtimeServers: { "og-b": { url: URL } },
+      runtimeAgents: { a: { tools: { deny: ["sessions_spawn", "opengroow-b__*"] } } },
+      runtimeServers: { "opengroow-b": { url: URL } },
     });
-    expect(plan.keysToRemove).toEqual(["og-b"]);
+    expect(plan.keysToRemove).toEqual(["opengroow-b"]);
     expect(plan.denyAssignments).toEqual([{ path: "agents.entries.a.tools.deny", value: ["sessions_spawn"] }]);
   });
 });

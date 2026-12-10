@@ -14,11 +14,12 @@ import { INTERNAL_MCP_PATH } from "./activation.js";
 
 /** OpenClaw cuts an MCP server's tool prefix at 30 characters. */
 const MAX_KEY_LENGTH = 30;
-const READABLE_MARKER = "og-";
-const SHORTENED_MARKER = "og_";
+/** The OpenClaw agent id of an official Template: `opengroow--<name>` (openClawAgentSlug). */
+const OFFICIAL_AGENT = /^opengroow--([a-z0-9-]+)$/;
+const READABLE_MARKER = "opengroow-";
+const SHORTENED_MARKER = "opengroow_";
 const HASH_LENGTH = 8;
-const READABLE_SLUG = /^[a-z0-9-]+$/;
-const ISOLATION_ENTRY = /^og[-_][a-z0-9-]+__\*$/;
+const ISOLATION_ENTRY = /^opengroow[-_][a-z0-9-]+__\*$/;
 
 /** FNV-1a (32-bit), hex: a stable disambiguator, not a security primitive. */
 function shortHash(input: string): string {
@@ -35,13 +36,15 @@ function shortHash(input: string): string {
  * agent id. OpenClaw uses the key as the tool prefix as is: only
  * `[a-z0-9-_]`, starting with a letter, at most 30 characters, and never
  * `__` (the prefix separator), so the glob `<key>__*` matches that server's
- * tools and no other's. An id that fits gives `og-<id>`; a longer one gives
- * `og_<start of id>-<hash of id>`. The two markers differ, so a readable key
- * can never equal a shortened one.
+ * tools and no other's. An official Template's Agent (`opengroow--source`)
+ * gives `opengroow-source` when it fits; any other id gives
+ * `opengroow_<start of id>-<hash of id>`. The two markers differ, so a
+ * readable key can never equal a shortened one.
  */
 export function internalMcpServerKey(agentId: string): string {
-  const readable = `${READABLE_MARKER}${agentId}`;
-  if (READABLE_SLUG.test(agentId) && readable.length <= MAX_KEY_LENGTH) return readable;
+  const official = OFFICIAL_AGENT.exec(agentId);
+  const readable = official ? `${READABLE_MARKER}${official[1]}` : undefined;
+  if (readable !== undefined && readable.length <= MAX_KEY_LENGTH) return readable;
   const room = MAX_KEY_LENGTH - SHORTENED_MARKER.length - 1 - HASH_LENGTH;
   const start = agentId.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, room);
   return `${SHORTENED_MARKER}${start}-${shortHash(agentId)}`;
