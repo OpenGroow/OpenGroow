@@ -112,7 +112,7 @@ async function recipeAgent(ctx: MutationCtx, instanceId: string): Promise<Doc<"p
 async function startingRecipePin(
   ctx: MutationCtx,
   instanceId: string,
-  args: { adaptFromRecipeId?: Id<"productionRecipes">; modifyRecipeId?: Id<"productionRecipes">; idea?: string; sourceCount: number },
+  args: { adaptFromRecipeId?: Id<"productionRecipes">; modifyRecipeId?: Id<"productionRecipes">; idea?: string; sourceCount: number; familyCount: number },
 ): Promise<StartingRecipePin> {
   if (args.adaptFromRecipeId && args.modifyRecipeId) throw new Error("A Recipe Generation starts from one Starting Recipe: adapt a recipe or modify one, not both.");
   const recipeId = args.adaptFromRecipeId ?? args.modifyRecipeId;
@@ -124,7 +124,12 @@ async function startingRecipePin(
     if (recipe.bundledId !== undefined) throw new Error("A Bundled Recipe cannot be changed: it comes from its Template. Adapt it or duplicate it to get a Custom Recipe you can change.");
     if (!args.idea) throw new Error("Describe the change you want to make to this recipe.");
   } else if (!args.idea && args.sourceCount === 0) {
-    throw new Error("Adapting a recipe needs a free idea or at least one Source that is ready.");
+    // Any one of an idea, Sources or Creative Families is enough; families count by the ready Sources they give.
+    throw new Error(
+      args.familyCount > 0
+        ? "The selected Creative Families have no Source that is ready: write an idea, or select a Source or another Creative Family."
+        : "Adapting a recipe needs an idea, a Source or a Creative Family.",
+    );
   }
   const version = await latestVersion(ctx, recipe._id);
   if (!version) throw new Error("This Production Recipe has no version to start from");
@@ -166,7 +171,12 @@ export const generateRecipe = mutation({
       throw new Error("A Recipe Generation starts from an existing recipe, its Starting Recipe: pick the recipe to adapt or to modify.");
     }
     const sourceIds = await resolveSources(ctx, args.instanceId, ownerId, args.sourceIds ?? [], args.familyIds ?? []);
-    const startingRecipe = await startingRecipePin(ctx, args.instanceId, { ...args, idea, sourceCount: sourceIds.length });
+    const startingRecipe = await startingRecipePin(ctx, args.instanceId, {
+      ...args,
+      idea,
+      sourceCount: sourceIds.length,
+      familyCount: args.familyIds?.length ?? 0,
+    });
     const agent = await recipeAgent(ctx, args.instanceId);
     await assertNewRunAllowed(ctx, args.instanceId, agent.templateId);
     if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw refuse({ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." });

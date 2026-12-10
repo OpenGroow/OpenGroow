@@ -147,7 +147,7 @@ describe("generateRecipe", () => {
 
   it.each([["nothing"], ["a blank idea"]])("refuses %s to generate from, and creates no Run", async (what) => {
     await addSource();
-    await expect(generate(what === "a blank idea" ? { idea: "   " } : {})).rejects.toThrow(/idea or at least one Source/);
+    await expect(generate(what === "a blank idea" ? { idea: "   " } : {})).rejects.toThrow(/an idea, a Source or a Creative Family/);
     expect(await runs()).toEqual([]);
   });
 
@@ -203,9 +203,16 @@ describe("generateRecipe", () => {
     expect(await runs()).toEqual([]);
   });
 
-  it("refuses a family with no ready Source when there is no idea either", async () => {
+  it("starts from Creative Families alone, with no idea and no Source selected", async () => {
+    const sourceId = await addSource();
+    const { runId } = await generate({ families: [familyId] });
+    expect(await getRun(runId)).toMatchObject({ recipeGeneration: { sourceIds: [sourceId] } });
+    expect((await getRun(runId))!).not.toHaveProperty("recipeGeneration.idea");
+  });
+
+  it("refuses a family with no ready Source when there is no idea either, saying so", async () => {
     await addSource({ status: "processing" });
-    await expect(generate({ families: [familyId] })).rejects.toThrow(/idea or at least one Source/);
+    await expect(generate({ families: [familyId] })).rejects.toThrow(/selected Creative Families have no Source that is ready/);
     expect(await runs()).toEqual([]);
   });
 

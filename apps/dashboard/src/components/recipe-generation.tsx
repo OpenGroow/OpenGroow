@@ -396,7 +396,7 @@ function GenerateRecipeDialog({
               ) : !hasInput ? (
                 <>
                   <Info aria-hidden="true" className="size-4 shrink-0" />
-                  Write an idea or select at least one source.
+                  Write an idea, or select a Source or a Creative Family.
                 </>
               ) : null}
             </p>

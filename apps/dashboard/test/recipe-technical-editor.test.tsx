@@ -39,6 +39,7 @@ vi.mock("@convex/_generated/api", () => ({
     recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
     mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation: { generateRecipe: "generation.start" },
+    recipe_generation_node: { saveModification: "generation.saveModification" },
     recipe_generation_views: { listGenerations: "generation.list" },
   },
 }));

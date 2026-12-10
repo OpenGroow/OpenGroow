@@ -10,11 +10,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { generationRefusalMessage } from "@/src/components/recipe-generation";
 
-// "Modify with AI" in the Recipe Editor (ADR-092, #244): the owner describes a change, Recipe Generation returns a
-// complete proposal built from the existing recipe, and the editor's fields can be filled with it for review. Nothing is
-// saved here: saving is the editor's own "Validate and save", which appends the next Version. A Version is never changed.
+// "Modify with AI" in the Recipe Editor (ADR-092, ADR-104, #399): the owner describes a change, the Recipe Generation
+// proposes the recipe's next state from its pinned version, and the editor's fields can be filled with it for review,
+// name and description included. Nothing is saved here: the editor saves a loaded proposal in one modification save.
 
 export type AiProposal = {
+  name: string;
+  description: string;
   technicalRecipe?: Record<string, unknown>;
   instructions: string;
   constraints: string[];
@@ -27,10 +29,14 @@ type Generation = { generationId: string; runId: string; state: "in_progress" | 
 
 const proposalOf = (generation: Generation): AiProposal | undefined => {
   const p = generation.proposal as Partial<AiProposal> | undefined;
-  return p && typeof p.instructions === "string" ? { ...p, instructions: p.instructions, constraints: p.constraints ?? [] } : undefined;
+  return p && typeof p.instructions === "string"
+    ? { ...p, name: p.name ?? "", description: p.description ?? "", instructions: p.instructions, constraints: p.constraints ?? [] }
+    : undefined;
 };
 
-export function RecipeAiModification({ instanceId, recipeId, onApply }: { instanceId: string; recipeId: string; onApply: (proposal: AiProposal) => void }) {
+type Props = { instanceId: string; recipeId: string; onApply: (proposal: AiProposal, proposalRunId: string) => void };
+
+export function RecipeAiModification({ instanceId, recipeId, onApply }: Props) {
   const start = useMutation(api.recipe_generation.generateRecipe);
   const listed = useQuery(api.recipe_generation_views.listGenerations, { instanceId }) as { generations: Generation[] } | undefined;
   const [request, setRequest] = React.useState("");
@@ -74,7 +80,9 @@ export function RecipeAiModification({ instanceId, recipeId, onApply }: { instan
         <Button type="button" variant="outline" disabled={submitting || request.trim() === "" || current?.state === "in_progress"} onClick={handleStart}>
           Propose a change
         </Button>
-        <p className="m-0 text-xs text-muted-foreground">The proposal is shown here for review. It is saved only when you press Validate and save, as the next version.</p>
+        <p className="m-0 text-xs text-muted-foreground">
+          The proposal is shown here for review. It is saved only when you press Validate and save, refused if the recipe changed meanwhile.
+        </p>
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       {current?.state === "in_progress" ? <p role="status" className="m-0 text-sm text-muted-foreground">The AI is preparing a proposal…</p> : null}
@@ -90,7 +98,7 @@ export function RecipeAiModification({ instanceId, recipeId, onApply }: { instan
               type="button"
               disabled={applied === current!.runId}
               onClick={() => {
-                onApply(proposal);
+                onApply(proposal, current!.runId);
                 setApplied(current!.runId);
               }}
             >

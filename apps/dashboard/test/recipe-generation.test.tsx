@@ -83,10 +83,18 @@ describe("Generate Recipe", () => {
     expect(generate).toHaveBeenCalledWith({ instanceId: "p1", adaptFromRecipeId: "rec-2", idea: "A calm reaction" });
   });
 
-  it("needs an idea or a Source, and offers no Source that is not ready", async () => {
+  it("starts from Creative Families alone, with no idea and no Source", async () => {
+    await pick("rec-1");
+    await tick("Family Reaction");
+    expect(submitButton().disabled).toBe(false);
+    await act(async () => submitButton().click());
+    expect(generate).toHaveBeenCalledWith({ instanceId: "p1", adaptFromRecipeId: "rec-1", familyIds: ["fam-1"] });
+  });
+
+  it("needs an idea, a Source or a Creative Family, and offers no Source that is not ready", async () => {
     await pick("rec-1");
     expect(submitButton().disabled).toBe(true);
-    expect(document.body.textContent).toContain("Write an idea or select at least one source");
+    expect(document.body.textContent).toContain("Write an idea, or select a Source or a Creative Family");
     await openTab("Sources");
     expect(document.body.querySelector('[aria-label="Source Summary 0"]')).not.toBeNull();
     expect(document.body.querySelectorAll('[aria-label^="Source "]')).toHaveLength(30);
