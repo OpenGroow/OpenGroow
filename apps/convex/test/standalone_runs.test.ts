@@ -23,7 +23,7 @@ const base = (now: number) => ({
 async function startingRecipe(ctx: MutationCtx) {
   const recipeId = await ctx.db.insert("productionRecipes", { instanceId: "project-a", templateId: "example/video", missionType: "make_post", name: "Example", description: "" });
   const versionId = await ctx.db.insert("productionRecipeVersions", { instanceId: "project-a", recipeId, version: 1, instructions: "x", constraints: [], createdAt: 1 });
-  return { recipeId, versionId, version: 1, use: "adapt" as const };
+  return { recipeId, versionId, version: 1, use: "adapt" as const, name: "Example", description: "" };
 }
 
 describe("Standalone Run schema", () => {

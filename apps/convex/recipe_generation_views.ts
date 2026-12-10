@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { IN_FLIGHT_STATUSES, type GenerationPin } from "./recipe_generation_shared.js";
+import { pinnedStartingRecipe, startingRecipeCompared } from "./starting_recipe.js";
 import { readOwnerId } from "./instance_ownership.js";
 
 // What the Recipes workspace shows of Recipe Generations (ADR-087, ADR-088). Read-only: the state of a generation
@@ -80,6 +81,24 @@ export const listGenerations = query({
       });
     }
     return { generations, inFlight: generations.some((g) => g.state === "in_progress") };
+  },
+});
+
+/**
+ * What the review of a proposal compares with (ADR-104): the Starting Recipe at the version pinned on the Run, never its
+ * latest, or null once the recipe or that version was deleted (or for a Run of another Project).
+ */
+export const startingRecipeVersion = query({
+  args: { instanceId: v.string(), runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const ownerId = await readOwnerId(ctx, args.instanceId);
+    if (ownerId === null) return null;
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.instanceId !== args.instanceId || !isGenerationRun(run)) return null;
+    const pin = run.recipeGeneration.startingRecipe;
+    const starting = await pinnedStartingRecipe(ctx, pin);
+    if (!starting || starting.recipe.instanceId !== args.instanceId) return null;
+    return startingRecipeCompared(pin, starting.version);
   },
 });
 

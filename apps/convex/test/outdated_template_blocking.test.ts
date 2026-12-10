@@ -9,7 +9,7 @@ import { failContentPlanningRun } from "../content_planning_runs";
 import { failRecipeGenerationRun } from "../recipe_generation";
 import { settleSourceJobRun } from "../source_jobs";
 import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
-import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { insertCustomRecipe, insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-091 (ticket #210): a Template version below profile schemaVersion 3 is outdated. Nothing new starts from it,
@@ -256,7 +256,7 @@ describe("Jobs and Recipe Generation", () => {
       const template = recipeAgentTemplate();
       return { ...template, manifest: { ...template.manifest, schemaVersion } };
     };
-    await t.mutation(internal.project_agents.upsert, { instanceId: PROJECT, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws-r", openclawAgentName: "recipe" });
+    await t.mutation(internal.project_agents.upsert, { instanceId: PROJECT, templateId: RECIPE_AGENT_TEMPLATE_ID, status: "active", workspaceKey: "ws-r", openclawAgentName: "recipe" });
 
     // The Starting Recipe targets a creative Mission type of another Template (ADR-104).
     const creative = fixtureTemplate("example/creative", { schemaVersion: 3, missionTypes: [{ type: "make_post", kind: "creative", label: "Post", agentsMd: "a.md" }] } as never);

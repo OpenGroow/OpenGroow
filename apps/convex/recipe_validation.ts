@@ -1,19 +1,18 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import type { Doc } from "./_generated/dataModel.js";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
-import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget, type RecipeContent } from "./production_recipes.js";
+import { appendVersion, requireCustom, requireOpenProposal, requireOwnedRecipe, requireValidTarget, versionContent } from "./production_recipes.js";
 import { recipeName } from "./production_recipe_rules.js";
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { technicalRecipeV, validationIssuesV } from "./schema.js";
-import { isNativeProduction, latestValidation, productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
-import { isSameRecipe } from "@opengroow/agent-templates/recipe-changes";
+import { isNativeProduction, latestValidation, type ValidationStatus } from "./recipe_validation_reads.js";
 
 /** Appends a validation record. A record that is not `accepted` pauses the Schedules using the recipe. */
-async function appendRecord(
+export async function appendRecord(
   ctx: MutationCtx,
   recipe: Doc<"productionRecipes">,
   record: { version: number; status: ValidationStatus; fingerprint?: string | undefined; issues?: unknown[] | undefined },
@@ -80,18 +79,9 @@ export const insertValidatedVersion = internalMutation({
     constraints: v.array(v.string()),
   },
   handler: async (ctx, args) => {
-    const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
-    if (!recipe) throw new Error("Production Recipe not found");
-    if (recipe.bundledId !== undefined) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template");
-    const version = await appendVersion(
-      ctx,
-      recipe,
-      cleanContent({
-        technicalRecipe: args.technicalRecipe,
-        instructions: args.instructions,
-        constraints: args.constraints,
-      }),
-    );
+    const recipe = await requireOwnedRecipe(ctx, args.instanceId, args.recipeId);
+    requireCustom(recipe, "edited");
+    const version = await appendVersion(ctx, recipe, versionContent(args));
     await appendRecord(ctx, recipe, { version, status: "accepted", fingerprint: args.fingerprint });
     return version;
   },
@@ -203,104 +193,9 @@ export const insertValidatedRecipe = internalMutation({
       instanceId: args.instanceId, templateId: args.templateId, missionType: args.missionType, name, description: args.description.trim(),
     });
     const recipe = (await ctx.db.get(recipeId))!;
-    const version = await appendVersion(
-      ctx,
-      recipe,
-      cleanContent({
-        technicalRecipe: args.technicalRecipe,
-        instructions: args.instructions,
-        constraints: args.constraints,
-      }),
-    );
+    const version = await appendVersion(ctx, recipe, versionContent(args));
     await appendRecord(ctx, recipe, { version, status: "accepted", fingerprint: args.fingerprint });
     await ctx.db.patch(proposalRun._id, { recipeId });
     return { recipeId, version };
-  },
-});
-
-// Modify with AI (ADR-104, #399): a Recipe Proposal of a Modify is saved on the recipe it modifies, in one transaction.
-
-/** Whether two Recipe Version contents are the same once cleaned: Technical Recipe, instructions and constraints. */
-export function sameContent(a: RecipeContent, b: RecipeContent): boolean {
-  const compared = (content: RecipeContent) => ({ name: "", description: "", ...content });
-  return isSameRecipe(compared(a), compared(b));
-}
-
-/** The Run of a Modify proposal not saved yet, with its Starting Recipe pin; throws otherwise. */
-async function requireOpenModification(ctx: QueryCtx, instanceId: string, runId: Id<"runs">) {
-  const run = await ctx.db.get(runId);
-  if (!run || run.instanceId !== instanceId || !("recipeGeneration" in run) || !run.recipeGeneration) throw new Error("Recipe Proposal not found");
-  if (!run.recipeProposal || typeof run.recipeProposal !== "object" || !("proposal" in run.recipeProposal)) throw new Error("This generation holds no Recipe Proposal");
-  const pin = run.recipeGeneration.startingRecipe;
-  if (pin.use !== "modify") throw new Error("This Recipe Proposal is not a modification: save it as a new recipe");
-  if (run.recipeId) throw new Error("This Recipe Proposal was already saved");
-  return { run, pin };
-}
-
-/** What saving a modification validates against: the recipe's target and the content of the pinned version. */
-export const modificationTarget = internalQuery({
-  args: { instanceId: v.string(), proposalRunId: v.id("runs") },
-  handler: async (ctx, args) => {
-    const { pin } = await requireOpenModification(ctx, args.instanceId, args.proposalRunId);
-    const [recipe, version] = await Promise.all([ctx.db.get(pin.recipeId), ctx.db.get(pin.versionId)]);
-    if (!recipe || !version) throw new Error("The recipe to modify was deleted since the generation started");
-    const template = await getTemplateRegistry(ctx).resolve(recipe.instanceId, recipe.templateId);
-    return {
-      instanceId: recipe.instanceId,
-      templateId: recipe.templateId,
-      missionType: recipe.missionType,
-      production: template != null && productionOf(template.manifest, recipe.missionType) !== undefined,
-      pinned: cleanContent({
-        ...(version.technicalRecipe ? { technicalRecipe: version.technicalRecipe } : {}),
-        instructions: version.instructions,
-        constraints: version.constraints,
-      }),
-    };
-  },
-});
-
-/**
- * Saves a Modify proposal in one transaction (ADR-104): refused unless the recipe's latest version, name and
- * description are still the pinned ones; then writes the name and description when they changed, appends a Version
- * (with its `accepted` record when validated) only when the content changed, and ties the Run to the recipe.
- * Returns the new version number, or null when only the name or the description changed.
- */
-export const insertModification = internalMutation({
-  args: {
-    instanceId: v.string(),
-    proposalRunId: v.id("runs"),
-    name: v.string(),
-    description: v.string(),
-    technicalRecipe: v.optional(technicalRecipeV),
-    instructions: v.string(),
-    constraints: v.array(v.string()),
-    /** The validation fingerprint of a changed Technical Recipe, for a Mission type produced through an MCP. */
-    fingerprint: v.optional(v.string()),
-  },
-  handler: async (ctx, args): Promise<number | null> => {
-    // The calling action has checked ownership (`authorize`).
-    const { run, pin } = await requireOpenModification(ctx, args.instanceId, args.proposalRunId);
-    const recipe = await ownedRecipe(ctx, args.instanceId, pin.recipeId);
-    if (!recipe) throw new Error("The recipe to modify was deleted since the generation started");
-    if (recipe.bundledId !== undefined) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template");
-    const latest = await latestVersion(ctx, recipe._id);
-    if (!latest || latest._id !== pin.versionId || recipe.name !== pin.name || recipe.description !== pin.description) {
-      throw new Error("The recipe changed since the generation started: it has a newer version, name or description. Start a new modification from its current state.");
-    }
-    const name = recipeName(args.name);
-    const description = args.description.trim();
-    if (name !== recipe.name || description !== recipe.description) await ctx.db.patch(recipe._id, { name, description });
-    const content = cleanContent({
-      ...(args.technicalRecipe === undefined ? {} : { technicalRecipe: args.technicalRecipe }),
-      instructions: args.instructions,
-      constraints: args.constraints,
-    });
-    let version: number | null = null;
-    if (!sameContent(latest, content)) {
-      version = await appendVersion(ctx, recipe, content);
-      if (args.fingerprint !== undefined) await appendRecord(ctx, recipe, { version, status: "accepted", fingerprint: args.fingerprint });
-    }
-    await ctx.db.patch(run._id, { recipeId: recipe._id });
-    return version;
   },
 });

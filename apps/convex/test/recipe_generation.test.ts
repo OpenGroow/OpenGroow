@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
-import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-087 (ticket #192), ADR-104: generateRecipe, the per-Agent exclusion and the validated result of a Recipe Generation.
@@ -28,7 +28,7 @@ const modules = {
 const INSTANCE = "instance-rg";
 const OTHER_INSTANCE = "instance-rg-other";
 const TEMPLATE = "strategy-capable";
-const RECIPE = RECIPE_TEMPLATE_ID;
+const RECIPE = RECIPE_AGENT_TEMPLATE_ID;
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-rg", subject: "owner-rg" };
 const STRANGER = { name: "Other", email: "other@example.com", tokenIdentifier: "test|stranger-rg", subject: "stranger-rg" };
@@ -48,7 +48,7 @@ function strategist(tools: string[] = NEEDED_TOOLS) {
       ...base.manifest,
       mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } }],
       missionTypes: [
-        { type: "make_post", label: "Post", agentsMd: "a.md", kind: "creative" },
+        { type: "make_post", label: "Post", agentsMd: "a.md", kind: "creative", publish: { kind: "image" } },
         { type: "plain_note", label: "Note", agentsMd: "b.md" },
       ],
     },
@@ -295,7 +295,7 @@ describe("the result of a generation", () => {
     expect(run && "recipeProposal" in run ? run.recipeProposal : undefined).toEqual({
       proposal: {
         name: "Example recipe", description: "d", templateId: TEMPLATE, missionType: "make_post", instructions: "Do the thing", constraints: ["short"], sourceIds: [sourceId], rationale: "because",
-        startingRecipe: { recipeId: startingId, versionId: expect.anything(), version: 1, use: "adapt" },
+        startingRecipe: { recipeId: startingId, versionId: expect.anything(), version: 1, use: "adapt", name: "Starting recipe", description: "" },
       },
     });
     expect(await recipes()).toEqual([]);
@@ -497,14 +497,29 @@ describe("the Strategy Agent's Jobs while a generation is in flight", () => {
   };
   const tick = (type: string) => t.mutation(type === "strategic_review" ? internal.strategic_review_jobs.tick : internal.content_planning_jobs.tick, {});
 
-  it.each(["strategic_review", "content_planning"])("%s: a Run Now is not postponed by the Recipe Agent's generation", async (type) => {
-    const jobId = await dueNow(type);
+  it("strategic_review: a Run Now is not postponed by the Recipe Agent's generation", async () => {
+    const jobId = await dueNow("strategic_review");
     await owner().mutation(api.jobs.runNow, { jobId });
     await started();
 
-    await tick(type);
+    await tick("strategic_review");
     expect((await reload(jobId))!.runNowAt).toBeUndefined();
-    expect((await runs()).filter((r) => r.status === "pending" && "jobId" in r)).toHaveLength(type === "content_planning" ? 0 : 1);
+    expect((await runs()).filter((r) => r.status === "pending" && "jobId" in r)).toHaveLength(1);
+  });
+
+  it("content_planning: a Run Now starts its Content Planning Run while the Recipe Agent generates", async () => {
+    await t.run((ctx) => ctx.db.insert("publishers", { instanceId: INSTANCE, adapter: "example", url: "https://publisher.example.com", targets: [{ target: "social:example" }], updatedAt: NOW }));
+    const jobId = await dueNow("content_planning");
+    await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["social:example"] }] });
+    await owner().mutation(api.jobs.runNow, { jobId });
+    const { runId } = await started();
+
+    await tick("content_planning");
+    expect((await reload(jobId))!.runNowAt).toBeUndefined();
+    const planning = (await runs()).filter((r) => r.status === "pending" && "contentPlanning" in r && r.contentPlanning !== undefined);
+    expect(planning).toHaveLength(1);
+    expect(planning[0]).toMatchObject({ jobId, templateId: TEMPLATE });
+    expect(await getRun(runId)).toMatchObject({ status: "running" });
   });
 
   it("a due Strategic Review starts between two tries of a generation", async () => {

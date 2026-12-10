@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
-import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-087 (ticket #194): the generations of a Project, as the Recipes workspace shows them (states derived from the Runs).
@@ -70,7 +70,7 @@ async function setup(tools?: string[]) {
     }
   });
   await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", workspaceKey: "ws", openclawAgentName: "strategist" });
-  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws-recipe", openclawAgentName: "recipe" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_AGENT_TEMPLATE_ID, status: "active", workspaceKey: "ws-recipe", openclawAgentName: "recipe" });
   familyId = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" }));
   startingId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: TEMPLATE, missionType: "make_post" }));
 }
@@ -257,5 +257,38 @@ describe("proposalSources", () => {
     await running(runId);
     await complete(runId, proposal([a]));
     expect(await sourcesOf(runId, t.withIdentity(STRANGER))).toEqual([]);
+  });
+});
+
+describe("startingRecipeVersion", () => {
+  const startingOf = (runId: Id<"runs">, as = owner()) => as.query(api.recipe_generation_views.startingRecipeVersion, { instanceId: INSTANCE, runId });
+  const renameStarting = () => t.run((ctx) => ctx.db.patch(startingId, { name: "Renamed", description: "Since" }));
+
+  it("is the Starting Recipe at its pinned version, not its latest", async () => {
+    const { runId } = await generate();
+    await owner().mutation(api.production_recipes.saveVersion, { instanceId: INSTANCE, recipeId: startingId, instructions: "A newer method", constraints: ["new"] });
+    expect(await startingOf(runId)).toEqual({ name: "Starting recipe", description: "", instructions: "Keep it calm.", constraints: [] });
+  });
+
+  it("is the name and description pinned at the start of an Adapt, even after a rename", async () => {
+    const { runId } = await generate();
+    await renameStarting();
+    expect(await startingOf(runId)).toMatchObject({ name: "Starting recipe", description: "" });
+  });
+
+  it("is the name and description pinned at the start of a Modify", async () => {
+    const { runId } = await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, modifyRecipeId: startingId, idea: "Shorter" });
+    await renameStarting();
+    expect(await startingOf(runId)).toMatchObject({ name: "Starting recipe", description: "" });
+  });
+
+  it("is null for a stranger, and once the Starting Recipe was deleted", async () => {
+    const { runId } = await generate();
+    expect(await startingOf(runId, t.withIdentity(STRANGER))).toBeNull();
+    await t.run(async (ctx) => {
+      for (const v of await ctx.db.query("productionRecipeVersions").collect()) await ctx.db.delete(v._id);
+      await ctx.db.delete(startingId);
+    });
+    expect(await startingOf(runId)).toBeNull();
   });
 });

@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Check, ChevronsDownUp, ChevronsUpDown, Copy, Link2, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Link2, Sparkles } from "lucide-react";
 import { findMarkers, markerKind } from "@opengroow/agent-templates/recipe-markers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SchemaDisplay, SchemaFields, type JsonSchema } from "@/src/components/schema-value";
+import { cn } from "@/lib/utils";
+import { humanizeKey, itemTitle, SchemaDisplay, SchemaFields, type JsonSchema } from "@/src/components/schema-value";
 
 // Read-only view of a Technical Recipe (ADR-094): the argument tree, labelled from the Effective Tool Schema when it
 // can tell, with its generated values and recipe references shown for what they are. Value-driven: every key of the
@@ -35,6 +36,24 @@ function renderMarker(value: unknown): ReactNode | undefined {
   );
 }
 
+/** Where a value sits, readably: `Scenes › Item 1 › Elements › text › Content`, from its JSON Pointer. */
+function locationOf(recipe: unknown, pointer: string): string {
+  const parts: string[] = [];
+  let current: unknown = recipe;
+  for (const raw of pointer.split("/").slice(1)) {
+    const token = raw.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (Array.isArray(current)) {
+      const index = Number(token);
+      parts.push(itemTitle(current[index], index));
+      current = current[index];
+    } else {
+      parts.push(humanizeKey(token));
+      current = typeof current === "object" && current !== null ? (current as Record<string, unknown>)[token] : undefined;
+    }
+  }
+  return parts.join(" › ");
+}
+
 export function TechnicalRecipeViewer({
   technicalRecipe,
   schema,
@@ -49,14 +68,28 @@ export function TechnicalRecipeViewer({
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const [copied, setCopied] = useState(false);
   const json = useMemo(() => JSON.stringify(technicalRecipe, null, 2), [technicalRecipe]);
-  const generated = useMemo(() => findMarkers(technicalRecipe).filter((m) => m.kind === "generate").length, [technicalRecipe]);
+  const generated = useMemo(
+    () =>
+      findMarkers(technicalRecipe)
+        .filter((m) => m.kind === "generate")
+        .map((m) => ({ pointer: m.pointer, location: locationOf(technicalRecipe, m.pointer), prompt: String(m.value.prompt) })),
+    [technicalRecipe],
+  );
+  const [listOpen, setListOpen] = useState(false);
 
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Sparkles aria-hidden="true" className="size-3.5 text-primary" />
-          {`${generated} generated ${generated === 1 ? "value" : "values"}`}
+        <span className="mr-auto">
+          {generated.length > 0 ? (
+            <Button type="button" variant="ghost" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
+              <Sparkles aria-hidden="true" className="text-primary" />
+              {`${generated.length} generated ${generated.length === 1 ? "value" : "values"}`}
+              <ChevronDown aria-hidden="true" className={cn("transition-transform", listOpen && "rotate-180")} />
+            </Button>
+          ) : (
+            <span className="text-sm text-muted-foreground">No generated value</span>
+          )}
         </span>
         <div role="group" aria-label="View" className="inline-flex rounded-lg border border-border p-0.5">
           {(["structured", "json"] as const).map((m) => (
@@ -85,6 +118,16 @@ export function TechnicalRecipeViewer({
           {copied ? <Check /> : <Copy />}
         </Button>
       </div>
+      {listOpen ? (
+        <ol aria-label="Generated values" className="m-0 grid list-none gap-2 p-0">
+          {generated.map((g) => (
+            <li key={g.pointer} className="grid gap-1 rounded-lg bg-surface-raised px-3 py-2">
+              <span data-location title={g.pointer} className="text-xs font-semibold text-muted-foreground">{g.location}</span>
+              <span data-prompt className="whitespace-pre-wrap break-words text-sm text-foreground">{g.prompt}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
       {mode === "structured" ? (
         <SchemaDisplay key={String(expanded)} renderValue={renderMarker} expanded={expanded} inlineFlatObjects>
           <SchemaFields value={technicalRecipe} schema={schema} />

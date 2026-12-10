@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTechnicalRecipeChanges, recipeDifference, isSameRecipe } from "./recipe-changes";
+import { applyTechnicalRecipeChanges, recipeDifference, isSameContent, isSameRecipe } from "./recipe-changes";
 
 const recipe = { style: { tone: "calm", colors: ["red", "blue"] }, scenes: [{ text: "Hello" }, { text: "Bye" }], duration: 10 };
 
@@ -96,5 +96,19 @@ describe("recipeDifference", () => {
       { pointer: "/a~1b", before: 1, after: 3 },
       { pointer: "/c", before: 2 },
     ]);
+  });
+});
+
+describe("isSameContent", () => {
+  const { name: _name, description: _description, ...content } = starting;
+
+  it("compares a version's content only: the Technical Recipe, the instructions and the constraints, normalised", () => {
+    expect(isSameContent(content, { ...content, instructions: "Keep it warm.\n", constraints: ["No brand names ", "", "Under 30 seconds"] })).toBe(true);
+    expect(isSameContent(content, { ...content, constraints: ["No brand names"] })).toBe(false);
+    expect(isSameContent(content, { ...content, technicalRecipe: { ...recipe, duration: 15 } })).toBe(false);
+  });
+
+  it("takes an absent Technical Recipe as an empty one", () => {
+    expect(isSameContent({ instructions: "a", constraints: [] }, { technicalRecipe: {}, instructions: "a", constraints: [] })).toBe(true);
   });
 });

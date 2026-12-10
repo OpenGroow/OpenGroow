@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { jsonPointerTokens } from "@opengroow/agent-templates/json-pointer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,25 @@ const TYPE_NAME = /^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+$/;
 function labelFor(key: string, schema: JsonSchema | undefined): string {
   const title = schema?.title;
   return typeof title === "string" && title && !TYPE_NAME.test(title) ? title : humanizeKey(key);
+}
+
+/**
+ * The readable labels along a JSON Pointer's path, from the schema's titles (else humanized keys); an array element is
+ * `Item n`, as the rendering above shows it. `/scenes/0/duration` -> `["Scenes", "Item 1", "Duration"]`.
+ */
+export function schemaPathLabels(pointer: string, root: JsonSchema | undefined, value?: unknown): string[] {
+  let current = value;
+  let schema = resolve(root, current, root);
+  return jsonPointerTokens(pointer).map((token) => {
+    current = current !== null && typeof current === "object" ? (current as Record<string, unknown>)[token] : undefined;
+    const declared = schema?.properties?.[token];
+    if (declared === undefined && /^(0|[1-9]\d*)$/.test(token) && (schema?.items !== undefined || schema?.properties === undefined)) {
+      schema = resolve(schema?.items, current, root);
+      return `Item ${Number(token) + 1}`;
+    }
+    schema = resolve(declared, current, root);
+    return labelFor(token, schema);
+  });
 }
 
 /**
@@ -122,7 +142,7 @@ const NAME_KEYS = ["id", "name", "title"] as const;
 const KIND_KEYS = ["kind", "type"] as const;
 
 /** `text · heading` from an item's kind and name, when it has them; else its position. */
-function itemTitle(item: unknown, index: number): string {
+export function itemTitle(item: unknown, index: number): string {
   if (!isRecord(item)) return `Item ${index + 1}`;
   const pick = (keys: readonly string[]) => keys.map((key) => item[key]).find((v): v is string | number => typeof v === "string" || typeof v === "number");
   const parts = [pick(KIND_KEYS), pick(NAME_KEYS)].filter((part) => part !== undefined).map(String);

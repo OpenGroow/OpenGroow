@@ -362,6 +362,15 @@ describe("production_recipes.create from a Recipe Proposal (ADR-087)", () => {
     expect(await createdRecipes(t)).toHaveLength(1);
   });
 
+  it("refuses a Modify proposal: it is saved on the recipe it modifies, never as a new recipe", async () => {
+    const { t, owner, insertRun, args } = await withProposal();
+    const pin = await t.run((ctx) => insertStartingRecipe(ctx, INSTANCE_ID, { ...TARGET, use: "modify" }));
+    const modify = await insertRun({ recipeGeneration: { sourceIds: [], tryCount: 1, idea: "Shorter", startingRecipe: pin } });
+    await expect(owner.mutation(api.production_recipes.create, args(modify) as never)).rejects.toThrow(/modification/);
+    expect(await createdRecipes(t)).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get(modify))).not.toHaveProperty("recipeId");
+  });
+
   it("refuses a proposal Run of another Project", async () => {
     const { t, owner, insertRun, args } = await withProposal();
     const other = await insertRun({ instanceId: OTHER_INSTANCE_ID });

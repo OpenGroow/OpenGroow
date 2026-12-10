@@ -7,10 +7,9 @@ import { runResultV } from "./run_result.js";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { technicalRecipeV } from "./schema.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
-import { applyTechnicalRecipeChanges } from "@opengroow/agent-templates/recipe-changes";
+import { applyTechnicalRecipeChanges, isSameContent } from "@opengroow/agent-templates/recipe-changes";
 import { validateForTarget, type ValidationOutcome } from "./recipe_validation_node.js";
-import { sameContent } from "./recipe_validation.js";
-import { cleanContent } from "./production_recipes.js";
+import { versionContent } from "./production_recipes.js";
 
 /**
  * Validates a Recipe Generation result against the effective tool schema, then settles the Run. The Agent's changes
@@ -103,19 +102,14 @@ export const saveModification = action({
       const keyProblem = technicalRecipeKeyProblem(args.technicalRecipe);
       if (keyProblem) return { ok: false, kind: "rejected", message: keyProblem, issues: [] };
     }
-    const target = await ctx.runQuery(internal.recipe_validation.modificationTarget, { instanceId: args.instanceId, proposalRunId: args.proposalRunId });
-    const content = cleanContent({
-      ...(args.technicalRecipe === undefined ? {} : { technicalRecipe: args.technicalRecipe }),
-      instructions: args.instructions,
-      constraints: args.constraints,
-    });
+    const target = await ctx.runQuery(internal.recipe_modification.modificationTarget, { instanceId: args.instanceId, proposalRunId: args.proposalRunId });
     let fingerprint: string | undefined;
-    if (target.production && !sameContent(target.pinned, content)) {
+    if (target.production && !isSameContent(target.pinned, versionContent(args))) {
       const verdict = await validateForTarget(ctx, target, args.technicalRecipe ?? {});
       if ("ok" in verdict) return verdict;
       fingerprint = verdict.fingerprint;
     }
-    const version: number | null = await ctx.runMutation(internal.recipe_validation.insertModification, {
+    const version: number | null = await ctx.runMutation(internal.recipe_modification.insertModification, {
       ...args,
       ...(fingerprint === undefined ? {} : { fingerprint }),
     });

@@ -25,7 +25,7 @@ vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation"
 vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
   useQuery: (key: string) =>
-    key === "recipes.get" ? RECIPE : key === "recipes.listVersions" ? [LATEST] : key === "recipes.listTargets" ? [] : key === "validation.schema" ? { schemaJson: "{}", fingerprint: "sha256:example" } : key === "generation.list" ? { generations } : undefined,
+    key === "recipes.get" ? RECIPE : key === "recipes.listVersions" ? [LATEST] : key === "recipes.listTargets" ? [] : key === "validation.schema" ? { schemaJson: "{}", fingerprint: "sha256:example" } : key === "generation.list" ? { generations } : key === "generation.startingVersion" ? PINNED : undefined,
   useMutation: (key: string) => mutations[key] ?? vi.fn(),
   useAction: (key: string) => actions[key],
   useConvex: () => ({ query: vi.fn() }),
@@ -42,9 +42,12 @@ vi.mock("@convex/_generated/api", () => ({
     mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation: { generateRecipe: "generation.start" },
     recipe_generation_node: { saveModification: "generation.saveModification" },
-    recipe_generation_views: { listGenerations: "generation.list" },
+    recipe_generation_views: { listGenerations: "generation.list", startingRecipeVersion: "generation.startingVersion" },
   },
 }));
+
+// The recipe at the version pinned when the generation started: an older one than LATEST (ADR-104, #400).
+const PINNED = { name: "Reel", description: "d", technicalRecipe: { scenes: [{ layout: "split" }] }, instructions: "Be steady", constraints: ["No dialogue"] };
 
 const PROPOSAL = { name: "Short reel", description: "A shorter reel", technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", startingRecipe: { recipeId: "rec-1", use: "modify" } };
 
@@ -134,6 +137,24 @@ describe("Modify with AI in the Recipe Editor", () => {
     expect(document.body.querySelector("#recipe-technical")).toBeNull();
   });
 
+  it("shows what the loaded proposal changes against the pinned version, and follows the edits", async () => {
+    generations = [{ generationId: "run-1", runId: "run-1", state: "ready_to_review", proposal: PROPOSAL }];
+    await rerender();
+    expect(document.body.querySelector('[aria-label="What changes"]')).toBeNull();
+    await press("Load the proposal into the editor");
+    const panel = () => document.body.querySelector('[aria-label="What changes"]') as HTMLElement;
+    expect(panel().textContent).toMatch(/Be steady.*Be calm and brief/);
+    expect(panel().textContent).toMatch(/Reel.*Short reel/);
+    expect(panel().textContent).toMatch(/Constraint added.*Short/);
+    expect(panel().querySelector("details")?.textContent).toContain("/scenes");
+    await fill("#recipe-instructions", "Be steady");
+    await fill("#recipe-technical", JSON.stringify({ scenes: [{ layout: "full" }] }));
+    expect(panel().textContent).not.toContain("Be calm and brief");
+    expect(panel().querySelector("details")?.textContent).toContain("/scenes/0/layout");
+    await fill("#recipe-technical", "{ not json");
+    expect(panel().textContent).toContain("not a valid JSON object");
+  });
+
   it("shows the refusal when the recipe changed since the generation started", async () => {
     actions["generation.saveModification"]!.mockRejectedValue(new Error("The recipe changed since the generation started: start a new modification"));
     generations = [{ generationId: "run-1", runId: "run-1", state: "ready_to_review", proposal: PROPOSAL }];
@@ -167,10 +188,10 @@ describe("Modify with AI in the Recipe Editor", () => {
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Agent busy");
   });
 
-  it("tells the user to activate the Recipe Agent when the Project has none", async () => {
-    mutations["generation.start"]!.mockRejectedValue(new ConvexError({ code: "no_recipe_agent", message: "server text" }));
+  it("shows the server's text when the Project has no Recipe Agent", async () => {
+    mutations["generation.start"]!.mockRejectedValue(new ConvexError({ code: "no_recipe_agent", message: "No active Recipe Agent in this Project: activate the Recipe Agent." }));
     await fill("#recipe-ai-request", "Shorter");
     await press("Propose a change");
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toMatch(/No active Recipe Agent.*activate the Recipe Agent/);
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("No active Recipe Agent in this Project: activate the Recipe Agent.");
   });
 });

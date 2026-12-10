@@ -56,14 +56,15 @@ export function applyTechnicalRecipeChanges(technicalRecipe: TechnicalRecipe, ch
   return { ok: true, technicalRecipe: changed };
 }
 
-/** What the difference compares: a recipe's metadata (name, description) and the content of one of its versions. */
-export type ComparedRecipe = {
-  name: string;
-  description: string;
+/** The content of a recipe version: what a new version changes. */
+export type ComparedContent = {
   technicalRecipe?: TechnicalRecipe;
   instructions: string;
   constraints: readonly string[];
 };
+
+/** What the difference compares: a recipe's metadata (name, description) and the content of one of its versions. */
+export type ComparedRecipe = ComparedContent & { name: string; description: string };
 
 export type TechnicalValueChange = { pointer: string; before?: unknown; after?: unknown };
 export type TextChange = { before: string; after: string };
@@ -113,29 +114,25 @@ function technicalChanges(before: unknown, after: unknown, pointer: string, out:
   out.push({ pointer, before, after });
 }
 
-/** The fields normalised as a recipe is stored: name with collapsed spaces, trimmed texts, no blank constraint. */
-function normalised(recipe: ComparedRecipe) {
+/** The content normalised as a version is stored: trimmed instructions, no blank constraint, `{}` for no Technical Recipe. */
+function normalisedContent(content: ComparedContent) {
   return {
-    name: recipe.name.trim().replace(/\s+/g, " "),
-    description: recipe.description.trim(),
-    instructions: recipe.instructions.trim(),
-    constraints: recipe.constraints.map((line) => line.trim()).filter((line) => line !== ""),
-    technicalRecipe: recipe.technicalRecipe ?? {},
+    instructions: content.instructions.trim(),
+    constraints: content.constraints.map((line) => line.trim()).filter((line) => line !== ""),
+    technicalRecipe: content.technicalRecipe ?? {},
   };
 }
 
-/** What changed from `before` (a Starting Recipe at its pinned version) to `after` (a proposal or the review form). */
-export function recipeDifference(before: ComparedRecipe, after: ComparedRecipe): RecipeDifference {
-  const a = normalised(before);
-  const b = normalised(after);
+type ContentDifference = Pick<RecipeDifference, "technicalRecipe" | "instructions" | "constraints">;
+
+function contentDifference(before: ComparedContent, after: ComparedContent): ContentDifference {
+  const a = normalisedContent(before);
+  const b = normalisedContent(after);
   const technicalRecipe: TechnicalValueChange[] = [];
   technicalChanges(a.technicalRecipe, b.technicalRecipe, "", technicalRecipe);
-  const text = (field: "name" | "description" | "instructions") => (a[field] === b[field] ? {} : { [field]: { before: a[field], after: b[field] } });
   return {
     technicalRecipe,
-    ...text("name"),
-    ...text("description"),
-    ...text("instructions"),
+    ...(a.instructions === b.instructions ? {} : { instructions: { before: a.instructions, after: b.instructions } }),
     constraints: {
       added: b.constraints.filter((line) => !a.constraints.includes(line)),
       removed: a.constraints.filter((line) => !b.constraints.includes(line)),
@@ -143,15 +140,28 @@ export function recipeDifference(before: ComparedRecipe, after: ComparedRecipe):
   };
 }
 
+/** What changed from `before` (a Starting Recipe at its pinned version) to `after` (a proposal or the review form). */
+export function recipeDifference(before: ComparedRecipe, after: ComparedRecipe): RecipeDifference {
+  // The name is normalised as a recipe stores it: trimmed, spaces collapsed.
+  const name = (recipe: ComparedRecipe) => recipe.name.trim().replace(/\s+/g, " ");
+  const text = (field: "name" | "description", a: string, b: string) => (a === b ? {} : { [field]: { before: a, after: b } });
+  return {
+    ...text("name", name(before), name(after)),
+    ...text("description", before.description.trim(), after.description.trim()),
+    ...contentDifference(before, after),
+  };
+}
+
+const sameContentIn = (difference: ContentDifference) =>
+  difference.technicalRecipe.length === 0 && !difference.instructions && difference.constraints.added.length === 0 && difference.constraints.removed.length === 0;
+
+/** Whether two version contents are the same: no technical value, instructions or constraint changed. */
+export function isSameContent(before: ComparedContent, after: ComparedContent): boolean {
+  return sameContentIn(contentDifference(before, after));
+}
+
 /** Whether nothing changed: no technical value, no editorial field, no constraint. */
 export function isSameRecipe(before: ComparedRecipe, after: ComparedRecipe): boolean {
   const difference = recipeDifference(before, after);
-  return (
-    difference.technicalRecipe.length === 0 &&
-    !difference.name &&
-    !difference.description &&
-    !difference.instructions &&
-    difference.constraints.added.length === 0 &&
-    difference.constraints.removed.length === 0
-  );
+  return sameContentIn(difference) && !difference.name && !difference.description;
 }

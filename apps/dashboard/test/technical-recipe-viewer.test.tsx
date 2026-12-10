@@ -83,4 +83,16 @@ describe("TechnicalRecipeViewer", () => {
     }
     expect(container.querySelector("[data-swatch]")).not.toBeNull();
   });
+
+  it("lists the generated values with where they sit and their prompt", async () => {
+    await render(<TechnicalRecipeViewer technicalRecipe={videoRecipe} />);
+    expect(container.querySelector('[aria-label="Generated values"]')).toBeNull();
+    await act(async () => button("2 generated values")!.click());
+    const items = Array.from(container.querySelectorAll('[aria-label="Generated values"] li'));
+    expect(items.map((li) => li.querySelector("[data-location]")?.textContent)).toEqual([
+      "Scenes › Item 1 › Elements › image › Source › Prompt",
+      "Scenes › Item 1 › Elements › text › Content",
+    ]);
+    expect(items.map((li) => li.querySelector("[data-prompt]")?.textContent)).toEqual(["Describe the image to generate.", "The hook shown over the image."]);
+  });
 });
