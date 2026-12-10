@@ -150,16 +150,16 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
                 <Copy className="size-4" />
                 Duplicate
               </Button>
-              {recipe.latest ? (
-                // ADR-104: a Bundled or a Custom Recipe is adapted into a new, independent Custom Recipe.
-                <GenerateRecipeButton instanceId={instanceId} label="Adapt with AI" variant="outline" startingRecipe={{ id: recipe._id, name: recipe.name }} />
-              ) : null}
               {bundled ? null : (
                 <Button type="button" variant="outline" onClick={() => setRenaming(true)}>
                   <Type className="size-4" />
                   Rename
                 </Button>
               )}
+              {recipe.latest ? (
+                // ADR-104: a Bundled or a Custom Recipe is adapted into a new, independent Custom Recipe.
+                <GenerateRecipeButton instanceId={instanceId} label="Adapt with AI" variant="outline" startingRecipe={{ id: recipe._id, name: recipe.name }} />
+              ) : null}
               {recipe.latest && !bundled ? (
                 <Button type="button" variant="outline" onClick={() => setEditing(true)}>
                   <Pencil className="size-4" />
