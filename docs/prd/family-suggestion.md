@@ -32,7 +32,7 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 16. As a Project owner, I want what became invalid since the Run (a Source I classified or excluded meanwhile, a family I deleted or merged) to be skipped and counted rather than block Apply, so that the rest still goes through.
 17. As a Project owner, I want a name I type that collides with an existing family or with another new family I keep to be refused on that field, so that I never create a duplicate by hand either.
 18. As a Project owner, I want to close an empty or useless proposal with "Mark as reviewed", so that its Sources move behind the others.
-19. As a Project owner, I want a proposal to be applied at most once, and a new suggestion to replace the one I did not apply only once it succeeds, so that there is only ever one proposal waiting and a failed suggestion never loses the previous one.
+19. As a Project owner, I want a proposal to be applied at most once, and a new suggestion to replace the one I did not apply only once it succeeds with a real proposal, so that there is only ever one proposal waiting and neither a failed suggestion nor a "no suggestion" result loses the previous one. A newer "no suggestion" result is shown beside the waiting proposal, and I can mark it as reviewed on its own without touching that proposal.
 20. As a Project owner, I want the Unclassified Sources page to show that a proposal is waiting, with a link to it, so that I do not lose it.
 
 ## Implementation Decisions
@@ -40,7 +40,8 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 **Run (ADR-103)**
 - The `runs` union gains a Standalone form with a required `familySuggestion` pin (`sourceIds`, `tryCount`, `generationId`, `feedback`), a `classificationProposal` and a `reviewedAt`. The Recipe Generation form is untouched, so no migration is needed.
 - `standaloneInFlight` and `runningGenerationRun` recognise both pins. `runInFlight` is reused as is. The settle and fail hooks, the workspace paths and the `runParent` readers dispatch on the pin.
-- An index finds the Instance's latest completed Family Suggestion. Its proposal is the waiting one unless it has `reviewedAt`. A suggestion that runs or fails leaves the previous proposal waiting.
+- An existing index finds the Instance's completed Family Suggestions, newest first. The **waiting proposal** is the latest one whose result is a real proposal, unless it has `reviewedAt`. A suggestion that runs or fails, or that completes with "no suggestion", leaves it waiting. The read is bounded: per try number, at most 25 completed Runs are read to find that proposal past newer "no suggestion" results.
+- The **pending no-suggestion** is the latest completed Family Suggestion when its result is "no suggestion" and it has no `reviewedAt`. It is newer than the waiting proposal, if any, and is reviewed on its own. No new field and no migration.
 
 **Start**
 - A new mutation, `suggestFamilies(instanceId, sourceIds?)`, resolves the batch, picks the Agent with the Recipe Generation's `eligibleAgent` (the Template declares all the Recipe Generation tools, so the Strategy Agent; exposing the two Source tools alone is not enough), applies the ADR-087 checks, and inserts the Run, all in one transaction.
@@ -65,7 +66,8 @@ Principles: the Agent proposes and the user decides. Families stay independent o
   - the kept assignments `{ sourceId, familyId }`;
   - the kept new families `{ name, description, sourceIds }`;
   - the new families redirected to an existing family, as assignments.
-- It refuses unless the Run holds the waiting proposal and has no `reviewedAt`.
+- It refuses unless the Run has no `reviewedAt` and is the waiting proposal or the pending no-suggestion.
+- On the pending no-suggestion it accepts only an empty review ("Mark as reviewed"). That stamps `lastClassificationReviewedAt` on that Run's batch and `reviewedAt` on that Run only; an older waiting proposal stays waiting, unstamped and applicable.
 - It refuses a malformed review as a whole: a Source cited more than once across kept assignments and kept new families, or a Source or family that is not of the proposal or the Instance.
 - It skips and counts Sources that are no longer of the batch, of the Instance, `ready`, non-excluded and unclassified, and families no longer active.
 - It refuses, naming the field, a kept new family whose slug as edited matches a family of the Instance (archived ones included) or another kept new family.
@@ -73,8 +75,9 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 - "Mark as reviewed" calls it with an empty review.
 
 **Dashboard**
-- Unclassified Sources page: a **Suggest families** button that uses the current selection if there is one. Before the start it shows the counts and the refusals ("Agent busy", "too many", "nothing eligible"). It shows a banner when a proposal is waiting or a suggestion is running.
-- `/projects/[projectId]/library/suggestion`: the proposal grouped by family (existing families first, then new ones), with thumbnails, a checkbox and a family selector per Source, editable name and description, Refuse and "Merge into existing" per new family, and Apply or Mark as reviewed. After Apply it shows what was created, classified and skipped.
+- Unclassified Sources page: a **Suggest families** button that uses the current selection if there is one. Before the start it shows the counts and the refusals ("Agent busy", "too many", "nothing eligible"). It shows a banner when a proposal is waiting or a suggestion is running, and a line when a newer "no suggestion" result is pending beside the waiting proposal.
+- `/projects/[projectId]/library/suggestion`: the proposal grouped by family (existing families first, then new ones), with thumbnails, a checkbox and a family selector per Source, editable name and description, Refuse and "Merge into existing" per new family, and Apply or Mark as reviewed. After Apply it shows what was created, classified and skipped. When a newer "no suggestion" result is pending beside the waiting proposal, a short notice above it shows its rationale and its own "Mark as reviewed". When only a "no suggestion" result is pending, the page shows it alone, with "Mark as reviewed".
+- The status query returns `waiting` (the waiting proposal, else the pending no-suggestion) and `pendingNoSuggestion` (a pending no-suggestion beside a waiting proposal). The review page's proposal query carries the same `pendingNoSuggestion`, with its rationale.
 
 ## Testing Decisions
 
@@ -84,9 +87,9 @@ Principles: the Agent proposes and the user decides. Families stay independent o
   - the lock, both ways, with a Recipe Generation, a Strategic Review and a Content Planning (a due Job is postponed, a Run Now stays queued);
   - agent eligibility: an Agent exposing only the two Source tools is not chosen;
   - each validation rule and the retry;
-  - apply: skipped and counted items (classified, excluded, no longer ready, family archived), a duplicate Source in the review, collisions against active families and between kept new families, the double-apply refusal, the replaced-proposal refusal, a failed newer suggestion leaving the previous proposal applicable, and the stamps on the batch only;
+  - apply: skipped and counted items (classified, excluded, no longer ready, family archived), a duplicate Source in the review, collisions against active families and between kept new families, the double-apply refusal, the replaced-proposal refusal, a failed newer suggestion or a newer "no suggestion" leaving the previous proposal applicable, marking that "no suggestion" reviewed on its own batch only, a non-empty review of a "no suggestion" refused, and the stamps on the batch only;
   - the tools serve the pinned Sources of a Family Suggestion and refuse outside it.
-- Dashboard: review interactions (uncheck, move, edit, redirect, refuse), the payload Apply sends, the waiting-proposal banner.
+- Dashboard: review interactions (uncheck, move, edit, redirect, refuse), the payload Apply sends, the waiting-proposal banner, the pending no-suggestion notice and its own "Mark as reviewed".
 
 ## Out of Scope
 

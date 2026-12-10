@@ -22,13 +22,14 @@ The user wants to ask an Agent to classify a batch on demand, then review the re
   - it proposes a new family whose slug matches a family of the Instance (archived ones included, as in the Library's manual creation) or another new family of the same proposal.
   "No suggestion" is a valid result.
 - **Only the user applies it, once, in one mutation.** `applyClassification` receives the user's review: the kept assignments, and the kept new families with their edited name and description or their redirection to an existing family. It rechecks everything inside the transaction:
-  - the Run holds the waiting proposal and has no `reviewedAt`;
+  - the Run holds the waiting proposal, or the pending "no suggestion" (below), and has no `reviewedAt`;
   - the review is well formed: a Source appears at most once across the kept assignments and the kept new families, and every Source and family it cites belongs to the proposal or to the Instance; a malformed review is refused as a whole;
   - each Source is still of the batch, of the Instance, `ready`, not excluded and unclassified;
   - each target family is still active;
   - no kept new family's slug, as edited by the user, matches a family of the Instance (archived ones included) or another kept new family.
-  What became invalid since the Run is skipped and counted, never refused. A slug collision is refused, naming the field. The mutation creates the new families that keep at least one Source and assigns the checked Sources. It stamps `lastClassificationReviewedAt` on every Source of the batch and `reviewedAt` on the Run. "Mark as reviewed" is the same mutation with nothing kept.
+  What became invalid since the Run is skipped and counted, never refused. A slug collision is refused, naming the field. The mutation creates the new families that keep at least one Source and assigns the checked Sources. It stamps `lastClassificationReviewedAt` on every Source of the batch and `reviewedAt` on the Run. "Mark as reviewed" is the same mutation with nothing kept. A "no suggestion" Run accepts only that empty review.
 - **One proposal waiting per Instance, without a status.** The waiting proposal is the one of the latest Family Suggestion that completed with a proposal, if it has no `reviewedAt`. A newer suggestion replaces it only when it completes: while it runs, or if it ends failed, the previous proposal stays waiting and applicable. A replaced proposal can no longer be applied, and its Sources do not count as reviewed.
+- **A newer "no suggestion" does not replace the waiting proposal.** Only a newer real proposal does. Throwing away a useful proposal because a later batch had nothing to say would lose the user's work for no gain. The latest completed suggestion, when it is a "no suggestion" without `reviewedAt`, is the **pending no-suggestion**: the dashboard shows it beside the waiting proposal, and the user marks it as reviewed on its own. That stamps its own batch and its own Run only; the older proposal stays waiting and applicable. No status field is added: both are read from the completed Runs through the existing index, at most 25 Runs per try number.
 
 ## Considered options
 
