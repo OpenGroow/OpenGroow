@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import { internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -7,6 +7,7 @@ import { ownerIdFor } from "./instance_ownership.js";
 import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
 import { isActiveFamily, requireOwnedFamily } from "./creative_families.js";
 import { getTemplateRegistry } from "./template_registry.js";
+import { RECIPE_TEMPLATE_ID } from "./recipe_agent.js";
 import { requireValidTarget } from "./production_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { productionOf } from "./recipe_validation_reads.js";
@@ -24,12 +25,11 @@ import {
   runInFlight,
 } from "./recipe_generation_shared.js";
 
-// Recipe Generation (ADR-087): a Standalone Run of the Strategy Agent that returns at most one Recipe Proposal.
+// Recipe Generation (ADR-087, ADR-104): a Standalone Run of the Recipe Agent that returns at most one Recipe Proposal.
 // This module owns the start (with its guards and the per-Agent exclusion), the validation of the result and the
 // retry of a refused one. Nothing here creates a Recipe: that is `productionRecipes.create` with a `proposalRunId`.
 
 const SOURCE_SCAN_LIMIT = 500;
-const AGENT_SCAN_LIMIT = 50;
 
 /** A family's readable Sources, most recent first (bounded scan). */
 async function readableFamilySources(ctx: MutationCtx, instanceId: string, ownerId: string, familyId: Id<"creativeFamilies">): Promise<Doc<"sources">[]> {
@@ -71,27 +71,40 @@ async function resolveSources(ctx: MutationCtx, instanceId: string, ownerId: str
   return [...explicit, ...room.map(([id]) => id)];
 }
 
+/** A refusal of `generateRecipe` the dashboard tells apart by its code; `message` is the text to show. */
+export type RecipeGenerationRefusal =
+  | { code: "no_recipe_agent"; message: string }
+  | { code: "recipe_agent_outdated"; message: string }
+  | { code: "agent_busy"; message: string };
+
+const refuse = (refusal: RecipeGenerationRefusal) => new ConvexError(refusal);
+
 /**
- * The first active Agent of the Project whose Internal MCP declaration lists every tool a generation needs: the
- * Strategy Agent. A Family Suggestion runs on the Source Agent instead (ADR-103).
+ * The Project's active Recipe Agent, selected by its Template id (ADR-104): another Agent declaring the same tools is
+ * never selected. Refused when there is none, or when its Template release lacks a generation tool.
  */
-export async function eligibleAgent(ctx: MutationCtx, instanceId: string): Promise<Doc<"projectAgents"> | null> {
-  const agents = await ctx.db
+async function recipeAgent(ctx: MutationCtx, instanceId: string): Promise<Doc<"projectAgents">> {
+  const agent = await ctx.db
     .query("projectAgents")
-    .withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "active"))
-    .take(AGENT_SCAN_LIMIT);
-  const registry = getTemplateRegistry(ctx);
-  for (const agent of agents) {
-    if (agent.workspaceKey === undefined) continue;
-    const template = await registry.resolve(instanceId, agent.templateId);
-    const declared = new Set((template?.manifest.mcpServers ?? []).flatMap((server) => server.internal?.tools ?? []));
-    if (RECIPE_GENERATION_TOOLS.every((tool) => declared.has(tool))) return agent;
+    .withIndex("by_instance_template", (q) => q.eq("instanceId", instanceId).eq("templateId", RECIPE_TEMPLATE_ID))
+    .unique();
+  if (!agent || agent.status !== "active" || agent.workspaceKey === undefined) {
+    throw refuse({ code: "no_recipe_agent", message: "No active Recipe Agent in this Project: a Recipe Generation runs on it. Activate the Recipe Agent." });
   }
-  return null;
+  const template = await getTemplateRegistry(ctx).resolve(instanceId, agent.templateId);
+  const declared = new Set((template?.manifest.mcpServers ?? []).flatMap((server) => server.internal?.tools ?? []));
+  const missing = RECIPE_GENERATION_TOOLS.filter((tool) => !declared.has(tool));
+  if (missing.length > 0) {
+    throw refuse({
+      code: "recipe_agent_outdated",
+      message: `The Recipe Agent's Template does not declare ${missing.join(", ")}: update the Recipe Agent to its latest release.`,
+    });
+  }
+  return agent;
 }
 
 /**
- * Asks the Strategy Agent for a Recipe Proposal from a free idea and/or Sources (a Creative Family is only a shortcut
+ * Asks the Recipe Agent for a Recipe Proposal from a free idea and/or Sources (a Creative Family is only a shortcut
  * that selects several). Returns the Run, shown as the generation.
  */
 export const generateRecipe = mutation({
@@ -119,10 +132,9 @@ export const generateRecipe = mutation({
       if (!idea) throw new Error("Describe the change you want to make to this recipe.");
       if (!(await latestVersion(ctx, base._id))) throw new Error("This Production Recipe has no version to change");
     } else if (!idea && sourceIds.length === 0) throw new Error("A Recipe Generation needs a free idea or at least one Source that is ready.");
-    const agent = await eligibleAgent(ctx, args.instanceId);
-    if (!agent) throw new Error("No active Agent of this Project declares the tools a Recipe Generation needs.");
+    const agent = await recipeAgent(ctx, args.instanceId);
     await assertNewRunAllowed(ctx, args.instanceId, agent.templateId);
-    if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw new Error("Agent busy: it is working on another Run, try again when it is done.");
+    if (await runInFlight(ctx, args.instanceId, agent.templateId)) throw refuse({ code: "agent_busy", message: "Agent busy: it is working on another Run, try again when it is done." });
     const now = Date.now();
     const input = { idea, sourceIds, instructions, ...(args.baseRecipeId ? { baseRecipeId: args.baseRecipeId } : {}) };
     const runId = await ctx.db.insert("runs", {

@@ -4,6 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConvexError } from "convex/values";
 import { ProductionRecipeContent } from "../src/components/production-recipe-page";
 
 globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
@@ -137,5 +138,12 @@ describe("Modify with AI in the Recipe Editor", () => {
     await fill("#recipe-ai-request", "Shorter");
     await press("Propose a change");
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Agent busy");
+  });
+
+  it("tells the user to activate the Recipe Agent when the Project has none", async () => {
+    mutations["generation.start"]!.mockRejectedValue(new ConvexError({ code: "no_recipe_agent", message: "server text" }));
+    await fill("#recipe-ai-request", "Shorter");
+    await press("Propose a change");
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toMatch(/No active Recipe Agent.*activate the Recipe Agent/);
   });
 });

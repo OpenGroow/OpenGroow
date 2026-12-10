@@ -68,7 +68,7 @@ export function RecipesContent({ instanceId }: { instanceId: string }) {
           <div className="grid min-w-0 gap-4">
             <div className="grid gap-2">
               <h2 className="m-0 text-2xl font-semibold text-foreground">Build a new Recipe</h2>
-              <p className="m-0 text-base text-muted-foreground">Create one manually or let the Strategy Agent generate a proposal from an idea and your inspiration.</p>
+              <p className="m-0 text-base text-muted-foreground">Create one manually or let the Recipe Agent generate a proposal from an idea and your inspiration.</p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Button type="button" variant="outline" onClick={() => setCreating(true)}>

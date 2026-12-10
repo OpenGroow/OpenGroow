@@ -8,7 +8,7 @@ import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { generationRefusalMessage } from "@/src/components/recipe-generation";
 
 // "Modify with AI" in the Recipe Editor (ADR-092, #244): the owner describes a change, Recipe Generation returns a
 // complete proposal built from the existing recipe, and the editor's fields can be filled with it for review. Nothing is
@@ -48,7 +48,7 @@ export function RecipeAiModification({ instanceId, recipeId, onApply }: { instan
       setApplied(null);
       setRequest("");
     } catch (e: unknown) {
-      setError(extractConvexErrorMessage(e, "Failed to start the AI modification"));
+      setError(generationRefusalMessage(e, "Failed to start the AI modification"));
     } finally {
       setSubmitting(false);
     }

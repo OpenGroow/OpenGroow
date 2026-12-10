@@ -4,7 +4,8 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
+import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
 
 // ADR-087 (ticket #194): the generations of a Project, as the Recipes workspace shows them (states derived from the Runs).
 
@@ -56,7 +57,7 @@ let familyId: Id<"creativeFamilies">;
 const owner = () => t.withIdentity(OWNER);
 
 async function setup(tools?: string[]) {
-  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [strategist(tools)]);
+  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [strategist(tools), recipeAgentTemplate()]);
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
     for (const [id, user] of [[INSTANCE, OWNER.subject], [OTHER_INSTANCE, STRANGER.subject]] as const) {
@@ -67,6 +68,7 @@ async function setup(tools?: string[]) {
     }
   });
   await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", workspaceKey: "ws", openclawAgentName: "strategist" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws-recipe", openclawAgentName: "recipe" });
   familyId = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" }));
 }
 

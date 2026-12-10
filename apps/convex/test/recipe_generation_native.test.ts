@@ -4,7 +4,8 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
+import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
 import { buildRecipeGenerationRunFile } from "../recipe_generation_run_file";
 
 const modules = {
@@ -28,16 +29,14 @@ const modules = {
 };
 
 const INSTANCE = "instance-rg2";
-const STRATEGIST = "@example/strategist";
 const VIDEO = "@example/video";
 const TYPE = "create_letter_video";
 const OWNER = { name: "Owner", email: "o@example.com", tokenIdentifier: "test|owner-rg2", subject: "owner-rg2" };
 const SUCCESS = { status: "success" as const, summary: "Recipe Generation result received" };
-const TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
 const GOOD = { scenes: [{ layout: "full" }] };
 
 const templates = () => [
-  fixtureTemplate(STRATEGIST, { mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools: TOOLS } }] } as never),
+  recipeAgentTemplate(),
   fixtureTemplate(VIDEO, {
     schemaVersion: 4,
     mcpServers: [{ name: "video-mcp", transport: "streamable-http", url: "https://example.com/mcp" }],
@@ -71,7 +70,7 @@ beforeEach(async () => {
       name: "produce_video", inputSchemaJson: JSON.stringify({ type: "object", properties: { scenes: { type: "array" } }, required: ["scenes"] }),
     }] }],
   });
-  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: STRATEGIST, status: "active", workspaceKey: "ws", openclawAgentName: "strategist" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws", openclawAgentName: "recipe" });
 });
 afterEach(() => {
   vi.useRealTimers();

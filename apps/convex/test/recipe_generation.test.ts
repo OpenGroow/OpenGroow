@@ -4,7 +4,8 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
+import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
 
 // ADR-087 (ticket #192): generateRecipe, the per-Agent exclusion and the validated result of a Recipe Generation.
 
@@ -25,6 +26,7 @@ const modules = {
 const INSTANCE = "instance-rg";
 const OTHER_INSTANCE = "instance-rg-other";
 const TEMPLATE = "strategy-capable";
+const RECIPE = RECIPE_TEMPLATE_ID;
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-rg", subject: "owner-rg" };
 const STRANGER = { name: "Other", email: "other@example.com", tokenIdentifier: "test|stranger-rg", subject: "stranger-rg" };
@@ -32,7 +34,10 @@ const SUCCESS = { status: "success" as const, summary: "Recipe Generation result
 
 const NEEDED_TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
 
-/** The Strategy Agent fixture, declaring every tool a generation needs, plus one Mission type that accepts a recipe. */
+/**
+ * The Strategy Agent fixture: its Jobs, one Mission type that accepts a recipe (the proposals' target), and every tool
+ * a generation needs, so that it is never selected for declaring them (ADR-104).
+ */
 function strategist(tools: string[] = NEEDED_TOOLS) {
   const base = loadFixtureTemplate(TEMPLATE);
   return {
@@ -55,8 +60,8 @@ let familyId: Id<"creativeFamilies">;
 
 const owner = () => t.withIdentity(OWNER);
 
-async function setup(tools?: string[]) {
-  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [strategist(tools)]);
+async function setup(recipeTools?: string[]) {
+  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [strategist(), recipeAgentTemplate(recipeTools)]);
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
     for (const [id, user] of [[INSTANCE, OWNER.subject], [OTHER_INSTANCE, STRANGER.subject]] as const) {
@@ -66,7 +71,8 @@ async function setup(tools?: string[]) {
       });
     }
   });
-  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", workspaceKey: "ws", openclawAgentName: "strategist" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", workspaceKey: "ws-strategist", openclawAgentName: "strategist" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE, status: "active", workspaceKey: "ws", openclawAgentName: "recipe" });
   familyId = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" }));
 }
 
@@ -118,11 +124,11 @@ const proposal = (sourceIds: string[], overrides: Record<string, unknown> = {}) 
 });
 
 describe("generateRecipe", () => {
-  it("creates a pending Standalone Run pinned on its input, on the first eligible Agent", async () => {
+  it("creates a pending Standalone Run of the Recipe Agent, pinned on its input", async () => {
     const sourceId = await addSource();
     const { runId } = await generate({ idea: "  a calm reaction  ", sources: [sourceId], instructions: "  avoid faces  " });
     expect(await getRun(runId)).toMatchObject({
-      status: "pending", instanceId: INSTANCE, templateId: TEMPLATE, agentName: "strategist",
+      status: "pending", instanceId: INSTANCE, templateId: RECIPE, agentName: "recipe",
       recipeGeneration: { idea: "a calm reaction", sourceIds: [sourceId], instructions: "avoid faces", tryCount: 1 },
     });
     expect((await getRun(runId))!).not.toHaveProperty("recipeGeneration.familyId");
@@ -203,32 +209,29 @@ describe("generateRecipe", () => {
     expect(await runs()).toEqual([]);
   });
 
-  it("refuses when no active Agent declares all the needed tools", async () => {
-    restoreRegistry();
-    restoreRegistry = installTemplateRegistry([INSTANCE], [strategist(NEEDED_TOOLS.slice(1))]);
-    await expect(generate({ idea: "An idea" })).rejects.toThrow(/declares the tools/);
-    expect(await runs()).toEqual([]);
-  });
-
-  it("refuses when the Agent is inactive", async () => {
-    await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "inactive", workspaceKey: "ws", openclawAgentName: "strategist" });
-    await expect(generate({ idea: "An idea" })).rejects.toThrow(/declares the tools/);
-  });
-
   it("refuses instructions over 2000 characters and accepts exactly 2000", async () => {
     await expect(generate({ idea: "An idea", instructions: "x".repeat(2001) })).rejects.toThrow(/2000/);
     expect(await runs()).toEqual([]);
     await expect(generate({ idea: "An idea", instructions: "x".repeat(2000) })).resolves.toBeDefined();
   });
 
-  it.each(["pending", "dispatching", "running", "awaiting_job"] as const)("refuses with Agent busy while a Run is %s", async (status) => {
-    await addSource();
-    await t.run(async (ctx) => {
-      const missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: "make_post", payload: {}, status: "doing", createdAt: NOW, updatedAt: NOW });
-      await ctx.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "strategist", sessionKey: "s", status, createdAt: NOW, updatedAt: NOW, missionId });
+  const runOf = (templateId: string, status: "pending" | "dispatching" | "running" | "awaiting_job") =>
+    t.run(async (ctx) => {
+      const missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId, type: "make_post", payload: {}, status: "doing", createdAt: NOW, updatedAt: NOW });
+      await ctx.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId, agentName: templateId, sessionKey: "s", status, createdAt: NOW, updatedAt: NOW, missionId });
     });
-    await expect(generate({ idea: "An idea" })).rejects.toThrow(/Agent busy/);
+
+  it.each(["pending", "dispatching", "running", "awaiting_job"] as const)("refuses with Agent busy while a Run of the Recipe Agent is %s", async (status) => {
+    await addSource();
+    await runOf(RECIPE, status);
+    await expect(generate({ idea: "An idea" })).rejects.toMatchObject({ data: { code: "agent_busy", message: expect.stringMatching(/Agent busy/) } });
     expect(await runs()).toHaveLength(1);
+  });
+
+  it("starts while the Strategy Agent is running", async () => {
+    await runOf(TEMPLATE, "running");
+    const { runId } = await generate({ idea: "An idea" });
+    expect(await getRun(runId)).toMatchObject({ templateId: RECIPE, status: "pending" });
   });
 
   it("starts only one of two clashing starts", async () => {
@@ -241,6 +244,32 @@ describe("generateRecipe", () => {
     const { runId } = await started();
     await complete(runId, { kind: "no_opportunity", reason: "already_covered" });
     await expect(generate({ idea: "An idea" })).resolves.toBeDefined();
+  });
+});
+
+describe("generateRecipe: the Agent", () => {
+  it("never selects an active Strategy Agent declaring the same tools when the Project has no Recipe Agent", async () => {
+    await t.run(async (ctx) => {
+      const agent = (await ctx.db.query("projectAgents").collect()).find((a) => a.templateId === RECIPE);
+      await ctx.db.delete(agent!._id);
+    });
+    await expect(generate({ idea: "An idea" })).rejects.toMatchObject({ data: { code: "no_recipe_agent", message: expect.stringMatching(/No active Recipe Agent/) } });
+    expect(await runs()).toEqual([]);
+  });
+
+  it("refuses a Recipe Agent that is not active", async () => {
+    await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE, status: "inactive", workspaceKey: "ws", openclawAgentName: "recipe" });
+    await expect(generate({ idea: "An idea" })).rejects.toMatchObject({ data: { code: "no_recipe_agent" } });
+    expect(await runs()).toEqual([]);
+  });
+
+  it("refuses clearly a Recipe Agent whose Template release lacks a generation tool, naming it", async () => {
+    restoreRegistry();
+    restoreRegistry = installTemplateRegistry([INSTANCE], [strategist(), recipeAgentTemplate(NEEDED_TOOLS.filter((tool) => tool !== "get_production_recipe"))]);
+    await expect(generate({ idea: "An idea" })).rejects.toMatchObject({
+      data: { code: "recipe_agent_outdated", message: expect.stringMatching(/Recipe Agent.*get_production_recipe.*update/) },
+    });
+    expect(await runs()).toEqual([]);
   });
 });
 
@@ -444,7 +473,7 @@ describe("workspace files", () => {
   });
 });
 
-describe("the Agent's Jobs while a generation is in flight", () => {
+describe("the Strategy Agent's Jobs while a generation is in flight", () => {
   const job = async (type: string) => (await t.run((ctx) => ctx.db.query("jobs").collect())).find((j) => j.type === type)!;
   const reload = (id: Id<"jobs">) => t.run((ctx) => ctx.db.get(id));
   const dueNow = async (type: string) => {
@@ -454,35 +483,25 @@ describe("the Agent's Jobs while a generation is in flight", () => {
   };
   const tick = (type: string) => t.mutation(type === "strategic_review" ? internal.strategic_review_jobs.tick : internal.content_planning_jobs.tick, {});
 
-  it.each(["strategic_review", "content_planning"])("%s: postpones without writing, keeps the Job due and a Run Now queued, then starts once the generation ends", async (type) => {
+  it.each(["strategic_review", "content_planning"])("%s: a Run Now is not postponed by the Recipe Agent's generation", async (type) => {
     const jobId = await dueNow(type);
     await owner().mutation(api.jobs.runNow, { jobId });
-    const { runId } = await started();
-    const before = await reload(jobId);
-    const runsBefore = (await runs()).length;
+    await started();
 
     await tick(type);
-    expect(await reload(jobId)).toEqual(before);
-    expect((await reload(jobId))!.runNowAt).toBeDefined();
-    expect(await runs()).toHaveLength(runsBefore);
-
-    await complete(runId, { kind: "no_opportunity", reason: "low_relevance" });
-    await tick(type);
-    const after = await reload(jobId);
-    expect(after!.runNowAt).toBeUndefined();
+    expect((await reload(jobId))!.runNowAt).toBeUndefined();
     expect((await runs()).filter((r) => r.status === "pending" && "jobId" in r)).toHaveLength(type === "content_planning" ? 0 : 1);
   });
 
-  it("a generation retry keeps the Jobs postponed between two tries", async () => {
-    const jobId = await dueNow("strategic_review");
+  it("a due Strategic Review starts between two tries of a generation", async () => {
+    await dueNow("strategic_review");
     const { runId } = await started();
     await fail(runId, "unreadable", true);
-    const before = await reload(jobId);
     await tick("strategic_review");
-    expect(await reload(jobId)).toEqual(before);
+    expect((await runs()).filter((r) => r.status === "pending" && "jobId" in r)).toHaveLength(1);
   });
 
-  it("a Job's own Run in flight blocks a generation, and a generation start is not blocked by a Job that is merely due", async () => {
+  it("a generation start is not blocked by a Job that is merely due", async () => {
     await dueNow("strategic_review");
     await expect(generate({ idea: "An idea" })).resolves.toBeDefined();
   });

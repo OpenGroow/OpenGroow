@@ -4,7 +4,8 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
+import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
+import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
 import { SOURCE_TEMPLATE_ID } from "../source_agent";
 import { latestCompletedSuggestion } from "../family_suggestion";
 
@@ -58,7 +59,7 @@ let familyId: Id<"creativeFamilies">;
 
 const owner = () => t.withIdentity(OWNER);
 
-async function setup(templates = [sourceAgent(), agentTemplate(TEMPLATE, NEEDED_TOOLS)]) {
+async function setup(templates = [sourceAgent(), agentTemplate(TEMPLATE, NEEDED_TOOLS), recipeAgentTemplate()]) {
   restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], templates);
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
@@ -256,7 +257,7 @@ describe("the per-Agent lock", () => {
     expect(await runs()).toHaveLength(1);
   });
 
-  it("starts a Family Suggestion while the Strategy Agent runs a Recipe Generation", async () => {
+  it("starts a Family Suggestion while the Recipe Agent runs a Recipe Generation", async () => {
     await addSource();
     await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" });
     const { runId } = await suggest();
@@ -267,7 +268,7 @@ describe("the per-Agent lock", () => {
     await addSource();
     await suggest();
     const { runId } = await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: INSTANCE, idea: "An idea" });
-    expect(await getRun(runId)).toMatchObject({ templateId: TEMPLATE, status: "pending" });
+    expect(await getRun(runId)).toMatchObject({ templateId: RECIPE_TEMPLATE_ID, status: "pending" });
   });
 
   it("starts only one of two clashing starts", async () => {

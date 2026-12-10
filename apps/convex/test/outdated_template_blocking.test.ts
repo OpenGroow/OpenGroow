@@ -8,7 +8,8 @@ import { failStrategicReviewRun } from "../strategic_review_jobs";
 import { failContentPlanningRun } from "../content_planning_runs";
 import { failRecipeGenerationRun } from "../recipe_generation";
 import { settleSourceJobRun } from "../source_jobs";
-import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
+import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
 
 // ADR-091 (ticket #210): a Template version below profile schemaVersion 3 is outdated. Nothing new starts from it,
 // everything already produced stays readable, and a Schedule or Job skips its occurrences until the Template is updated.
@@ -248,22 +249,20 @@ describe("Jobs and Recipe Generation", () => {
     });
   });
 
-  it("refuses a Recipe Generation on an outdated Strategy Agent and inserts no Run", async () => {
-    const base = loadFixtureTemplate("strategy-capable");
-    const tools = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
-    const strategist = (schemaVersion: 1 | 2 | 3) => ({
-      ...base,
-      manifest: { ...base.manifest, schemaVersion, mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } }] },
-    }) as unknown as typeof base;
-    await t.mutation(internal.project_agents.upsert, { instanceId: PROJECT, templateId: base.manifest.id, status: "active", workspaceKey: "ws-s", openclawAgentName: "strategist" });
+  it("refuses a Recipe Generation on an outdated Recipe Agent and inserts no Run", async () => {
+    const recipeAgent = (schemaVersion: 1 | 2 | 3) => {
+      const template = recipeAgentTemplate();
+      return { ...template, manifest: { ...template.manifest, schemaVersion } };
+    };
+    await t.mutation(internal.project_agents.upsert, { instanceId: PROJECT, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws-r", openclawAgentName: "recipe" });
 
     restoreRegistry?.();
-    restoreRegistry = installTemplateRegistry([PROJECT], [strategist(1)]);
+    restoreRegistry = installTemplateRegistry([PROJECT], [recipeAgent(1)]);
     await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: PROJECT, idea: "A calm morning routine" })).rejects.toThrow(/outdated/i);
     expect(await rows("runs")).toEqual([]);
 
     restoreRegistry();
-    restoreRegistry = installTemplateRegistry([PROJECT], [strategist(3)]);
+    restoreRegistry = installTemplateRegistry([PROJECT], [recipeAgent(3)]);
     await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: PROJECT, idea: "A calm morning routine" });
     expect(await rows("runs")).toHaveLength(1);
   });

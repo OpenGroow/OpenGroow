@@ -4,6 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConvexError } from "convex/values";
 import { GenerateRecipeButton, GenerationHistory } from "../src/components/recipe-generation";
 
 globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
@@ -91,6 +92,22 @@ describe("Generate Recipe", () => {
       search.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(document.body.querySelector('[aria-label="Family Reaction"]')).toBeNull();
+  });
+
+  it("names the Recipe Agent as the one that proposes", () => {
+    expect(document.body.textContent).toContain("The Recipe Agent proposes");
+    expect(document.body.textContent).not.toContain("Strategy Agent");
+  });
+
+  it.each([
+    ["no_recipe_agent", /No active Recipe Agent.*activate the Recipe Agent/],
+    ["recipe_agent_outdated", /Recipe Agent's Template is too old.*update the Recipe Agent/],
+    ["agent_busy", /Recipe Agent is busy/],
+  ])("shows a distinct refusal for %s", async (code, text) => {
+    generate.mockRejectedValue(new ConvexError({ code, message: "server text" }));
+    await type("#generation-idea", "A calm reaction");
+    await act(async () => submitButton().click());
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toMatch(text);
   });
 
   it("warns before starting when more than 25 Sources are selected, and does not start", async () => {

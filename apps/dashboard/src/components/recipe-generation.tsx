@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { ArrowRight, Check, Info, Layers, Sparkles, SquarePlay } from "lucide-react";
@@ -14,9 +15,25 @@ import { Textarea } from "@/components/ui/textarea";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { sourceCountValue } from "@/src/lib/creative-library";
 
-// Recipe Generation (ADR-087, ADR-088): asks the Strategy Agent for a proposal from a free idea and/or optional
+// Recipe Generation (ADR-087, ADR-088, ADR-104): asks the Recipe Agent for a proposal from a free idea and/or optional
 // inspiration (Sources, or Creative Families as a shortcut that selects several), and lists the latest generations
 // with their state. States come from the Runs, nothing is stored here.
+
+/** The text for a refused start: the server's code picks it, anything else keeps the server's message. */
+export function generationRefusalMessage(error: unknown, fallback: string): string {
+  const data = error instanceof ConvexError ? (error.data as Record<string, unknown> | string | null) : null;
+  if (typeof data === "string") return data;
+  switch (data?.code) {
+    case "no_recipe_agent":
+      return "No active Recipe Agent in this Project can run a Recipe Generation: activate the Recipe Agent.";
+    case "recipe_agent_outdated":
+      return "The Recipe Agent's Template is too old to run a Recipe Generation: update the Recipe Agent to its latest release.";
+    case "agent_busy":
+      return "The Recipe Agent is busy with another Run: try again when it is done.";
+  }
+  if (typeof data?.message === "string") return data.message;
+  return extractConvexErrorMessage(error, fallback);
+}
 
 /**
  * Mirror `MAX_INSTRUCTIONS_LENGTH` and `MAX_GENERATION_SOURCES` of apps/convex/recipe_generation_shared.ts (the
@@ -257,7 +274,7 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
       // The generation keeps running when the modal closes; its state shows in the history.
       onOpenChange(false);
     } catch (submitError: unknown) {
-      setError(extractConvexErrorMessage(submitError, "Failed to start the generation"));
+      setError(generationRefusalMessage(submitError, "Failed to start the generation"));
     } finally {
       setSubmitting(false);
     }
@@ -272,7 +289,7 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
           </span>
           <div className="grid gap-1">
             <DialogTitle className="text-2xl">Generate Recipe</DialogTitle>
-            <DialogDescription>The Strategy Agent proposes a Production Recipe from your idea and inspiration, for you to review.</DialogDescription>
+            <DialogDescription>The Recipe Agent proposes a Production Recipe from your idea and inspiration, for you to review.</DialogDescription>
           </div>
         </DialogHeader>
         <form className="grid gap-6" onSubmit={handleSubmit}>
