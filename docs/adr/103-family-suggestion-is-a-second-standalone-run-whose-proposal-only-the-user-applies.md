@@ -19,14 +19,14 @@ The user wants to ask an Agent to classify a batch on demand, then review the re
   - it cites a Source outside the batch, or the same Source twice;
   - it cites a family that is not active;
   - it proposes a new family with fewer than two Sources;
-  - it proposes a new family whose slug matches an active family or another new family of the same proposal.
+  - it proposes a new family whose slug matches a family of the Instance (archived ones included, as in the Library's manual creation) or another new family of the same proposal.
   "No suggestion" is a valid result.
 - **Only the user applies it, once, in one mutation.** `applyClassification` receives the user's review: the kept assignments, and the kept new families with their edited name and description or their redirection to an existing family. It rechecks everything inside the transaction:
   - the Run holds the waiting proposal and has no `reviewedAt`;
   - the review is well formed: a Source appears at most once across the kept assignments and the kept new families, and every Source and family it cites belongs to the proposal or to the Instance; a malformed review is refused as a whole;
   - each Source is still of the batch, of the Instance, `ready`, not excluded and unclassified;
   - each target family is still active;
-  - no kept new family's slug, as edited by the user, matches an active family or another kept new family.
+  - no kept new family's slug, as edited by the user, matches a family of the Instance (archived ones included) or another kept new family.
   What became invalid since the Run is skipped and counted, never refused. A slug collision is refused, naming the field. The mutation creates the new families that keep at least one Source and assigns the checked Sources. It stamps `lastClassificationReviewedAt` on every Source of the batch and `reviewedAt` on the Run. "Mark as reviewed" is the same mutation with nothing kept.
 - **One proposal waiting per Instance, without a status.** The waiting proposal is the one of the latest Family Suggestion that completed with a proposal, if it has no `reviewedAt`. A newer suggestion replaces it only when it completes: while it runs, or if it ends failed, the previous proposal stays waiting and applicable. A replaced proposal can no longer be applied, and its Sources do not count as reviewed.
 

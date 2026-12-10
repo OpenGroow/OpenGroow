@@ -57,7 +57,7 @@ Principles: the Agent proposes and the user decides. Families stay independent o
   - a Source is outside the batch or cited twice (across assignments and new families);
   - a family is not active;
   - a new family has fewer than two Sources;
-  - a new family's slug matches an active family or another new family of the same proposal.
+  - a new family's slug matches a family of the Instance (archived ones included, as in the Library's manual creation) or another new family of the same proposal.
 - A refused result fails the Run with the reasons and inserts the next try in the same mutation, up to the Recipe Generation's maximum number of tries.
 
 **Apply**
@@ -68,7 +68,7 @@ Principles: the Agent proposes and the user decides. Families stay independent o
 - It refuses unless the Run holds the waiting proposal and has no `reviewedAt`.
 - It refuses a malformed review as a whole: a Source cited more than once across kept assignments and kept new families, or a Source or family that is not of the proposal or the Instance.
 - It skips and counts Sources that are no longer of the batch, of the Instance, `ready`, non-excluded and unclassified, and families no longer active.
-- It refuses, naming the field, a kept new family whose slug as edited matches an active family or another kept new family.
+- It refuses, naming the field, a kept new family whose slug as edited matches a family of the Instance (archived ones included) or another kept new family.
 - It creates the families that keep at least one Source (slug as in the Library's manual creation) and assigns the Sources. It stamps `lastClassificationReviewedAt` on every Source of the batch and `reviewedAt` on the Run.
 - "Mark as reviewed" calls it with an empty review.
 
