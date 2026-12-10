@@ -242,7 +242,7 @@ describe("Production Recipes UI", () => {
     expect(container.textContent).toContain("Reaction clip");
     expect(container.textContent).toContain("Close-up of a woman");
     expect(container.textContent).toContain("No dialogue");
-    await press("Edit");
+    await pressMenuItem("Edit");
     expect((document.body.querySelector("#recipe-prompt") as HTMLTextAreaElement).value).toBe("Close-up of a woman");
     expect((document.body.querySelector("#recipe-constraints") as HTMLTextAreaElement).value).toBe("No dialogue\nNo text overlay");
     await fill("#recipe-instructions", "Write a longer hook");
@@ -278,11 +278,13 @@ describe("Production Recipes UI", () => {
     recipe = { ...RECIPE, origin: "custom" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(expect.arrayContaining(["Adapt with AI", "Edit"]));
+    expect(buttons).toContain("Adapt with AI");
+    expect(buttons).not.toContain("Edit");
+    expect(buttons).not.toContain("Rename");
     expect(buttons).not.toContain("Duplicate");
     expect(buttons).not.toContain("Delete");
     await act(async () => (container.querySelector('[aria-label="More actions"]') as HTMLElement).click());
-    expect(Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent?.trim())).toEqual(["Duplicate", "Delete"]);
+    expect(Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent?.trim())).toEqual(["Duplicate", "Rename", "Edit", "Delete"]);
     expect(container.querySelector('select[data-slot="native-select"]')).not.toBeNull();
     expect(container.textContent).toContain("Custom");
   });
@@ -290,7 +292,7 @@ describe("Production Recipes UI", () => {
   it("renames a Custom Recipe and changes its description, without saving a version (issue #395)", async () => {
     recipe = { ...RECIPE, origin: "custom" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Rename");
+    await pressMenuItem("Rename");
     expect((document.body.querySelector("#recipe-details-name") as HTMLInputElement).value).toBe("Reaction clip");
     expect((document.body.querySelector("#recipe-details-description") as HTMLTextAreaElement).value).toBe("A reaction");
     await fill("#recipe-details-name", "Calm reaction");
@@ -304,7 +306,7 @@ describe("Production Recipes UI", () => {
     recipe = { ...RECIPE, origin: "custom" };
     mutations["recipes.updateDetails"]!.mockRejectedValue(new Error("A Production Recipe needs a name"));
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Rename");
+    await pressMenuItem("Rename");
     await submit();
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("A Production Recipe needs a name");
     expect(document.body.querySelector("#recipe-details-name")).not.toBeNull();

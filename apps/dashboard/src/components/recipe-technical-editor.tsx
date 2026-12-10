@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { parseTechnicalRecipe, readTechnicalRecipe, technicalRecipeText } from "@/src/lib/technical-recipe-json";
@@ -147,9 +148,9 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
               <Label htmlFor="recipe-bundled-source">Start from a Bundled Recipe</Label>
               {sources && sources.length > 0 ? (
                 <div className="flex gap-2">
-                  <select
+                  <NativeSelect
                     id="recipe-bundled-source"
-                    className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                    className="h-9 min-w-0 flex-1"
                     value={source}
                     onChange={(e) => setSource(e.target.value)}
                   >
@@ -157,7 +158,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
                     {sources.map((s) => (
                       <option key={s.recipeId} value={s.recipeId}>{`${s.name} (v${s.version})`}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <Button
                     type="button"
                     variant="outline"

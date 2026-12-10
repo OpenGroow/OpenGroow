@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon, Ellipsis } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, Ellipsis, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -166,21 +166,9 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
           </div>
           {currentTarget ? <ProductionTarget target={currentTarget} agentImage={agentImages?.[recipe.templateId]} /> : null}
           <div className="ml-auto flex flex-wrap items-center gap-2 self-start">
-            {bundled ? null : (
-              <Button type="button" variant="outline" onClick={() => setRenaming(true)}>
-                <Type className="size-4" />
-                Rename
-              </Button>
-            )}
             {recipe.latest ? (
               // ADR-104: a Bundled or a Custom Recipe is adapted into a new, independent Custom Recipe.
               <GenerateRecipeButton instanceId={instanceId} label="Adapt with AI" variant="outline" startingRecipe={{ id: recipe._id, name: recipe.name }} />
-            ) : null}
-            {recipe.latest && !bundled ? (
-              <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-                <Pencil className="size-4" />
-                {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
-              </Button>
             ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
@@ -191,6 +179,18 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
                   <Copy />
                   Duplicate
                 </DropdownMenuItem>
+                {!bundled ? (
+                  <DropdownMenuItem onClick={() => setRenaming(true)}>
+                    <Type />
+                    Rename
+                  </DropdownMenuItem>
+                ) : null}
+                {recipe.latest && !bundled ? (
+                  <DropdownMenuItem onClick={() => setEditing(true)}>
+                    <Pencil />
+                    {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem className="text-status-error" onClick={() => void handleDelete()}>
                   <Trash2 />
                   Delete
