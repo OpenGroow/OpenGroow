@@ -145,3 +145,66 @@ describe("suggestFamilies refusals carry a code", () => {
     expect(await refusal(suggest())).toEqual({ code: "agent_busy", message: expect.stringMatching(/Agent busy/) });
   });
 });
+
+// Ticket #391: what the review page reads of the waiting proposal.
+describe("family_suggestion_status.proposal", () => {
+  const proposal = (as = owner()) => as.query(api.family_suggestion_status.proposal, { instanceId: INSTANCE });
+
+  it("is null when no proposal is waiting, and for a stranger", async () => {
+    expect(await proposal()).toBeNull();
+    await addSource();
+    const { runId } = await suggest();
+    await running(runId);
+    await complete(runId);
+    expect(await proposal(t.withIdentity(STRANGER))).toBeNull();
+    await t.run((ctx) => ctx.db.patch(runId, { reviewedAt: NOW }));
+    expect(await proposal()).toBeNull();
+  });
+
+  it("returns the waiting proposal with its cited Sources, their thumbnails and the active families", async () => {
+    const [s0, s1, s2, s3] = [await addSource(), await addSource(), await addSource(), await addSource()];
+    const archived = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "old", name: "Old", description: "Gone", status: "archived" }));
+    const thumbnail = await t.run((ctx) => ctx.storage.store(new Blob(["img"], { type: "image/jpeg" })));
+    await t.run((ctx) => ctx.db.patch(s1, { thumbnailStorageId: thumbnail }));
+    const { runId } = await suggest();
+    await running(runId);
+    await t.mutation(internal.runs.markCompleted, {
+      runId,
+      result: { status: "success", summary: "done" },
+      classificationProposalEnvelope: {
+        kind: "proposal",
+        assignments: [{ sourceId: s0, familyId }],
+        newFamilies: [{ name: "Split screen", description: "Two takes side by side", sourceIds: [s1, s2] }],
+        rationale: "Two mechanics",
+      },
+    });
+
+    const result = await proposal();
+    expect(result).toMatchObject({
+      runId,
+      completedAt: NOW,
+      rationale: "Two mechanics",
+      assignments: [{ sourceId: s0, familyId }],
+      newFamilies: [{ name: "Split screen", description: "Two takes side by side", sourceIds: [s1, s2] }],
+      unproposedCount: 1,
+      families: [{ _id: familyId, name: "Example family", description: "A mechanic" }],
+    });
+    expect(result!.families.map((f) => f._id)).not.toContain(archived);
+    expect(result!.sources.map((s) => s._id).sort()).toEqual([s0, s1, s2].sort());
+    expect(result!.sources.map((s) => s._id)).not.toContain(s3);
+    const withThumbnail = result!.sources.find((s) => s._id === s1)!;
+    expect(withThumbnail.thumbnailUrl).toEqual(expect.any(String));
+    expect(withThumbnail.marketing.summary).toBe("about");
+    expect(result!.sources.find((s) => s._id === s0)!.thumbnailUrl).toBeNull();
+  });
+
+  it("returns an empty proposal for a no-suggestion result, and leaves out a Source deleted since", async () => {
+    const s0 = await addSource();
+    await addSource();
+    const { runId } = await suggest();
+    await running(runId);
+    await complete(runId);
+    await t.run((ctx) => ctx.db.delete(s0));
+    expect(await proposal()).toMatchObject({ runId, rationale: null, assignments: [], newFamilies: [], sources: [], unproposedCount: 2 });
+  });
+});
