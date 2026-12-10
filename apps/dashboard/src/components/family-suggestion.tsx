@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { MAX_FAMILY_SUGGESTION_SOURCES } from "@convex/classification_proposal";
+import { MAX_FAMILY_SUGGESTION_SOURCES } from "@convex/family_suggestion_limits";
 import { ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

@@ -4,40 +4,35 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import type { FamilyAssignment } from "@convex/classification_proposal";
+import type { FunctionReturnType } from "convex/server";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
-import { sourceTitle } from "@/src/lib/creative-library";
 import { refusalMessage } from "@/src/lib/convex-error";
-import { SourceThumbnail, useThumbnailRequests } from "@/src/components/source-visuals";
+import { useThumbnailRequests } from "@/src/components/source-visuals";
+import { plural } from "@/src/components/family-suggestion";
+import {
+  encodeTarget,
+  NewFamilyCard,
+  ProposalSourceRow,
+  type FieldError,
+  type NewFamilyReview,
+  type Proposal,
+  type ProposalSource,
+  type SourceReview,
+  type Target,
+} from "@/src/components/family-suggestion-review-parts";
 
 // The review page of the waiting Classification Proposal (ADR-103): every Source checked in the family the Agent
 // proposed, existing families first. The user unchecks, moves, renames, refuses or merges, then applies once; nothing
 // is written before. "Mark as reviewed" applies an empty review.
 
-type Proposal = NonNullable<FunctionReturnType<typeof api.family_suggestion_status.proposal>>;
-type ProposalSource = Proposal["sources"][number];
-type Outcome = { kind: "applied"; created: number; classified: number; skipped: { sources: number; families: number } } | { kind: "reviewed" };
-
-/** Where a Source goes: an existing family, or a new family of the proposal (its index). */
-type Target = { kind: "existing"; familyId: string } | { kind: "new"; index: number };
-type SourceReview = { checked: boolean; target: Target };
-type NewFamilyReview = { name: string; description: string; refused: boolean; mergeInto: string };
-type FieldError = { index: number; field: "name" | "description"; message: string };
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const encodeTarget = (target: Target) => (target.kind === "existing" ? `family:${target.familyId}` : `new:${target.index}`);
-const decodeTarget = (value: string): Target =>
-  value.startsWith("new:") ? { kind: "new", index: Number(value.slice(4)) } : { kind: "existing", familyId: value.slice("family:".length) };
-const newFamilyLabel = (family: NewFamilyReview, index: number) => family.name.trim() || `New family ${index + 1}`;
+/** What Apply returned (ApplyClassificationResult), or a "Mark as reviewed". */
+type Outcome = ({ kind: "applied" } & FunctionReturnType<typeof api.family_suggestion_apply.applyClassification>) | { kind: "reviewed" };
 
 /** Every cited Source checked in the family the Agent proposed. */
 function initialSources(proposal: Proposal): Record<string, SourceReview> {
@@ -54,7 +49,7 @@ function initialSources(proposal: Proposal): Record<string, SourceReview> {
  * its Sources as assignments. `indexes[i]` is the proposal index of `review.newFamilies[i]`, to place a field error.
  */
 function reviewPayload(sourceIds: string[], sources: Record<string, SourceReview>, newFamilies: NewFamilyReview[]) {
-  const assignments: { sourceId: Id<"sources">; familyId: Id<"creativeFamilies"> }[] = [];
+  const assignments: FamilyAssignment[] = [];
   const kept = newFamilies.map(() => [] as Id<"sources">[]);
   for (const sourceId of sourceIds) {
     const review = sources[sourceId];
@@ -202,47 +197,17 @@ function ProposalReview({ proposal, onDone, instanceId }: { proposal: Proposal; 
   }
   const inGroup = (target: Target) => (source: ProposalSource) => encodeTarget(sources[source._id]!.target) === encodeTarget(target);
 
-  const sourceRow = (source: ProposalSource) => {
-    const review = sources[source._id]!;
-    const title = sourceTitle(source);
-    const current = review.target;
-    return (
-      <li key={source._id}>
-        <Card className="flex flex-col gap-4 px-5 py-3 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
-            <Checkbox aria-label={`Keep ${title}`} checked={review.checked} onCheckedChange={(checked) => setSource(source._id, { checked: Boolean(checked) })} />
-            <SourceThumbnail source={source} className="size-16" />
-            <Link
-              href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(source._id)}`}
-              className="min-w-0 truncate text-base font-semibold text-foreground"
-            >
-              {title}
-            </Link>
-          </div>
-          <NativeSelect
-            aria-label={`Family for ${title}`}
-            className="h-11 lg:w-64"
-            value={encodeTarget(current)}
-            onChange={(event) => setSource(source._id, { target: decodeTarget(event.target.value) })}
-          >
-            {proposal.families.map((family) => (
-              <option key={family._id} value={`family:${family._id}`}>
-                {family.name}
-              </option>
-            ))}
-            {current.kind === "existing" && !familyName.has(current.familyId) ? <option value={encodeTarget(current)}>A family no longer active</option> : null}
-            {newFamilies.map((family, index) =>
-              family.refused && !(current.kind === "new" && current.index === index) ? null : (
-                <option key={`new-${index}`} value={`new:${index}`}>
-                  {`New: ${newFamilyLabel(family, index)}${family.refused ? " (refused)" : ""}`}
-                </option>
-              ),
-            )}
-          </NativeSelect>
-        </Card>
-      </li>
-    );
-  };
+  const sourceRow = (source: ProposalSource) => (
+    <ProposalSourceRow
+      key={source._id}
+      source={source}
+      review={sources[source._id]!}
+      families={proposal.families}
+      newFamilies={newFamilies}
+      instanceId={instanceId}
+      onChange={(change) => setSource(source._id, change)}
+    />
+  );
 
   if (empty) {
     return (
@@ -290,52 +255,16 @@ function ProposalReview({ proposal, onDone, instanceId }: { proposal: Proposal; 
 
       {newFamilies.map((family, index) => {
         const members = proposal.sources.filter(inGroup({ kind: "new", index }));
-        const n = index + 1;
-        const locked = family.refused || family.mergeInto !== "";
-        const errorOf = (field: FieldError["field"]) => (fieldError?.index === index && fieldError.field === field ? fieldError.message : null);
         return (
           <section key={`new-${index}`} className="grid gap-3">
-            <Card className="grid gap-3 px-5 py-4">
-              <h2 className="m-0 text-xl font-semibold text-foreground">{`New family: ${newFamilyLabel(family, index)}`}</h2>
-              <div className="grid gap-1">
-                <Input aria-label={`Name of new family ${n}`} value={family.name} disabled={locked} onChange={(event) => setFamily(index, { name: event.target.value })} />
-                {errorOf("name") ? <p role="alert" className="m-0 text-sm text-destructive">{errorOf("name")}</p> : null}
-              </div>
-              <div className="grid gap-1">
-                <Textarea
-                  aria-label={`Description of new family ${n}`}
-                  rows={2}
-                  value={family.description}
-                  disabled={locked}
-                  onChange={(event) => setFamily(index, { description: event.target.value })}
-                />
-                {errorOf("description") ? <p role="alert" className="m-0 text-sm text-destructive">{errorOf("description")}</p> : null}
-              </div>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <NativeSelect
-                  aria-label={`Merge new family ${n} into`}
-                  className="h-11 sm:w-64"
-                  value={family.mergeInto}
-                  disabled={family.refused}
-                  onChange={(event) => setFamily(index, { mergeInto: event.target.value })}
-                >
-                  <option value="">Keep as a new family</option>
-                  {proposal.families.map((existing) => (
-                    <option key={existing._id} value={existing._id}>
-                      {`Merge into ${existing.name}`}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <Button type="button" variant="outline" className="w-fit" aria-label={`${family.refused ? "Keep" : "Refuse"} new family ${n}`} onClick={() => setFamily(index, { refused: !family.refused })}>
-                  {family.refused ? "Keep" : "Refuse"}
-                </Button>
-              </div>
-              {family.refused ? <p className="m-0 text-sm text-muted-foreground">Refused: its Sources stay unclassified.</p> : null}
-              {!family.refused && family.mergeInto ? (
-                <p className="m-0 text-sm text-muted-foreground">{`Its Sources go to ${familyName.get(family.mergeInto) ?? "that family"}; no new family is created.`}</p>
-              ) : null}
-              {members.length === 0 ? <p className="m-0 text-sm text-muted-foreground">No Source left: this family will not be created.</p> : null}
-            </Card>
+            <NewFamilyCard
+              family={family}
+              index={index}
+              families={proposal.families}
+              memberCount={members.length}
+              fieldError={fieldError}
+              onChange={(change) => setFamily(index, change)}
+            />
             {members.length > 0 ? <ul className="grid gap-3">{members.map(sourceRow)}</ul> : null}
           </section>
         );

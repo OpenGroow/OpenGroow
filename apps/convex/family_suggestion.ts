@@ -6,8 +6,9 @@ import { enqueueCommand } from "./commands.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
 import { activeFamilies } from "./creative_families.js";
+import { MAX_FAMILY_SUGGESTION_SOURCES } from "./family_suggestion_limits.js";
 import { buildFamilySuggestionRunFile } from "./family_suggestion_run_file.js";
-import { familyLookups, MAX_FAMILY_SUGGESTION_SOURCES, parseClassificationProposal, type ProposalFamily, type ProposalOutcome } from "./classification_proposal.js";
+import { familyLookups, parseClassificationProposal, type ProposalFamily, type ProposalOutcome } from "./classification_proposal.js";
 import { eligibleAgent } from "./recipe_generation.js";
 import type { RunResult } from "./run_result.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
@@ -18,7 +19,6 @@ import { isReadableSource, MAX_RECIPE_GENERATION_TRIES, runInFlight } from "./re
 // the Recipe Generation), the settle and fail hooks of its Runs, their retry and their dispatch inputs. Nothing here
 // creates a family or classifies a Source.
 
-export { MAX_FAMILY_SUGGESTION_SOURCES };
 /** Tries of one suggestion: the first Run and its retries after a refused result (the Recipe Generation's budget). */
 export const MAX_FAMILY_SUGGESTION_TRIES = MAX_RECIPE_GENERATION_TRIES;
 

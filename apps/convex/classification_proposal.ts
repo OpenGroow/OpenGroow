@@ -1,15 +1,13 @@
 import { v, type Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel.js";
+import { isActiveFamily } from "./creative_families.js";
 import { cleanFamilyName, familySlug } from "./family_slug.js";
 
 // The Classification Proposal of a Family Suggestion (ADR-103): its stored shape and the rules a result must meet before
-// it is shown. Pure (no server import, so the dashboard shares its constants and validators): the caller hands in the
-// batch and the Instance's families the result refers to.
+// it is shown. Pure: the caller hands in the batch and the Instance's families the result refers to.
 
 /** The fewest Sources a proposed new family carries: a mechanic seen once is no family yet. */
 export const MIN_NEW_FAMILY_SOURCES = 2;
-/** The most Sources one Family Suggestion reads; a larger selection is refused, not cut. */
-export const MAX_FAMILY_SUGGESTION_SOURCES = 50;
 
 /** A Source put in an existing family, in a proposal or in the user's review of it. */
 export const familyAssignmentV = v.object({ sourceId: v.id("sources"), familyId: v.id("creativeFamilies") });
@@ -39,8 +37,6 @@ export type ProposalContext = {
 export type ProposalOutcome = { ok: true; proposal: ClassificationProposal } | { ok: false; errors: string[] };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-/** As `isActiveFamily` (creative_families.ts), kept here so this module stays free of server imports. */
-const isActive = (family: ProposalFamily) => family.status !== "archived";
 
 /** The rationale when it is a non-empty string, else nothing. */
 function rationaleOf(envelope: Record<string, unknown>): { rationale?: string } {
@@ -95,7 +91,7 @@ export function parseClassificationProposal(envelope: unknown, context: Proposal
   }
   for (const sourceId of repeated) errors.push(`Source ${sourceId} is cited more than once: cite each Source at most once, across assignments and new families.`);
 
-  const active = new Set<string>(context.families.filter(isActive).map((f) => f._id));
+  const active = new Set<string>(context.families.filter(isActiveFamily).map((f) => f._id));
   for (const familyId of new Set(assignments.map((a) => a.familyId))) {
     if (!active.has(familyId)) errors.push(`Family ${familyId} is not an active family of this Project: use an id from the existing families of run.md.`);
   }
@@ -114,7 +110,7 @@ export function parseClassificationProposal(envelope: unknown, context: Proposal
     const slug = familySlug(family.name);
     const clash = bySlug.get(slug);
     if (slug === "") errors.push(`New family "${family.name}" needs a name with letters or digits.`);
-    else if (clash && isActive(clash)) errors.push(`New family "${family.name}" has the slug "${slug}" of the active family "${clash.name}" (${clash._id}): assign its Sources to that family instead.`);
+    else if (clash && isActiveFamily(clash)) errors.push(`New family "${family.name}" has the slug "${slug}" of the active family "${clash.name}" (${clash._id}): assign its Sources to that family instead.`);
     else if (clash) errors.push(`New family "${family.name}" has the slug "${slug}" of the archived family "${clash.name}": choose another name.`);
     else if (proposedSlugs.has(slug)) errors.push(`New family "${family.name}" has the slug "${slug}" of another new family of the proposal: merge them or rename one.`);
     proposedSlugs.add(slug);
