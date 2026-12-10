@@ -220,6 +220,53 @@ describe("get_source", () => {
   });
 });
 
+describe("during a Family Suggestion (ADR-103)", () => {
+  /** Makes the Agent's running Standalone Run a Family Suggestion pinned on these Sources. */
+  const suggestion = (runId: Id<"runs">, sourceIds: Id<"sources">[]) =>
+    t.run(async (ctx) => {
+      const run = (await ctx.db.get(runId))!;
+      await ctx.db.delete(runId);
+      const { _id, _creationTime, recipeGeneration, ...rest } = run as typeof run & { recipeGeneration?: unknown };
+      return await ctx.db.insert("runs", { ...rest, familySuggestion: { sourceIds, tryCount: 1 } } as never);
+    });
+
+  it("list_generation_sources serves exactly the pinned Sources, with their content patterns and reproducible elements", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    const pinned = await source(PROJECT_A, "pinned");
+    await t.run((ctx) => ctx.db.patch(pinned, { marketing: { summary: "about pinned", contentPatterns: ["before and after"], reproducibleElements: ["split screen"] } }));
+    const other = await source(PROJECT_A, "other");
+    await source(PROJECT_A, "not pinned");
+    await suggestion(runId, [pinned, other]);
+    const out = await call(token, "list_generation_sources");
+    expect(out.total).toBe(2);
+    expect(out.sources.map((s: { label: string }) => s.label).sort()).toEqual(["other", "pinned"]);
+    expect(out.sources.find((s: { label: string }) => s.label === "pinned")).toMatchObject({ contentPatterns: ["before and after"], reproducibleElements: ["split screen"] });
+    expect(out.sources.find((s: { label: string }) => s.label === "other")).not.toHaveProperty("contentPatterns");
+  });
+
+  it("get_source reads a pinned Source and refuses any other", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    const pinned = await source(PROJECT_A, "pinned");
+    const notPinned = await source(PROJECT_A, "not pinned");
+    await suggestion(runId, [pinned]);
+    expect(await call(token, "get_source", { sourceId: pinned })).toMatchObject({ sourceId: pinned, label: "pinned" });
+    expect((await call(token, "get_source", { sourceId: notPinned })).error).toMatch(/not readable/);
+  });
+
+  it("list_sources is refused: the Agent reads only its batch", async () => {
+    const { token, runId } = await seed(PROJECT_A);
+    await suggestion(runId, []);
+    expect((await call(token, "list_sources")).error).toMatch(/list_generation_sources/);
+  });
+
+  it("the Source tools still refuse outside a Standalone Run", async () => {
+    const { token } = await seed(PROJECT_A, "mission");
+    const id = await source(PROJECT_A, "S");
+    expect((await call(token, "list_generation_sources")).error).toMatch(/Family Suggestion/);
+    expect((await call(token, "get_source", { sourceId: id })).error).toMatch(/Family Suggestion/);
+  });
+});
+
 describe("get_production_recipe", () => {
   it("returns a recipe with its target and latest version, and refuses another Project's", async () => {
     const { token } = await seed(PROJECT_A);

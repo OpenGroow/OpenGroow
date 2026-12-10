@@ -19,7 +19,9 @@
       "@convex/_generated/dataModel": ["../convex/_generated/dataModel"],
       "@convex/template_manifest_contract": ["../convex/template_manifest_contract"],
       "@convex/schedule_reasons": ["../convex/schedule_reasons"],
-      "@convex/recipe_origin": ["../convex/recipe_origin"]
+      "@convex/recipe_origin": ["../convex/recipe_origin"],
+      "@convex/classification_proposal": ["../convex/classification_proposal"],
+      "@convex/family_suggestion_limits": ["../convex/family_suggestion_limits"]
     },
     "types": ["node"],
     "plugins": [

@@ -28,6 +28,8 @@ vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_families: { list: "creative_families.list", listUnclassified: "creative_families.listUnclassified" },
     creative_family_sources: { assign: "creative_family_sources.assign", remove: "creative_family_sources.remove" },
+    family_suggestion: { suggestFamilies: "family_suggestion.suggestFamilies" },
+    family_suggestion_status: { get: "family_suggestion_status.get" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
     project_agents: { listByInstance: "project_agents.listByInstance" },

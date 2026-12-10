@@ -84,7 +84,7 @@ Attempt to execute a Mission by an Agent. The Run is the technical concept of an
 
 ### Standalone Run
 
-A Run that belongs to neither a Mission nor a **Job**: one execution of an Agent started by a user action, with the inputs pinned on the Run when it starts. It goes through the same dispatch, reconciliation, timeout and failure handling as any Run. Its first use is **Recipe Generation**.
+A Run that belongs to neither a Mission nor a **Job**: one execution of an Agent started by a user action, with the inputs pinned on the Run when it starts. It goes through the same dispatch, reconciliation, timeout and failure handling as any Run. Two actions use it: **Recipe Generation** and **Family Suggestion** (ADR-103).
 
 - **A Standalone Run holds its Agent**: while one is in flight, no other Run starts for that Agent on demand, and the Agent's scheduled Jobs wait for it (they are postponed, not skipped).
 - _Avoid_: "ad hoc Job" (it has no recurrence and no `jobs` row), "task".

@@ -8,6 +8,7 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatSourceDate } from "@/src/components/source-status-pill";
 import { useAssignSource } from "@/src/components/creative-family-source-actions";
@@ -15,9 +16,10 @@ import { isActiveFamily, sourceTitle } from "@/src/lib/creative-library";
 import { FormatBadge, SourceThumbnail, useSourcePlatforms, useThumbnailRequests } from "@/src/components/source-visuals";
 import { isFiltered, SourceExplorationControls, SourceViews, type SourceExploration } from "@/src/components/source-exploration";
 import { useExploredSources } from "@/src/hooks/use-explored-sources";
+import { FamilySuggestionBanner, SuggestFamiliesButton } from "@/src/components/family-suggestion";
 
 // Sources that belong to no Creative Family, each with a family picker (ADR-082), with the sorts and filters of All
-// Sources (ADR-102).
+// Sources (ADR-102). The ticked Sources are the batch of a Family Suggestion (ADR-103), the default batch otherwise.
 
 const PAGE_SIZE = 25;
 
@@ -40,9 +42,11 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
   const platformFor = useSourcePlatforms(instanceId);
   useThumbnailRequests(instanceId, results);
   const destinations = (families ?? []).filter(isActiveFamily);
+  const [selected, setSelected] = useState<string[]>([]);
+  const toggle = (id: string) => setSelected((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   return (
-    <div className="grid gap-8">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
       <div className="grid gap-4">
         <Link
           href={`/projects/${encodeURIComponent(instanceId)}/library`}
@@ -51,7 +55,12 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
           <ArrowLeft className="size-4" />
           Creative Library
         </Link>
-        <PageHeader title="Unclassified Sources" description="Sources that belong to no Creative Family yet." />
+        <PageHeader
+          title="Unclassified Sources"
+          description="Sources that belong to no Creative Family yet."
+          action={<SuggestFamiliesButton instanceId={instanceId} selected={selected} onStarted={() => setSelected([])} />}
+        />
+        <FamilySuggestionBanner instanceId={instanceId} />
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:justify-end">
@@ -67,8 +76,9 @@ export function CreativeUnclassifiedContent({ instanceId }: { instanceId: string
             <li key={source._id}>
               <Card className="flex flex-col gap-4 px-5 py-3 lg:flex-row lg:items-center">
                 <div className="flex min-w-0 flex-1 items-center gap-4">
+                  <Checkbox aria-label={`Select ${sourceTitle(source)}`} checked={selected.includes(source._id)} onCheckedChange={() => toggle(source._id)} />
                   <SourceThumbnail source={source} className="size-20" />
-                  <div className="grid min-w-0 gap-1">
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
                     <Link
                       href={`/projects/${encodeURIComponent(instanceId)}/sources/${encodeURIComponent(source._id)}`}
                       className="w-fit max-w-full truncate text-base font-semibold text-foreground"

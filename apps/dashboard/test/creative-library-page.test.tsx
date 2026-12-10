@@ -23,6 +23,7 @@ vi.mock("@convex/_generated/api", () => ({
   api: {
     creative_families: { list: "creative_families.list" },
     creative_family_merge: { merge: "creative_family_merge.merge" },
+    creative_family_delete: { remove: "creative_family_delete.remove" },
     creative_family_details: { create: "creative_family_details.create", update: "creative_family_details.update" },
     source_thumbnails: { request: "source_thumbnails.request" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
@@ -209,6 +210,18 @@ describe("CreativeLibraryContent", () => {
       expect(boxes().map((b) => b.getAttribute("aria-label"))).toEqual(["Select Alpha", "Select Beta"]);
     });
 
+    it("toggles a family by clicking anywhere on its card, which no longer links to the family", async () => {
+      await render(FAMILIES);
+      await startSelecting();
+      expect(document.body.querySelectorAll("li a[data-family-name]").length).toBe(0);
+      const toggle = () => document.body.querySelector("li [data-family-toggle]") as HTMLElement;
+      const alpha = () => boxes().find((b) => b.getAttribute("aria-label") === "Select Alpha")!;
+      await act(async () => toggle().click());
+      expect(alpha().getAttribute("aria-checked")).toBe("true");
+      await act(async () => toggle().click());
+      expect(alpha().getAttribute("aria-checked")).toBe("false");
+    });
+
     it("enables Merge from two selected families and merges the others into the one kept", async () => {
       requestThumbnailsMock.mockResolvedValue({ moved: 5, remaining: 0 });
       await render(FAMILIES);
@@ -233,6 +246,24 @@ describe("CreativeLibraryContent", () => {
       });
       expect(requestThumbnailsMock).toHaveBeenCalledWith({ instanceId: "instance-1", fromFamilyId: "b", intoFamilyId: "a" });
       expect(document.body.textContent).toContain("5 Sources moved");
+    });
+    it("enables Delete from one selected family and deletes each selected family after confirmation", async () => {
+      requestThumbnailsMock.mockResolvedValue({ unassigned: 3, remaining: 0 });
+      await render(FAMILIES);
+      await startSelecting();
+      const deleteButton = () => Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.startsWith("Delete ("));
+      expect((deleteButton() as HTMLButtonElement).disabled).toBe(true);
+      await check("Select Alpha");
+      await check("Select Beta");
+      await press("Delete (2)");
+      expect(document.body.textContent).toContain("Their Sources are kept and become unclassified");
+      expect(requestThumbnailsMock).not.toHaveBeenCalledWith(expect.objectContaining({ familyId: "a" }));
+      await act(async () => {
+        (Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent === "Delete") as HTMLElement).click();
+      });
+      expect(requestThumbnailsMock).toHaveBeenCalledWith({ instanceId: "instance-1", familyId: "a" });
+      expect(requestThumbnailsMock).toHaveBeenCalledWith({ instanceId: "instance-1", familyId: "b" });
+      expect(boxes().length).toBe(0);
     });
   });
 });

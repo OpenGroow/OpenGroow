@@ -169,6 +169,7 @@ function loggedDecision(decision: ReconcileDecision) {
   if (decision.type === "persistStrategicReview") return { type: "persistStrategicReview" as const };
   if (decision.type === "persistContentPlan") return { type: "persistContentPlan" as const };
   if (decision.type === "persistRecipeProposal") return { type: "persistRecipeProposal" as const };
+  if (decision.type === "persistClassificationProposal") return { type: "persistClassificationProposal" as const };
   if (decision.type === "markAwaitingJob") return { type: "markAwaitingJob" as const, job: decision.job };
   if (decision.type === "submitProduction") return { type: "submitProduction" as const, production: decision.production };
   return decision;
@@ -225,6 +226,7 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       strategicReview: state.strategicReview === true,
       contentPlanning: state.contentPlanning === true,
       recipeGeneration: state.recipeGeneration === true,
+      familySuggestion: state.familySuggestion === true,
       sourceEnrichment: state.sourceEnrichment === true,
       runId: state.runId,
       missionType: state.missionType,
@@ -294,6 +296,13 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
         result: { status: "success", summary: "Recipe Generation result received" },
         envelope: keyProblem ? { ...envelope, technicalRecipe: undefined } : decision.envelope,
         ...(keyProblem ? { keyProblem } : {}),
+      });
+      return;
+    case "persistClassificationProposal":
+      await ctx.runMutation(internal.runs.markCompleted, {
+        runId: state.runId,
+        result: { status: "success", summary: "Family Suggestion result received" },
+        classificationProposalEnvelope: decision.envelope,
       });
       return;
     case "markFailed": {
@@ -371,7 +380,8 @@ export const dispatchPendingRuns = internalAction({
       if (!claimed) return;
 
       if (claimed.parent.kind === "standalone") {
-        await dispatchRecipeGenerationRun(ctx, claimed.runId, claimed.parent);
+        if (await ctx.runQuery(internal.family_suggestion.isFamilySuggestionRun, { runId: claimed.runId })) await dispatchFamilySuggestionRun(ctx, claimed.runId, claimed.parent);
+        else await dispatchRecipeGenerationRun(ctx, claimed.runId, claimed.parent);
         continue;
       }
 
@@ -794,6 +804,14 @@ async function dispatchStrategicReviewRun(ctx: ActionCtx, runId: Id<"runs">, par
 async function dispatchContentPlanningRun(ctx: ActionCtx, runId: Id<"runs">, parent: Extract<RunParent, { kind: "job" }>): Promise<boolean> {
   const inputs = await ctx.runQuery(internal.content_planning_dispatch.loadDispatchInputs, { runId });
   return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildContentPlanningRunFile({ ...loaded.pins, timezone: loaded.timezone }, loaded.feedback), { type: "content_planning", filePath: "jobs/content-planning.md" });
+}
+
+/** Dispatch a Family Suggestion Run (ADR-103): its instructions and the active families are written by OpenGroow in the run file. */
+async function dispatchFamilySuggestionRun(ctx: ActionCtx, runId: Id<"runs">, parent: Extract<RunParent, { kind: "standalone" }>): Promise<void> {
+  const inputs = await ctx.runQuery(internal.family_suggestion.loadDispatchInputs, { runId });
+  if (!(await dispatchJobRun(ctx, runId, parent, inputs, (loaded) => loaded.runFile))) {
+    await ctx.runMutation(internal.runs.markFailed, { runId, code: "dispatch_inputs_missing", message: "the Agent that runs this Family Suggestion is not set up in the Project" });
+  }
 }
 
 /** Dispatch a Recipe Generation Run (ADR-087): its instructions are written by OpenGroow in the run file, not by the Template. */

@@ -16,10 +16,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { SourceThumbnail, useThumbnailRequests, type VisualSource } from "@/src/components/source-visuals";
 import { NewFamilyDialog } from "@/src/components/creative-family-actions";
 import { MergeFamiliesDialog } from "@/src/components/merge-family-dialog";
+import { DeleteFamiliesDialog } from "@/src/components/delete-families-dialog";
 import { isActiveFamily, sourceCountLabel, sourceCountValue } from "@/src/lib/creative-library";
 
 // The Project's Creative Families (ADR-082): a list the user curates, each with
-// the mechanic its Sources share. Read-only here; built from the Sources page blocks.
+// the mechanic its Sources share. Selecting families merges or deletes them.
 
 type FamilyRow = {
   _id: string;
@@ -46,6 +47,7 @@ export function CreativeLibraryContent({ instanceId }: { instanceId: string }) {
   const families = useQuery(api.creative_families.list, { instanceId }) as FamilyRow[] | undefined;
   const { selecting, selected, start: startSelecting, stop: stopSelecting, toggle } = useSelection();
   const [merging, setMerging] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [creating, setCreating] = useState(false);
 
   const needle = search.trim().toLowerCase();
@@ -71,6 +73,9 @@ export function CreativeLibraryContent({ instanceId }: { instanceId: string }) {
               <>
                 <Button type="button" disabled={selectedFamilies.length < 2} onClick={() => setMerging(true)}>
                   Merge ({selectedFamilies.length})
+                </Button>
+                <Button type="button" variant="destructive" disabled={selectedFamilies.length === 0} onClick={() => setDeleting(true)}>
+                  Delete ({selectedFamilies.length})
                 </Button>
                 <Button type="button" variant="outline" onClick={stopSelecting}>
                   Cancel
@@ -141,6 +146,14 @@ export function CreativeLibraryContent({ instanceId }: { instanceId: string }) {
           onDone={stopSelecting}
         />
       ) : null}
+      {deleting ? (
+        <DeleteFamiliesDialog
+          instanceId={instanceId}
+          families={selectedFamilies}
+          onClose={() => setDeleting(false)}
+          onDone={stopSelecting}
+        />
+      ) : null}
     </div>
   );
 }
@@ -180,24 +193,38 @@ function FamilyRowItem({
 }) {
   return (
     <li>
-      <Card className="relative flex flex-col gap-3 p-2 transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
+      <Card
+        className={`relative flex flex-col gap-3 p-2 transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring ${
+          selection?.checked ? "ring-2 ring-primary" : ""
+        }`}
+      >
         <FamilyMosaic family={family} />
         {selection ? (
-          <Checkbox
-            className="absolute left-4 top-4 z-10 bg-background"
-            aria-label={`Select ${family.name}`}
-            checked={selection.checked}
-            onCheckedChange={selection.onToggle}
-          />
+          <>
+            {/* In Select mode the whole card toggles the selection; the checkbox stays the accessible control. */}
+            <button type="button" aria-hidden="true" tabIndex={-1} data-family-toggle className="absolute inset-0 cursor-pointer" onClick={selection.onToggle} />
+            <Checkbox
+              className="absolute left-4 top-4 z-10 bg-background"
+              aria-label={`Select ${family.name}`}
+              checked={selection.checked}
+              onCheckedChange={selection.onToggle}
+            />
+          </>
         ) : null}
         <div className="grid min-w-0 gap-0.5 px-3 pb-3">
-          <Link
-            data-family-name
-            href={`/projects/${encodeURIComponent(instanceId)}/library/${encodeURIComponent(family._id)}`}
-            className="max-w-full truncate text-lg font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-['']"
-          >
-            {family.name}
-          </Link>
+          {selection ? (
+            <span data-family-name className="max-w-full truncate text-lg font-semibold text-foreground">
+              {family.name}
+            </span>
+          ) : (
+            <Link
+              data-family-name
+              href={`/projects/${encodeURIComponent(instanceId)}/library/${encodeURIComponent(family._id)}`}
+              className="max-w-full truncate text-lg font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-['']"
+            >
+              {family.name}
+            </Link>
+          )}
           <p className="m-0 truncate text-sm text-muted-foreground">
             {sourceCountLabel(family)}
             {family.description ? ` · ${family.description}` : ""}

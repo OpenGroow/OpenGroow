@@ -22,6 +22,7 @@ import {
   scheduleUnitV,
 } from "./validators.js";
 import { artifactV, runResultV } from "./run_result.js";
+import { classificationProposalV } from "./classification_proposal.js";
 import { indexingOutcomeV } from "./indexing.js";
 import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import { sourceMarketingV, sourceStatusV } from "./source_schema.js";
@@ -633,6 +634,26 @@ export default defineSchema({
         sourceJobId: v.optional(v.null()),
         ...runSharedFields,
       }),
+      v.object({
+        // Standalone Run (ADR-103): a Family Suggestion; the pin is the parent.
+        familySuggestion: v.object({
+          // The batch of unclassified Sources, resolved once at the start so every try reads the same Sources.
+          sourceIds: v.array(v.id("sources")),
+          // 1 for the first try, +1 per retry after a refused result.
+          tryCount: v.number(),
+          // The first Run of the suggestion (itself for the first try): links the tries as one operation.
+          generationId: v.optional(v.id("runs")),
+          // What made the previous result invalid, handed to the next try.
+          feedback: v.optional(v.string()),
+        }),
+        // The validated Classification Proposal, shown for review (classification_proposal.ts).
+        classificationProposal: v.optional(classificationProposalV),
+        // Set once the proposal is consumed (applied or marked as reviewed).
+        reviewedAt: v.optional(v.number()),
+        missionId: v.optional(v.null()),
+        sourceJobId: v.optional(v.null()),
+        ...runSharedFields,
+      }),
     ),
   )
     .index("by_mission", ["missionId"])
@@ -664,6 +685,13 @@ export default defineSchema({
     // The tries of one generation, and (tryCount 1) the latest generations of a Project.
     .index("by_generation", ["recipeGeneration.generationId"])
     .index("by_instance_try", ["instanceId", "recipeGeneration.tryCount"])
+    // The tries of one Family Suggestion (ADR-103).
+    .index("by_suggestion_generation", ["familySuggestion.generationId"])
+    // The Instance's latest completed Family Suggestion: one bounded read per try number, newest completion first.
+    .index("by_instance_suggestion_try_status_completed", ["instanceId", "familySuggestion.tryCount", "status", "completedAt"])
+    // The Instance's latest completed Family Suggestion of each result kind (a real proposal or "no suggestion"), newest
+    // completion first: one point read each, however many Runs completed after it (ADR-103).
+    .index("by_instance_proposal_kind_status_completed", ["instanceId", "classificationProposal.kind", "status", "completedAt"])
     // The Trace list (#205): a Project's Runs, newest first, for any Agent and
     // status, without a per-Agent scan.
     .index("by_instance_created", ["instanceId", "createdAt"]),
@@ -1080,6 +1108,9 @@ export default defineSchema({
     enrichedAt: v.optional(v.number()),
     enrichmentAnalyzer: v.optional(v.string()),
     creativeFamilyId: v.optional(v.id("creativeFamilies")),
+    // When a Classification Proposal holding this Source was applied or marked as reviewed (ADR-103). Absent: never
+    // reviewed, so the next Family Suggestion takes it first.
+    lastClassificationReviewedAt: v.optional(v.number()),
     // `undefined` is "not excluded" (absent means not excluded).
     excluded: v.optional(v.boolean()),
     selectedAt: v.optional(v.number()),
@@ -1116,6 +1147,15 @@ export default defineSchema({
       "instanceId",
       "ownerId",
       "creativeFamilyId",
+      "createdAt",
+    ])
+    // The default batch of a Family Suggestion (ADR-103): the unclassified Sources never reviewed, newest first, then
+    // the ones reviewed longest ago.
+    .index("by_instance_owner_creativeFamily_reviewed_createdAt", [
+      "instanceId",
+      "ownerId",
+      "creativeFamilyId",
+      "lastClassificationReviewedAt",
       "createdAt",
     ])
     .index("by_instanceId_ownerId_sourceId", ["instanceId", "ownerId", "sourceId"])

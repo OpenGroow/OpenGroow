@@ -68,6 +68,8 @@ export const reconcileDecisionLogV = v.union(
   v.object({ type: v.literal("persistContentPlan") }),
   // Only the fact: the Recipe Proposal is data, not a decision (ADR-087).
   v.object({ type: v.literal("persistRecipeProposal") }),
+  // Only the fact: the Classification Proposal is data, not a decision (ADR-103).
+  v.object({ type: v.literal("persistClassificationProposal") }),
   // Only the fact and where it goes: the generated values are private, the Production Manifest lives on the Run.
   v.object({
     type: v.literal("submitProduction"),

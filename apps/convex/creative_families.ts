@@ -39,6 +39,12 @@ export function isActiveFamily(family: { status?: "active" | "archived" }): bool
   return family.status !== "archived";
 }
 
+/** The Instance's active families, up to {@link FAMILY_LIST_CAP} read: what a Family Suggestion lists and offers. */
+export async function activeFamilies(ctx: Pick<QueryCtx, "db">, instanceId: string): Promise<Doc<"creativeFamilies">[]> {
+  const families = await ctx.db.query("creativeFamilies").withIndex("by_instance", (q) => q.eq("instanceId", instanceId)).take(FAMILY_LIST_CAP);
+  return families.filter(isActiveFamily);
+}
+
 /** A family of the caller's Instance, or null (another Instance's family is "not found"). */
 export async function ownedFamily(ctx: QueryCtx, instanceId: string, familyId: Id<"creativeFamilies">) {
   const family = await ctx.db.get(familyId);
@@ -50,6 +56,32 @@ export async function requireOwnedFamily(ctx: QueryCtx, instanceId: string, fami
   const family = await ownedFamily(ctx, instanceId, familyId);
   if (!family) throw new Error("Creative Family not found");
   return family;
+}
+
+/**
+ * Up to `limit` Sources still assigned to a family, for the batched merge and
+ * delete. Sources are indexed per owner, and an Instance can hold rows of several.
+ */
+export async function sourcesOfFamily(
+  ctx: QueryCtx,
+  instanceId: string,
+  ownerIds: ReadonlySet<string>,
+  familyId: Id<"creativeFamilies">,
+  limit: number,
+): Promise<Doc<"sources">[]> {
+  const found: Doc<"sources">[] = [];
+  for (const ownerId of ownerIds) {
+    if (found.length >= limit) break;
+    found.push(
+      ...(await ctx.db
+        .query("sources")
+        .withIndex("by_instance_owner_creativeFamily_createdAt", (q) =>
+          q.eq("instanceId", instanceId).eq("ownerId", ownerId).eq("creativeFamilyId", familyId),
+        )
+        .take(limit - found.length)),
+    );
+  }
+  return found;
 }
 
 /** The Project's families with their capped Source count and three recent Sources. */

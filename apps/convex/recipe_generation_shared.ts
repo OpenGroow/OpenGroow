@@ -2,7 +2,8 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 
 // What the modules of a Recipe Generation (ADR-087) share: its limits, the Internal MCP tools it needs
-// and the per-Agent exclusion every Run starter reads.
+// and the per-Agent exclusion every Run starter reads. A Family Suggestion (ADR-103) is the second Standalone Run: the
+// helpers below that look for the Agent's Standalone Run recognise both pins.
 
 /** Tries of one generation: the first Run and its retries after a refused result. */
 export const MAX_RECIPE_GENERATION_TRIES = 3;
@@ -60,14 +61,25 @@ export async function runInFlight(ctx: Ctx, instanceId: string, templateId: stri
   return null;
 }
 
-/** The first Standalone (Recipe Generation) Run of the Agent in one of `statuses`. The index range is streamed, so the answer is exact whatever the number of other Runs. */
+/** True for a Standalone Run (ADR-087, ADR-103): neither a Mission nor a Job, carried by one of the two pins. */
+export const isStandaloneRun = (run: Doc<"runs">): boolean =>
+  ("recipeGeneration" in run && run.recipeGeneration !== undefined) || ("familySuggestion" in run && run.familySuggestion !== undefined);
+
+/** The Sources pinned on a Standalone Run, whichever action it is. */
+export function standaloneSourceIds(run: Doc<"runs">): Id<"sources">[] {
+  if ("recipeGeneration" in run && run.recipeGeneration) return run.recipeGeneration.sourceIds ?? [];
+  if ("familySuggestion" in run && run.familySuggestion) return run.familySuggestion.sourceIds;
+  return [];
+}
+
+/** The first Standalone Run (Recipe Generation or Family Suggestion) of the Agent in one of `statuses`. The index range is streamed, so the answer is exact whatever the number of other Runs. */
 async function firstGenerationRun(ctx: Ctx, instanceId: string, templateId: string, statuses: readonly RunStatus[]): Promise<Doc<"runs"> | null> {
   for (const status of statuses) {
     const runs = ctx.db
       .query("runs")
       .withIndex("by_instance_template_status", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId).eq("status", status));
     for await (const run of runs) {
-      if ("recipeGeneration" in run && run.recipeGeneration) return run;
+      if (isStandaloneRun(run)) return run;
     }
   }
   return null;
