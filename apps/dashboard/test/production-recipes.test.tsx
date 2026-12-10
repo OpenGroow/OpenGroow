@@ -105,6 +105,14 @@ describe("Production Recipes UI", () => {
     expect(button, `button ${label}`).toBeDefined();
     await act(async () => button!.click());
   };
+  const pressMenuItem = async (label: string) => {
+    if (!document.body.querySelector('[role="menuitem"]')) {
+      await act(async () => (document.body.querySelector('[aria-label="More actions"]') as HTMLElement).click());
+    }
+    const item = Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent?.trim() === label);
+    expect(item, `menu item ${label}`).toBeDefined();
+    await act(async () => (item as HTMLElement).click());
+  };
   const fill = async (selector: string, value: string) => {
     const field = document.body.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement;
     const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -253,15 +261,16 @@ describe("Production Recipes UI", () => {
     recipe = { ...RECIPE, origin: "bundled" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Adapt with AI"]));
+    expect(buttons).toContain("Adapt with AI");
     expect(buttons).not.toContain("Edit");
     expect(buttons).not.toContain("Rename");
-    expect(buttons).toContain("Delete");
+    await act(async () => (container.querySelector('[aria-label="More actions"]') as HTMLElement).click());
+    expect(Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent?.trim())).toEqual(["Duplicate", "Delete"]);
     expect(container.querySelector('select[data-slot="native-select"]')).toBeNull();
     expect(container.textContent).toContain("Bundled");
     expect(container.textContent).not.toContain("Default");
     expect(container.textContent).toContain("Close-up of a woman");
-    await press("Duplicate");
+    await pressMenuItem("Duplicate");
     expect(mutations["recipes.duplicate"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1" });
   });
 
@@ -269,7 +278,11 @@ describe("Production Recipes UI", () => {
     recipe = { ...RECIPE, origin: "custom" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Adapt with AI", "Edit", "Delete"]));
+    expect(buttons).toEqual(expect.arrayContaining(["Adapt with AI", "Edit"]));
+    expect(buttons).not.toContain("Duplicate");
+    expect(buttons).not.toContain("Delete");
+    await act(async () => (container.querySelector('[aria-label="More actions"]') as HTMLElement).click());
+    expect(Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent?.trim())).toEqual(["Duplicate", "Delete"]);
     expect(container.querySelector('select[data-slot="native-select"]')).not.toBeNull();
     expect(container.textContent).toContain("Custom");
   });
@@ -322,7 +335,7 @@ describe("Production Recipes UI", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     recipe = { ...RECIPE, origin: "bundled" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Delete");
+    await pressMenuItem("Delete");
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("It will not be recreated automatically, even if its Agent is updated or added again."));
     confirm.mockRestore();
   });
@@ -338,11 +351,11 @@ describe("Production Recipes UI", () => {
   it("deletes after a confirmation, then returns to the Recipes page", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Delete");
+    await pressMenuItem("Delete");
     expect(confirm).toHaveBeenCalledWith(expect.not.stringContaining("planned"));
     expect(mutations["recipes.remove"]).not.toHaveBeenCalled();
     confirm.mockReturnValue(true);
-    await press("Delete");
+    await pressMenuItem("Delete");
     expect(mutations["recipes.remove"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1" });
     confirm.mockRestore();
   });
@@ -351,7 +364,7 @@ describe("Production Recipes UI", () => {
     convexQuery.mockResolvedValue({ plannedContents: 3 });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Delete");
+    await pressMenuItem("Delete");
     expect(convexQuery).toHaveBeenCalledWith("recipes.deletionImpact", { instanceId: "p1", recipeId: "rec-1" });
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("3 planned contents that are not produced yet will also be deleted."));
     expect(mutations["recipes.remove"]).not.toHaveBeenCalled();

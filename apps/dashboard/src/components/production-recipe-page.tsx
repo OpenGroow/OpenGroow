@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon, Ellipsis } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -165,10 +166,6 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
           </div>
           {currentTarget ? <ProductionTarget target={currentTarget} agentImage={agentImages?.[recipe.templateId]} /> : null}
           <div className="ml-auto flex flex-wrap items-center gap-2 self-start">
-            <Button type="button" variant="outline" onClick={handleDuplicate}>
-              <Copy className="size-4" />
-              Duplicate
-            </Button>
             {bundled ? null : (
               <Button type="button" variant="outline" onClick={() => setRenaming(true)}>
                 <Type className="size-4" />
@@ -185,10 +182,21 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
                 {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
               </Button>
             ) : null}
-            <Button type="button" variant="outline" onClick={handleDelete}>
-              <Trash2 className="size-4" />
-              Delete
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
+                <Ellipsis />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => void handleDuplicate()}>
+                  <Copy />
+                  Duplicate
+                </DropdownMenuItem>
+                <DropdownMenuItem className="text-status-error" onClick={() => void handleDelete()}>
+                  <Trash2 />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
