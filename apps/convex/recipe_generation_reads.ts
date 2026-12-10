@@ -1,19 +1,19 @@
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { boundedLimit } from "./planning_reads.js";
-import { MAX_GENERATION_SOURCES, isReadableSource, runningGenerationRun } from "./recipe_generation_shared.js";
+import { MAX_GENERATION_SOURCES, isReadableSource, runningGenerationRun, standaloneSourceIds } from "./recipe_generation_shared.js";
 import { latestVersion } from "./production_recipe_reads.js";
 import { originOf } from "./production_recipes.js";
 
-// The Internal MCP's reads for a Recipe Generation (ADR-087, ticket #190). Read-only. The
-// pinned Creative Family comes from the Agent's running Standalone Run, never from arguments.
+// The Internal MCP's reads for a Standalone Run (ADR-087, ticket #190; ADR-103): a Recipe Generation or a Family
+// Suggestion. Read-only. The pinned Sources come from the Agent's running Standalone Run, never from arguments.
 
 type Scope = { instanceId: string; templateId: string };
 
 const GENERATION_SOURCES_DEFAULT_LIMIT = 10;
 
-const NOT_RUNNING = "This tool is only available while a Recipe Generation is running for this Agent.";
-const OUTSIDE_PIN = "That Source is not readable: it is not a ready, non-excluded Source given to this generation.";
+const NOT_RUNNING = "This tool is only available while a Standalone Run (a Recipe Generation or a Family Suggestion) is running for this Agent.";
+const OUTSIDE_PIN = "That Source is not readable: it is not a ready, non-excluded Source given to this generation or suggestion.";
 
 type Pin = { sourceIds: Id<"sources">[]; ownerId: string };
 
@@ -22,7 +22,7 @@ export async function pinnedGeneration(ctx: Pick<QueryCtx, "db">, scope: Scope, 
 export async function pinnedGeneration(ctx: Pick<QueryCtx, "db">, scope: Scope, options: { required: false }): Promise<Pin | undefined>;
 export async function pinnedGeneration(ctx: Pick<QueryCtx, "db">, scope: Scope, options: { required: boolean }): Promise<Pin | undefined> {
   const run = await runningGenerationRun(ctx, scope.instanceId, scope.templateId);
-  if (run && "recipeGeneration" in run && run.recipeGeneration) return { sourceIds: run.recipeGeneration.sourceIds ?? [], ownerId: run.ownerId };
+  if (run) return { sourceIds: standaloneSourceIds(run), ownerId: run.ownerId };
   if (options.required) throw new Error(NOT_RUNNING);
   return undefined;
 }
@@ -51,6 +51,9 @@ export async function listGenerationSources(ctx: Pick<QueryCtx, "db">, scope: Sc
       origin: s.origin,
       capturedAt: s.capturedAt,
       ...(s.marketing?.summary ? { summary: s.marketing.summary } : {}),
+      // The mechanic, so a Family Suggestion classifies a batch without one get_source per Source (ADR-103).
+      ...(s.marketing?.contentPatterns?.length ? { contentPatterns: s.marketing.contentPatterns } : {}),
+      ...(s.marketing?.reproducibleElements?.length ? { reproducibleElements: s.marketing.reproducibleElements } : {}),
       ...(s.performance ? { performance: s.performance } : {}),
     })),
     total: kept.length,

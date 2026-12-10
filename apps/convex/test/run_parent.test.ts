@@ -40,6 +40,11 @@ describe("runParent", () => {
     });
   });
 
+  it("is a Standalone Run for a Run with a familySuggestion pin (ADR-103), and rejects one that also has a parent", () => {
+    expect(runParent({ _id: RUN_ID, familySuggestion: { sourceIds: [], tryCount: 1 } })).toEqual({ kind: "standalone", runId: RUN_ID });
+    expect(() => runParent({ _id: RUN_ID, missionId: MISSION_ID, familySuggestion: {} })).toThrow(/both/);
+  });
+
   it("rejects a recipeGeneration pin on a Run that also has a parent", () => {
     expect(() => runParent({ _id: RUN_ID, missionId: MISSION_ID, recipeGeneration: {} })).toThrow(/both/);
     expect(() => runParent({ _id: RUN_ID, jobId: GENERIC_JOB_ID, recipeGeneration: {} })).toThrow(/both/);

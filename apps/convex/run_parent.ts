@@ -9,7 +9,7 @@ import type { Id } from "./_generated/dataModel";
 export type RunParent =
   | { kind: "mission"; missionId: Id<"missions"> }
   | { kind: "job"; jobId: Id<"jobs"> }
-  // A Standalone Run (ADR-087): neither, carried by its `recipeGeneration` pin.
+  // A Standalone Run (ADR-087, ADR-103): neither, carried by its `recipeGeneration` or `familySuggestion` pin.
   | { kind: "standalone"; runId: Id<"runs"> };
 
 export type RunParentRecord = {
@@ -17,6 +17,7 @@ export type RunParentRecord = {
   missionId?: unknown;
   jobId?: unknown;
   recipeGeneration?: unknown;
+  familySuggestion?: unknown;
 };
 
 /** The Mission id of a Mission's Run; undefined for a Job's Run. */
@@ -34,7 +35,7 @@ export function runParent(
   if (missionId && jobId) {
     throw new Error(`Run ${run._id} is attached to both a Mission and a Job`);
   }
-  if (run.recipeGeneration) {
+  if (run.recipeGeneration || run.familySuggestion) {
     if (missionId || jobId) {
       throw new Error(`Run ${run._id} is a Standalone Run but is attached to both a Mission or a Job and a pin`);
     }

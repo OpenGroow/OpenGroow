@@ -46,6 +46,13 @@ describe("decideReconciliation of a Standalone Run", () => {
     expect(decideReconciliation(execFailed, CTX)).toMatchObject({ type: "markFailed", code: "runtime" });
   });
 
+  it("hands a Family Suggestion's parsed file over as a Classification Proposal to validate (ADR-103)", () => {
+    const suggestion = { ...CTX, recipeGeneration: false, familySuggestion: true };
+    const envelope = { kind: "no_suggestion" };
+    expect(decideReconciliation(fileWith(JSON.stringify(envelope)), suggestion)).toEqual({ type: "persistClassificationProposal", envelope });
+    expect(decideReconciliation(fileWith("not json"), suggestion)).toMatchObject({ type: "markFailed", code: "file_invalid", retryWithFeedback: true });
+  });
+
   it("times out like any other Run", () => {
     const stuck = { ...BASE, timedOut: true, salvageTimedOut: true, resultReadCommandId: READ_COMMAND_ID };
     expect(decideReconciliation(stuck, CTX)).toMatchObject({ type: "markFailed", code: "timeout" });
