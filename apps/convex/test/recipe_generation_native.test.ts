@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { buildRecipeGenerationRunFile } from "../recipe_generation_run_file";
 
@@ -97,9 +98,9 @@ const nextTry = async (first: Id<"runs">) => (await runs()).find((r) => r._id !=
 
 /** A Custom Recipe for the video type: version 1 holds no Technical Recipe, version 2 holds GOOD. */
 async function customRecipe(technicalRecipe: Record<string, unknown> = GOOD) {
-  const { recipeId } = await owner().mutation(api.production_recipes.create, {
-    instanceId: INSTANCE, templateId: VIDEO, missionType: TYPE, name: "Letter video", description: "A letter read aloud", instructions: "Be calm.", constraints: ["No brand names"],
-  });
+  const recipeId = await t.run((ctx) =>
+    insertCustomRecipe(ctx, INSTANCE, { templateId: VIDEO, missionType: TYPE, name: "Letter video", description: "A letter read aloud", instructions: "Be calm.", constraints: ["No brand names"] }),
+  );
   await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe, instructions: "Be calm.", constraints: ["No brand names"] });
   return recipeId;
 }
@@ -251,9 +252,7 @@ describe("the changes of an adaptation", () => {
   });
 
   it("are refused for a Starting Recipe whose Mission type takes no Technical Recipe", async () => {
-    const { recipeId } = await owner().mutation(api.production_recipes.create, {
-      instanceId: INSTANCE, templateId: VIDEO, missionType: "plain_post", name: "Post", description: "", instructions: "Be calm.", constraints: [],
-    });
+    const recipeId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: VIDEO, missionType: "plain_post", name: "Post", instructions: "Be calm." }));
     const runId = await adapting(recipeId);
     await persist(runId, proposal({ technicalRecipeChanges: { "/scenes": [] } }));
     expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("takes no Technical Recipe") });
@@ -398,9 +397,9 @@ describe("saving a modification", () => {
   });
 
   it("appends the next Version of a recipe whose Mission type takes no Technical Recipe, with no validation", async () => {
-    const { recipeId } = await owner().mutation(api.production_recipes.create, {
-      instanceId: INSTANCE, templateId: VIDEO, missionType: "plain_post", name: "Post", description: "A short post", instructions: "Be short.", constraints: [],
-    });
+    const recipeId = await t.run((ctx) =>
+      insertCustomRecipe(ctx, INSTANCE, { templateId: VIDEO, missionType: "plain_post", name: "Post", description: "A short post", instructions: "Be short." }),
+    );
     const runId = await modifying(recipeId, proposal({ name: "Post", description: "A short post", technicalRecipeChanges: {}, instructions: "Be shorter.", constraints: [] }));
     expect(await save(runId, { name: "Post", description: "A short post", technicalRecipe: undefined, instructions: "Be shorter.", constraints: [] })).toMatchObject({ ok: true, version: 2 });
     expect((await versionsOf(recipeId))[1]).toMatchObject({ version: 2, instructions: "Be shorter." });

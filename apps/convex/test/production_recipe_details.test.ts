@@ -4,6 +4,7 @@ import { api } from "../_generated/api";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 // Issue #395 (ADR-104): a recipe's name and description are metadata, not versioned content.
 
@@ -38,7 +39,7 @@ async function setup() {
     await insertInstance(ctx, { jobId: "job-b", status: "running", createdAt: now, openclawId: OTHER_INSTANCE_ID, updatedAt: now, userId: STRANGER.subject });
   });
   const owner = t.withIdentity(OWNER);
-  const { recipeId } = await owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "Recipe A", description: "First", ...TARGET, ...content });
+  const recipeId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE_ID, { name: "Recipe A", description: "First", ...TARGET, ...content }));
   const args = { instanceId: INSTANCE_ID, recipeId };
   const get = () => owner.query(api.production_recipes.get, args);
   const versions = () => owner.query(api.production_recipes.listVersions, args);

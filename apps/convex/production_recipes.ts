@@ -185,7 +185,10 @@ export async function requireOpenProposal(ctx: QueryCtx, instanceId: string, run
   return run;
 }
 
-/** Creates a recipe with its version 1. */
+/**
+ * Creates a recipe with its version 1 from an Adapt Recipe Proposal (ADR-087, ADR-104), tied to its Run at most once.
+ * There is no creation by hand: a Custom Recipe comes from Duplicate or from a Recipe Proposal.
+ */
 export const create = mutation({
   args: {
     instanceId: v.string(),
@@ -194,15 +197,14 @@ export const create = mutation({
     name: v.string(),
     description: v.string(),
     ...contentArgs,
-    // Set when saving a Recipe Proposal (ADR-087): ties the creation to its Run, at most once.
-    proposalRunId: v.optional(v.id("runs")),
+    proposalRunId: v.id("runs"),
   },
   handler: async (ctx, args) => {
     await ownerIdFor(ctx, args.instanceId);
     const name = recipeName(args.name);
     const content = cleanContent(args);
     await requireValidTarget(ctx, args.instanceId, args.templateId, args.missionType);
-    const proposalRun = args.proposalRunId ? await requireOpenProposal(ctx, args.instanceId, args.proposalRunId, args) : null;
+    const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId, args);
     const recipeId = await ctx.db.insert("productionRecipes", {
       instanceId: args.instanceId,
       templateId: args.templateId,
@@ -212,7 +214,7 @@ export const create = mutation({
     });
     const recipe = (await ctx.db.get(recipeId))!;
     const version = await appendVersion(ctx, recipe, content);
-    if (proposalRun) await ctx.db.patch(proposalRun._id, { recipeId });
+    await ctx.db.patch(proposalRun._id, { recipeId });
     return { recipeId, version };
   },
 });

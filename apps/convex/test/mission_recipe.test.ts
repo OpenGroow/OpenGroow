@@ -8,6 +8,7 @@ import { createInMemoryTemplateRegistry } from "@opengroow/agent-templates/regis
 import { setTemplateRegistryForTests } from "../template_registry";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate } from "./helpers/template_registry.helpers";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 import { renderMissionBriefSection, renderProductionRecipeSection } from "../mission_dispatcher/context_providers";
 
 const modules = {
@@ -96,12 +97,13 @@ async function setup() {
   const owner = t.withIdentity(OWNER);
   const stranger = t.withIdentity(STRANGER);
 
-  async function recipe(instanceId = INSTANCE, as = owner) {
-    const { recipeId } = await as.mutation(api.production_recipes.create, {
-      instanceId, templateId: TEMPLATE_ID, missionType: "create_letter_video", name: "Reaction", description: "",
-      prompt: "A close-up, calm face.", instructions: "Write a calm hook.", constraints: ["No dialogue"],
-    });
-    return recipeId;
+  async function recipe(instanceId = INSTANCE) {
+    return await t.run((ctx) =>
+      insertCustomRecipe(ctx, instanceId, {
+        templateId: TEMPLATE_ID, missionType: "create_letter_video", name: "Reaction", description: "",
+        prompt: "A close-up, calm face.", instructions: "Write a calm hook.", constraints: ["No dialogue"],
+      }),
+    );
   }
   const create = (extra: Record<string, unknown>, payload: unknown = { format: "hook" }) =>
     owner.mutation(api.missions.create, { instanceId: INSTANCE, templateId: TEMPLATE_ID, type: "create_letter_video", payload, ...extra } as never);

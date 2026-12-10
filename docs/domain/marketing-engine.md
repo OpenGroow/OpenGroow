@@ -116,7 +116,7 @@ A reusable method for producing content with one Mission type, equal to a **Tech
 - **Validated on creation** against the installed manifest (the staged version counts): the Mission type exists and is **creative** (see **Recipe Compatibility**).
 - **Mandatory for a creative Mission**: a Mission of a creative Mission type is created with a recipe, never without one (ADR-091). A Mission of an operational Mission type has none.
 - **Never selected by the server or the interface**: the recipe is chosen explicitly at Mission creation. Nothing is preselected and nothing fills in a missing one.
-- **Bundled or Custom**: it is either provided by a Template (**Bundled Recipe**) or written by the user (**Custom Recipe**); both share the same data and versioning.
+- **Bundled or Custom**: it is either provided by a Template (**Bundled Recipe**) or obtained by the user from another recipe (**Custom Recipe**); both share the same data and versioning.
 - **Managed in one place**: creating, generating, reviewing, editing and deleting recipes all happen in the Project's Recipes workspace, never from a Creative Family.
 - **Always targeted**: a recipe has a **Recipe target**, required at creation and compatible with an installed Template; it is what decides Recipe Compatibility. It does not depend on an Agent instance: with no compatible Agent it stays, unusable.
 - **Per Project**: every read and write is checked against the Instance; another Project can neither see nor use it.
@@ -153,7 +153,7 @@ The final native tool arguments, including the declared idempotency key, persist
 
 ### Custom Recipe
 
-A **Production Recipe** written by the user, adapted by a **Recipe Generation**, or obtained by duplicating a recipe. It can be edited, renamed, retargeted and deleted, with the existing deletion rules. Its name and description belong to the recipe, not to a version: renaming it or changing its description writes no Recipe Version. It is never changed by a Template update.
+A **Production Recipe** obtained by duplicating a recipe or by adapting one with a **Recipe Generation**, or a former Bundled Recipe its Template removed. There is no creation by hand (ADR-104). It can be edited, renamed, retargeted and deleted, with the existing deletion rules. Its name and description belong to the recipe, not to a version: renaming it or changing its description writes no Recipe Version. It is never changed by a Template update.
 
 ### Recipe Compatibility
 
@@ -166,7 +166,7 @@ An on-demand action of the user, from the Recipes workspace: the **Recipe Agent*
 - **Two uses** (ADR-104):
   - **Adapt**: from a Bundled or Custom Recipe, propose a **new, independent Custom Recipe**. The intention is the user's idea, the Sources or both.
   - **Modify**: from a Custom Recipe, propose its **next Recipe Version**. The intention is the change request. A Bundled Recipe cannot be modified: adapt it, or duplicate it.
-- **No creation from scratch**: a generation always has a Starting Recipe. Writing a recipe from the input schema alone is done by hand.
+- **No creation from scratch**: a generation always has a Starting Recipe, and there is no creation by hand either. A Custom Recipe comes from Duplicate or Adapt; Modify gives it its next versions.
 - **The target is kept**: the proposal is written for the Starting Recipe's Template and Mission type. Changing Mission type changes the input schema, so it is not an adaptation.
 - **The exact version is pinned**: the Starting Recipe's version at the start is pinned on the Run; the Agent reads that version, and what changed is computed against it, whatever happens to the recipe meanwhile. A Modify whose recipe received a newer version since is refused at save time; a generation whose Starting Recipe was deleted fails without retry.
 - **No inheritance**: an adapted recipe keeps no link to its Starting Recipe. A later change of either never affects the other.
@@ -175,7 +175,7 @@ An on-demand action of the user, from the Recipes workspace: the **Recipe Agent*
 - **Nothing is kept as inspiration**: the Recipe Proposal and its recipe store no Source, family or idea; the pinned input exists for the Run only.
 - **One at a time per Agent**: a Recipe Generation is refused while the Recipe Agent has another Run in flight.
 - **Seen by the user as one operation**, whatever the number of technical Runs behind it (a retry after an invalid result is another Run).
-- _Avoid_: "Recipe job", "generate from scratch", "base recipe" (say Starting Recipe), "derived" or "child" recipe (there is no inheritance).
+- _Avoid_: "Recipe job", "generate from scratch", "create manually", "base recipe" (say Starting Recipe), "derived" or "child" recipe (there is no inheritance).
 
 ### Recipe Proposal
 

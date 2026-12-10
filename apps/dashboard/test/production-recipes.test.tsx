@@ -204,46 +204,16 @@ describe("Production Recipes UI", () => {
     expect(video?.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("opens the creation form from the Build a new Recipe panel", async () => {
+  it("offers no creation by hand: a new Recipe starts from a Bundled or Custom Recipe, duplicated or adapted", async () => {
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create manually");
-    expect(document.body.querySelector("#recipe-name")).not.toBeNull();
-  });
-
-  it("creates a recipe with prompt and constraints", async () => {
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create Recipe");
-    await fill("#recipe-name", " Reaction clip ");
-    await fill("#recipe-description", "A reaction");
-    await choose("#recipe-target", "0");
-    await fill("#recipe-prompt", "Close-up of a woman");
-    await fill("#recipe-instructions", "Write a hook");
-    await fill("#recipe-constraints", "No dialogue\n\n No text ");
-    await submit();
-    expect(mutations["recipes.create"]).toHaveBeenCalledWith({
-      instanceId: "p1",
-      templateId: "@example/video-demo",
-      missionType: "create_letter_video",
-      name: "Reaction clip",
-      description: "A reaction",
-      prompt: "Close-up of a woman",
-      instructions: "Write a hook",
-      constraints: ["No dialogue", "No text"],
-    });
-    expect(document.body.querySelector("form")).toBeNull();
-  });
-
-  it("shows the server error and keeps the form open", async () => {
-    mutations["recipes.create"].mockRejectedValue(new Error("[Request ID: x] Server Error\nUncaught Error: Something went wrong\n    at handler"));
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create Recipe");
-    await fill("#recipe-name", "R");
-    await fill("#recipe-description", "d");
-    await choose("#recipe-target", "0");
-    await fill("#recipe-instructions", "i");
-    await submit();
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("Something went wrong");
-    expect(document.body.querySelector("form")).not.toBeNull();
+    const labels = Array.from(document.body.querySelectorAll("button")).map((b) => b.textContent);
+    expect(labels).not.toContain("Create manually");
+    expect(labels).not.toContain("Create Recipe");
+    expect(labels).toContain("Generate with AI");
+    const panel = document.body.querySelector('section[aria-label="Build a new Recipe"]');
+    expect(panel?.textContent).toMatch(/Bundled or Custom Recipe/);
+    expect(panel?.textContent).toMatch(/duplicate/i);
+    expect(document.body.querySelector("#recipe-name")).toBeNull();
   });
 
   it("shows the latest version and edits it into a new version", async () => {
@@ -368,15 +338,5 @@ describe("Production Recipes UI", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(mutations["recipes.setTarget"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1", templateId: "@example/video-demo", missionType: "other_video" });
-  });
-
-  it("asks for a Mission type before creating, and says when none is available", async () => {
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create Recipe");
-    await fill("#recipe-name", "R");
-    await fill("#recipe-description", "d");
-    await fill("#recipe-instructions", "i");
-    expect((Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent === "Create recipe") as HTMLButtonElement).disabled).toBe(true);
-    expect(mutations["recipes.create"]).not.toHaveBeenCalled();
   });
 });

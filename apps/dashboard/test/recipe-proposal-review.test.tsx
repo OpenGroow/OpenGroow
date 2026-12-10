@@ -56,7 +56,9 @@ describe("RecipeProposalReview", () => {
     await render(GENERATION);
     expect((document.body.querySelector("#recipe-name") as HTMLInputElement).value).toBe("Reaction clip");
     expect((document.body.querySelector("#recipe-instructions") as HTMLTextAreaElement).value).toBe("Write a hook");
-    expect((document.body.querySelector("#recipe-target") as HTMLSelectElement).value).toBe("0");
+    // ADR-104: the Mission type is the Starting Recipe's, shown, not chosen.
+    expect(document.body.querySelector("#recipe-target")).toBeNull();
+    expect(document.body.textContent).toContain("Video Demo · Post");
     expect(document.body.textContent).toContain("It works");
     expect(document.body.querySelector('a[href="/projects/p1/sources/src-1"]')?.textContent).toBe("Example source");
   });

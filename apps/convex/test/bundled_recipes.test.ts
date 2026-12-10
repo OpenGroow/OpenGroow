@@ -6,6 +6,7 @@ import { api, components, internal } from "../_generated/api";
 import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
 import { storeOutdatedVersion } from "./helpers/outdated_version";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 import { offerTemplateUpdate, listUpdateOffers } from "../template_registry_store";
 import { installTemplatePackage, applyStagedUpdate } from "../template_install";
 import {
@@ -225,23 +226,17 @@ describe("protection of a Bundled Recipe", () => {
   it("a Custom Recipe can still be edited and deleted", async () => {
     const { t, owner } = await setup();
     await install(t, studio());
-    const { recipeId } = await owner.mutation(api.production_recipes.create, {
-      instanceId: PROJECT, templateId: TEMPLATE, missionType: "write_post", name: "Mine", description: "d", instructions: "i", constraints: [],
-    });
+    const recipeId = await t.run((ctx) => insertCustomRecipe(ctx, PROJECT, { templateId: TEMPLATE, missionType: "write_post", name: "Mine" }));
     await owner.mutation(api.production_recipes.saveVersion, { instanceId: PROJECT, recipeId, instructions: "j", constraints: [] });
     await owner.mutation(api.production_recipes.remove, { instanceId: PROJECT, recipeId });
     expect(await recipes(owner)).toHaveLength(2);
   });
 });
 
-describe("creating a recipe", () => {
-  it("still needs a Template and a compatible (creative) Mission type", async () => {
+describe("Recipe targets", () => {
+  it("are the creative Mission types of an installed Template", async () => {
     const { t, owner } = await setup();
     await install(t, studio());
-    const base = { instanceId: PROJECT, name: "Mine", description: "d", instructions: "i", constraints: [] };
-    await expect(owner.mutation(api.production_recipes.create, { ...base, templateId: TEMPLATE, missionType: "moderate" })).rejects.toThrow(/not creative/);
-    await expect(owner.mutation(api.production_recipes.create, { ...base, templateId: TEMPLATE, missionType: "unknown" })).rejects.toThrow(/does not exist/);
-    await expect(owner.mutation(api.production_recipes.create, { ...base, templateId: "@acme/missing", missionType: "write_post" })).rejects.toThrow(/not installed/);
     const targets = await owner.query(api.production_recipes.listTargets, { instanceId: PROJECT });
     expect(targets.map((x) => x.missionType)).toEqual(["write_post"]);
   });
@@ -253,9 +248,7 @@ describe("deleting an Agent", () => {
     await install(t, studio());
     const before = await recipes(owner);
     // Another recipe the user made.
-    await owner.mutation(api.production_recipes.create, {
-      instanceId: PROJECT, templateId: TEMPLATE, missionType: "write_post", name: "Mine", description: "d", instructions: "i", constraints: [],
-    });
+    await t.run((ctx) => insertCustomRecipe(ctx, PROJECT, { templateId: TEMPLATE, missionType: "write_post", name: "Mine" }));
     await t.run(async (ctx) => {
       const now = Date.now();
       await ctx.db.insert("projectAgents", { instanceId: PROJECT, templateId: TEMPLATE, status: "inactive", workspaceKey: "ws", mcpServerKeys: [], createdAt: now, updatedAt: now });

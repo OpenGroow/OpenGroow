@@ -14,8 +14,8 @@ import { StartingRecipeChanges } from "@/src/components/recipe-changes";
 import { cn } from "@/lib/utils";
 import { recipeTargetLabel, type RecipeTarget } from "@/src/lib/production-recipe-form";
 
-// Review of a Recipe Proposal (ADR-087, ticket #195, ADR-088, ADR-104): the existing Production Recipe form, prefilled and
-// editable (Technical Recipe included), with the rationale and cited Sources read-only.
+// Review of a Recipe Proposal (ADR-087, ticket #195, ADR-088, ADR-104): the Production Recipe form, prefilled and
+// editable (Technical Recipe included) but for its target, with the rationale and cited Sources read-only.
 // Cancel writes nothing; Save creates the Recipe from the proposal's Run.
 
 export type RecipeProposal = {
@@ -206,8 +206,8 @@ export function RecipeProposalReview({
           />
         ),
       }}
-      // ADR-104: the proposal keeps its Starting Recipe's target, the only one offered.
-      targets={targets?.filter((t) => t.templateId === proposal.templateId && t.missionType === proposal.missionType)}
+      // ADR-104: the proposal keeps its Starting Recipe's target, shown, not chosen.
+      targets={targets}
       initial={{ ...(proposal.prompt ? { prompt: proposal.prompt } : {}), instructions: proposal.instructions, constraints: proposal.constraints }}
       prefill={{ name: proposal.name, description: proposal.description, templateId: proposal.templateId, missionType: proposal.missionType }}
       onSubmit={async (fields) => {

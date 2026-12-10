@@ -6,41 +6,47 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { contentFromDraft, draftFromVersion, emptyDraft, recipeTargetLabel, type RecipeDraft, type RecipeTarget, type RecipeVersionContent } from "@/src/lib/production-recipe-form";
 import { parseTechnicalRecipe, readTechnicalRecipe, technicalRecipeText, type TechnicalRecipe } from "@/src/lib/technical-recipe-json";
 
-// Create a Production Recipe or edit it (an edit saves the next version).
-// Server refusals are shown as is.
+// Edit a Production Recipe (an edit saves the next version), or review a Recipe Proposal before creating the recipe
+// from it: there is no creation by hand (ADR-104). Server refusals are shown as is.
+
+type Review = {
+  subtitle: string;
+  aside: React.ReactNode;
+  technicalRecipe?: TechnicalRecipe;
+  changes?: (current: ReviewedRecipe, technicalUnreadable: boolean) => React.ReactNode;
+};
 
 type Props = {
-  mode: "create" | "edit";
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: RecipeVersionContent;
-  /** The Mission types a new recipe can be written for (create mode). */
-  targets?: RecipeTarget[];
-  /** Create mode: values the form opens with (a Recipe Proposal to review). Every field stays editable. */
-  prefill?: { name: string; description: string; templateId: string; missionType: string };
   /** Replaces the default dialog title. */
   title?: string;
-  /**
-   * Create mode: a wide two-column review layout (the form on the left, read-only `aside` insights on the right).
-   * `technicalRecipe` opens an editable Technical Recipe (JSON), checked on save and given to `onSubmit`. `changes`
-   * renders above the form from its current values, so it follows the user's edits (`technicalUnreadable` while the
-   * edited Technical Recipe is not a JSON object).
-   */
-  review?: {
-    subtitle: string;
-    aside: React.ReactNode;
-    technicalRecipe?: TechnicalRecipe;
-    changes?: (current: ReviewedRecipe, technicalUnreadable: boolean) => React.ReactNode;
-  };
   onSubmit: (fields: { name: string; description: string; templateId: string; missionType: string; technicalRecipe?: TechnicalRecipe } & RecipeVersionContent) => void | Promise<void>;
-};
+} & (
+  | { mode: "edit" }
+  | {
+      /**
+       * Review of a Recipe Proposal: a wide two-column layout (the form on the left, read-only `aside` insights on the
+       * right), opened with the proposal's values, every field editable but the target. `technicalRecipe` opens an
+       * editable Technical Recipe (JSON), checked on save and given to `onSubmit`. `changes` renders above the form
+       * from its current values, so it follows the user's edits (`technicalUnreadable` while the edited Technical
+       * Recipe is not a JSON object).
+       */
+      mode: "create";
+      /** The proposal's values. Its target is its Starting Recipe's, shown, not chosen (ADR-104). */
+      prefill: { name: string; description: string; templateId: string; missionType: string };
+      /** The Mission types a recipe can be written for: the proposal's target must still be one of them. */
+      targets?: RecipeTarget[];
+      review: Review;
+    }
+);
 
 type ReviewedRecipe = { name: string; description: string; technicalRecipe?: TechnicalRecipe } & RecipeVersionContent;
 
@@ -62,10 +68,13 @@ export function GuidelineRow({ icon: Icon, label, summary, defaultOpen = false, 
   );
 }
 
-export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, targets = [], prefill, title, review, onSubmit }: Props) {
+export function ProductionRecipeFormDialog(props: Props) {
+  const { mode, open, onOpenChange, initial, title, onSubmit } = props;
+  const prefill = props.mode === "create" ? props.prefill : undefined;
+  const review = props.mode === "create" ? props.review : undefined;
+  const target = props.mode === "create" ? props.targets?.find((t) => t.templateId === props.prefill.templateId && t.missionType === props.prefill.missionType) : undefined;
   const [name, setName] = React.useState(prefill?.name ?? "");
   const [description, setDescription] = React.useState(prefill?.description ?? "");
-  const [targetIndex, setTargetIndex] = React.useState("");
   const [draft, setDraft] = React.useState<RecipeDraft>(() => (initial ? draftFromVersion(initial) : emptyDraft()));
   const [technical, setTechnical] = React.useState(() => technicalRecipeText(review?.technicalRecipe));
   const [submitting, setSubmitting] = React.useState(false);
@@ -76,7 +85,6 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
     if (open && !wasOpen.current) {
       setName(prefill?.name ?? "");
       setDescription(prefill?.description ?? "");
-      setTargetIndex("");
       setDraft(initial ? draftFromVersion(initial) : emptyDraft());
       setTechnical(technicalRecipeText(review?.technicalRecipe));
       setError(null);
@@ -84,16 +92,9 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
     wasOpen.current = open;
   }, [open, initial, prefill, review?.technicalRecipe]);
 
-  // The Mission types may load after the form opened: preselect the proposal's one once known.
-  React.useEffect(() => {
-    if (!open || !prefill || targetIndex !== "") return;
-    const index = targets.findIndex((t) => t.templateId === prefill.templateId && t.missionType === prefill.missionType);
-    if (index >= 0) setTargetIndex(String(index));
-  }, [open, prefill, targets, targetIndex]);
-
   const set = (patch: Partial<RecipeDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
-  const disabled = submitting || draft.instructions.trim() === "" || (mode === "create" && (name.trim() === "" || description.trim() === "" || targetIndex === ""));
+  const disabled = submitting || draft.instructions.trim() === "" || (mode === "create" && (name.trim() === "" || description.trim() === "" || !target));
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,7 +107,6 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
     setSubmitting(true);
     setError(null);
     try {
-      const target = targets[Number(targetIndex)];
       await onSubmit({
         name: name.trim().replace(/\s+/g, " "), description: description.trim(), templateId: target?.templateId ?? "", missionType: target?.missionType ?? "",
         ...(parsed?.ok ? { technicalRecipe: parsed.technicalRecipe } : {}), ...contentFromDraft(draft),
@@ -119,7 +119,7 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
     }
   }
 
-  if (mode === "create" && review) {
+  if (review) {
     const steps = draft.instructions.split("\n").filter((l) => l.trim() !== "").length;
     const rules = draft.constraints.split("\n").filter((l) => l.trim() !== "").length;
     const edited = review.technicalRecipe ? readTechnicalRecipe(technical) : undefined;
@@ -153,15 +153,8 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
                   <Textarea id="recipe-description" value={description} required rows={3} onChange={(e) => setDescription(e.target.value)} />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="recipe-target">Mission type</Label>
-                  <NativeSelect id="recipe-target" value={targetIndex} required onChange={(e) => setTargetIndex(e.target.value)}>
-                    <option value="">Choose a Mission type</option>
-                    {targets.map((t, i) => (
-                      <option key={`${t.templateId}:${t.missionType}`} value={String(i)}>
-                        {recipeTargetLabel(t)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <span className="text-sm font-medium text-foreground">Mission type</span>
+                  <p className="m-0 text-sm text-muted-foreground">{target ? recipeTargetLabel(target) : prefill?.missionType}</p>
                 </div>
                 <h3 className="m-0 mt-2 text-base font-semibold text-foreground">Production guidelines</h3>
                 <div className="rounded-lg border border-border">
@@ -188,7 +181,7 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
             </div>
             {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
             <div className="flex items-center gap-3 border-t border-border pt-4">
-              {targetIndex !== "" ? (
+              {target ? (
                 <span className="flex items-center gap-2 text-sm text-muted-foreground">
                   <CheckCircle2 className="size-4 text-status-success" /> Production target validated
                 </span>
@@ -212,38 +205,10 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{title ?? (mode === "create" ? "New Production Recipe" : "Edit Production Recipe")}</DialogTitle>
-          <DialogDescription>
-            {mode === "create"
-              ? "Define a reusable creative method for producing content with a specific Mission Type."
-              : "Saving appends a new version. Earlier versions are never changed."}
-          </DialogDescription>
+          <DialogTitle>{title ?? "Edit Production Recipe"}</DialogTitle>
+          <DialogDescription>Saving appends a new version. Earlier versions are never changed.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={handleSubmit}>
-          {mode === "create" ? (
-            <>
-              <div className="grid gap-2">
-                <Label htmlFor="recipe-name">Name</Label>
-                <Input id="recipe-name" value={name} required autoFocus onChange={(e) => setName(e.target.value)} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="recipe-description">Description</Label>
-                <Textarea id="recipe-description" value={description} required rows={2} onChange={(e) => setDescription(e.target.value)} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="recipe-target">Mission type</Label>
-                <NativeSelect id="recipe-target" value={targetIndex} required onChange={(e) => setTargetIndex(e.target.value)}>
-                  <option value="">Choose a Mission type</option>
-                  {targets.map((t, i) => (
-                    <option key={`${t.templateId}:${t.missionType}`} value={String(i)}>
-                      {recipeTargetLabel(t)}
-                    </option>
-                  ))}
-                </NativeSelect>
-                {targets.length === 0 ? <p className="m-0 text-xs text-muted-foreground">No installed Template can consume a recipe yet.</p> : null}
-              </div>
-            </>
-          ) : null}
           <div className="grid gap-2">
             <Label htmlFor="recipe-prompt">Prompt</Label>
             <Textarea id="recipe-prompt" value={draft.prompt} rows={4} onChange={(e) => set({ prompt: e.target.value })} />
@@ -264,7 +229,7 @@ export function ProductionRecipeFormDialog({ mode, open, onOpenChange, initial, 
               Cancel
             </Button>
             <Button type="submit" disabled={disabled}>
-              {mode === "create" ? "Create recipe" : "Save new version"}
+              Save new version
             </Button>
           </DialogFooter>
         </form>

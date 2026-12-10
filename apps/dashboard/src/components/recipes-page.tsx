@@ -1,18 +1,14 @@
 "use client";
 
 import { use, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@convex/_generated/api";
-import { BookOpen, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
+import { BookOpen } from "lucide-react";
 import { RecipeList } from "@/src/components/recipe-list";
 import { GenerateRecipeButton, GenerationHistory, type Generation } from "@/src/components/recipe-generation";
 import { RecipeProposalReview } from "@/src/components/recipe-proposal-review";
-import type { RecipeTarget } from "@/src/lib/production-recipe-form";
 
-// The Recipes workspace (ADR-088): where Production Recipes are created, generated, reviewed and deleted. A recipe
-// depends on no Creative Family; Sources and families are only optional inspiration for a generation.
+// The Recipes workspace (ADR-088): where Production Recipes are generated, reviewed and deleted. A recipe depends on
+// no Creative Family; Sources and families are only optional inspiration for a generation. There is no creation by
+// hand (ADR-104): a Custom Recipe comes from duplicating a recipe or from a Recipe Proposal adapting one.
 
 type Props = { params: Promise<{ instanceId: string }> };
 
@@ -37,9 +33,6 @@ function BuildIllustration() {
 }
 
 export function RecipesContent({ instanceId }: { instanceId: string }) {
-  const targets = useQuery(api.production_recipes.listTargets, { instanceId }) as RecipeTarget[] | undefined;
-  const create = useMutation(api.production_recipes.create);
-  const [creating, setCreating] = useState(false);
   const [reviewed, setReviewed] = useState<Generation | null>(null);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
@@ -54,10 +47,6 @@ export function RecipesContent({ instanceId }: { instanceId: string }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <Button type="button" variant="outline" onClick={() => setCreating(true)}>
-            <Plus className="size-4" />
-            Create Recipe
-          </Button>
           <GenerateRecipeButton instanceId={instanceId} />
         </div>
       </header>
@@ -68,13 +57,11 @@ export function RecipesContent({ instanceId }: { instanceId: string }) {
           <div className="grid min-w-0 gap-4">
             <div className="grid gap-2">
               <h2 className="m-0 text-2xl font-semibold text-foreground">Build a new Recipe</h2>
-              <p className="m-0 text-base text-muted-foreground">Create one manually or let the Recipe Agent generate a proposal from an idea and your inspiration.</p>
+              <p className="m-0 text-base text-muted-foreground">
+                Start from a Bundled or Custom Recipe: duplicate it, or let the Recipe Agent adapt it to an idea and your inspiration.
+              </p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button type="button" variant="outline" onClick={() => setCreating(true)}>
-                <Plus className="size-4" />
-                Create manually
-              </Button>
               <GenerateRecipeButton instanceId={instanceId} label="Generate with AI" />
             </div>
           </div>
@@ -84,15 +71,6 @@ export function RecipesContent({ instanceId }: { instanceId: string }) {
 
       <RecipeProposalReview instanceId={instanceId} generation={reviewed} onClose={() => setReviewed(null)} />
       <RecipeList instanceId={instanceId} />
-      <ProductionRecipeFormDialog
-        mode="create"
-        open={creating}
-        onOpenChange={setCreating}
-        targets={targets}
-        onSubmit={async (fields) => {
-          await create({ instanceId, ...fields });
-        }}
-      />
     </div>
   );
 }
