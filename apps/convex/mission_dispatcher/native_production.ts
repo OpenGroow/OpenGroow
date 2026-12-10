@@ -1,5 +1,5 @@
 import { findMarkers } from "@opengroow/agent-templates/recipe-markers";
-import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
+import { jsonPointerTokens, resolveJsonPointer, setJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
 import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
 import { decideProductionFailure, type ProductionFailureDecision } from "./production.js";
@@ -16,7 +16,7 @@ export function idempotencyPointer(argument: string): string {
 
 /** A copy of the arguments with the idempotency key set at the declared argument. The input is never modified. */
 export function withIdempotencyKey(args: Record<string, unknown>, argument: string, key: string): Record<string, unknown> {
-  const tokens = idempotencyPointer(argument).slice(1).split("/").map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
+  const tokens = jsonPointerTokens(idempotencyPointer(argument));
   const copy = structuredClone(args);
   let parent = copy;
   for (const token of tokens.slice(0, -1)) {
@@ -40,13 +40,6 @@ export function recipeReferenceProblem(technicalRecipe: Record<string, unknown>)
 }
 
 export type ResolvedArguments = { ok: true; arguments: Record<string, unknown> } | { ok: false; problems: string[] };
-
-function setAtPointer(target: Record<string, unknown>, pointer: string, value: unknown): void {
-  const tokens = pointer.slice(1).split("/").map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
-  let parent: unknown = target;
-  for (const token of tokens.slice(0, -1)) parent = (parent as Record<string, unknown>)[token];
-  (parent as Record<string, unknown>)[tokens[tokens.length - 1]!] = value;
-}
 
 /**
  * Resolves the generated values into the Recipe, in a SINGLE PASS: the markers are those of the Recipe as stored, each one
@@ -75,7 +68,7 @@ export function resolveGeneratedValues(technicalRecipe: Record<string, unknown>,
   }
   if (problems.length > 0) return { ok: false, problems };
   const resolved = structuredClone(technicalRecipe);
-  for (const marker of markers) setAtPointer(resolved, marker.pointer, structuredClone(content[marker.pointer]));
+  for (const marker of markers) setJsonPointer(resolved, marker.pointer, structuredClone(content[marker.pointer]));
   return { ok: true, arguments: resolved };
 }
 

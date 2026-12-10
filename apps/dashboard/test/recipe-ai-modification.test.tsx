@@ -4,6 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConvexError } from "convex/values";
 import { ProductionRecipeContent } from "../src/components/production-recipe-page";
 
 globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
@@ -43,7 +44,7 @@ vi.mock("@convex/_generated/api", () => ({
   },
 }));
 
-const PROPOSAL = { technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", baseRecipeId: "rec-1" };
+const PROPOSAL = { technicalRecipe: { scenes: [] }, instructions: "Be calm and brief", constraints: ["No dialogue", "Short"], rationale: "Shorter scenes", startingRecipe: { recipeId: "rec-1", use: "modify" } };
 
 describe("Modify with AI in the Recipe Editor", () => {
   let container: HTMLDivElement;
@@ -82,7 +83,7 @@ describe("Modify with AI in the Recipe Editor", () => {
   it("starts a generation from the change request, based on this recipe", async () => {
     await fill("#recipe-ai-request", "  Make the scenes shorter ");
     await press("Propose a change");
-    expect(mutations["generation.start"]).toHaveBeenCalledWith({ instanceId: "p1", idea: "Make the scenes shorter", baseRecipeId: "rec-1" });
+    expect(mutations["generation.start"]).toHaveBeenCalledWith({ instanceId: "p1", idea: "Make the scenes shorter", modifyRecipeId: "rec-1" });
   });
 
   it("asks for a change request before it can start", async () => {
@@ -117,7 +118,7 @@ describe("Modify with AI in the Recipe Editor", () => {
   });
 
   it("ignores a proposal that changes another recipe", async () => {
-    generations = [{ generationId: "run-2", runId: "run-2", state: "ready_to_review", proposal: { ...PROPOSAL, baseRecipeId: "rec-9" } }];
+    generations = [{ generationId: "run-2", runId: "run-2", state: "ready_to_review", proposal: { ...PROPOSAL, startingRecipe: { recipeId: "rec-9", use: "modify" } } }];
     await rerender();
     expect(document.body.textContent).not.toContain("A proposal is ready");
   });
@@ -138,5 +139,12 @@ describe("Modify with AI in the Recipe Editor", () => {
     await fill("#recipe-ai-request", "Shorter");
     await press("Propose a change");
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Agent busy");
+  });
+
+  it("tells the user to activate the Recipe Agent when the Project has none", async () => {
+    mutations["generation.start"]!.mockRejectedValue(new ConvexError({ code: "no_recipe_agent", message: "server text" }));
+    await fill("#recipe-ai-request", "Shorter");
+    await press("Propose a change");
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toMatch(/No active Recipe Agent.*activate the Recipe Agent/);
   });
 });

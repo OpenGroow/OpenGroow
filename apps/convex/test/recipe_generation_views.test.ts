@@ -4,7 +4,9 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
+import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-087 (ticket #194): the generations of a Project, as the Recipes workspace shows them (states derived from the Runs).
 
@@ -52,11 +54,12 @@ type T = ReturnType<typeof convexTest>;
 let t: T;
 let restoreRegistry: () => void;
 let familyId: Id<"creativeFamilies">;
+let startingId: Id<"productionRecipes">;
 
 const owner = () => t.withIdentity(OWNER);
 
 async function setup(tools?: string[]) {
-  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [strategist(tools)]);
+  restoreRegistry = installTemplateRegistry([INSTANCE, OTHER_INSTANCE], [strategist(tools), recipeAgentTemplate()]);
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
     for (const [id, user] of [[INSTANCE, OWNER.subject], [OTHER_INSTANCE, STRANGER.subject]] as const) {
@@ -67,7 +70,9 @@ async function setup(tools?: string[]) {
     }
   });
   await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", workspaceKey: "ws", openclawAgentName: "strategist" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws-recipe", openclawAgentName: "recipe" });
   familyId = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" }));
+  startingId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: TEMPLATE, missionType: "make_post" }));
 }
 
 beforeEach(async () => {
@@ -91,12 +96,12 @@ const addSource = (o: { family?: Id<"creativeFamilies">; status?: string; exclud
 
 const generate = (args: { idea?: string; instructions?: string; sources?: Id<"sources">[]; as?: ReturnType<typeof owner> } = {}) =>
   (args.as ?? owner()).mutation(api.recipe_generation.generateRecipe, {
-    instanceId: INSTANCE, idea: args.idea ?? "An idea", ...(args.sources ? { sourceIds: args.sources } : {}),
+    instanceId: INSTANCE, adaptFromRecipeId: startingId, idea: args.idea ?? "An idea", ...(args.sources ? { sourceIds: args.sources } : {}),
     ...(args.instructions !== undefined ? { instructions: args.instructions } : {}),
   });
 const runs = () => t.run((ctx) => ctx.db.query("runs").collect());
 const getRun = (id: Id<"runs">) => t.run((ctx) => ctx.db.get(id));
-const recipes = () => t.run((ctx) => ctx.db.query("productionRecipes").collect());
+const recipes = () => t.run((ctx) => ctx.db.query("productionRecipes").collect().then((rows) => rows.filter((r) => r._id !== startingId)));
 const running = (runId: Id<"runs">) => t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
 const complete = (runId: Id<"runs">, envelope: unknown) => t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, recipeProposalEnvelope: envelope });
 const fail = (runId: Id<"runs">, message = "boom", retryWithFeedback = false) => t.mutation(internal.runs.markFailed, { runId, code: "file_invalid", message, retryWithFeedback });
@@ -109,7 +114,7 @@ async function started() {
   return { runId, sourceId };
 }
 const proposal = (sourceIds: string[], overrides: Record<string, unknown> = {}) => ({
-  kind: "proposal", name: "Example recipe", description: "d", templateId: TEMPLATE, missionType: "make_post",
+  kind: "proposal", name: "Example recipe", description: "d",
   instructions: "Do the thing", constraints: ["short"], sourceIds, rationale: "because", ...overrides,
 });
 
@@ -174,13 +179,23 @@ describe("listGenerations", () => {
     expect((await list()).generations[0]).toMatchObject({ state: "failed", reason: expect.stringContaining("The Agent crashed") });
   });
 
+  it("shows the Starting Recipe a generation adapts, with its name, or none once it was deleted", async () => {
+    await generate({ idea: "A calm reaction" });
+    expect((await list()).generations[0]).toMatchObject({ startingRecipe: { recipeId: startingId, name: "Starting recipe", use: "adapt", version: 1 } });
+    await t.run(async (ctx) => {
+      for (const v of await ctx.db.query("productionRecipeVersions").collect()) await ctx.db.delete(v._id);
+      await ctx.db.delete(startingId);
+    });
+    expect((await list()).generations[0]!.startingRecipe).toEqual({ recipeId: startingId, use: "adapt", version: 1 });
+  });
+
   it("is one row for a generation with retries: in progress while a retry is in flight, then failed with the last reason", async () => {
     const sourceId = await addSource();
     const { runId: first } = await generate({ sources: [sourceId] });
     let current = first;
     for (let attempt = 1; attempt <= 3; attempt++) {
       await running(current);
-      await complete(current, proposal([sourceId], { missionType: "nothing" }));
+      await complete(current, proposal([sourceId], { technicalRecipeChanges: { "/x": 1 } }));
       const next = (await runs()).find((r) => r.status === "pending");
       if (attempt < 3) {
         expect(next).toBeDefined();
@@ -193,7 +208,7 @@ describe("listGenerations", () => {
     }
     const done = await list();
     expect(done.generations).toHaveLength(1);
-    expect(done.generations[0]).toMatchObject({ generationId: first, runId: current, state: "failed", tryCount: 3, reason: expect.stringMatching(/does not exist/) });
+    expect(done.generations[0]).toMatchObject({ generationId: first, runId: current, state: "failed", tryCount: 3, reason: expect.stringMatching(/takes no Technical Recipe/) });
     expect(done.generations[0]!.reason).not.toMatch(/^invalid_result/);
   });
 

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { ArrowRight, Check, Info, Layers, Sparkles, SquarePlay } from "lucide-react";
@@ -10,13 +11,31 @@ import { StatusBadge } from "@/components/opengroow/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { sourceCountValue } from "@/src/lib/creative-library";
 
-// Recipe Generation (ADR-087, ADR-088): asks the Strategy Agent for a proposal from a free idea and/or optional
-// inspiration (Sources, or Creative Families as a shortcut that selects several), and lists the latest generations
-// with their state. States come from the Runs, nothing is stored here.
+// Recipe Generation (ADR-087, ADR-088, ADR-104): asks the Recipe Agent to adapt a Starting Recipe (Bundled or Custom)
+// into a new Custom Recipe, from a free idea and/or optional inspiration (Sources, or Creative Families as a shortcut
+// that selects several), and lists the latest generations with their state. States come from the Runs, nothing is
+// stored here.
+
+/** The text for a refused start: the server's code picks it, anything else keeps the server's message. */
+export function generationRefusalMessage(error: unknown, fallback: string): string {
+  const data = error instanceof ConvexError ? (error.data as Record<string, unknown> | string | null) : null;
+  if (typeof data === "string") return data;
+  switch (data?.code) {
+    case "no_recipe_agent":
+      return "No active Recipe Agent in this Project can run a Recipe Generation: activate the Recipe Agent.";
+    case "recipe_agent_outdated":
+      return "The Recipe Agent's Template is too old to run a Recipe Generation: update the Recipe Agent to its latest release.";
+    case "agent_busy":
+      return "The Recipe Agent is busy with another Run: try again when it is done.";
+  }
+  if (typeof data?.message === "string") return data.message;
+  return extractConvexErrorMessage(error, fallback);
+}
 
 /**
  * Mirror `MAX_INSTRUCTIONS_LENGTH` and `MAX_GENERATION_SOURCES` of apps/convex/recipe_generation_shared.ts (the
@@ -39,13 +58,15 @@ export type Generation = {
   /** The validated Recipe Proposal, for the review form. */
   proposal?: unknown;
   recipeId?: string;
+  /** The recipe the generation adapts or modifies; `name` is absent once it was deleted. */
+  startingRecipe?: { recipeId: string; use: "adapt" | "modify"; version: number; name?: string };
 };
 type Generations = { generations: Generation[]; inFlight: boolean };
 
 const NO_OPPORTUNITY_REASONS: Record<string, string> = {
   sources_insufficient: "The Sources are not enough to propose a Recipe.",
   already_covered: "Existing Recipes already cover this idea.",
-  no_compatible_mission_type: "No Mission type accepts a Recipe for this mechanic.",
+  starting_recipe_unsuitable: "The Starting Recipe cannot serve this idea: start from another recipe.",
   low_relevance: "Nothing relevant enough was found.",
 };
 
@@ -65,7 +86,24 @@ export function useGenerations(instanceId: string): Generations | undefined {
   return useQuery(api.recipe_generation_views.listGenerations, { instanceId }) as Generations | undefined;
 }
 
-export function GenerateRecipeButton({ instanceId, label = "Generate Recipe", variant = "default" }: { instanceId: string; label?: string; variant?: "default" | "outline" }) {
+/** A recipe to start from: fixed when the generation is opened from that recipe's page. */
+export type StartingRecipeChoice = { id: string; name: string };
+
+/**
+ * Opens the generation. With `startingRecipe` (a recipe page's "Adapt with AI") that recipe is adapted; without it
+ * (the Recipes list) the dialog first asks which recipe to start from.
+ */
+export function GenerateRecipeButton({
+  instanceId,
+  label = "Generate Recipe",
+  variant = "default",
+  startingRecipe,
+}: {
+  instanceId: string;
+  label?: string;
+  variant?: "default" | "outline";
+  startingRecipe?: StartingRecipeChoice;
+}) {
   const generations = useGenerations(instanceId);
   const [open, setOpen] = React.useState(false);
   const inFlight = generations?.inFlight === true;
@@ -75,7 +113,7 @@ export function GenerateRecipeButton({ instanceId, label = "Generate Recipe", va
         <Sparkles className="size-4" />
         {inFlight ? "Generation in progress" : label}
       </Button>
-      <GenerateRecipeDialog instanceId={instanceId} open={open} onOpenChange={setOpen} />
+      <GenerateRecipeDialog instanceId={instanceId} open={open} onOpenChange={setOpen} startingRecipe={startingRecipe} />
     </>
   );
 }
@@ -212,8 +250,37 @@ function InspirationPicker({
   );
 }
 
-function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+type RecipeChoice = { _id: string; name: string; origin: string; latestVersion: number };
+
+/** The recipe to adapt, among the Project's recipes that have a version (Bundled or Custom). */
+function StartingRecipePicker({ instanceId, value, onChange }: { instanceId: string; value: string; onChange: (id: string) => void }) {
+  const recipes = useQuery(api.production_recipes.list, { instanceId }) as RecipeChoice[] | undefined;
+  const choices = (recipes ?? []).filter((recipe) => recipe.latestVersion > 0);
+  return (
+    <NativeSelect id="generation-starting-recipe" aria-label="Starting Recipe" value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{recipes === undefined ? "Loading…" : "Choose a recipe"}</option>
+      {choices.map((recipe) => (
+        <option key={recipe._id} value={recipe._id}>
+          {recipe.origin === "bundled" ? `${recipe.name} (Bundled)` : recipe.name}
+        </option>
+      ))}
+    </NativeSelect>
+  );
+}
+
+function GenerateRecipeDialog({
+  instanceId,
+  open,
+  onOpenChange,
+  startingRecipe,
+}: {
+  instanceId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  startingRecipe?: StartingRecipeChoice;
+}) {
   const generate = useMutation(api.recipe_generation.generateRecipe);
+  const [pickedRecipeId, setPickedRecipeId] = React.useState("");
   const [idea, setIdea] = React.useState("");
   const [instructions, setInstructions] = React.useState("");
   const [sourceIds, setSourceIds] = React.useState<string[]>([]);
@@ -224,6 +291,7 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
 
   React.useEffect(() => {
     if (open && !wasOpen.current) {
+      setPickedRecipeId("");
       setIdea("");
       setInstructions("");
       setSourceIds([]);
@@ -237,7 +305,8 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
   const tooLong = length > MAX_INSTRUCTIONS_LENGTH;
   const tooManySources = sourceIds.length > MAX_GENERATION_SOURCES;
   const hasInput = idea.trim() !== "" || sourceIds.length > 0 || familyIds.length > 0;
-  const blocked = submitting || tooLong || tooManySources || !hasInput;
+  const startingRecipeId = startingRecipe?.id ?? pickedRecipeId;
+  const blocked = submitting || tooLong || tooManySources || !hasInput || startingRecipeId === "";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -249,6 +318,7 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
       const ideaText = idea.trim();
       await generate({
         instanceId,
+        adaptFromRecipeId: startingRecipeId as Id<"productionRecipes">,
         ...(ideaText ? { idea: ideaText } : {}),
         ...(sourceIds.length > 0 ? { sourceIds: sourceIds as Id<"sources">[] } : {}),
         ...(familyIds.length > 0 ? { familyIds: familyIds as Id<"creativeFamilies">[] } : {}),
@@ -257,7 +327,7 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
       // The generation keeps running when the modal closes; its state shows in the history.
       onOpenChange(false);
     } catch (submitError: unknown) {
-      setError(extractConvexErrorMessage(submitError, "Failed to start the generation"));
+      setError(generationRefusalMessage(submitError, "Failed to start the generation"));
     } finally {
       setSubmitting(false);
     }
@@ -271,11 +341,21 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
             <Sparkles aria-hidden="true" className="size-6" />
           </span>
           <div className="grid gap-1">
-            <DialogTitle className="text-2xl">Generate Recipe</DialogTitle>
-            <DialogDescription>The Strategy Agent proposes a Production Recipe from your idea and inspiration, for you to review.</DialogDescription>
+            <DialogTitle className="text-2xl">{startingRecipe ? `Adapt ${startingRecipe.name}` : "Generate Recipe"}</DialogTitle>
+            <DialogDescription>
+              The Recipe Agent proposes a new recipe adapted from a recipe that works, changing only what your idea needs, for you to review. The recipe you start from is never changed.
+            </DialogDescription>
           </div>
         </DialogHeader>
         <form className="grid gap-6" onSubmit={handleSubmit}>
+          {startingRecipe ? null : (
+            <>
+              <Step n={0} title="Starting Recipe" hint="Pick the recipe to adapt: the new recipe keeps its Template, Mission type and technical structure.">
+                <StartingRecipePicker instanceId={instanceId} value={pickedRecipeId} onChange={setPickedRecipeId} />
+              </Step>
+              <div className="border-t border-border" />
+            </>
+          )}
           <Step n={1} title="Core idea" hint="e.g. a content format, story angle, theme, or creative experiment.">
             <Textarea id="generation-idea" aria-label="Core idea" value={idea} rows={3} placeholder="Describe the content pattern or creative idea you want to explore…" onChange={(e) => setIdea(e.target.value)} />
           </Step>
@@ -308,7 +388,12 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
           {error ? <p role="alert" className="m-0 break-words text-sm text-destructive [overflow-wrap:anywhere]">{error}</p> : null}
           <DialogFooter className="items-center border-t border-border pt-4 sm:justify-between">
             <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
-              {!hasInput ? (
+              {startingRecipeId === "" ? (
+                <>
+                  <Info aria-hidden="true" className="size-4 shrink-0" />
+                  Pick the recipe to adapt.
+                </>
+              ) : !hasInput ? (
                 <>
                   <Info aria-hidden="true" className="size-4 shrink-0" />
                   Write an idea or select at least one source.
@@ -320,7 +405,7 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
                 Cancel
               </Button>
               <Button type="submit" loading={submitting} disabled={blocked}>
-                Generate Recipe
+                {startingRecipe ? "Adapt with AI" : "Generate Recipe"}
               </Button>
             </div>
           </DialogFooter>
@@ -330,10 +415,12 @@ function GenerateRecipeDialog({ instanceId, open, onOpenChange }: { instanceId: 
   );
 }
 
-/** What a generation is called in the history: the name of its proposal, else its idea. */
+/** What a generation is called in the history: the name of its proposal, else its idea, else what it adapts. */
 const titleOfGeneration = (generation: Generation): string => {
   const name = (generation.proposal as { name?: unknown } | undefined)?.name;
-  return typeof name === "string" && name !== "" ? name : (generation.idea ?? "Recipe generation");
+  if (typeof name === "string" && name !== "") return name;
+  if (generation.idea) return generation.idea;
+  return generation.startingRecipe?.name ? `Adapt ${generation.startingRecipe.name}` : "Recipe generation";
 };
 
 const HISTORY_SHOWN = 3;
@@ -410,6 +497,7 @@ function GenerationRow({ generation, onReview }: { generation: Generation; onRev
         <p className={generation.state === "failed" ? "m-0 mt-2 break-words text-sm text-destructive [overflow-wrap:anywhere]" : "m-0 mt-2 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]"}>{explanation}</p>
       ) : null}
       {generation.idea && hasProposal ? <p className="m-0 mt-1 truncate text-xs text-muted-foreground">{`Idea: ${generation.idea}`}</p> : null}
+      {generation.startingRecipe?.name ? <p className="m-0 mt-1 truncate text-xs text-muted-foreground">{`From: ${generation.startingRecipe.name}`}</p> : null}
     </li>
   );
 }

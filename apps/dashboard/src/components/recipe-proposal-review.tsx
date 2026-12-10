@@ -195,8 +195,12 @@ export function RecipeProposalReview({
       open
       onOpenChange={(open) => (open ? undefined : onClose())}
       title="Review recipe"
-      review={{ subtitle: "Generated from your idea and Sources", aside: <ProposalContext instanceId={instanceId} generation={generation} proposal={proposal} /> }}
-      targets={targets}
+      review={{
+        subtitle: generation.startingRecipe?.name ? `Adapted from ${generation.startingRecipe.name}` : "Generated from your idea and Sources",
+        aside: <ProposalContext instanceId={instanceId} generation={generation} proposal={proposal} />,
+      }}
+      // ADR-104: the proposal keeps its Starting Recipe's target, the only one offered.
+      targets={targets?.filter((t) => t.templateId === proposal.templateId && t.missionType === proposal.missionType)}
       initial={{ ...(proposal.prompt ? { prompt: proposal.prompt } : {}), instructions: proposal.instructions, constraints: proposal.constraints }}
       prefill={{ name: proposal.name, description: proposal.description, templateId: proposal.templateId, missionType: proposal.missionType }}
       onSubmit={async (fields) => {

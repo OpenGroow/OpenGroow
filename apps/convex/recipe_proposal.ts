@@ -5,24 +5,20 @@ import { z } from "zod";
 
 const text = (what: string) => z.string({ error: `${what} must be a string` }).trim().min(1, `${what} must not be empty`);
 
+// ADR-104: the proposal keeps its Starting Recipe's target. The Technical Recipe comes back as changes, a flat map of
+// JSON Pointer to new value (ADR-094), applied to the pinned version where the database is at hand; the rest comes back whole.
 const proposalSchema = z.object({
   kind: z.literal("proposal"),
   name: text("name"),
   description: text("description"),
-  templateId: text("templateId"),
-  missionType: text("missionType"),
-  prompt: z.string().optional(),
-  // ADR-094: native arguments and markers, validated against the effective production tool schema (a Mission type produced through an MCP).
-  technicalRecipe: z.record(z.string(), z.unknown(), { error: "technicalRecipe must be a JSON object" }).optional(),
-  // The recipe a change request starts from; the proposal is its next Version.
-  baseRecipeId: z.string().trim().min(1).optional(),
+  technicalRecipeChanges: z.record(z.string(), z.unknown(), { error: "technicalRecipeChanges must be a JSON object of JSON Pointer to new value" }).default({}),
   instructions: text("instructions"),
   constraints: z.array(z.string()).default([]),
   sourceIds: z.array(text("sourceIds[]")).default([]),
   rationale: text("rationale"),
 });
 
-export const NO_OPPORTUNITY_REASONS = ["sources_insufficient", "already_covered", "no_compatible_mission_type", "low_relevance"] as const;
+export const NO_OPPORTUNITY_REASONS = ["sources_insufficient", "already_covered", "starting_recipe_unsuitable", "low_relevance"] as const;
 
 const noOpportunitySchema = z.object({
   kind: z.literal("no_opportunity"),

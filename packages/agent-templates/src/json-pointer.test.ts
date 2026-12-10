@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveJsonPointer } from "./json-pointer";
+import { resolveJsonPointer, setJsonPointer } from "./json-pointer";
 
 // The examples of RFC 6901 section 5, plus the refusals a production answer can meet.
 const document = { foo: ["bar", "baz"], "": 0, "a/b": 1, "m~n": 8, nested: { id: "job-1", items: [{ url: "https://example.com/a.mp4" }] } };
@@ -25,5 +25,15 @@ describe("resolveJsonPointer", () => {
   it("does not follow the prototype chain", () => {
     expect(resolveJsonPointer({}, "/constructor")).toEqual({ found: false });
     expect(resolveJsonPointer(null, "/a")).toEqual({ found: false });
+  });
+});
+
+describe("setJsonPointer", () => {
+  it("replaces a value, adds a key under an object and sets an array element, unescaping tokens", () => {
+    const root: Record<string, unknown> = { a: { b: 1 }, list: ["x", "y"] };
+    setJsonPointer(root, "/a/b", 2);
+    setJsonPointer(root, "/a/c~1d", 3);
+    setJsonPointer(root, "/list/1", "z");
+    expect(root).toEqual({ a: { b: 2, "c/d": 3 }, list: ["x", "z"] });
   });
 });

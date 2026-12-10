@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
+import { insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 import {
   completeReview, contentPlanningRuns, DAY, draftPlan, HOUR, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, reject, runningRun,
   scheduledReview, setUpLoop, pauseReview, startPlanning, t, tearDownLoop,
@@ -131,10 +132,10 @@ describe("a pending trigger", () => {
   it("waits while a Standalone Run holds the Agent", async () => {
     const { templateId, ownerId } = await jobOf("content_planning");
     await completeReview(await scheduledReview());
-    const standalone = await t.run((ctx) =>
+    const standalone = await t.run(async (ctx) =>
       ctx.db.insert("runs", {
         ownerId, instanceId: INSTANCE, templateId, agentName: "a", sessionKey: "s", status: "running",
-        recipeGeneration: { tryCount: 1 }, createdAt: Date.now(), updatedAt: Date.now(),
+        recipeGeneration: { tryCount: 1, startingRecipe: await insertStartingRecipe(ctx, INSTANCE) }, createdAt: Date.now(), updatedAt: Date.now(),
       }),
     );
     await startPlanning();

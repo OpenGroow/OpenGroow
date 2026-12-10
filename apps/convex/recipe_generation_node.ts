@@ -7,21 +7,29 @@ import { runResultV } from "./run_result.js";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 import { technicalRecipeV } from "./schema.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
+import { applyTechnicalRecipeChanges } from "@opengroow/agent-templates/recipe-changes";
 import { validateForTarget, type ValidationOutcome } from "./recipe_validation_node.js";
 
+/**
+ * Validates a Recipe Generation result against the effective tool schema, then settles the Run. The Agent's changes
+ * are applied to the Starting Recipe's pinned version and the COMPLETE recipe is validated (ADR-104); the settling
+ * mutation applies them again from the same pinned version, refuses the changes it cannot apply, and stores the result.
+ */
 export const persistProposal = internalAction({
-  // `keyProblem`: the caller found a key Convex cannot store in the proposal's Technical Recipe and removed the recipe from
-  // the envelope (it could not cross a Convex function): the Agent gets the problem as the reason for its next try.
+  // `keyProblem`: the caller found a key Convex cannot store in the proposal's Technical Recipe changes and removed them
+  // from the envelope (they could not cross a Convex function): the Agent gets the problem as the reason for its next try.
   args: { runId: v.id("runs"), result: runResultV, envelope: v.any(), keyProblem: v.optional(v.string()) },
   handler: async (ctx, args): Promise<void> => {
     const parsed = args.envelope === undefined ? undefined : parseRecipeResult(args.envelope);
     let recipeValidation: { issues?: string[]; unavailable?: string } | undefined = args.keyProblem ? { issues: [args.keyProblem] } : undefined;
-    if (!args.keyProblem && parsed?.ok && parsed.kind === "proposal" && parsed.proposal.technicalRecipe) {
-      const { templateId, missionType, technicalRecipe } = parsed.proposal;
-      const target = await ctx.runQuery(internal.recipe_validation.generationTarget, { runId: args.runId, templateId, missionType });
-      // A target with no production server is refused by the settling mutation, which knows the whole proposal.
-      if (target?.production) {
-        const verdict = await validateForTarget(ctx, { instanceId: target.instanceId, templateId, missionType }, technicalRecipe);
+    if (!args.keyProblem && parsed?.ok && parsed.kind === "proposal") {
+      const starting = await ctx.runQuery(internal.recipe_generation.startingRecipeForValidation, { runId: args.runId });
+      const applied = starting?.production ? applyTechnicalRecipeChanges(starting.technicalRecipe, parsed.proposal.technicalRecipeChanges) : undefined;
+      // A deleted Starting Recipe, a target with no production server and changes that cannot be applied are refused by
+      // the settling mutation, which knows the whole proposal.
+      if (starting && applied?.ok) {
+        const { instanceId, templateId, missionType } = starting;
+        const verdict = await validateForTarget(ctx, { instanceId, templateId, missionType }, applied.technicalRecipe);
         if ("ok" in verdict) {
           recipeValidation =
             verdict.kind === "rejected"
