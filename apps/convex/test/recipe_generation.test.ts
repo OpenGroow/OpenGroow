@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
-import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-087 (ticket #192), ADR-104: generateRecipe, the per-Agent exclusion and the validated result of a Recipe Generation.
@@ -28,7 +28,7 @@ const modules = {
 const INSTANCE = "instance-rg";
 const OTHER_INSTANCE = "instance-rg-other";
 const TEMPLATE = "strategy-capable";
-const RECIPE = RECIPE_TEMPLATE_ID;
+const RECIPE = RECIPE_AGENT_TEMPLATE_ID;
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-rg", subject: "owner-rg" };
 const STRANGER = { name: "Other", email: "other@example.com", tokenIdentifier: "test|stranger-rg", subject: "stranger-rg" };
@@ -295,7 +295,7 @@ describe("the result of a generation", () => {
     expect(run && "recipeProposal" in run ? run.recipeProposal : undefined).toEqual({
       proposal: {
         name: "Example recipe", description: "d", templateId: TEMPLATE, missionType: "make_post", instructions: "Do the thing", constraints: ["short"], sourceIds: [sourceId], rationale: "because",
-        startingRecipe: { recipeId: startingId, versionId: expect.anything(), version: 1, use: "adapt" },
+        startingRecipe: { recipeId: startingId, versionId: expect.anything(), version: 1, use: "adapt", name: "Starting recipe", description: "" },
       },
     });
     expect(await recipes()).toEqual([]);

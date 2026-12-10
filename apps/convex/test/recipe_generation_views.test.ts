@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
-import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-087 (ticket #194): the generations of a Project, as the Recipes workspace shows them (states derived from the Runs).
@@ -70,7 +70,7 @@ async function setup(tools?: string[]) {
     }
   });
   await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: TEMPLATE, status: "active", workspaceKey: "ws", openclawAgentName: "strategist" });
-  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws-recipe", openclawAgentName: "recipe" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_AGENT_TEMPLATE_ID, status: "active", workspaceKey: "ws-recipe", openclawAgentName: "recipe" });
   familyId = await t.run((ctx) => ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" }));
   startingId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: TEMPLATE, missionType: "make_post" }));
 }
@@ -270,10 +270,10 @@ describe("startingRecipeVersion", () => {
     expect(await startingOf(runId)).toEqual({ name: "Starting recipe", description: "", instructions: "Keep it calm.", constraints: [] });
   });
 
-  it("is the recipe's current name and description for an Adapt", async () => {
+  it("is the name and description pinned at the start of an Adapt, even after a rename", async () => {
     const { runId } = await generate();
     await renameStarting();
-    expect(await startingOf(runId)).toMatchObject({ name: "Renamed", description: "Since" });
+    expect(await startingOf(runId)).toMatchObject({ name: "Starting recipe", description: "" });
   });
 
   it("is the name and description pinned at the start of a Modify", async () => {

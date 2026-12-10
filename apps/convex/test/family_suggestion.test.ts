@@ -6,7 +6,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { insertCustomRecipe, insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate, repoPackageTemplate } from "./helpers/template_registry.helpers";
-import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { SOURCE_TEMPLATE_ID } from "../source_agent";
 import { latestCompletedSuggestion } from "../family_suggestion";
 
@@ -275,7 +275,7 @@ describe("the per-Agent lock", () => {
     await addSource();
     await suggest();
     const { runId } = await adaptARecipe();
-    expect(await getRun(runId)).toMatchObject({ templateId: RECIPE_TEMPLATE_ID, status: "pending" });
+    expect(await getRun(runId)).toMatchObject({ templateId: RECIPE_AGENT_TEMPLATE_ID, status: "pending" });
   });
 
   it("starts only one of two clashing starts", async () => {

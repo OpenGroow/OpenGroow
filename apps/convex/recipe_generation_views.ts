@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
-import { IN_FLIGHT_STATUSES, startingRecipeCompared, type GenerationPin } from "./recipe_generation_shared.js";
+import { IN_FLIGHT_STATUSES, type GenerationPin } from "./recipe_generation_shared.js";
+import { pinnedStartingRecipe, startingRecipeCompared } from "./starting_recipe.js";
 import { readOwnerId } from "./instance_ownership.js";
 
 // What the Recipes workspace shows of Recipe Generations (ADR-087, ADR-088). Read-only: the state of a generation
@@ -95,9 +96,9 @@ export const startingRecipeVersion = query({
     const run = await ctx.db.get(args.runId);
     if (!run || run.instanceId !== args.instanceId || !isGenerationRun(run)) return null;
     const pin = run.recipeGeneration.startingRecipe;
-    const [recipe, version] = await Promise.all([ctx.db.get(pin.recipeId), ctx.db.get(pin.versionId)]);
-    if (!recipe || !version || recipe.instanceId !== args.instanceId) return null;
-    return startingRecipeCompared(pin, recipe, version);
+    const starting = await pinnedStartingRecipe(ctx, pin);
+    if (!starting || starting.recipe.instanceId !== args.instanceId) return null;
+    return startingRecipeCompared(pin, starting.version);
   },
 });
 

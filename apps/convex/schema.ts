@@ -279,25 +279,25 @@ const runSharedFields = {
 };
 
 /**
- * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written, as a native Convex object.
- * OpenGroow never reads inside it, so only its being an object is a rule here. Known MVP limitation of OpenGroow's
- * storage (not of MCP): Convex refuses a field name that starts with `$` or `_`, so such a key is refused early, with
- * a JSON Pointer, before any function stores it (findUnstorableKey in agent-templates). The tool schemas, which
- * legitimately hold `$ref` / `$defs`, are stored as JSON text instead (mcpToolSchemas).
- */
-/**
  * The Starting Recipe of a Recipe Generation (ADR-104): the recipe, the id and number of its latest version at the
- * start, the use, and for a Modify its name and description at the start.
+ * start, the use, and its name and description at the start (what a proposal is compared with, whatever the use).
  */
 export const startingRecipePinV = v.object({
   recipeId: v.id("productionRecipes"),
   versionId: v.id("productionRecipeVersions"),
   version: v.number(),
   use: v.union(v.literal("adapt"), v.literal("modify")),
-  name: v.optional(v.string()),
-  description: v.optional(v.string()),
+  name: v.string(),
+  description: v.string(),
 });
 
+/**
+ * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written, as a native Convex object.
+ * OpenGroow never reads inside it, so only its being an object is a rule here. Known MVP limitation of OpenGroow's
+ * storage (not of MCP): Convex refuses a field name that starts with `$` or `_`, so such a key is refused early, with
+ * a JSON Pointer, before any function stores it (findUnstorableKey in agent-templates). The tool schemas, which
+ * legitimately hold `$ref` / `$defs`, are stored as JSON text instead (mcpToolSchemas).
+ */
 export const technicalRecipeV = v.record(v.string(), v.any());
 
 /** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */

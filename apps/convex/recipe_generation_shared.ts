@@ -34,20 +34,6 @@ type Ctx = Pick<QueryCtx, "db">;
 export type GenerationPin = NonNullable<Extract<Doc<"runs">, { recipeGeneration?: unknown }>["recipeGeneration"]>;
 export type StartingRecipePin = GenerationPin["startingRecipe"];
 
-/**
- * What a proposal is compared with (ADR-104): the Starting Recipe's pinned version, with the name and description
- * pinned by a Modify, else the recipe's current ones. Shared by the identical-proposal check and the review.
- */
-export function startingRecipeCompared(pin: StartingRecipePin, recipe: Doc<"productionRecipes">, version: Doc<"productionRecipeVersions">) {
-  return {
-    name: pin.name ?? recipe.name,
-    description: pin.description ?? recipe.description,
-    ...(version.technicalRecipe ? { technicalRecipe: version.technicalRecipe } : {}),
-    instructions: version.instructions,
-    constraints: version.constraints,
-  };
-}
-
 /** The `recipeGeneration` pin of a Run: the idea, the Sources, the instructions and the Starting Recipe carry over, the rest is set per try. */
 export function buildGenerationPin(
   base: { idea?: string; sourceIds: Id<"sources">[]; instructions?: string; startingRecipe: StartingRecipePin },

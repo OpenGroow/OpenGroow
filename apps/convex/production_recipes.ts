@@ -50,6 +50,15 @@ export function cleanContent(args: RecipeContent): RecipeContent {
   };
 }
 
+/** The cleaned content of a Recipe Version, or of a form giving one: its Technical Recipe (when any), instructions and constraints. */
+export function versionContent(content: { technicalRecipe?: Record<string, unknown>; instructions: string; constraints: string[] }): RecipeContent {
+  return cleanContent({
+    ...(content.technicalRecipe === undefined ? {} : { technicalRecipe: content.technicalRecipe }),
+    instructions: content.instructions,
+    constraints: content.constraints,
+  });
+}
+
 /**
  * The installed versions of a Template a recipe may target, newest first: the
  * staged one (offered, not applied yet), then the current one. A pilot can

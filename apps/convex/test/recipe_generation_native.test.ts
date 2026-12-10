@@ -5,7 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
-import { RECIPE_TEMPLATE_ID } from "../recipe_agent";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { buildRecipeGenerationRunFile } from "../recipe_generation_run_file";
 
 // ADR-104 (#398): a Recipe Generation adapts a Starting Recipe pinned at its version. The Agent returns Technical
@@ -23,6 +23,7 @@ const modules = {
   "../production_recipe_details.ts": () => import("../production_recipe_details.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../recipe_validation.ts": () => import("../recipe_validation.js"),
+  "../recipe_modification.ts": () => import("../recipe_modification.js"),
   "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
   "../schedules.ts": () => import("../schedules.js"),
   "../bundled_recipes.ts": () => import("../bundled_recipes.js"),
@@ -78,7 +79,7 @@ beforeEach(async () => {
   await t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
     instanceId: INSTANCE, templateId: VIDEO, discovered: [{ server: "video-mcp", tools: [{ name: "produce_video", inputSchemaJson: JSON.stringify(TOOL_SCHEMA) }] }],
   });
-  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_TEMPLATE_ID, status: "active", workspaceKey: "ws", openclawAgentName: "recipe" });
+  await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: RECIPE_AGENT_TEMPLATE_ID, status: "active", workspaceKey: "ws", openclawAgentName: "recipe" });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -204,6 +205,15 @@ describe("the changes of an adaptation", () => {
     await persist(runId, proposal({ name: "Letter video", technicalRecipeChanges: { "/style/tone": "calm" } }));
     expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("identical to the Starting Recipe") });
     expect(await nextTry(runId)).toMatchObject({ recipeGeneration: { tryCount: 2 } });
+  });
+
+  it("are compared with the name and description pinned at the start, even when the Starting Recipe is renamed during the adaptation", async () => {
+    const recipeId = await customRecipe();
+    const runId = await adapting(recipeId);
+    expect((await getRun(runId))!).toMatchObject({ recipeGeneration: { startingRecipe: { name: "Letter video", description: "A letter read aloud" } } });
+    await owner().mutation(api.production_recipe_details.update, { instanceId: INSTANCE, recipeId, name: "Renamed video", description: "Since" });
+    await persist(runId, proposal({ name: "Letter video", technicalRecipeChanges: { "/style/tone": "calm" } }));
+    expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("identical to the Starting Recipe") });
   });
 
   it("may be empty when an editorial field alone changes", async () => {

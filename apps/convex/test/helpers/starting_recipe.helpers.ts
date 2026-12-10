@@ -21,8 +21,9 @@ export async function insertCustomRecipe(ctx: MutationCtx, instanceId: string, o
 
 /** The pin of an existing recipe at its latest version. */
 export async function startingPinOf(ctx: MutationCtx, recipeId: Id<"productionRecipes">, use: "adapt" | "modify" = "adapt"): Promise<StartingRecipePin> {
+  const recipe = (await ctx.db.get(recipeId))!;
   const version = (await ctx.db.query("productionRecipeVersions").withIndex("by_recipe_version", (q) => q.eq("recipeId", recipeId)).order("desc").first())!;
-  return { recipeId, versionId: version._id, version: version.version, use };
+  return { recipeId, versionId: version._id, version: version.version, use, name: recipe.name, description: recipe.description };
 }
 
 /** The pin of a Starting Recipe written directly, for a generation Run inserted by a test. */
