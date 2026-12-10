@@ -64,13 +64,13 @@ function RecipeCard({ recipe, instanceId }: { recipe: RecipeRow; instanceId: str
     <li className="min-w-0">
       <Card className="relative flex h-full min-w-0 flex-col overflow-hidden p-0 transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
         <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="aspect-square w-full shrink-0 rounded-none" />
-        <div className="grid min-w-0 flex-1 content-start gap-2 p-3">
+        <div className="grid min-w-0 flex-1 content-start gap-1 p-2.5">
           <div className="flex min-w-0 items-start gap-2">
-            <Link href={href} className="min-w-0 flex-1 truncate text-lg font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-['']">
+            <Link href={href} className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-['']">
               {recipe.name}
             </Link>
           </div>
-          <p className="m-0 line-clamp-2 text-sm text-muted-foreground">{recipe.description}</p>
+          <p className="m-0 line-clamp-2 text-xs text-muted-foreground">{recipe.description}</p>
         </div>
       </Card>
     </li>
@@ -87,7 +87,7 @@ function AgentFilter({ label, count, selected, onSelect, icon }: { label: string
         aria-pressed={selected}
         onClick={onSelect}
         className={cn(
-          "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           selected && "bg-muted font-semibold text-foreground",
         )}
       >
@@ -162,10 +162,10 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
       ) : visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">No recipe matches these filters.</p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
           <nav aria-label="Agents" className="lg:sticky lg:top-4 lg:self-start">
             <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 lg:grid lg:overflow-visible">
-              <AgentFilter label="All recipes" count={visible.length} selected={selected === null} onSelect={() => setAgent(null)} icon={<Layers aria-hidden="true" className="size-6 p-0.5 text-muted-foreground" />} />
+              <AgentFilter label="All recipes" count={visible.length} selected={selected === null} onSelect={() => setAgent(null)} icon={<Layers aria-hidden="true" className="size-9 p-1.5 text-muted-foreground" />} />
               {families.map((family) => (
                 <AgentFilter
                   key={family.templateId}
@@ -173,7 +173,7 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
                   count={family.recipes.length}
                   selected={selected?.templateId === family.templateId}
                   onSelect={() => setAgent(family.templateId)}
-                  icon={<AgentImage src={agentImages?.[family.templateId]} name={family.name} className="size-6 rounded-md text-[10px] sm:size-6 sm:rounded-md" />}
+                  icon={<AgentImage src={agentImages?.[family.templateId]} name={family.name} className="size-9 rounded-lg text-xs sm:size-9 sm:rounded-lg" />}
                 />
               ))}
             </ul>
@@ -195,7 +195,7 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
                       </Button>
                     ) : null}
                   </header>
-                  <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 2xl:grid-cols-4">
+                  <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                     {shown.map((recipe) => (
                       <RecipeCard key={recipe._id} recipe={recipe} instanceId={instanceId} />
                     ))}
