@@ -23,7 +23,7 @@ function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: Loo
       <LoopArrows drawing={DRAWING} id="welcome-arrow" labelClassName="text-xs" />
       <div
         style={placeAt(DRAWING.centre)}
-        className="absolute top-(--y) left-(--x) hidden size-[24%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-foreground/70 bg-card text-center md:flex"
+        className="absolute top-(--y) left-(--x) hidden size-[24%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-border bg-card text-center md:flex"
       >
         <BRAND_CORE_ICON aria-hidden="true" className="size-5 text-primary" />
         <span className="text-sm font-semibold text-foreground">Brand Core</span>

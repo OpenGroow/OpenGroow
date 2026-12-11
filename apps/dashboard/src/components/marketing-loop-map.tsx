@@ -120,7 +120,7 @@ function BrandCore({ instanceId }: { instanceId: string }) {
     <div style={placeAt(DRAWING.centre)} className="mb-3 flex justify-center md:absolute md:top-(--y) md:left-(--x) md:mb-0 md:-translate-x-1/2 md:-translate-y-1/2">
       <Link
         href={projectPagePath(instanceId, "brand")}
-        className="flex size-24 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-foreground/70 bg-card text-center hover:bg-muted md:size-[19cqw]"
+        className="flex size-24 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-border bg-card text-center hover:bg-muted md:size-[19cqw]"
       >
         <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground" />
