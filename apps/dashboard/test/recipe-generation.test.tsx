@@ -246,10 +246,10 @@ describe("Generation History", () => {
     const attempts = container.querySelector('[data-attempts="g1"]')!;
     expect(attempts.textContent).toContain("2 attempts");
     const failed = attempts.querySelector('[aria-label="Attempt 1: Failed. its parent does not exist"]');
-    expect(failed?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/trace?runId=r1");
+    expect(failed?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/logs?runId=r1");
     expect(attempts.querySelector('[aria-label="Attempt 2: Running"]')).not.toBeNull();
     const activity = Array.from(attempts.querySelectorAll("a")).find((a) => a.textContent === "Activity");
-    expect(activity?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/trace?runId=r2");
+    expect(activity?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/logs?runId=r2");
   });
 
   it("says when there is no generation yet", async () => {

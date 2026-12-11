@@ -7,7 +7,7 @@ import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import { LogsStatePanel } from "@/src/components/workspace-logs-state-panel";
-import type { JobSummary } from "@/src/components/workspace-logs.types";
+import type { JobSummary, StandaloneGroup } from "@/src/components/workspace-logs.types";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronRight, Square, Workflow } from "lucide-react";
 import { JOB_IMAGES } from "@/src/components/job-images";
@@ -222,33 +222,69 @@ function JobRunGroups({
   const groups = groupJobRunAttempts(runs);
   return (
     <div className="grid gap-2">
-      {groups.map((group) => {
-        const latestAttempt = group.attempts[group.attempts.length - 1];
-        return (
-          <RunButton
-            key={group.rootId}
-            selected={group.attempts.some((attempt) => attempt._id === selectedRunId)}
-            layout="grid grid-cols-[minmax(0,1fr)] gap-1"
-            onClick={() => onSelectRun(latestAttempt._id)}
-          >
-            <span>{formatExecutionDate(group.attempts[0].createdAt)}</span>
-            <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-              <span className="flex items-center gap-1.5" aria-label={`${group.attempts.length} attempts`}>
-                {group.attempts.map((attempt, index) => (
-                  <span
-                    key={attempt._id}
-                    role="img"
-                    aria-label={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
-                    title={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
-                    className={cn("size-2 rounded-full", STATUS_DOTS[runStatus(attempt.status).tone])}
-                  />
-                ))}
-              </span>
-              <span>{group.attempts.length} {group.attempts.length === 1 ? "attempt" : "attempts"}</span>
-            </span>
-          </RunButton>
-        );
-      })}
+      {groups.map((group) => (
+        <ExecutionButton key={group.rootId} attempts={group.attempts} selectedRunId={selectedRunId} onSelectRun={onSelectRun} />
+      ))}
+    </div>
+  );
+}
+
+/** One execution and its tries: its date, one dot per try, and the latest try's transcript on click. */
+function ExecutionButton({
+  title,
+  attempts,
+  selectedRunId,
+  onSelectRun,
+}: {
+  title?: string;
+  attempts: { _id: Id<"runs">; status: string; createdAt: number }[];
+  selectedRunId: Id<"runs"> | null;
+  onSelectRun: (runId: Id<"runs">) => void;
+}) {
+  const latestAttempt = attempts[attempts.length - 1];
+  return (
+    <RunButton
+      selected={attempts.some((attempt) => attempt._id === selectedRunId)}
+      layout="grid grid-cols-[minmax(0,1fr)] gap-1"
+      onClick={() => onSelectRun(latestAttempt._id)}
+    >
+      {title ? <span className="truncate font-medium text-foreground">{title}</span> : null}
+      <span>{formatExecutionDate(attempts[0].createdAt)}</span>
+      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+        <span className="flex items-center gap-1.5" aria-label={`${attempts.length} attempts`}>
+          {attempts.map((attempt, index) => (
+            <span
+              key={attempt._id}
+              role="img"
+              aria-label={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
+              title={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
+              className={cn("size-2 rounded-full", STATUS_DOTS[runStatus(attempt.status).tone])}
+            />
+          ))}
+        </span>
+        <span>{attempts.length} {attempts.length === 1 ? "attempt" : "attempts"}</span>
+      </span>
+    </RunButton>
+  );
+}
+
+/** The Agent's Standalone Runs (Recipe Generations, Family Suggestions), one execution per operation with its tries. */
+export function StandaloneList({
+  groups,
+  selectedRunId,
+  onSelectRun,
+}: {
+  groups: StandaloneGroup[] | undefined;
+  selectedRunId: Id<"runs"> | null;
+  onSelectRun: (runId: Id<"runs">) => void;
+}) {
+  if (groups === undefined) return <LogsStatePanel title="Loading" description="Fetching this Agent's Runs." />;
+  if (groups.length === 0) return <LogsStatePanel title="Nothing yet" description="This Agent has not run on its own yet." borderless />;
+  return (
+    <div className="grid min-w-0 gap-2">
+      {groups.map((group) => (
+        <ExecutionButton key={group.rootId} title={group.title} attempts={group.attempts} selectedRunId={selectedRunId} onSelectRun={onSelectRun} />
+      ))}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { insertInstance } from "./instance_fixture";
+import { insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 import { describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { api } from "../_generated/api";
@@ -742,5 +743,55 @@ describe("workspace_logs.listRunsForJob", () => {
 
     expect(result).toMatchObject({ found: true, runId, parent: { kind: "job", jobId } });
     expect(result.turns).toHaveLength(1);
+  });
+});
+
+describe("workspace_logs.listStandaloneRunsForWorkspace", () => {
+  async function seedStandalone(t: ReturnType<typeof convexTest>, pin: Record<string, unknown>, createdAt: number, status = "completed") {
+    return await t.run((ctx) =>
+      ctx.db.insert("runs", {
+        ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: TEMPLATE_ID, agentName: AGENT_NAME,
+        sessionKey: `s-${createdAt}`, status, createdAt, updatedAt: createdAt, ...pin,
+      } as never),
+    );
+  }
+  const seedSource = (t: ReturnType<typeof convexTest>) =>
+    t.run((ctx) =>
+      ctx.db.insert("sources", {
+        instanceId: INSTANCE_ID, ownerId: OWNER.subject, templateId: "example/source", sourceId: "post", label: "Example source", family: "fam",
+        status: "ready", marketing: {}, analysis: {}, origin: "https://example.com/p", capturedAt: 1, createdAt: 1,
+      } as never),
+    );
+  const list = (t: ReturnType<typeof convexTest>) =>
+    t.withIdentity(OWNER).query(api.workspace_logs.listStandaloneRunsForWorkspace, { instanceId: INSTANCE_ID, workspaceKey: WORKSPACE_KEY });
+
+  it("lists one entry per generation with its tries oldest first, and no Mission or Job Run", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedProjectAgent(t);
+    const startingRecipe = await t.run((ctx) => insertStartingRecipe(ctx, INSTANCE_ID));
+    const sourceIds = [await seedSource(t), await seedSource(t)];
+    const first = await seedStandalone(t, { recipeGeneration: { idea: "A calm reaction", startingRecipe, tryCount: 1 } }, 1000, "failed");
+    const retry = await seedStandalone(t, { recipeGeneration: { idea: "A calm reaction", startingRecipe, tryCount: 2, generationId: first } }, 2000, "running");
+    const suggestion = await seedStandalone(t, { familySuggestion: { sourceIds, tryCount: 1 } }, 3000);
+    await seedRun(t, await seedMission(t), { sessionKey: "mission", createdAt: 4000 });
+
+    const groups = await list(t);
+    expect(groups).toEqual([
+      { rootId: suggestion, kind: "suggestion", title: "2 Sources to classify", createdAt: 3000, attempts: [{ _id: suggestion, status: "completed", createdAt: 3000 }] },
+      {
+        rootId: first, kind: "generation", title: "A calm reaction", createdAt: 1000,
+        attempts: [{ _id: first, status: "failed", createdAt: 1000 }, { _id: retry, status: "running", createdAt: 2000 }],
+      },
+    ]);
+    expect(JSON.stringify(groups)).not.toContain("sessionKey");
+  });
+
+  it("lists nothing to another user", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedProjectAgent(t);
+    await seedStandalone(t, { familySuggestion: { sourceIds: [await seedSource(t)], tryCount: 1 } }, 1000);
+    expect(await t.withIdentity(OTHER).query(api.workspace_logs.listStandaloneRunsForWorkspace, { instanceId: INSTANCE_ID, workspaceKey: WORKSPACE_KEY })).toEqual([]);
   });
 });

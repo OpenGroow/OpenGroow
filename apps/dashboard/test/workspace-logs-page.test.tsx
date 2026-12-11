@@ -32,6 +32,7 @@ vi.mock("@convex/_generated/api", () => ({
       listRunsForMission: "workspace_logs.listRunsForMission",
       listJobsForWorkspace: "workspace_logs.listJobsForWorkspace",
       listRunsForJob: "workspace_logs.listRunsForJob",
+      listStandaloneRunsForWorkspace: "workspace_logs.listStandaloneRunsForWorkspace",
     },
     workspace_logs_node: {
       getWorkspaceRunTranscript: "workspace_logs_node.getWorkspaceRunTranscript",
@@ -63,6 +64,14 @@ const RUN_1 = {
 };
 
 let jobRunning = false;
+let standaloneGroups: unknown[] = [];
+const GENERATION = {
+  rootId: "gen-1",
+  kind: "generation",
+  title: "A calm reaction",
+  createdAt: 5000,
+  attempts: [{ _id: "gen-1", status: "failed", createdAt: 5000 }, { _id: "gen-2", status: "completed", createdAt: 6000 }],
+};
 const JOB_1 = {
   _id: "job-1",
   jobType: "source_ingestion",
@@ -98,6 +107,8 @@ describe("WorkspaceLogsPage", () => {
     useActionMock.mockReset();
     useQueryMock.mockReset();
     useAuthenticatedInstancesMock.mockReset();
+    searchParamsGetMock.mockReturnValue(null);
+    standaloneGroups = [];
 
     useAuthenticatedInstancesMock.mockReturnValue([
       { _id: "instance-record-1", jobId: "job-1", status: "ready", openclawId: "instance-1" },
@@ -123,6 +134,7 @@ describe("WorkspaceLogsPage", () => {
         return args === "skip" ? undefined : [JOB_RUN_1];
       }
       if (query === "runs.getStatus") return undefined;
+      if (query === "workspace_logs.listStandaloneRunsForWorkspace") return args === "skip" ? undefined : standaloneGroups;
       throw new Error(`Unexpected query: ${query}`);
     });
 
@@ -310,11 +322,38 @@ describe("WorkspaceLogsPage", () => {
     expect(details?.textContent).toContain("file body");
   });
 
+  it("has no Generations tab for an Agent that never ran on its own", async () => {
+    await renderPage();
+    expect(Array.from(document.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent)).toEqual(["Missions", "Jobs"]);
+  });
+
+  it("lists the Agent's generations in their tab, each with its attempts, and reads the latest attempt", async () => {
+    standaloneGroups = [GENERATION];
+    transcript({ found: true, turns: [{ kind: "message", role: "assistant", text: "generation transcript" }], runId: "gen-2", parent: { kind: "standalone", runId: "gen-2" } });
+    await renderPage();
+    await click(Array.from(document.querySelectorAll('[role="tab"]')).find((tab) => tab.textContent === "Generations"));
+    expect(document.body.textContent).toContain("A calm reaction");
+    expect(document.querySelector('[aria-label="Attempt 1: Failed"]')).not.toBeNull();
+    await click(buttonWith("2 attempts"));
+    expect(getWorkspaceRunTranscriptMock).toHaveBeenLastCalledWith({ instanceId: "instance-1", workspaceKey: "ws-hello", runId: "gen-2" });
+    expect(document.body.textContent).toContain("generation transcript");
+  });
+
+  it("opens the Run a link names (?runId=), on its tab", async () => {
+    standaloneGroups = [GENERATION];
+    searchParamsGetMock.mockImplementation((key: string) => (key === "runId" ? "gen-1" : null));
+    transcript({ found: true, turns: [], runId: "gen-1", parent: { kind: "standalone", runId: "gen-1" } });
+    await renderPage();
+    expect(getWorkspaceRunTranscriptMock).toHaveBeenCalledWith({ instanceId: "instance-1", workspaceKey: "ws-hello", runId: "gen-1" });
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Generations");
+  });
+
   it("opens on the Jobs tab when the Agent has jobs but no Mission", async () => {
     useQueryMock.mockImplementation((query: string, args: unknown) => {
       if (query === "workspace_logs.listMissionsForWorkspace") return args === "skip" ? undefined : [];
       if (query === "workspace_logs.listJobsForWorkspace") return args === "skip" ? undefined : [GENERIC_JOB];
       if (query === "workspace_logs.listRunsForJob") return args === "skip" ? undefined : [JOB_RUN_1];
+      if (query === "workspace_logs.listStandaloneRunsForWorkspace") return args === "skip" ? undefined : [];
       return undefined;
     });
     await renderPage();

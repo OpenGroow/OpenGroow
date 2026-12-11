@@ -10,7 +10,7 @@ import Link from "next/link";
 import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";
 import { runStatus } from "@/components/opengroow/mission-status";
 import { cn } from "@/lib/utils";
-import { runTraceHref } from "@/src/lib/instance-path";
+import { runLogsHref } from "@/src/lib/instance-path";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -513,7 +513,7 @@ const ATTEMPT_ICONS: Record<StatusTone, { icon: React.ComponentType<{ className?
   neutral: { icon: CircleDashed, color: "text-muted-foreground" },
 };
 
-/** Each try as its status icon, opening that Run's activity, and the latest try's activity: what the Agent is doing or did. */
+/** Each try as its status icon, opening that Run in the Agent's Logs, and the latest try's: what the Agent is doing or did. */
 function GenerationAttempts({ instanceId, generation }: { instanceId: string; generation: Generation }) {
   const { attempts, templateId } = generation;
   const latest = attempts[attempts.length - 1];
@@ -528,7 +528,7 @@ function GenerationAttempts({ instanceId, generation }: { instanceId: string; ge
           return (
             <React.Fragment key={attempt.runId}>
               {index > 0 ? <ChevronRight aria-hidden="true" className="size-3.5" /> : null}
-              <Link href={runTraceHref(instanceId, templateId, attempt.runId)} aria-label={label} title={label} className="flex rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+              <Link href={runLogsHref(instanceId, templateId, attempt.runId)} aria-label={label} title={label} className="flex rounded-full focus-visible:outline-2 focus-visible:outline-ring">
                 <Icon className={cn("size-4", color)} />
               </Link>
             </React.Fragment>
@@ -536,7 +536,7 @@ function GenerationAttempts({ instanceId, generation }: { instanceId: string; ge
         })}
       </span>
       <span>{attempts.length} {attempts.length === 1 ? "attempt" : "attempts"}</span>
-      <Button variant="link" size="sm" className="h-auto p-0" nativeButton={false} render={<Link href={runTraceHref(instanceId, templateId, latest.runId)} />}>
+      <Button variant="link" size="sm" className="h-auto p-0" nativeButton={false} render={<Link href={runLogsHref(instanceId, templateId, latest.runId)} />}>
         Activity
       </Button>
     </div>
