@@ -206,6 +206,7 @@ import type * as project_templates from "../project_templates.js";
 import type * as project_templates_node from "../project_templates_node.js";
 import type * as project_timezone from "../project_timezone.js";
 import type * as projects from "../projects.js";
+import type * as publication_deletion from "../publication_deletion.js";
 import type * as publication_notifications from "../publication_notifications.js";
 import type * as publication_notify_node from "../publication_notify_node.js";
 import type * as publication_polling from "../publication_polling.js";
@@ -511,6 +512,7 @@ declare const fullApi: ApiFromModules<{
   project_templates_node: typeof project_templates_node;
   project_timezone: typeof project_timezone;
   projects: typeof projects;
+  publication_deletion: typeof publication_deletion;
   publication_notifications: typeof publication_notifications;
   publication_notify_node: typeof publication_notify_node;
   publication_polling: typeof publication_polling;
