@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoopArrows, loopDrawing, placeAt } from "@/components/opengroow/loop-drawing";
-import { BRAND_CORE_ICON, LOOP_PHASE_LOOK } from "@/components/opengroow/loop-phase-presentation";
+import { BRAND_CORE_ICON, BRAND_CORE_TONE, LOOP_PHASE_LOOK } from "@/components/opengroow/loop-phase-presentation";
 import { cn } from "@/lib/utils";
 import { LOOP_PHASE_CONTENT } from "./loop-phase-content";
 import { LoopPhaseWorkflow } from "./loop-phase-workflow";
@@ -23,7 +23,7 @@ function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: Loo
       <LoopArrows drawing={DRAWING} id="welcome-arrow" labelClassName="text-xs" />
       <div
         style={placeAt(DRAWING.centre)}
-        className="absolute top-(--y) left-(--x) hidden size-[24%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-border bg-card text-center md:flex"
+        className={`absolute top-(--y) left-(--x) hidden size-[24%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-[3px] text-center md:flex loop-node ${BRAND_CORE_TONE}`}
       >
         <BRAND_CORE_ICON aria-hidden="true" className="size-5 text-foreground" />
         <span className="text-sm font-semibold text-foreground">Brand Core</span>
@@ -44,7 +44,8 @@ function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: Loo
             onClick={() => onSelect(id)}
             style={placeAt(DRAWING.positions[id])}
             className={cn(
-              look.selected,
+              "loop-node hover:loop-node-lit aria-pressed:loop-node-lit",
+              look.tone,
               "max-md:flex-row max-md:rounded-xl max-md:border-2 md:absolute md:top-(--y) md:left-(--x) md:-translate-x-1/2 md:-translate-y-1/2",
               // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
               id === "discover" ? "md:h-[13%] md:w-[40%] md:flex-row md:gap-2 md:rounded-2xl" : "md:size-[20%]",

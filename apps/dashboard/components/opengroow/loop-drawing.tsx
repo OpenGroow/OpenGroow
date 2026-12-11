@@ -108,7 +108,7 @@ export function LoopArrows({ drawing, id, labelClassName }: { drawing: LoopDrawi
               d={d}
               fill="none"
               stroke="currentColor"
-              strokeWidth={0.4}
+              strokeWidth={0.5}
               strokeDasharray={kind === "sources" ? "1.2 1" : undefined}
               markerEnd={`url(#${id}-${from}-${to})`}
             />
@@ -121,7 +121,7 @@ export function LoopArrows({ drawing, id, labelClassName }: { drawing: LoopDrawi
           aria-hidden="true"
           data-carries={`${from}-${to}`}
           style={placeAt(labelAt)}
-          className={cn(label, labelAlign === "center" && "-translate-x-1/2 text-center", "leading-tight", LOOP_PHASE_LOOK[from].text)}
+          className={cn(label, labelAlign === "center" && "-translate-x-1/2 text-center", "loop-label leading-tight", LOOP_PHASE_LOOK[from].tone)}
         >
           {lines.map((line, index) => (
             <span key={line} className="block">

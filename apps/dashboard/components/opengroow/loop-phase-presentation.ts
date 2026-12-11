@@ -6,16 +6,7 @@ import type { StatusTone } from "@/components/opengroow/status-badge"
 // The look of the six Loop phases (DESIGN.md "Marketing Loop", ADR-106). The colour identifies the phase, one each; its
 // state is the dot and its label.
 
-type Look = { icon: LucideIcon; role: string; text: string; selected: string; description: string; destination: string; explore: string; action: string }
-
-const selected = {
-  orange: "aria-pressed:border-tone-orange/60 aria-pressed:bg-tone-orange/10",
-  amber: "aria-pressed:border-status-warning/60 aria-pressed:bg-status-warning/10",
-  blue: "aria-pressed:border-tone-blue/60 aria-pressed:bg-tone-blue/10",
-  cyan: "aria-pressed:border-tone-cyan/60 aria-pressed:bg-tone-cyan/10",
-  violet: "aria-pressed:border-tone-violet/60 aria-pressed:bg-tone-violet/10",
-  green: "aria-pressed:border-tone-green/60 aria-pressed:bg-tone-green/10",
-}
+type Look = { icon: LucideIcon; role: string; text: string; tone: string; description: string; destination: string; explore: string; action: string }
 
 /** The tint of a panel's action, in the phase's colour. */
 const action = {
@@ -28,13 +19,16 @@ const action = {
 }
 
 export const LOOP_PHASE_LOOK: Record<LoopPhase, Look> = {
-  discover: { icon: Target, role: "External knowledge", text: "text-tone-orange", selected: selected.orange, destination: "sources", description: "Discover content and opportunities in your market, and turn them into actionable knowledge.", explore: "Explore sources", action: action.orange },
-  plan: { icon: CalendarDays, role: "Strategy", text: "text-tone-cyan", selected: selected.cyan, destination: "content-plans", description: "Turn strategic knowledge into an actionable content plan.", explore: "Open Content Plans", action: action.cyan },
-  create: { icon: Clapperboard, role: "Production", text: "text-tone-violet", selected: selected.violet, destination: "missions", description: "Bring your content strategy to life, up to the approved output.", explore: "Open Missions", action: action.violet },
-  publish: { icon: Send, role: "Distribution", text: "text-tone-blue", selected: selected.blue, destination: "analytics", description: "Deliver your approved content to your audience.", explore: "View publications", action: action.blue },
-  measure: { icon: ChartColumn, role: "Performance", text: "text-tone-green", selected: selected.green, destination: "analytics", description: "Understand the impact of your marketing.", explore: "Explore Analytics", action: action.green },
-  learn: { icon: Brain, role: "Insights", text: "text-status-warning", selected: selected.amber, destination: "memory", description: "Turn market intelligence and performance into strategy.", explore: "Explore Strategic Memory", action: action.amber },
+  discover: { icon: Target, role: "External knowledge", text: "text-tone-orange", tone: "[--tone:var(--color-tone-orange)]", destination: "sources", description: "Discover content and opportunities in your market, and turn them into actionable knowledge.", explore: "Explore sources", action: action.orange },
+  plan: { icon: CalendarDays, role: "Strategy", text: "text-tone-cyan", tone: "[--tone:var(--color-tone-cyan)]", destination: "content-plans", description: "Turn strategic knowledge into an actionable content plan.", explore: "Open Content Plans", action: action.cyan },
+  create: { icon: Clapperboard, role: "Production", text: "text-tone-violet", tone: "[--tone:var(--color-tone-violet)]", destination: "missions", description: "Bring your content strategy to life, up to the approved output.", explore: "Open Missions", action: action.violet },
+  publish: { icon: Send, role: "Distribution", text: "text-tone-blue", tone: "[--tone:var(--color-tone-blue)]", destination: "analytics", description: "Deliver your approved content to your audience.", explore: "View publications", action: action.blue },
+  measure: { icon: ChartColumn, role: "Performance", text: "text-tone-green", tone: "[--tone:var(--color-tone-green)]", destination: "analytics", description: "Understand the impact of your marketing.", explore: "Explore Analytics", action: action.green },
+  learn: { icon: Brain, role: "Insights", text: "text-status-warning", tone: "[--tone:var(--color-status-warning)]", destination: "memory", description: "Turn market intelligence and performance into strategy.", explore: "Explore Strategic Memory", action: action.amber },
 }
+
+/** The colour (`--tone`) of the Brand Core at the centre of the loop. */
+export const BRAND_CORE_TONE = "[--tone:var(--color-primary)]"
 
 /** The Brand Core at the centre of the loop: the context of every phase, not a phase. */
 export const BRAND_CORE_ICON: LucideIcon = Fingerprint

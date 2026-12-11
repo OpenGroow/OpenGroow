@@ -4,7 +4,7 @@ import type { LoopOutcomes, LoopPhaseView } from "@opengroow/protocol/loop-view"
 import { LOOP_PHASE_LABELS, LOOP_PHASES, type LoopPhase } from "@opengroow/protocol/marketing-loop";
 import Link from "next/link";
 import { LoopArrows, loopDrawing, placeAt } from "@/components/opengroow/loop-drawing";
-import { BRAND_CORE_ICON, inProgress, LOOP_PHASE_LOOK, phaseState } from "@/components/opengroow/loop-phase-presentation";
+import { BRAND_CORE_TONE, BRAND_CORE_ICON, inProgress, LOOP_PHASE_LOOK, phaseState } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -77,7 +77,7 @@ type NodeProps = {
 };
 
 function Node({ view, position, headline, running, pressed, onSelect }: NodeProps) {
-  const { icon: Icon, text, selected } = LOOP_PHASE_LOOK[view.phase];
+  const { icon: Icon, text, tone } = LOOP_PHASE_LOOK[view.phase];
   const state = phaseState(view);
   return (
     <li
@@ -94,13 +94,14 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
           "relative size-24",
           // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
           view.phase === "discover" ? "rounded-2xl md:h-[15cqw] md:w-[30cqw]" : "md:size-[20cqw]",
-          selected,
+          "loop-node hover:loop-node-lit aria-pressed:loop-node-lit",
+          tone,
         )}
         onClick={() => onSelect(view.phase)}
       >
         <span aria-hidden="true" className={cn("absolute top-[13%] right-[18%] size-2 rounded-full", STATUS_DOTS[state.tone])} />
         <Icon aria-hidden="true" className={cn("size-6 @3xl:size-8", text)} />
-        <span className="text-sm font-semibold text-foreground @3xl:text-lg">{LOOP_PHASE_LABELS[view.phase]}</span>
+        <span className="text-sm font-semibold text-foreground @3xl:text-xl">{LOOP_PHASE_LABELS[view.phase]}</span>
         <span className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums @3xl:text-sm">{headline || LOOP_PHASE_LOOK[view.phase].role}</span>
         <span className="sr-only">{state.label}</span>
         {running ? (
@@ -120,11 +121,11 @@ function BrandCore({ instanceId }: { instanceId: string }) {
     <div style={placeAt(DRAWING.centre)} className="mb-3 flex justify-center md:absolute md:top-(--y) md:left-(--x) md:mb-0 md:-translate-x-1/2 md:-translate-y-1/2">
       <Link
         href={projectPagePath(instanceId, "brand")}
-        className="flex size-24 flex-col items-center justify-center gap-1.5 rounded-full border-[3px] border-border bg-card text-center hover:bg-muted md:size-[22cqw]"
+        className={`flex size-24 flex-col items-center justify-center gap-1.5 rounded-full border-[3px] text-center md:size-[22cqw] loop-node hover:loop-node-lit ${BRAND_CORE_TONE}`}
       >
-        <BRAND_CORE_ICON aria-hidden="true" className="size-6 text-foreground @3xl:size-8" />
-        <span className="text-sm font-semibold text-foreground @3xl:text-lg">Brand Core</span>
-        <span className="px-2 text-xs text-muted-foreground @3xl:text-sm">Shared context</span>
+        <BRAND_CORE_ICON aria-hidden="true" className="size-6 text-foreground @3xl:size-9" />
+        <span className="text-sm font-semibold text-foreground @3xl:text-2xl">Brand Core</span>
+        <span className="px-2 text-xs text-foreground/80 @3xl:text-sm">Shared context</span>
       </Link>
     </div>
   );
