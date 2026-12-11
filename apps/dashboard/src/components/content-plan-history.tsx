@@ -7,7 +7,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { PlannedContentCard } from "@/src/components/content-plan-proposal";
+import { PlanContents } from "@/src/components/content-plan-contents";
 import { periodLabel, type PlanHistoryView, type PlannedContentView } from "@/src/components/content-plan-types";
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
 
@@ -51,11 +51,7 @@ export function HistoryPlan({ plan }: { plan: PlanHistoryView }) {
           {contents === undefined ? (
             <p className="m-0 text-sm text-muted-foreground">Loading…</p>
           ) : contents === null ? null : (
-            <ul className="m-0 grid min-w-0 list-none gap-3 p-0 [&>li]:min-w-0">
-              {contents.map((content) => (
-                <PlannedContentCard key={content._id} content={content} period={plan} readOnly />
-              ))}
-            </ul>
+            <PlanContents contents={contents} period={plan} readOnly />
           )}
         </div>
       ) : null}
