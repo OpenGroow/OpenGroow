@@ -54,6 +54,8 @@ export type DraftPlanView = PlanCycle & {
   createdAt: number;
   contents: PlannedContentView[];
   quantities: Array<{ contentType: string; count: number }>;
+  /** Why the draft cannot be approved until it is regenerated: the configuration changed since it was planned (issue #418). */
+  stale: string | null;
 };
 
 export type PlanHistoryView = PlanCycle & {

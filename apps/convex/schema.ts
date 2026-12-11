@@ -778,10 +778,15 @@ export default defineSchema({
     rationale: v.string(),
     // The plan's strategy (issue #419): what it decides, each carried out by Planned Contents but `drop`.
     decisions: v.array(strategicDecisionV),
-    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected")),
+    // `superseded`: replaced by Regenerate (issue #418). A rejected or superseded draft never starts production.
+    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded")),
     createdAt: v.number(),
     approvedAt: v.optional(v.number()),
     rejectedAt: v.optional(v.number()),
+    supersededAt: v.optional(v.number()),
+    // The optional User note left when the draft was rejected or regenerated: given to the next Content Planning Run
+    // of the same preparation, never to the Strategic Memory by itself (ADR-108, issue #418).
+    userNote: v.optional(v.string()),
   })
     // Idempotency: the plan already persisted for a Run (no uniqueness constraint in Convex).
     .index("by_instance_run", ["instanceId", "runId"])

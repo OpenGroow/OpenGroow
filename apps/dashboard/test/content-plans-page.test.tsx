@@ -18,6 +18,7 @@ const approveMock = vi.fn();
 const cancelMock = vi.fn();
 const startMock = vi.fn();
 const rejectMock = vi.fn();
+const regenerateMock = vi.fn();
 
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
@@ -26,6 +27,7 @@ vi.mock("convex/react", () => ({
     if (key === "planned_content_cancel.cancel") return cancelMock;
     if (key === "production_start.start") return startMock;
     if (key === "content_plan_decision.reject") return rejectMock;
+    if (key === "strategic_cycles.regenerate") return regenerateMock;
     return key === "content_plan_edit.update" ? mutations.update : mutations.remove;
   },
 }));
@@ -37,6 +39,7 @@ vi.mock("@convex/_generated/api", () => ({
     planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
     production_start: { start: "production_start.start" },
     content_plan_decision: { approve: "content_plan_decision.approve", reject: "content_plan_decision.reject" },
+    strategic_cycles: { regenerate: "strategic_cycles.regenerate" },
   },
 }));
 
@@ -62,6 +65,7 @@ function makeDraft(overrides: Partial<Record<string, unknown>> = {}) {
     decisions: DECISIONS,
     contents: [makeContent(), makeContent({ _id: "pc-2", title: "Carousel test", contentType: "carousel", decisionId: "d2", source: null })],
     quantities: [{ contentType: "video", count: 1 }, { contentType: "carousel", count: 1 }],
+    stale: null,
     ...overrides,
   };
 }
@@ -557,6 +561,26 @@ describe("ContentPlansContent", () => {
       await render({ draft: makeDraft() });
       await click("Approve plan");
       expect(document.querySelector("[role='alert']")?.textContent).toContain("dated in the past");
+    });
+
+    it("tells why a stale draft cannot be approved and offers to regenerate it, with confirmation", async () => {
+      const reason = "The strategic configuration changed since this draft was planned: cycle duration 7 → 14 days. Regenerate the draft to plan with the current configuration before approving it.";
+      regenerateMock.mockReset().mockResolvedValue({ cycleId: "cycle-2", number: 2 });
+      await render({ draft: makeDraft({ stale: reason }) });
+      expect(document.querySelector("[aria-label='Stale draft']")?.textContent).toContain(reason);
+      expect(button("Approve plan").disabled).toBe(true);
+
+      await click("Regenerate draft");
+      expect(regenerateMock).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain("Regenerate the draft of Cycle #2?");
+      await click("Regenerate");
+      expect(regenerateMock).toHaveBeenCalledWith({ planId: "plan-1" });
+    });
+
+    it("shows no stale message on a draft planned with the current configuration", async () => {
+      await render({ draft: makeDraft() });
+      expect(document.querySelector("[aria-label='Stale draft']")).toBeNull();
+      expect(button("Approve plan").disabled).toBe(false);
     });
 
     it("rejects the plan by its id, from the plan actions menu", async () => {

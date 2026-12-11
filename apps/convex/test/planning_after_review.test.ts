@@ -3,7 +3,7 @@ import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 import {
-  completeReview, contentPlanningRuns, DAY, draftPlan, HOUR, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, reject, runningRun,
+  approve, completeReview, contentPlanningRuns, DAY, draftPlan, HOUR, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, reject, runningRun,
   scheduledReview, setUpLoop, pauseReview, startPlanning, t, tearDownLoop,
 } from "./helpers/planning_cycle.helpers";
 
@@ -47,7 +47,8 @@ async function runPlanningNow(): Promise<void> {
 describe("what starts planning", () => {
   it("does so when the memory is unchanged", async () => {
     await cycle(MONDAY);
-    await reject((await draftPlan())._id);
+    // A rejected draft is planned again only explicitly (issue #418): the draft is decided by approval here.
+    await approve((await draftPlan())._id);
 
     await cycle(NEXT_MONDAY);
     expect(await runCount()).toBe(2);
@@ -123,7 +124,7 @@ describe("a pending trigger", () => {
     expect(await runCount()).toBe(1);
     expect(await jobOf("content_planning")).toMatchObject({ lastOutcome: "succeeded" });
 
-    await reject(plan._id);
+    await approve(plan._id);
     await startPlanning();
     await startPlanning();
     expect(await runCount()).toBe(2);
@@ -162,7 +163,7 @@ describe("a pending trigger", () => {
     await cycle(MONDAY);
     await cycle(NEXT_MONDAY);
 
-    await reject(plan._id);
+    await approve(plan._id);
     await startPlanning();
     await reject((await draftPlan())._id);
     await startPlanning();
