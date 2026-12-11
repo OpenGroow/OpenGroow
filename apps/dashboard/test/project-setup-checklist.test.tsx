@@ -19,6 +19,10 @@ vi.mock("@convex/_generated/api", () => ({
   api: {
     project_overview: { projectOverview: "project_overview.projectOverview" },
     project_agents: { listByInstance: "project_agents.listByInstance" },
+    loop_phases: { get: "loop_phases.get" },
+    loop_outcomes: { get: "loop_outcomes.get" },
+    sources: { counts: "sources.counts" },
+    jobs: { runNow: "jobs.runNow" },
     project_setup_checklist: {
       get: "project_setup_checklist.get",
       dismiss: "project_setup_checklist.dismiss",

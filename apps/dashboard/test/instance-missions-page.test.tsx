@@ -12,6 +12,11 @@ import { InstanceMissionsContent } from "../src/components/instance-missions-pag
 const useQueryMock = vi.fn();
 const useMutationMock = vi.fn();
 const usePaginatedQueryMock = vi.fn();
+let searchParams = new URLSearchParams();
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => searchParams,
+}));
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
@@ -78,6 +83,28 @@ describe("InstanceMissionsContent — mission list", () => {
     });
     container.remove();
     document.body.innerHTML = "";
+    searchParams = new URLSearchParams();
+  });
+
+  it("opens Create Mission at once when the URL asks for it", async () => {
+    searchParams = new URLSearchParams("create=1");
+    useQueryMock.mockImplementation((key: string) => (key === "project_agents.listByInstance" ? [] : undefined));
+    serveProjectManifests(allManifests);
+    await act(async () => {
+      root.render(<InstanceMissionsContent instanceId="instance-1" />);
+    });
+
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Create Mission");
+  });
+
+  it("keeps Create Mission closed without the URL parameter", async () => {
+    useQueryMock.mockImplementation((key: string) => (key === "project_agents.listByInstance" ? [] : undefined));
+    serveProjectManifests(allManifests);
+    await act(async () => {
+      root.render(<InstanceMissionsContent instanceId="instance-1" />);
+    });
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   const seoManifest = manifestFixture("seo");
