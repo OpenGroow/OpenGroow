@@ -69,8 +69,8 @@ export type LoopCoverage = {
   target: string;
   destination: string;
   state: CoverageState;
-  /** The last reading that held a Metric. */
-  lastMeasuredAt?: number;
+  /** When the latest reading was tried, whatever its outcome; absent when none was. */
+  lastAttemptAt?: number;
 };
 
 /** What follows a number on the phase's node, such as `12 new`. The page also finds a figure by it. */

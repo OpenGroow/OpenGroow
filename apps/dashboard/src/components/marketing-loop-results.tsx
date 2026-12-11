@@ -75,7 +75,7 @@ export function PhaseResults({ instanceId, phase, overview, outcomes }: Props) {
           ))}
         </div>
       ) : null}
-      <MarketingLoopCoverage instanceId={instanceId} coverage={overview.coverage} days={overview.coverageDays} partial={overview.coveragePartial} />
+      <MarketingLoopCoverage instanceId={instanceId} coverage={overview.coverage} partial={overview.coveragePartial} />
     </>
   );
 }
