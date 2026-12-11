@@ -15,7 +15,7 @@ import { contentTypeOf } from "./planning_reads.js";
 import { chosenJobOf, jobsOfType, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { consumePlanningTrigger, followsStrategicReview, takePendingTrigger } from "./planning_cycle.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
-import { draftOfCycle, nextIterationOf, openPreparation } from "./strategic_cycle_records.js";
+import { draftOfCycle, draftWasRejected, nextIterationOf, openPreparation } from "./strategic_cycle_records.js";
 import { usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 
 // The `content_planning` Job type (ADR-086, issue #174). A Job of the Strategy
@@ -27,6 +27,7 @@ import { usableTargets, type PlanningOptions } from "@opengroow/protocol/strateg
 
 export const NO_TARGETS_SUMMARY = "no production targets configured";
 export const DRAFT_EXISTS_SUMMARY = "a draft Content Plan is waiting for review";
+export const DRAFT_REJECTED_SUMMARY = "the draft was rejected: prepare the cycle again to plan it";
 export const CYCLE_SCHEDULED_SUMMARY = "the next Strategic Cycle is already approved";
 
 const IN_FLIGHT = new Set(["pending", "dispatching", "running", "awaiting_job"]);
@@ -173,6 +174,11 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
   }
   if (next && (await draftOfCycle(ctx, next._id))) {
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(DRAFT_EXISTS_SUMMARY, ignored), lastError: undefined });
+    return;
+  }
+  // After a Reject only an explicit request plans the cycle again (issue #418).
+  if (next && !manual && (await draftWasRejected(ctx, next._id))) {
+    await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: DRAFT_REJECTED_SUMMARY, lastError: undefined });
     return;
   }
   const cycle = next ?? (await openPreparation(ctx, job.instanceId, job.ownerId, now));

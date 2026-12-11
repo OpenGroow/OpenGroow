@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { localDateOf, nextLocalMidnight } from "@opengroow/protocol/strategic-cycle";
 import { internalQuery, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
-import { CONTEXT_PROVIDER_RENDERERS, type StrategicCyclePlanInfo, type StrategicCycleStart } from "./mission_dispatcher/context_providers.js";
+import { CONTEXT_PROVIDER_RENDERERS, type StrategicCyclePlanInfo, type StrategicCycleStart, type StrategicCycleUserNote } from "./mission_dispatcher/context_providers.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins } from "./content_planning_shared.js";
 import { activeCycleOf } from "./strategic_cycle_records.js";
 
@@ -33,12 +33,27 @@ async function startOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">): Promise<St
   return { after: "approval", earliest: localDateOf(nextLocalMidnight(Date.now(), timezone), timezone) };
 }
 
-/** The `strategic-cycle-plan` context of a Run: its pins and its cycle's Configuration snapshot. */
+/** The most User notes a planning Run reads: the latest ones of its preparation (issue #418). */
+const MAX_USER_NOTES = 10;
+
+/** The User notes of the earlier drafts of a preparation, oldest first; never those of another cycle. */
+async function userNotesOf(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<StrategicCycleUserNote[]> {
+  const closed = async (status: "rejected" | "superseded") =>
+    await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", status)).order("desc").take(MAX_USER_NOTES);
+  const plans = [...(await closed("rejected")), ...(await closed("superseded"))].filter((plan) => plan.userNote !== undefined);
+  const closedAt = (plan: Doc<"contentPlans">) => plan.rejectedAt ?? plan.supersededAt ?? plan.createdAt;
+  return plans
+    .sort((a, b) => closedAt(a) - closedAt(b))
+    .slice(-MAX_USER_NOTES)
+    .map((plan) => ({ draft: plan.status === "rejected" ? "rejected" : "regenerated", note: plan.userNote! }));
+}
+
+/** The `strategic-cycle-plan` context of a Run: its pins, its cycle's Configuration snapshot and the User notes. */
 async function cyclePlanOf(ctx: QueryCtx, pins: ContentPlanningPins): Promise<NonNullable<StrategicCyclePlanInfo> | null> {
   const cycle = await ctx.db.get(pins.strategicCycleId);
   if (!cycle) return null;
   const { cycleDurationDays, observationDays, timezone } = cycle.configuration;
-  return { cycleNumber: cycle.number, cycleDurationDays, observationDays, timezone, targets: pins.targets, ignored: pins.ignored, start: await startOf(ctx, cycle) };
+  return { cycleNumber: cycle.number, cycleDurationDays, observationDays, timezone, targets: pins.targets, ignored: pins.ignored, start: await startOf(ctx, cycle), userNotes: await userNotesOf(ctx, cycle._id) };
 }
 
 export const isContentPlanningRun = internalQuery({

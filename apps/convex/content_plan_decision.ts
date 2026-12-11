@@ -8,7 +8,7 @@ import { contentsOf } from "./content_plan_review.js";
 import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { ensureLoopRecord } from "./marketing_loop_jobs.js";
-import { approvalBoundaries } from "./strategic_cycle_records.js";
+import { approvalBoundaries, staleReasonOf, userNoteOf } from "./strategic_cycle_records.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 
 // Decision on a whole Content Plan (ADR-086, issue #181). Each decision is one atomic mutation: the plan is read
@@ -19,7 +19,7 @@ import { channelOf, projectPublishers } from "./project_publishers.js";
 
 export type DecisionResult =
   | { ok: true }
-  | { ok: false; reason: "not_draft" | "not_preparing" | "no_content" | "invalid" | "over_quota"; message: string };
+  | { ok: false; reason: "not_draft" | "not_preparing" | "stale" | "no_content" | "invalid" | "over_quota"; message: string };
 
 const refuse = (reason: Extract<DecisionResult, { ok: false }>["reason"], message: string): DecisionResult => ({ ok: false, reason, message });
 
@@ -46,6 +46,8 @@ export const approve = mutation({
     const { plan, retained } = loaded;
     const cycle = await ctx.db.get(plan.strategicCycleId);
     if (cycle?.status !== "preparing") return refuse("not_preparing", `Cycle #${cycle?.number ?? "?"} is no longer being prepared: this draft cannot be approved.`);
+    const stale = await staleReasonOf(ctx, cycle);
+    if (stale) return refuse("stale", stale);
     if (retained.length === 0) return refuse("no_content", "No content is retained: keep at least one content or reject the plan.");
 
     const carried = await pinsOf(ctx, plan);
@@ -89,15 +91,19 @@ export const approve = mutation({
   },
 });
 
-/** Rejects the plan and its `proposed` contents. A new Content Planning Run may then plan again. */
+/**
+ * Rejects the plan and its `proposed` contents, with an optional User note for the next planning of the cycle. The
+ * cycle stays `preparing` without a draft and nothing is generated: the next preparation is explicit (issue #418).
+ */
 export const reject = mutation({
-  args: { planId: v.id("contentPlans") },
+  args: { planId: v.id("contentPlans"), note: v.optional(v.string()) },
   handler: async (ctx, args): Promise<DecisionResult> => {
+    const userNote = userNoteOf(args.note);
     const loaded = await loadDraft(ctx, args.planId);
     if ("ok" in loaded) return loaded;
     const { plan, retained } = loaded;
     for (const content of retained) await ctx.db.patch(content._id, { status: "rejected" });
-    await ctx.db.patch(plan._id, { status: "rejected", rejectedAt: Date.now() });
+    await ctx.db.patch(plan._id, { status: "rejected", rejectedAt: Date.now(), ...(userNote ? { userNote } : {}) });
     return { ok: true };
   },
 });

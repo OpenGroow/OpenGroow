@@ -335,7 +335,24 @@ export type StrategicCyclePlanInfo = {
   targets: { contentType: string; target: number; publishTargets: string[] }[];
   ignored: string[];
   start: StrategicCycleStart;
+  /** The User notes left on the earlier drafts of this preparation, oldest first (issue #418). */
+  userNotes?: StrategicCycleUserNote[];
 } | null;
+
+/** A User note left when an earlier draft of the same preparation was rejected or regenerated. */
+export type StrategicCycleUserNote = { draft: "rejected" | "regenerated"; note: string };
+
+function userNotesLines(notes: readonly StrategicCycleUserNote[] | undefined): string[] {
+  if (!notes || notes.length === 0) return [];
+  return [
+    "## User notes",
+    "",
+    "The user left these notes on earlier drafts of this cycle. Take them into account in this plan; they concern this preparation only and are not rules for the Strategic Memory.",
+    "",
+    ...notes.map(({ draft, note }) => `- On a ${draft} draft: ${singleLine(note)}`),
+    "",
+  ];
+}
 
 function startLine(info: NonNullable<StrategicCyclePlanInfo>): string {
   return info.start.after === "cycle"
@@ -370,6 +387,7 @@ export function renderStrategicCyclePlanSection(info: StrategicCyclePlanInfo): s
   if (info.ignored.length > 0) {
     lines.push("Ignored (no longer available):", "", ...info.ignored.map((reason) => `- ${singleLine(reason)}`), "");
   }
+  lines.push(...userNotesLines(info.userNotes));
   return lines.join("\n");
 }
 

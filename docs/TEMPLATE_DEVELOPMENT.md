@@ -226,7 +226,7 @@ Each Run reads `jobs/<job>/run.md`, which carries what OpenGroow pinned when the
 
 ### `content_planning` result (ADR-086, ADR-108)
 
-Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its number, its duration in days, the Project's timezone, the Observation period, when day 1 falls if the plan is approved now and, per Content Type, the target for the whole cycle and the Publish targets.
+Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its number, its duration in days, the Project's timezone, the Observation period, when day 1 falls if the plan is approved now and, per Content Type, the target for the whole cycle and the Publish targets. When the user rejected or regenerated earlier drafts of the same cycle with a note, a **User notes** section lists those notes (at most the 10 latest): they concern this cycle only.
 
 ```json
 { "rationale": "<Markdown>", "items": [{ "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "cycleDay": 1, "plannedTime": "HH:MM", "intent": "explore", "rationale": "<why this item>" }] }

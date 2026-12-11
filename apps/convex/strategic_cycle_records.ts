@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { cycleEndAt, nextLocalMidnight } from "@opengroow/protocol/strategic-cycle";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
@@ -29,16 +30,28 @@ export async function draftOfCycle(ctx: QueryCtx, cycleId: Id<"strategicCycles">
 /** Opens the preparation of the Project's next cycle, numbered after its latest one, with the Configuration snapshot. */
 export async function openPreparation(ctx: MutationCtx, instanceId: string, ownerId: string, now: number): Promise<StrategicCycle> {
   const latest = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).order("desc").first();
-  const { cycleDurationDays, observationDays, productionTargets } = await strategicConfigurationFor(ctx, instanceId);
   const id = await ctx.db.insert("strategicCycles", {
     ownerId,
     instanceId,
     number: (latest?.number ?? 0) + 1,
     status: "preparing",
-    configuration: { cycleDurationDays, observationDays, productionTargets, timezone: await projectTimezoneOf(ctx, instanceId) },
+    configuration: await configurationSnapshotOf(ctx, instanceId),
     createdAt: now,
   });
   return (await ctx.db.get(id))!;
+}
+
+export type ConfigurationSnapshot = StrategicCycle["configuration"];
+
+/** The Project's strategic configuration as it is now, in the shape of a cycle's Configuration snapshot. */
+export async function configurationSnapshotOf(ctx: QueryCtx, instanceId: string): Promise<ConfigurationSnapshot> {
+  const { cycleDurationDays, observationDays, productionTargets } = await strategicConfigurationFor(ctx, instanceId);
+  return { cycleDurationDays, observationDays, productionTargets, timezone: await projectTimezoneOf(ctx, instanceId) };
+}
+
+/** Takes the cycle's Configuration snapshot again, before a new planning of its preparation (Regenerate, issue #418). */
+export async function refreshSnapshot(ctx: MutationCtx, cycle: StrategicCycle): Promise<void> {
+  await ctx.db.patch(cycle._id, { configuration: await configurationSnapshotOf(ctx, cycle.instanceId) });
 }
 
 /**
@@ -55,4 +68,47 @@ export async function approvalBoundaries(
   const active = await activeCycleOf(ctx, cycle.instanceId);
   const startedAt = active?.expectedEndAt ?? nextLocalMidnight(now, timezone);
   return { status: active ? "scheduled" : "active", startedAt, expectedEndAt: cycleEndAt(startedAt, cycleDurationDays, timezone) };
+}
+
+/** The longest User note left on Reject or Regenerate (issue #418). */
+export const MAX_USER_NOTE_LENGTH = 2000;
+
+/** An optional User note as stored: trimmed, absent when blank, refused when too long. */
+export function userNoteOf(note: string | undefined): string | undefined {
+  const trimmed = note?.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > MAX_USER_NOTE_LENGTH) throw new ConvexError(`A note is at most ${MAX_USER_NOTE_LENGTH} characters.`);
+  return trimmed;
+}
+
+/** Whether the latest draft of a preparing cycle was rejected: the next preparation is then explicit (issue #418). */
+export async function draftWasRejected(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<boolean> {
+  return (await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", "rejected")).first()) !== null;
+}
+
+/** A canonical form of Production targets: order of entries and of Publish targets does not matter. */
+function targetsKey(targets: ConfigurationSnapshot["productionTargets"]): string {
+  return JSON.stringify(
+    targets.map((t) => [t.contentType, t.quantity, [...t.publishTargets].sort()]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  );
+}
+
+/** What differs between a Configuration snapshot and the configuration now, as readable phrases. */
+export function configurationChanges(snapshot: ConfigurationSnapshot, now: ConfigurationSnapshot): string[] {
+  const changes: string[] = [];
+  if (snapshot.cycleDurationDays !== now.cycleDurationDays) changes.push(`cycle duration ${snapshot.cycleDurationDays} → ${now.cycleDurationDays} days`);
+  if (snapshot.observationDays !== now.observationDays) changes.push(`observation period ${snapshot.observationDays} → ${now.observationDays} days`);
+  if (targetsKey(snapshot.productionTargets) !== targetsKey(now.productionTargets)) changes.push("production targets");
+  if (snapshot.timezone !== now.timezone) changes.push(`timezone ${snapshot.timezone} → ${now.timezone}`);
+  return changes;
+}
+
+/**
+ * Why a draft of the cycle is stale, or null: its Run planned with the cycle's Configuration snapshot, and the Project's
+ * configuration differs from it now, also when it changed while the Run was in flight (ADR-108, issue #418).
+ */
+export async function staleReasonOf(ctx: QueryCtx, cycle: StrategicCycle): Promise<string | null> {
+  const changes = configurationChanges(cycle.configuration, await configurationSnapshotOf(ctx, cycle.instanceId));
+  if (changes.length === 0) return null;
+  return `The strategic configuration changed since this draft was planned: ${changes.join("; ")}. Regenerate the draft to plan with the current configuration before approving it.`;
 }
