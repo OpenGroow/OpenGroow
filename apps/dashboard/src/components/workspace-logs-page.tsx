@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { use } from "react";
 import { useAction, useQuery } from "convex/react";
@@ -9,10 +9,10 @@ import type { Id } from "@convex/_generated/dataModel";
 import type { InstanceRecord } from "@/src/components/instance-workspace.types";
 import { useAuthenticatedInstances } from "@/src/hooks/use-authenticated-instances";
 import { Button } from "@/components/ui/button";
-import { JobList, MissionList } from "@/src/components/workspace-logs-lists";
+import { JobList, MissionList, STANDALONE_KIND_LABELS, StandaloneList } from "@/src/components/workspace-logs-lists";
 import { LogsStatePanel } from "@/src/components/workspace-logs-state-panel";
 import { TranscriptPanel } from "@/src/components/workspace-logs-transcript";
-import type { TranscriptState } from "@/src/components/workspace-logs.types";
+import type { StandaloneGroup, TranscriptState } from "@/src/components/workspace-logs.types";
 import { useStopRun } from "@/src/hooks/use-stop-run";
 
 type WorkspaceLogsPageProps = {
@@ -42,6 +42,12 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
     runtimeInstanceId ? { instanceId: runtimeInstanceId, workspaceKey: decodedWorkspaceKey } : "skip",
   );
 
+  const standalone = useQuery(
+    api.workspace_logs.listStandaloneRunsForWorkspace,
+    runtimeInstanceId ? { instanceId: runtimeInstanceId, workspaceKey: decodedWorkspaceKey } : "skip",
+  );
+  const requestedRunId = useSearchParams().get("runId") as Id<"runs"> | null;
+
   const getWorkspaceRunTranscript = useAction(api.workspace_logs_node.getWorkspaceRunTranscript);
   const cancelJobRun = useAction(api.jobs_node.cancelRun);
   const cancelMissionRun = useAction(api.missions_node.cancelMission);
@@ -51,13 +57,14 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
   const { stopping: stoppingMissionId, stop: stopMissionRun } = useStopRun((missionId: Id<"missions">) => cancelMissionRun({ missionId }));
   const [expandedMissionId, setExpandedMissionId] = React.useState<Id<"missions"> | null>(null);
   const [expandedJobId, setExpandedJobId] = React.useState<Id<"jobs"> | null>(null);
-  const [runListTab, setRunListTab] = React.useState<"missions" | "jobs">("missions");
+  const [runListTab, setRunListTab] = React.useState<RunListTab>("missions");
   const initialRunListTabChosen = React.useRef(false);
   const initialJobExpanded = React.useRef(false);
   const [selectedRunId, setSelectedRunId] = React.useState<Id<"runs"> | null>(null);
   const selectedRun = useQuery(api.runs.getStatus, selectedRunId ? { runId: selectedRunId } : "skip");
   const selectedJobId = selectedRun?.jobId;
   const selectedJob = selectedJobId ? jobs?.find((job) => job._id === selectedJobId) : undefined;
+  const selectedStandalone = selectedRunId ? standalone?.find((group) => group.attempts.some((attempt) => attempt._id === selectedRunId)) : undefined;
   // Guards against out-of-order responses: only the most recently started
   // fetch is allowed to apply its result, so clicking through Runs quickly
   // can't have an older fetch overwrite a newer one on completion.
@@ -84,8 +91,12 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
         });
         if (result.parent?.kind === "mission") {
           setExpandedMissionId(result.parent.missionId);
+          setRunListTab("missions");
         } else if (result.parent?.kind === "job") {
           setExpandedJobId(result.parent.jobId);
+          setRunListTab("jobs");
+        } else if (result.parent?.kind === "standalone") {
+          setRunListTab("standalone");
         }
       } catch (err) {
         if (requestId !== latestRequestId.current) return;
@@ -101,11 +112,25 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
     [runtimeInstanceId, decodedWorkspaceKey],
   );
 
+  // A link to one Run (`?runId=`, e.g. a generation's Activity) opens it, on its tab.
+  const openedRequestedRun = React.useRef(false);
   React.useEffect(() => {
-    if (initialRunListTabChosen.current || missions === undefined || jobs === undefined) return;
-    if (missions.length === 0 && jobs.length > 0) setRunListTab("jobs");
+    if (openedRequestedRun.current || !requestedRunId || !runtimeInstanceId) return;
+    openedRequestedRun.current = true;
     initialRunListTabChosen.current = true;
-  }, [jobs, missions]);
+    void loadTranscript(requestedRunId);
+  }, [requestedRunId, runtimeInstanceId, loadTranscript]);
+
+  React.useEffect(() => {
+    if (initialRunListTabChosen.current || missions === undefined || jobs === undefined || standalone === undefined) return;
+    if (missions.length === 0) {
+      if (jobs.length > 0) setRunListTab("jobs");
+      else if (standalone.length > 0) setRunListTab("standalone");
+    }
+    initialRunListTabChosen.current = true;
+  }, [jobs, missions, standalone]);
+
+  const standaloneTab = standalone?.length ? standaloneTabLabel(standalone) : null;
 
   React.useEffect(() => {
     if (initialJobExpanded.current || !jobs?.length) return;
@@ -147,7 +172,8 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
               {([
                 { id: "missions", label: "Missions" },
                 { id: "jobs", label: "Jobs" },
-              ] as const).map(({ id, label }) => (
+                ...(standaloneTab ? [{ id: "standalone", label: standaloneTab }] : []),
+              ] as { id: RunListTab; label: string }[]).map(({ id, label }) => (
                 <Button
                   key={id}
                   type="button"
@@ -187,6 +213,8 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
                   onStopMissionRun={(missionId) => void stopMissionRun(missionId)}
                   stoppingMissionId={stoppingMissionId}
                 />
+              ) : runListTab === "standalone" ? (
+                <StandaloneList groups={standalone} selectedRunId={selectedRunId} onSelectRun={(runId) => void loadTranscript(runId)} />
               ) : (
                 <JobList
                   jobs={jobs}
@@ -207,6 +235,8 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
               title={
                 selectedJobId
                   ? selectedJob?.label
+                  : selectedStandalone
+                    ? selectedStandalone.detail ?? STANDALONE_KIND_LABELS[selectedStandalone.kind]
                   : selectedRun?.missionId
                     ? missions?.find((mission) => mission._id === selectedRun.missionId)?.name ?? "Mission"
                     : undefined
@@ -217,4 +247,13 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
       )}
     </section>
   );
+}
+
+type RunListTab = "missions" | "jobs" | "standalone";
+
+/** The tab of the Agent's Standalone Runs, named after what they are: Recipe Generations or Family Suggestions. */
+function standaloneTabLabel(groups: StandaloneGroup[]): string {
+  if (groups.every((group) => group.kind === "generation")) return "Generations";
+  if (groups.every((group) => group.kind === "suggestion")) return "Suggestions";
+  return "Other runs";
 }

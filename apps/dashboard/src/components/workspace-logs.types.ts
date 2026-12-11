@@ -22,3 +22,12 @@ export type JobSummary = {
   label: string;
   running?: boolean;
 };
+
+/** One Standalone operation and its tries: the client-side shape of `workspace_logs.listStandaloneRunsForWorkspace`. */
+export type StandaloneGroup = {
+  rootId: Id<"runs">;
+  kind: "generation" | "suggestion";
+  detail?: string;
+  createdAt: number;
+  attempts: { _id: Id<"runs">; status: string; createdAt: number }[];
+};

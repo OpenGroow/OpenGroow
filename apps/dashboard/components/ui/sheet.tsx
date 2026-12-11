@@ -16,10 +16,13 @@ function SheetContent({
   className,
   children,
   overlay = true,
+  showClose = true,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Popup> & {
   /** Dim the page behind; leave it out for a sheet that reads alongside the page. */
   overlay?: boolean
+  /** The corner close button; leave it out when the content offers its own way to close (Escape always closes). */
+  showClose?: boolean
 }) {
   return (
     <SheetPrimitive.Portal>
@@ -33,12 +36,12 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close
+        {showClose ? <SheetPrimitive.Close
           aria-label="Close"
           className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4"
         >
           <X aria-hidden="true" />
-        </SheetPrimitive.Close>
+        </SheetPrimitive.Close> : null}
       </SheetPrimitive.Popup>
     </SheetPrimitive.Portal>
   )

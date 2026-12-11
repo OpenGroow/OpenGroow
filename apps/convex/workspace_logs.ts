@@ -155,3 +155,62 @@ export const listRunsForJob = query({
     }));
   },
 });
+
+/** One operation of a Standalone Run (ADR-087, ADR-103) and its tries, oldest first, for the Agent Logs page. */
+export type ClientSafeStandaloneGroup = {
+  rootId: Doc<"runs">["_id"];
+  kind: "generation" | "suggestion";
+  /** The idea of a Recipe Generation, or the size of a Family Suggestion; absent when the generation had no idea. */
+  detail?: string;
+  createdAt: number;
+  attempts: Pick<Doc<"runs">, "_id" | "status" | "createdAt">[];
+};
+
+/** Standalone operations shown, newest first. */
+const STANDALONE_GROUPS_SHOWN = 20;
+
+/**
+ * The Agent's Standalone Runs (a Recipe Generation, a Family Suggestion), one entry per operation with its tries:
+ * neither a Mission nor a Job lists them. Ownership-scoped; nothing but the status and dates of each try.
+ */
+export const listStandaloneRunsForWorkspace = query({
+  args: { instanceId: v.string(), workspaceKey: v.string() },
+  handler: async (ctx, args): Promise<ClientSafeStandaloneGroup[]> => {
+    const ownerId = await readOwnerId(ctx, args.instanceId);
+    if (ownerId === null) return [];
+    const projectAgent = await ctx.runQuery(internal.project_agents.getByInstanceAndWorkspaceKey, {
+      instanceId: args.instanceId,
+      workspaceKey: args.workspaceKey,
+    });
+    const templateId = projectAgent?.templateId;
+    if (!templateId) return [];
+
+    // Bounded: the Agent's latest Runs, of which the Standalone ones are grouped by their first try.
+    const runs = await ctx.db
+      .query("runs")
+      .withIndex("by_instance_template_created", (q) => q.eq("instanceId", args.instanceId).eq("templateId", templateId))
+      .order("desc")
+      .take(200);
+    const groups = new Map<string, ClientSafeStandaloneGroup>();
+    for (const run of runs) {
+      if (run.ownerId !== ownerId) continue;
+      const pin = "recipeGeneration" in run && run.recipeGeneration
+        ? { kind: "generation" as const, rootId: run.recipeGeneration.generationId ?? run._id, detail: run.recipeGeneration.idea }
+        : "familySuggestion" in run && run.familySuggestion
+          ? { kind: "suggestion" as const, rootId: run.familySuggestion.generationId ?? run._id, detail: `${run.familySuggestion.sourceIds.length} Sources to classify` }
+          : null;
+      if (!pin) continue;
+      const group = groups.get(pin.rootId) ?? {
+        rootId: pin.rootId,
+        kind: pin.kind,
+        ...(pin.detail ? { detail: pin.detail } : {}),
+        createdAt: run.createdAt,
+        attempts: [],
+      };
+      group.attempts.unshift({ _id: run._id, status: run.status, createdAt: run.createdAt });
+      group.createdAt = Math.min(group.createdAt, run.createdAt);
+      groups.set(pin.rootId, group);
+    }
+    return [...groups.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, STANDALONE_GROUPS_SHOWN);
+  },
+});

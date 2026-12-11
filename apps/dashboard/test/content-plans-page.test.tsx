@@ -164,10 +164,11 @@ describe("ContentPlansContent", () => {
     expect(document.querySelector("li[data-content='pc-2'] button")?.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("closes the sheet from its close button", async () => {
+  it("closes the sheet from its menu, which has no corner cross", async () => {
     await render({ draft: makeDraft() });
     await openContent("pc-1");
-    await click(document.querySelector("[data-slot='sheet-content'] [aria-label='Close']")!);
+    expect(document.querySelector("[data-slot='sheet-content'] [aria-label='Close']")).toBeNull();
+    await click((await menuItem(document.querySelector("[data-detail='pc-1']")!, "Close"))!);
     expect(document.querySelector("[data-detail='pc-1']")).toBeNull();
     expect(document.querySelector("li[data-content='pc-1'] button")?.getAttribute("aria-pressed")).toBe("false");
   });
@@ -297,7 +298,9 @@ describe("ContentPlansContent", () => {
       expect(document.querySelector("li[data-content='h-2']")!.textContent).toContain("Removed");
       expect(document.querySelector("li[data-plan='p-1'] li[data-content='h-1']")!.textContent).toContain("Reel recipe");
       const opened = await openContent("h-1");
-      expect(opened.querySelector("[aria-label='Content actions']")).toBeNull();
+      expect(await menuItem(opened, "Close")).toBeDefined();
+      const names = Array.from(document.querySelectorAll("[role='menuitem']")).map((item) => item.textContent?.trim());
+      expect(names).toEqual(["Close"]);
     });
 
     describe("cancelling a content (ADR-100)", () => {
@@ -497,14 +500,15 @@ describe("ContentPlansContent", () => {
       expect(card().querySelector("[aria-label='Title']")).not.toBeNull();
     });
 
-    it("removes a proposal from the actions menu, and shows a removed one without actions", async () => {
+    it("removes a proposal from the actions menu, and shows a removed one with only Close in its menu", async () => {
       await render({ draft: withTargets() });
       await click((await menuItem(await openContent("pc-1"), "Remove"))!);
       expect(mutations.remove).toHaveBeenCalledWith({ contentId: "pc-1" });
       await render({ draft: makeDraft({ contents: [makeContent({ status: "rejected" })] }) });
       await openContent("pc-1");
       expect(card().textContent).toContain("Removed");
-      expect(card().querySelector("[aria-label='Content actions']")).toBeNull();
+      expect(await menuItem(card(), "Close")).toBeDefined();
+      expect(Array.from(document.querySelectorAll("[role='menuitem']")).map((item) => item.textContent?.trim())).toEqual(["Close"]);
     });
   });
 
