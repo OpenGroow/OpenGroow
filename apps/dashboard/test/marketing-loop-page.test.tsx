@@ -195,6 +195,11 @@ describe("MarketingLoopContent", () => {
 
     await show("Learn");
     expect(section("Learn").closest('[data-slot="sheet-content"]')).not.toBeNull();
+    // No corner cross: picking the open phase again closes it.
+    expect(document.querySelector('[data-slot="sheet-content"] button[aria-label="Close"]')).toBeNull();
+    await show("Learn");
+    expect(section("Learn")).toBeNull();
+    await show("Learn");
     const learn = section("Learn");
     for (const text of ["Blocked", "Strategic Review failed.", "Key learnings", "Short videos performed best.", "Powered by", "Example Strategy"]) {
       expect(learn.textContent).toContain(text);
@@ -252,7 +257,6 @@ describe("MarketingLoopContent", () => {
     const discover = outcomes.metrics.discover;
     outcomes.metrics.discover = discover.map((metric) => (metric.short === "ready" ? { ...metric, partial: true } : metric));
     await render();
-    await show("Discover");
     for (const text of ["9Sources analyzed", "Partial historical data"]) expect(section("Discover").textContent).toContain(text);
     outcomes.metrics.discover = discover;
   });

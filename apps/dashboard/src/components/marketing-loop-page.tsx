@@ -32,6 +32,10 @@ export function MarketingLoopPage({ params }: Props) {
   return <MarketingLoopContent instanceId={decodeURIComponent(instanceId)} />;
 }
 
+/** A press on the map is the map's own: picking a phase switches the sheet, picking the open one closes it. */
+const onLoopMap = (event: Event | undefined) =>
+  event?.target instanceof Element && event.target.closest('nav[aria-label="Loop phases"]') !== null;
+
 export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;
   const overview = useQuery(api.loop_phases.get, { instanceId }) as LoopOverview | null | undefined;
@@ -72,10 +76,10 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {loop && overview && outcomes ? (
         <div className="min-w-0 [zoom:var(--zoom,1)] [@media(min-width:1700px)_and_(min-height:850px)]:[--zoom:1.2] [@media(min-width:2200px)_and_(min-height:1100px)]:[--zoom:1.45]">
-          <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} onSelect={setSelected} />
-          <Sheet open={view !== undefined} onOpenChange={(open) => { if (!open) setSelected(null); }} modal={false}>
+          <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} onSelect={(phase) => setSelected((open) => (open === phase ? null : phase))} />
+          <Sheet open={view !== undefined} onOpenChange={(open, details) => { if (!open && !onLoopMap(details.event)) setSelected(null); }} modal={false}>
             {view ? (
-              <SheetContent overlay={false}>
+              <SheetContent overlay={false} showClose={false}>
                 <MarketingLoopPhase key={view.phase} instanceId={instanceId} view={view} overview={overview} outcomes={outcomes} singleTypes={loop.singleTypes} imageOf={imageOf} />
               </SheetContent>
             ) : null}

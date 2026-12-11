@@ -62,7 +62,7 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
     <section aria-label={label} className="min-w-0">
       <div className="grid gap-7 px-5 py-7">
         <div className="grid gap-2">
-          <div className="flex items-center gap-3 pr-8">
+          <div className="flex items-center gap-3">
             <Icon aria-hidden="true" className={cn("size-6 shrink-0", text)} />
             <SheetTitle render={<h2 />} className="flex-1 text-2xl">{label}</SheetTitle>
             <Tooltip>
