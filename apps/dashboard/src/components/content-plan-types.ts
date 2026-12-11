@@ -53,5 +53,52 @@ export type PlanHistoryView = {
 };
 
 export const intentLabel = (intent: "explore" | "exploit") => (intent === "explore" ? "Explore" : "Exploit");
-export const formatDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
+/** A `YYYY-MM-DD` day as a Date at noon UTC, so no timezone moves it to another day. */
+const dateOf = (day: string) => new Date(`${day}T12:00:00Z`);
+export const formatDay = (day: string) => dateOf(day).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
 export const periodLabel = (plan: { periodStart: string; periodEnd: string }) => `${formatDay(plan.periodStart)} to ${formatDay(plan.periodEnd)}`;
+
+const MONTH_DAY = { month: "short", day: "numeric", timeZone: "UTC" } as const;
+
+/** "Dec 12 – 18, 2026", "Nov 30 – Dec 6, 2026" or "Dec 28, 2026 – Jan 3, 2027". */
+export function periodTitle({ periodStart, periodEnd }: { periodStart: string; periodEnd: string }): string {
+  const start = dateOf(periodStart);
+  const end = dateOf(periodEnd);
+  const year = (date: Date) => date.getUTCFullYear();
+  if (year(start) !== year(end)) return `${formatDay(periodStart)} – ${formatDay(periodEnd)}`;
+  const endText = start.getUTCMonth() === end.getUTCMonth() ? String(end.getUTCDate()) : end.toLocaleDateString("en-US", MONTH_DAY);
+  return `${start.toLocaleDateString("en-US", MONTH_DAY)} – ${endText}, ${year(end)}`;
+}
+
+/** "Saturday, Dec 12". */
+export const dayHeading = (day: string) => dateOf(day).toLocaleDateString("en-US", { weekday: "long", ...MONTH_DAY });
+
+/** "Sat" and "12", for a calendar column. */
+export const dayColumn = (day: string) => ({
+  weekday: dateOf(day).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
+  date: String(dateOf(day).getUTCDate()),
+});
+
+/** Every day of a period, both ends included (`YYYY-MM-DD`). */
+export function daysOf({ periodStart, periodEnd }: { periodStart: string; periodEnd: string }): string[] {
+  const days: string[] = [];
+  for (let date = dateOf(periodStart); date <= dateOf(periodEnd); date = new Date(date.getTime() + 86_400_000)) {
+    days.push(date.toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+/** Contents grouped by day, in the order given (pass them `byPublication`). */
+export function byDay<T extends { plannedAt: string }>(contents: readonly T[]): Map<string, T[]> {
+  const days = new Map<string, T[]>();
+  for (const content of contents) {
+    const day = days.get(content.plannedAt);
+    if (day) day.push(content);
+    else days.set(content.plannedAt, [content]);
+  }
+  return days;
+}
+
+/** Contents in publication order: by day, then time. */
+export const byPublication = <T extends { plannedAt: string; plannedTime: string }>(contents: readonly T[]): T[] =>
+  [...contents].sort((a, b) => a.plannedAt.localeCompare(b.plannedAt) || a.plannedTime.localeCompare(b.plannedTime));

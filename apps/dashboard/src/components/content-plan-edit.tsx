@@ -2,7 +2,6 @@
 
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -13,9 +12,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 
-// Edit controls of one proposal of a draft Content Plan (ADR-086): title, brief, date inside the period and not in
-// the past, time, another Recipe of the same Mission type, fewer Publish targets, or removal. The server revalidates
-// every edit; its refusal is shown as is.
+// The edit form of one proposal of a draft Content Plan (ADR-086): title, brief, date inside the period and not in
+// the past, time, another Recipe of the same Mission type, fewer Publish targets. The server revalidates every edit;
+// its refusal is shown as is.
 
 export type EditableContent = {
   _id: string;
@@ -31,44 +30,27 @@ type Changes = { title?: string; brief?: string; plannedAt?: string; plannedTime
 
 const messageOf = (caught: unknown) => extractConvexErrorMessage(caught, "The change was refused.");
 
-export function ContentEditor({ content, period }: { content: EditableContent; period: { periodStart: string; periodEnd: string } }) {
-  const [editing, setEditing] = useState(false);
+/** The edit form of one proposal, opened from its actions menu; it closes once the server accepts the changes. */
+export function ContentEditForm({ content, period, onClose }: { content: EditableContent; period: { periodStart: string; periodEnd: string }; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const update = useMutation(api.content_plan_edit.update);
-  const remove = useMutation(api.content_plan_edit.remove);
   const contentId = content._id as Id<"plannedContents">;
-
-  const attempt = async (action: () => Promise<unknown>) => {
-    setError(null);
-    try {
-      await action();
-      return true;
-    } catch (caught) {
-      setError(messageOf(caught));
-      return false;
-    }
-  };
   const alert = error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null;
-
-  if (!editing) {
-    return (
-      <div className="grid gap-2">
-        <div className="flex gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />Edit</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => void attempt(() => remove({ contentId }))}><Trash2 aria-hidden="true" />Remove</Button>
-        </div>
-        {alert}
-      </div>
-    );
-  }
   return (
     <EditForm
       content={content}
       period={period}
       alert={alert}
-      onCancel={() => { setError(null); setEditing(false); }}
+      onCancel={onClose}
       onSave={async (changes) => {
-        if (Object.keys(changes).length === 0 || (await attempt(() => update({ contentId, ...changes })))) setEditing(false);
+        if (Object.keys(changes).length === 0) return onClose();
+        setError(null);
+        try {
+          await update({ contentId, ...changes });
+          onClose();
+        } catch (caught) {
+          setError(messageOf(caught));
+        }
       }}
     />
   );

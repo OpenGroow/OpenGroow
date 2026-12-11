@@ -161,7 +161,7 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
     const recipeId = (await t.run((ctx) => ctx.db.query("productionRecipes").collect()))[0]!._id;
     await t.mutation(internal.runs.markCompleted, {
       runId, result: SUCCESS,
-      contentPlanEnvelope: { rationale: "The plan", items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", plannedAt, intent: "explore", rationale: "Why" }] },
+      contentPlanEnvelope: { rationale: "The plan", items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", plannedAt, plannedTime: "09:00", intent: "explore", rationale: "Why" }] },
     });
     expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([expect.objectContaining({ runId, status: "draft" })]);
     expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toEqual([

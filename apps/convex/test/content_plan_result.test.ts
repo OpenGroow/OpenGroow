@@ -4,7 +4,8 @@ import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
-import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { inMemoryRegistry, installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { setTemplateRegistryForTests } from "../template_registry";
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 import { decideReconciliation, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation";
 
@@ -102,7 +103,7 @@ async function startRun(targets = [{ contentType: "video", quantity: 2, publishT
 }
 
 const item = async (over: Record<string, unknown> = {}) => ({
-  missionType: "make_video", recipeId: await recipe(), title: "A title", brief: "A brief", plannedAt: "2030-03-06", intent: "exploit", rationale: "Why", ...over,
+  missionType: "make_video", recipeId: await recipe(), title: "A title", brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why", ...over,
 });
 const complete = (runId: Id<"runs">, contentPlanEnvelope: unknown) => t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, contentPlanEnvelope });
 const plans = () => t.run((ctx) => ctx.db.query("contentPlans").collect());
@@ -134,7 +135,7 @@ describe("a valid result", () => {
   it("creates one draft plan with proposed contents, fills publish targets and Content Type, and settles the Job", async () => {
     const runId = await startRun();
     const run = await getRun(runId);
-    const envelope = { rationale: "The plan", items: [await item(), await item({ title: "Second", plannedAt: "2030-03-11", intent: "explore", publishTargets: ["evil:x"] })] };
+    const envelope = { rationale: "The plan", items: [await item(), await item({ title: "Second", plannedAt: "2030-03-11", plannedTime: "09:00", intent: "explore", publishTargets: ["evil:x"] })] };
     const before = await tableCounts();
     await complete(runId, envelope);
     const [plan] = await plans();
@@ -170,6 +171,23 @@ describe("a valid result", () => {
     const runId = await startRun([{ contentType: "carousel", quantity: 1, publishTargets: ["blog:example"] }]);
     await complete(runId, { rationale: "r", items: [await item({ missionType: "make_carousel", recipeId: await recipe("make_carousel"), sourceId: await source() })] });
     expect(await contents()).toMatchObject([{ contentType: "carousel", sourceId: expect.any(String) }]);
+  });
+});
+
+describe("a large result", () => {
+  it("reads the Template once for all the items of one Recipe, so many items stay one cheap mutation", async () => {
+    const runId = await startRun([{ contentType: "video", quantity: 27, publishTargets: ["social:example"] }]);
+    const registry = inMemoryRegistry([INSTANCE], [loadFixtureTemplate(TEMPLATE), producer()]);
+    let resolves = 0;
+    setTemplateRegistryForTests({ ...registry, resolve: (...args) => { resolves += 1; return registry.resolve(...args); } });
+    const recipeId = await recipe();
+    const sourceId = await source();
+    const items = Array.from({ length: 27 }, (_, index) => ({
+      missionType: "make_video", recipeId, sourceId, title: `Title ${index}`, brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why",
+    }));
+    await complete(runId, { rationale: "r", items });
+    expect(await contents()).toHaveLength(27);
+    expect(resolves).toBe(1);
   });
 });
 

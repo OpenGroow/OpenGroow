@@ -179,6 +179,25 @@ function loggedDecision(decision: ReconcileDecision) {
 }
 
 /**
+ * Persists a Run's result, or fails the Run when the persisting mutation itself throws (a Convex limit exceeded, a
+ * bug). Left `running`, the Run would be reconciled again at every tick and fail the same way forever, with nothing
+ * shown to the user. A result the Core refuses (an unknown Source, a quota exceeded) is not an exception: the
+ * mutation fails the Run itself, with feedback to the Agent.
+ */
+async function settleOrFail(ctx: ActionCtx, runId: Id<"runs">, persist: () => Promise<unknown>): Promise<void> {
+  try {
+    await persist();
+  } catch (error) {
+    console.error(`reconcileRuns: the result of run ${runId} could not be persisted: ${errorMessage(error)}`);
+    await ctx.runMutation(internal.runs.markFailed, {
+      runId,
+      code: "result_not_persisted",
+      message: `The result could not be saved: ${errorMessage(error)}`,
+    });
+  }
+}
+
+/**
  * Own the complete observe → decide → log → apply cycle for one Run.
  * `reconcileRuns` deliberately remains a scheduler: it only supplies the
  * current time and iterates eligible Runs. Keeping the Run locality here
@@ -268,25 +287,25 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
     case "wait":
       return;
     case "ingestSources":
-      await ctx.runMutation(internal.runs.markCompleted, {
+      await settleOrFail(ctx, state.runId, () => ctx.runMutation(internal.runs.markCompleted, {
         runId: state.runId,
         result: decision.result,
         sources: decision.sources,
-      });
+      }));
       return;
     case "persistStrategicReview":
-      await ctx.runMutation(internal.runs.markCompleted, {
+      await settleOrFail(ctx, state.runId, () => ctx.runMutation(internal.runs.markCompleted, {
         runId: state.runId,
         result: { status: "success", summary: "Strategic Review result received" },
         strategicReviewEnvelope: decision.envelope,
-      });
+      }));
       return;
     case "persistContentPlan":
-      await ctx.runMutation(internal.runs.markCompleted, {
+      await settleOrFail(ctx, state.runId, () => ctx.runMutation(internal.runs.markCompleted, {
         runId: state.runId,
         result: { status: "success", summary: "Content Plan result received" },
         contentPlanEnvelope: decision.envelope,
-      });
+      }));
       return;
     case "persistRecipeProposal":
       // Validate the proposal's Technical Recipe (its changes applied to the Starting Recipe, ADR-104) against the
@@ -303,11 +322,11 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       });
       return;
     case "persistClassificationProposal":
-      await ctx.runMutation(internal.runs.markCompleted, {
+      await settleOrFail(ctx, state.runId, () => ctx.runMutation(internal.runs.markCompleted, {
         runId: state.runId,
         result: { status: "success", summary: "Family Suggestion result received" },
         classificationProposalEnvelope: decision.envelope,
-      });
+      }));
       return;
     case "markFailed": {
       // A late decision racing an operator-initiated Stop (issue #482) is a
@@ -351,13 +370,17 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       );
       return;
     }
-    case "markAwaitingJob":
-      await ctx.runMutation(internal.runs.markAwaitingJob, {
+    case "markAwaitingJob": {
+      const handOff = () => ctx.runMutation(internal.runs.markAwaitingJob, {
         runId: state.runId,
         job: decision.job,
         ...(decision.sources ? { sources: decision.sources } : {}),
       });
+      // A SourceJob handoff ingests the result's Sources in the same mutation: it is a persisting result like the others.
+      if (decision.sources) await settleOrFail(ctx, state.runId, handOff);
+      else await handOff();
       return;
+    }
     case "submitProduction":
       await submitProduction(ctx, run, state.runId, decision, state);
       return;

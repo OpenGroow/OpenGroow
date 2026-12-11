@@ -20,7 +20,8 @@ export type PlannedItem = {
   title: string;
   brief: string;
   plannedAt: string;
-  plannedTime?: string;
+  /** `HH:MM` in the Project's timezone: the Agent spreads the publications over the day. */
+  plannedTime: string;
   intent: "explore" | "exploit";
   rationale: string;
 };
@@ -75,9 +76,9 @@ export function parseContentPlanEnvelope(
     else if (entry.plannedAt < period.periodStart || entry.plannedAt > period.periodEnd) {
       errors.push(`${at}: plannedAt ${entry.plannedAt} is outside the Planning period ${period.periodStart} to ${period.periodEnd}.`);
     }
-    // Left out by an older Template: the content is then published at the fallback time.
-    if (entry.plannedTime !== undefined && (typeof entry.plannedTime !== "string" || !isPublicationTime(entry.plannedTime))) {
-      errors.push(`${at}: plannedTime must be a time written HH:MM.`);
+    // Required: left out, every content would silently fall on the same fallback time.
+    if (typeof entry.plannedTime !== "string" || !isPublicationTime(entry.plannedTime)) {
+      errors.push(`${at}: plannedTime is required, a time of the day written HH:MM in the Project's timezone.`);
     }
     if (errors.length === before) {
       items.push({
@@ -87,7 +88,7 @@ export function parseContentPlanEnvelope(
         title: entry.title as string,
         brief: entry.brief as string,
         plannedAt: entry.plannedAt as string,
-        ...(typeof entry.plannedTime === "string" ? { plannedTime: entry.plannedTime } : {}),
+        plannedTime: entry.plannedTime as string,
         intent: entry.intent as "explore" | "exploit",
         rationale: entry.rationale as string,
       });

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { markBundledRecipeDeleted } from "./deleted_bundled_recipes.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
@@ -323,7 +324,9 @@ export const remove = mutation({
   args: idArgs,
   handler: async (ctx, a) => {
     await ownerIdFor(ctx, a.instanceId);
-    requireCustom(await requireOwnedRecipe(ctx, a.instanceId, a.recipeId), "deleted");
+    const recipe = await requireOwnedRecipe(ctx, a.instanceId, a.recipeId);
+    // Same transaction as the deletion: a deleted Bundled Recipe is never provisioned again (ADR-105).
+    await markBundledRecipeDeleted(ctx, recipe);
     // The Schedules using it pause as "recipe unavailable" and cannot resume until a compatible recipe is set.
     for (const schedule of await schedulesUsingRecipe(ctx, a.recipeId)) await pauseForUnavailableRecipe(ctx, schedule);
     for (const content of await pendingPlannedContents(ctx, a.recipeId)) await ctx.db.delete(content._id);

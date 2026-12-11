@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, Ellipsis, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -94,7 +96,8 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   const shown = (selected !== null ? versions?.find((v) => v.version === selected) : undefined) ?? recipe.latest;
   // The recipe's own type stays listed even when no installed Template offers it any more.
   const offered = targets ?? [];
-  const options = offered.some((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType)
+  const compatible = offered.some((t) => t.templateId === recipe.templateId && t.missionType === recipe.missionType);
+  const options = compatible
     ? offered
     : [...offered, { templateId: recipe.templateId, templateName: recipe.templateId, missionType: recipe.missionType, label: recipe.missionType }];
   const viewingOld = shown !== null && recipe.latest !== null && shown.version !== recipe.latest.version;
@@ -130,7 +133,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
     setError(null);
     try {
       const impact = await convex.query(api.production_recipes.deletionImpact, { instanceId, recipeId: id });
-      if (!window.confirm(recipeDeletionMessage(impact?.plannedContents ?? 0))) return;
+      if (!window.confirm(recipeDeletionMessage(impact?.plannedContents ?? 0, { bundled }))) return;
       await removeRecipe({ instanceId, recipeId: id });
       router.replace(`/projects/${encodeURIComponent(instanceId)}/recipes`);
     } catch (e) {
@@ -156,38 +159,44 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="m-0 text-3xl font-semibold tracking-tight text-foreground">{recipe.name}</h1>
               <RecipeOriginBadge recipe={recipe} />
+              {targets !== undefined && !compatible ? <Badge variant="outline">No compatible Agent</Badge> : null}
             </div>
             {recipe.description ? <p className="m-0 text-base text-muted-foreground">{recipe.description}</p> : null}
             <RecipeMeta recipe={recipe} shown={shown} />
           </div>
           {currentTarget ? <ProductionTarget target={currentTarget} agentImage={agentImages?.[recipe.templateId]} /> : null}
           <div className="ml-auto flex flex-wrap items-center gap-2 self-start">
-            <Button type="button" variant="outline" onClick={handleDuplicate}>
-              <Copy className="size-4" />
-              Duplicate
-            </Button>
-            {bundled ? null : (
-              <Button type="button" variant="outline" onClick={() => setRenaming(true)}>
-                <Type className="size-4" />
-                Rename
-              </Button>
-            )}
             {recipe.latest ? (
               // ADR-104: a Bundled or a Custom Recipe is adapted into a new, independent Custom Recipe.
               <GenerateRecipeButton instanceId={instanceId} label="Adapt with AI" variant="outline" startingRecipe={{ id: recipe._id, name: recipe.name }} />
             ) : null}
-            {recipe.latest && !bundled ? (
-              <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-                <Pencil className="size-4" />
-                {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
-              </Button>
-            ) : null}
-            {bundled ? null : (
-              <Button type="button" variant="outline" onClick={handleDelete}>
-                <Trash2 className="size-4" />
-                Delete
-              </Button>
-            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
+                <Ellipsis />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => void handleDuplicate()}>
+                  <Copy />
+                  Duplicate
+                </DropdownMenuItem>
+                {!bundled ? (
+                  <DropdownMenuItem onClick={() => setRenaming(true)}>
+                    <Type />
+                    Rename
+                  </DropdownMenuItem>
+                ) : null}
+                {recipe.latest && !bundled ? (
+                  <DropdownMenuItem onClick={() => setEditing(true)}>
+                    <Pencil />
+                    {recipe.production && !recipe.latest.technicalRecipe ? "Complete the technical part" : "Edit"}
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem className="text-status-error" onClick={() => void handleDelete()}>
+                  <Trash2 />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}

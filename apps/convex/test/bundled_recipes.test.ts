@@ -9,6 +9,7 @@ import { storeOutdatedVersion } from "./helpers/outdated_version";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 import { offerTemplateUpdate, listUpdateOffers } from "../template_registry_store";
 import { installTemplatePackage, applyStagedUpdate } from "../template_install";
+import { markBundledRecipeDeleted } from "../deleted_bundled_recipes";
 import {
   readClawPackageFixture,
   withFile,
@@ -189,14 +190,13 @@ describe("a Bundled Recipe a new version no longer ships", () => {
 });
 
 describe("protection of a Bundled Recipe", () => {
-  it("refuses editing, retargeting and deleting it", async () => {
+  it("refuses editing and retargeting it", async () => {
     const { t, owner } = await setup();
     await install(t, studio());
     const freeform = byName(await recipes(owner), "Freeform");
     const ids = { instanceId: PROJECT, recipeId: freeform._id };
     await expect(owner.mutation(api.production_recipes.saveVersion, { ...ids, instructions: "x", constraints: [] })).rejects.toThrow(/Bundled Recipe/);
     await expect(owner.mutation(api.production_recipes.setTarget, { ...ids, templateId: TEMPLATE, missionType: "write_post" })).rejects.toThrow(/Bundled Recipe/);
-    await expect(owner.mutation(api.production_recipes.remove, ids)).rejects.toThrow(/Bundled Recipe/);
     const after = await recipes(owner);
     expect(after).toHaveLength(2);
     expect(byName(after, "Freeform").latestVersion).toBe(1);
@@ -269,3 +269,94 @@ describe("deleting an Agent", () => {
     for (const recipe of before) expect(reinstalled.find((r) => r._id === recipe._id)).toMatchObject({ origin: "bundled", latestVersion: 1 });
   });
 });
+
+describe("deleting a Bundled Recipe (ADR-105)", () => {
+  const deletePunchy = async (owner: ReturnType<T["withIdentity"]>) =>
+    owner.mutation(api.production_recipes.remove, { instanceId: PROJECT, recipeId: byName(await recipes(owner), "Punchy")._id });
+  const names = async (owner: ReturnType<T["withIdentity"]>) => (await recipes(owner)).map((r) => r.name).sort();
+
+  it("deletes it with its versions, and neither activation nor an update brings it back", async () => {
+    const { t, owner } = await setup();
+    await install(t, studio());
+    await deletePunchy(owner);
+    expect(await names(owner)).toEqual(["Freeform"]);
+    await t.run(async (ctx) => {
+      expect((await ctx.db.query("productionRecipeVersions").collect()).length).toBe(1);
+    });
+
+    await t.mutation(internal.bundled_recipes.provisionCurrent, { projectId: PROJECT, templateId: TEMPLATE });
+    await t.mutation(internal.bundled_recipes.provisionCurrent, { projectId: PROJECT, templateId: TEMPLATE });
+    const changed = readClawPackageFixture("studio").find((f) => f.path === "recipes/write_post/punchy.yml")!.content.replace("fifteen", "ten");
+    await update(t, studio("1.1.0", { files: { "recipes/write_post/punchy.yml": changed } }));
+    expect(await names(owner)).toEqual(["Freeform"]);
+  });
+
+  it("stays deleted when the Agent is deleted and the Template installed again", async () => {
+    const { t, owner } = await setup();
+    await install(t, studio());
+    await deletePunchy(owner);
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await ctx.db.insert("projectAgents", { instanceId: PROJECT, templateId: TEMPLATE, status: "inactive", workspaceKey: "ws", mcpServerKeys: [], createdAt: now, updatedAt: now });
+    });
+    for (let step = 0; step < 20; step++) {
+      const { done } = await t.mutation(internal.agent_deletion.purgeBatch, { instanceId: PROJECT, templateId: TEMPLATE });
+      if (done) break;
+    }
+    await install(t, studio());
+    expect(await names(owner)).toEqual(["Freeform"]);
+  });
+
+  it("does not keep a recipe new to the Template from being provisioned", async () => {
+    const { t, owner } = await setup();
+    await install(t, withoutPunchy("1.0.0"));
+    await owner.mutation(api.production_recipes.remove, { instanceId: PROJECT, recipeId: byName(await recipes(owner), "Freeform")._id });
+    await update(t, studio("1.1.0"));
+    expect(await names(owner)).toEqual(["Punchy"]);
+  });
+
+  it("records one mark per recipe identity, however often it is deleted", async () => {
+    const { t, owner } = await setup();
+    await install(t, studio());
+    await deletePunchy(owner);
+    // Removed from a version, then shipped again: a returning recipe with the same identity is not provisioned either.
+    await update(t, withoutPunchy("1.1.0"));
+    await update(t, studio("1.2.0"));
+    expect(await names(owner)).toEqual(["Freeform"]);
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query("deletedBundledRecipes").collect()).toEqual([
+        expect.objectContaining({ instanceId: PROJECT, templateId: TEMPLATE, missionType: "write_post", bundledId: "punchy" }),
+      ]);
+    });
+  });
+
+  it("keeps the Recipe Snapshot of the Missions created with it", async () => {
+    const { t, owner } = await setup();
+    await install(t, studio());
+    const punchy = byName(await recipes(owner), "Punchy");
+    const snapshot = { recipeId: punchy._id, recipeName: "Punchy", version: 1, instructions: "Open with the most surprising fact.", constraints: [] };
+    const missionId = await t.run((ctx) =>
+      ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, type: "write_post", payload: {}, status: "done", createdAt: 1, updatedAt: 1, recipeSnapshot: snapshot } as never),
+    );
+    await deletePunchy(owner);
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(missionId)).toMatchObject({ recipeSnapshot: snapshot });
+    });
+  });
+
+  it("records a mark once, however often it is recorded", async () => {
+    const { t, owner } = await setup();
+    await install(t, studio());
+    const punchy = byName(await recipes(owner), "Punchy");
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.get(punchy._id))!;
+      await markBundledRecipeDeleted(ctx, doc);
+      await markBundledRecipeDeleted(ctx, doc);
+    });
+    await deletePunchy(owner);
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query("deletedBundledRecipes").collect()).toHaveLength(1);
+    });
+  });
+});
+

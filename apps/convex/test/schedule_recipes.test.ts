@@ -122,6 +122,20 @@ describe("creating a creative Schedule", () => {
     expect(schedules.find((s) => s.type === "moderate")!.recipeId).toBeUndefined();
   });
 
+  it("a default Schedule whose Bundled Recipe the user deleted is created paused, recipe unavailable (ADR-105)", async () => {
+    const { t, owner } = await setup();
+    const ids = await recipeIds(owner);
+    await owner.mutation(api.production_recipes.remove, { instanceId: PROJECT, recipeId: ids.punchy });
+    await t.mutation(internal.schedules.createDefaults, {
+      ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, timezone: "UTC",
+      defaults: [{ type: "write_post", payload: {}, frequency: DAILY, recipe: "punchy" }, { type: "moderate", payload: {}, frequency: DAILY }],
+    });
+    const schedules = await owner.query(api.schedules.listByInstance, { instanceId: PROJECT });
+    expect(schedules.find((s) => s.type === "write_post")).toMatchObject({ status: "paused", pausedReason: "recipe unavailable" });
+    expect(schedules.find((s) => s.type === "write_post")!.recipeId).toBeUndefined();
+    expect(schedules.find((s) => s.type === "moderate")).toMatchObject({ status: "active" });
+  });
+
   it.each([[undefined, /write_post names no recipe/], ["nope", /recipe "nope".*write_post/s]])(
     "default Schedules fail loudly, and create none, when a creative Mission type names %s",
     async (recipe, message) => {

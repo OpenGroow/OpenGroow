@@ -1,6 +1,6 @@
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
-import { publishDeclarationFor } from "@opengroow/agent-templates";
+import { publishDeclarationFor, type AgentTemplate } from "@opengroow/agent-templates";
 import { countByContentType } from "./content_plan_counts.js";
 import { assertRecipeCompatible } from "./mission_recipe.js";
 import { contentTypeOf } from "./planning_reads.js";
@@ -40,58 +40,93 @@ export async function pinsOf(ctx: MutationCtx, plan: Doc<"contentPlans">): Promi
 
 export type Resolved = { contentType: string; publishTargets: string[] };
 
-/** Checks one item against the Project; returns what the Core fills in, or the reasons it is refused. */
-export async function resolveItem(
+type ItemOutcome = { ok: true; value: Resolved; uncertain: Array<{ target: string; reason: string }> } | { ok: false; errors: string[] };
+type ItemToResolve = Pick<PlannedItem, "missionType" | "recipeId" | "sourceId">;
+
+/** What a Recipe and its Mission type give every item that names them, or why they are refused (without the item's position). */
+type RecipeCheck =
+  | { ok: true; contentType: string; platforms: readonly string[] | undefined; publishTargets: readonly string[]; sourceRequired: boolean }
+  | { ok: false; error: string };
+
+/**
+ * Checks items against the Project; each returns what the Core fills in, or the reasons it is refused. Within one
+ * mutation the Template, the Recipe checks, the Sources and the channel capabilities are read once and shared by
+ * every item: a plan of dozens of items stays one cheap transaction (resolving a Template reads and parses its whole
+ * package).
+ */
+export function itemResolver(
   ctx: MutationCtx,
   run: Doc<"runs">,
   pins: NonNullable<Doc<"runs">["contentPlanning"]>,
-  item: Pick<PlannedItem, "missionType" | "recipeId" | "sourceId">,
-  at: string,
   publishers: readonly ProjectPublisher[],
-): Promise<{ ok: true; value: Resolved; uncertain: Array<{ target: string; reason: string }> } | { ok: false; errors: string[] }> {
-  const recipeId = ctx.db.normalizeId("productionRecipes", item.recipeId);
-  const recipe = recipeId ? await ctx.db.get(recipeId) : null;
-  if (!recipe || recipe.instanceId !== run.instanceId) return { ok: false, errors: [`${at}: recipeId does not name a Recipe of this Project.`] };
-  if (recipe.missionType !== item.missionType) {
-    return { ok: false, errors: [`${at}: the Recipe is written for Mission type "${recipe.missionType}", not "${item.missionType}".`] };
-  }
-  const problem = await projectProducibilityProblem(ctx, run.instanceId, recipe.templateId, item.missionType);
-  if (problem) return { ok: false, errors: [`${at}: ${problem.message}`] };
-  // The one Recipe Compatibility rule of Mission creation: same Project, Template and Mission type, and the type is creative.
-  try {
-    await assertRecipeCompatible(ctx, { instanceId: run.instanceId, templateId: recipe.templateId, type: item.missionType, pinnedVersion: undefined, recipeId: recipe._id });
-  } catch (error) {
-    return { ok: false, errors: [`${at}: ${error instanceof Error ? error.message : "the Recipe is not compatible"}.`] };
-  }
-  const template = await getTemplateRegistry(ctx).resolve(run.instanceId, recipe.templateId);
-  const manifestType = template?.manifest.missionTypes?.find((entry) => entry.type === item.missionType);
-  // Both are declared: the Mission type is producible.
-  const declaration = publishDeclarationFor(template?.manifest, item.missionType)!;
-  const pinned = pins.targets.find((entry) => entry.contentType === declaration.kind);
-  if (!pinned) return { ok: false, errors: [`${at}: Content Type "${declaration.kind}" has no Production target.`] };
+): (item: ItemToResolve, at: string) => Promise<ItemOutcome> {
+  const memo = <T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> => {
+    let value = cache.get(key);
+    if (!value) cache.set(key, (value = load()));
+    return value;
+  };
+  const templates = new Map<string, Promise<AgentTemplate | undefined>>();
+  const recipeChecks = new Map<string, Promise<RecipeCheck>>();
+  const sources = new Map<string, Promise<boolean>>();
+  const capabilities = new Map<string, Promise<Awaited<ReturnType<typeof capabilityOfTarget>>>>();
+  const templateOf = (templateId: string) => memo(templates, templateId, () => getTemplateRegistry(ctx).resolve(run.instanceId, templateId));
 
-  const errors: string[] = [];
-  if (contentTypeOf(manifestType, template?.manifest.contextProviders).sourceRequired && item.sourceId === undefined) errors.push(`${at}: Mission type "${item.missionType}" needs a Source (sourceId).`);
-  if (item.sourceId !== undefined) {
-    const sourceId = ctx.db.normalizeId("sources", item.sourceId);
+  const checkRecipe = (recipeIdText: string, missionType: string): Promise<RecipeCheck> => memo(recipeChecks, `${recipeIdText}\u0000${missionType}`, async () => {
+    const recipeId = ctx.db.normalizeId("productionRecipes", recipeIdText);
+    const recipe = recipeId ? await ctx.db.get(recipeId) : null;
+    if (!recipe || recipe.instanceId !== run.instanceId) return { ok: false, error: "recipeId does not name a Recipe of this Project." };
+    if (recipe.missionType !== missionType) return { ok: false, error: `the Recipe is written for Mission type "${recipe.missionType}", not "${missionType}".` };
+    const preloaded = { template: await templateOf(recipe.templateId) };
+    const problem = await projectProducibilityProblem(ctx, run.instanceId, recipe.templateId, missionType, preloaded);
+    if (problem) return { ok: false, error: problem.message };
+    // The one Recipe Compatibility rule of Mission creation: same Project, Template and Mission type, and the type is creative.
+    try {
+      await assertRecipeCompatible(ctx, { instanceId: run.instanceId, templateId: recipe.templateId, type: missionType, pinnedVersion: undefined, recipeId: recipe._id }, preloaded);
+    } catch (error) {
+      return { ok: false, error: `${error instanceof Error ? error.message : "the Recipe is not compatible"}.` };
+    }
+    const manifest = preloaded.template?.manifest;
+    const manifestType = manifest?.missionTypes?.find((entry) => entry.type === missionType);
+    // Both are declared: the Mission type is producible.
+    const declaration = publishDeclarationFor(manifest, missionType)!;
+    const pinned = pins.targets.find((entry) => entry.contentType === declaration.kind);
+    if (!pinned) return { ok: false, error: `Content Type "${declaration.kind}" has no Production target.` };
+    return {
+      ok: true, contentType: declaration.kind, platforms: declaration.platforms, publishTargets: pinned.publishTargets,
+      sourceRequired: contentTypeOf(manifestType, manifest?.contextProviders).sourceRequired,
+    };
+  });
+
+  const isProjectSource = (sourceIdText: string) => memo(sources, sourceIdText, async () => {
+    const sourceId = ctx.db.normalizeId("sources", sourceIdText);
     const source = sourceId ? await ctx.db.get(sourceId) : null;
-    if (!source || source.instanceId !== run.instanceId) errors.push(`${at}: sourceId does not name a Source of this Project.`);
-  }
+    return source !== null && source.instanceId === run.instanceId;
+  });
 
-  // The destinations are the user's pinned ones for this Content Type; a channel removed since is left out.
-  const publishTargets: string[] = [];
-  const uncertain: Array<{ target: string; reason: string }> = [];
-  for (const target of pinned.publishTargets) {
-    const found = channelOf(publishers, target);
-    if (!found) continue;
-    publishTargets.push(target);
-    const capability = await capabilityOfTarget(ctx, found, declaration.kind, declaration.platforms);
-    if (capability.level === "unsupported") errors.push(`${at}: ${capability.reason} (channel "${target}").`);
-    else if (capability.level === "uncertain") uncertain.push({ target, reason: capability.reason ?? "" });
-  }
-  // A content is never kept without a destination: every pinned channel may have been removed since dispatch.
-  if (publishTargets.length === 0) errors.push(`${at}: no Publish target of Content Type "${declaration.kind}" is available any more.`);
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: { contentType: declaration.kind, publishTargets }, uncertain };
+  return async (item, at) => {
+    const recipe = await checkRecipe(item.recipeId, item.missionType);
+    if (!recipe.ok) return { ok: false, errors: [`${at}: ${recipe.error}`] };
+
+    const errors: string[] = [];
+    if (recipe.sourceRequired && item.sourceId === undefined) errors.push(`${at}: Mission type "${item.missionType}" needs a Source (sourceId).`);
+    if (item.sourceId !== undefined && !(await isProjectSource(item.sourceId))) errors.push(`${at}: sourceId does not name a Source of this Project.`);
+
+    // The destinations are the user's pinned ones for this Content Type; a channel removed since is left out.
+    const publishTargets: string[] = [];
+    const uncertain: Array<{ target: string; reason: string }> = [];
+    for (const target of recipe.publishTargets) {
+      const found = channelOf(publishers, target);
+      if (!found) continue;
+      publishTargets.push(target);
+      const capability = await memo(capabilities, `${target}\u0000${recipe.contentType}\u0000${(recipe.platforms ?? []).join(",")}`,
+        () => capabilityOfTarget(ctx, found, recipe.contentType, recipe.platforms));
+      if (capability.level === "unsupported") errors.push(`${at}: ${capability.reason} (channel "${target}").`);
+      else if (capability.level === "uncertain") uncertain.push({ target, reason: capability.reason ?? "" });
+    }
+    // A content is never kept without a destination: every pinned channel may have been removed since dispatch.
+    if (publishTargets.length === 0) errors.push(`${at}: no Publish target of Content Type "${recipe.contentType}" is available any more.`);
+    return errors.length > 0 ? { ok: false, errors } : { ok: true, value: { contentType: recipe.contentType, publishTargets }, uncertain };
+  };
 }
 
 /**
@@ -118,8 +153,9 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
   const errors: string[] = [];
   const resolved: Resolved[] = [];
   const uncertain: Array<{ index: number; target: string; reason: string }> = [];
+  const resolve = itemResolver(ctx, run, pins, publishers);
   for (const [index, item] of items.entries()) {
-    const outcome = await resolveItem(ctx, run, pins, item, `items[${index}]`, publishers);
+    const outcome = await resolve(item, `items[${index}]`);
     if (outcome.ok) {
       resolved.push(outcome.value);
       uncertain.push(...outcome.uncertain.map((entry) => ({ index, ...entry })));

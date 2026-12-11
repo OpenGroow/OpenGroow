@@ -43,7 +43,7 @@ vi.mock("@convex/_generated/api", () => ({
 function makeContent(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     _id: "pc-1", contentType: "video", missionType: "make_video", title: "Reaction to article 1", brief: "Film a silent close-up reaction.",
-    plannedAt: "2030-03-06", intent: "exploit", rationale: "Reactions led last month.", status: "proposed",
+    plannedAt: "2030-03-06", plannedTime: "09:00", timezone: "UTC", intent: "exploit", rationale: "Reactions led last month.", status: "proposed",
     publishTargets: [{ target: "social:example", uncertain: false }],
     recipe: { id: "rec-1", name: "Reel recipe" }, creativeFamily: { id: "fam-1", name: "Reaction" }, source: { id: "src-1", label: "Article 1" },
     ...overrides,
@@ -102,67 +102,136 @@ describe("ContentPlansContent", () => {
     expect(Array.from(document.querySelectorAll("a")).find((a) => a.textContent?.includes("Jobs"))?.getAttribute("href")).toBe("/projects/instance-1/jobs");
   });
 
-  it("shows the draft period, status, content count and exploration distribution in the card header", async () => {
+  /** The detail panel of a content, once its row is selected. */
+  async function openContent(id: string): Promise<Element> {
+    await click(document.querySelector(`li[data-content='${id}'] button`)!);
+    return document.querySelector(`[data-detail='${id}']`)!;
+  }
+  /** The actions menu of the content in the detail panel, opened; returns its item named `name`. */
+  async function menuItem(detail: Element, name: string): Promise<HTMLElement | undefined> {
+    const trigger = detail.querySelector("[aria-label='Content actions']");
+    if (!trigger) return undefined;
+    await click(trigger);
+    return Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find((item) => item.textContent?.trim() === name);
+  }
+
+  it("sums the plan up in one card: period, status, decision, counts, explore/exploit split and formats", async () => {
     await render({ draft: makeDraft() });
     const header = document.querySelector("[aria-label='Plan summary']")!;
-    expect(header.textContent).toContain("Planning period");
-    expect(header.textContent).toContain("Mar 5, 2030 to Mar 11, 2030");
+    expect(header.querySelector("h3")?.textContent).toBe("Mar 5 – 11, 2030");
+    expect(header.querySelector("h3")?.getAttribute("title")).toBe("Planning period: Mar 5, 2030 to Mar 11, 2030");
     expect(header.textContent).toContain("Draft");
-    expect(header.querySelector("[aria-label='Content count']")?.textContent).toBe("2 contents");
-    expect(header.querySelector("[aria-label='Exploring']")?.textContent).toBe("1 exploring");
-    expect(header.querySelector("[aria-label='Exploiting']")?.textContent).toBe("1 exploiting");
     expect(header.textContent).toContain("Approve plan");
-    expect(text()).toContain("Planned contents (2)");
+    expect(header.querySelector("[data-count='contents']")?.textContent).toBe("2Contents");
+    expect(header.querySelector("[data-count='explore']")?.textContent).toBe("1Explore");
+    expect(header.querySelector("[data-count='exploit']")?.textContent).toBe("1Exploit");
+    expect(header.querySelector("[role='img']")?.getAttribute("aria-label")).toBe("1 explore, 1 exploit");
+    expect(header.querySelector("[aria-label='Contents by format']")?.textContent).toBe("1 Carousel1 Video");
   });
 
-  it("does not count removed proposals in the header, and uses the singular for one content", async () => {
+  it("does not count removed proposals, and uses the singular for one content", async () => {
     await render({ draft: makeDraft({ contents: [makeContent(), makeContent({ _id: "pc-2", status: "rejected" })] }) });
-    expect(document.querySelector("[aria-label='Content count']")?.textContent).toBe("1 content");
+    expect(document.querySelector("[data-count='contents']")?.textContent).toBe("1Content");
   });
 
-  it("lists every proposal with its title, Recipe, Creative Family, date, targets, intent, brief, rationale and Source", async () => {
+  it("lists every proposal as a compact row under its day, in publication order", async () => {
+    const contents = [
+      makeContent({ _id: "late", title: "Late", plannedAt: "2030-03-07", plannedTime: "08:00" }),
+      makeContent({ _id: "evening", title: "Evening", plannedTime: "18:00" }),
+      makeContent({ _id: "morning", title: "Morning", plannedTime: "07:30", intent: "explore", contentType: "carousel" }),
+    ];
+    await render({ draft: makeDraft({ contents }) });
+    expect(Array.from(document.querySelectorAll("li[data-content]")).map((row) => row.getAttribute("data-content"))).toEqual(["morning", "evening", "late"]);
+    expect(Array.from(document.querySelectorAll("section[aria-label^='Wednesday'], section[aria-label^='Thursday']")).map((day) => day.getAttribute("aria-label"))).toEqual(["Wednesday, Mar 6", "Thursday, Mar 7"]);
+    const morning = document.querySelector("li[data-content='morning']")!;
+    for (const expected of ["Morning", "Carousel", "Reel recipe", "07:30", "Explore"]) expect(morning.textContent).toContain(expected);
+    expect(morning.textContent).not.toContain("Why this content?");
+  });
+
+  it("opens a content in a sheet when its row is selected, and another one in its place", async () => {
     await render({ draft: makeDraft() });
-    const first = document.querySelector("li[data-content='pc-1']")!;
-    for (const expected of ["Reaction to article 1", "Mar 6, 2030", "Exploit", "Why this content?", "Reactions led last month.", "Reel recipe", "Reaction", "Article 1", "social:example"]) {
+    expect(document.querySelector("[data-detail]")).toBeNull();
+    const first = await openContent("pc-1");
+    for (const expected of ["Reaction to article 1", "Video", "Mar 6, 2030 · 09:00", "Exploit", "Reel recipe", "social:example", "Article 1", "Why this content?", "Reactions led last month."]) {
       expect(first.textContent).toContain(expected);
     }
-    expect(first.querySelector("[aria-label='Full production brief']")).toBeNull();
-    expect(document.querySelector("li[data-content='pc-2']")?.textContent).toContain("Explore");
-    expect(document.querySelector("li[data-content='pc-2']")?.textContent).not.toContain("Source");
+    expect(first.closest("[data-slot='sheet-content']")).not.toBeNull();
+    expect(first.querySelector("[aria-label='Full production brief']")?.textContent).toBe("Film a silent close-up reaction.");
+    const second = await openContent("pc-2");
+    expect(document.querySelector("[data-detail='pc-1']")).toBeNull();
+    expect(second.textContent).toContain("Carousel test");
+    expect(second.textContent).not.toContain("Source");
+    expect(document.querySelector("li[data-content='pc-2'] button")?.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("keeps the production brief collapsed with a one-line preview, expands it on click and collapses it again", async () => {
+  it("closes the sheet from its menu, which has no corner cross", async () => {
     await render({ draft: makeDraft() });
-    const first = document.querySelector("li[data-content='pc-1']")!;
-    const toggle = () => [...first.querySelectorAll("button")].find((b) => b.textContent?.includes("Production brief"))!;
-    const full = () => first.querySelector("[aria-label='Full production brief']");
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    expect(toggle().textContent).toContain("Film a silent close-up reaction.");
-    expect(full()).toBeNull();
-    await click(toggle());
-    expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    expect(full()?.textContent).toBe("Film a silent close-up reaction.");
-    await click(toggle());
-    expect(full()).toBeNull();
+    await openContent("pc-1");
+    expect(document.querySelector("[data-slot='sheet-content'] [aria-label='Close']")).toBeNull();
+    await click((await menuItem(document.querySelector("[data-detail='pc-1']")!, "Close"))!);
+    expect(document.querySelector("[data-detail='pc-1']")).toBeNull();
+    expect(document.querySelector("li[data-content='pc-1'] button")?.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("shows the plan rationale as a clamped preview with a Show more button that expands it for good", async () => {
+  it("filters the contents by format, publish target and intent", async () => {
+    const contents = [
+      makeContent(),
+      makeContent({ _id: "pc-2", contentType: "carousel", intent: "explore", publishTargets: [{ target: "blog:example", uncertain: false, label: "Blog" }] }),
+    ];
+    await render({ draft: makeDraft({ contents }) });
+    const select = async (name: string, value: string) => {
+      const el = document.querySelector(`[aria-label='${name}']`)!.closest("[data-slot='native-select-wrapper']")!.querySelector("select")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, value);
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+    const rows = () => Array.from(document.querySelectorAll("li[data-content]")).map((row) => row.getAttribute("data-content"));
+    await openContent("pc-1");
+    await select("Format", "carousel");
+    expect(rows()).toEqual(["pc-2"]);
+    expect(document.querySelector("[data-detail='pc-1']")).toBeNull();
+    await select("Format", "all");
+    await select("Publish target", "social:example");
+    expect(rows()).toEqual(["pc-1"]);
+    await select("Publish target", "all");
+    await select("Intent", "explore");
+    expect(rows()).toEqual(["pc-2"]);
+    await select("Format", "video");
+    expect(rows()).toEqual([]);
+    expect(text()).toContain("No content matches these filters.");
+  });
+
+  it("shows the period as a calendar, each content on its day, and opens one in the detail panel", async () => {
+    await render({ draft: makeDraft({ contents: [makeContent(), makeContent({ _id: "pc-2", title: "Carousel test", contentType: "carousel", plannedAt: "2030-03-09" })] }) });
+    await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Calendar")!);
+    const days = Array.from(document.querySelectorAll("ol[aria-label='Calendar'] > li"));
+    expect(days).toHaveLength(7);
+    expect(days[1]!.querySelector("[data-calendar-content='pc-1']")).not.toBeNull();
+    expect(days[4]!.querySelector("[data-calendar-content='pc-2']")).not.toBeNull();
+    await click(days[4]!.querySelector("[data-calendar-content='pc-2'] button")!);
+    expect(document.querySelector("[data-detail='pc-2']")).not.toBeNull();
+  });
+
+  it("folds the plan rationale to one line, opens it and folds it again", async () => {
     await render({ draft: makeDraft() });
-    const section = () => document.querySelector("section[aria-label='Rationale']")!;
+    const section = () => document.querySelector("[aria-label='Rationale']")!;
     expect(section().textContent).toContain("Strategic rationale");
     expect(section().querySelector("[data-clamped='true']")?.textContent).toContain("Double down on reactions.");
     const toggle = () => section().querySelector("button")!;
-    expect(toggle().textContent).toContain("Show more");
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     await click(toggle());
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
     expect(section().querySelector("[data-clamped='true']")).toBeNull();
     expect(section().querySelector("h2")?.textContent).toBe("Strategy");
-    expect(section().querySelector("button")).toBeNull();
+    await click(toggle());
+    expect(section().querySelector("[data-clamped='true']")).not.toBeNull();
   });
 
   it("flags a publish target whose compatibility is uncertain, and only that one", async () => {
     const contents = [makeContent({ publishTargets: [{ target: "social:example", uncertain: true, reason: "Not confirmed for video" }, { target: "blog:example", uncertain: false }] })];
     await render({ draft: makeDraft({ contents }) });
+    await openContent("pc-1");
     expect(document.querySelector("li[data-target='social:example']")?.textContent).toContain("Compatibility uncertain");
     expect(document.querySelector("li[data-target='social:example']")?.textContent).toContain("Not confirmed for video");
     expect(document.querySelector("li[data-target='blog:example']")?.textContent).not.toContain("uncertain");
@@ -174,6 +243,7 @@ describe("ContentPlansContent", () => {
       { target: "gone:example", uncertain: false, unavailable: true },
     ] })];
     await render({ draft: makeDraft({ contents }) });
+    await openContent("pc-1");
     expect(document.querySelector("li[data-target='instagram:account_1']")?.textContent).toContain("@account_1");
     expect(document.querySelector("li[data-target='instagram:account_1']")?.textContent).not.toContain("instagram:");
     expect(document.querySelector("li[data-target='gone:example']")?.textContent).toContain("gone:example");
@@ -227,12 +297,14 @@ describe("ContentPlansContent", () => {
       expect(text()).toContain("Kept one");
       expect(document.querySelector("li[data-content='h-2']")!.textContent).toContain("Removed");
       expect(document.querySelector("li[data-plan='p-1'] li[data-content='h-1']")!.textContent).toContain("Reel recipe");
-      expect(Array.from(document.querySelectorAll("li[data-plan='p-1'] button")).map((b) => b.textContent)).not.toEqual(expect.arrayContaining(["Edit"]));
-      expect(Array.from(document.querySelectorAll("li[data-plan='p-1'] button")).map((b) => b.textContent)).not.toContain("Remove");
+      const opened = await openContent("h-1");
+      expect(await menuItem(opened, "Close")).toBeDefined();
+      const names = Array.from(document.querySelectorAll("[role='menuitem']")).map((item) => item.textContent?.trim());
+      expect(names).toEqual(["Close"]);
     });
 
     describe("cancelling a content (ADR-100)", () => {
-      const card = (id: string) => document.querySelector(`li[data-content='${id}']`)!;
+      const card = (id: string) => document.querySelector(`[data-detail='${id}']`)!;
       const cancelButton = (id: string) => Array.from(card(id).querySelectorAll("button")).find((b) => b.textContent?.trim() === "Cancel content");
       const contents = [
         makeContent({ _id: "h-1", status: "approved" }),
@@ -252,14 +324,22 @@ describe("ContentPlansContent", () => {
 
       it("offers it only on an approved content that has not started, and shows a cancelled one as such", async () => {
         await open();
-        expect(["h-1", "h-2", "h-3", "h-4"].map((id) => Boolean(cancelButton(id)))).toEqual([true, false, false, false]);
+        const offered: boolean[] = [];
+        for (const id of ["h-1", "h-2", "h-3", "h-4"]) {
+          await openContent(id);
+          offered.push(Boolean(cancelButton(id)));
+        }
+        expect(offered).toEqual([true, false, false, false]);
+        await openContent("h-3");
         expect(card("h-3").textContent).toContain("Cancelled");
+        await openContent("h-1");
         expect(card("h-1").textContent).not.toContain("Cancelled");
       });
 
       it("cancels once confirmed, and not otherwise", async () => {
         const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
         await open();
+        await openContent("h-1");
         await click(cancelButton("h-1")!);
         expect(cancelMock).not.toHaveBeenCalled();
         confirm.mockReturnValue(true);
@@ -271,13 +351,14 @@ describe("ContentPlansContent", () => {
         vi.spyOn(window, "confirm").mockReturnValue(true);
         cancelMock.mockRejectedValue(new Error("This content cannot be cancelled: its production has started."));
         await open();
+        await openContent("h-1");
         await click(cancelButton("h-1")!);
         expect(card("h-1").querySelector("[role='alert']")?.textContent).toContain("production has started");
       });
     });
 
     describe("starting production (ADR-100)", () => {
-      const card = (id: string) => document.querySelector(`li[data-content='${id}']`)!;
+      const card = (id: string) => document.querySelector(`[data-detail='${id}']`)!;
       const startButton = (id: string) => Array.from(card(id).querySelectorAll("button")).find((b) => b.textContent?.trim() === "Start production");
       const production = { startedAt: 1, missionId: "m-1", trigger: "manual" };
       const approved = (over: Record<string, unknown>) => makeContent({ status: "approved", instanceId: "instance-1", missionDeleted: false, ...over });
@@ -298,15 +379,24 @@ describe("ContentPlansContent", () => {
 
       it("is offered on an approved content without a Mission, and links the Mission otherwise", async () => {
         await open();
-        expect(["s-1", "s-2", "s-3", "s-4", "s-5"].map((id) => Boolean(startButton(id)))).toEqual([true, false, true, true, false]);
+        const offered: boolean[] = [];
+        for (const id of ["s-1", "s-2", "s-3", "s-4", "s-5"]) {
+          await openContent(id);
+          offered.push(Boolean(startButton(id)));
+        }
+        expect(offered).toEqual([true, false, true, true, false]);
+        await openContent("s-2");
         expect(card("s-2").querySelector("a[href='/projects/instance-1/missions/m-1']")?.textContent).toContain("Open Mission");
+        await openContent("s-3");
         expect(card("s-3").textContent).toContain("Mission deleted");
+        await openContent("s-1");
         await click(startButton("s-1")!);
         expect(startMock).toHaveBeenCalledWith({ contentId: "s-1" });
       });
 
       it("shows why the last start was refused, with a link to where it is fixed", async () => {
         await open();
+        await openContent("s-4");
         const alert = card("s-4").querySelector("[role='alert']")!;
         expect(alert.textContent).toContain("no active Agent offers it");
         expect(alert.querySelector("a")?.getAttribute("href")).toBe("/projects/instance-1/agents");
@@ -322,13 +412,20 @@ describe("ContentPlansContent", () => {
         ];
         await render({ draft: null, history: [row], detail: missed });
         await click(toggle());
-        expect(["s-1", "s-2", "s-3", "s-5"].map((id) => card(id).textContent?.includes("Missed"))).toEqual([true, false, false, false]);
+        const flagged: boolean[] = [];
+        for (const id of ["s-1", "s-2", "s-3", "s-5"]) {
+          await openContent(id);
+          flagged.push(Boolean(card(id).textContent?.includes("Missed")));
+        }
+        expect(flagged).toEqual([true, false, false, false]);
+        await openContent("s-1");
         expect(startButton("s-1")).toBeTruthy();
       });
 
       it("shows the refusal of a content that cannot be started", async () => {
         startMock.mockRejectedValue(new Error("Production has already started: its Mission still exists."));
         await open();
+        await openContent("s-1");
         await click(startButton("s-1")!);
         expect(card("s-1").querySelector("[role='alert']")?.textContent).toContain("already started");
       });
@@ -344,7 +441,7 @@ describe("ContentPlansContent", () => {
   });
 
   describe("editing a draft", () => {
-    const card = (id = "pc-1") => document.querySelector(`li[data-content='${id}']`)!;
+    const card = (id = "pc-1") => document.querySelector(`[data-detail='${id}']`)!;
     const button = (root: Element, name: string) => Array.from(root.querySelectorAll("button")).find((b) => b.textContent?.trim() === name) as HTMLButtonElement;
     async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
       const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -355,10 +452,11 @@ describe("ContentPlansContent", () => {
     }
     const field = <T extends Element>(name: string) => card().querySelector<T>(`[aria-label='${name}']`)!;
     const withTargets = () => makeDraft({ contents: [makeContent({ publishTargets: [{ target: "social:example", uncertain: false }, { target: "blog:example", uncertain: false }] })] });
+    const edit = async () => click((await menuItem(await openContent("pc-1"), "Edit"))!);
 
-    it("opens a form prefilled with the current values and sends only what changed", async () => {
+    it("opens a form from the actions menu, prefilled with the current values, and sends only what changed", async () => {
       await render({ draft: withTargets() });
-      await click(button(card(), "Edit"));
+      await edit();
       expect(field<HTMLInputElement>("Title").value).toBe("Reaction to article 1");
       expect(field<HTMLTextAreaElement>("Brief").value).toBe("Film a silent close-up reaction.");
       expect(field<HTMLInputElement>("Date")).toMatchObject({ value: "2030-03-06", min: "2030-03-08", max: "2030-03-11" });
@@ -371,7 +469,7 @@ describe("ContentPlansContent", () => {
 
     it("changes the Recipe to another of the same Mission type", async () => {
       await render({ draft: withTargets() });
-      await click(button(card(), "Edit"));
+      await edit();
       const select = card().querySelector("select") as HTMLSelectElement;
       expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Reel recipe", "Other recipe"]);
       await act(async () => {
@@ -384,7 +482,7 @@ describe("ContentPlansContent", () => {
 
     it("lets Publish targets be unchecked but offers no way to add one", async () => {
       await render({ draft: withTargets() });
-      await click(button(card(), "Edit"));
+      await edit();
       const boxes = Array.from(card().querySelectorAll("[role='checkbox']")) as HTMLElement[];
       expect(boxes).toHaveLength(2);
       await click(boxes[0]!);
@@ -395,24 +493,24 @@ describe("ContentPlansContent", () => {
     it("shows the refusal of the server and keeps the form open", async () => {
       mutations.update.mockRejectedValueOnce(new Error("The date is in the past."));
       await render({ draft: withTargets() });
-      await click(button(card(), "Edit"));
+      await edit();
       await type(field<HTMLInputElement>("Title"), "x");
       await click(button(card(), "Save"));
       expect(card().querySelector("[role='alert']")?.textContent).toContain("The date is in the past.");
       expect(card().querySelector("[aria-label='Title']")).not.toBeNull();
     });
 
-    it("removes a proposal, and shows a removed one without edit controls", async () => {
+    it("removes a proposal from the actions menu, and shows a removed one with only Close in its menu", async () => {
       await render({ draft: withTargets() });
-      await click(button(card(), "Remove"));
+      await click((await menuItem(await openContent("pc-1"), "Remove"))!);
       expect(mutations.remove).toHaveBeenCalledWith({ contentId: "pc-1" });
       await render({ draft: makeDraft({ contents: [makeContent({ status: "rejected" })] }) });
+      await openContent("pc-1");
       expect(card().textContent).toContain("Removed");
-      expect(button(card(), "Edit")).toBeUndefined();
-      expect(button(card(), "Remove")).toBeUndefined();
+      expect(await menuItem(card(), "Close")).toBeDefined();
+      expect(Array.from(document.querySelectorAll("[role='menuitem']")).map((item) => item.textContent?.trim())).toEqual(["Close"]);
     });
   });
-
 
   describe("plan decision", () => {
     const button = (label: string) => Array.from(document.querySelectorAll("button")).find((b) => b.textContent === label) as HTMLButtonElement;
@@ -442,10 +540,16 @@ describe("ContentPlansContent", () => {
       expect(document.querySelector("[role='alert']")?.textContent).toContain("dated in the past");
     });
 
-    it("rejects the plan by its id", async () => {
+    it("rejects the plan by its id, from the plan actions menu", async () => {
       rejectMock.mockResolvedValue({ ok: true });
       await render({ draft: makeDraft() });
-      await click("Reject plan");
+      expect(button("Reject plan")).toBeUndefined();
+      await act(async () => {
+        document.querySelector<HTMLElement>("[aria-label='Plan actions']")!.click();
+      });
+      await act(async () => {
+        Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find((item) => item.textContent?.trim() === "Reject plan")!.click();
+      });
       expect(rejectMock).toHaveBeenCalledWith({ planId: "plan-1" });
     });
   });

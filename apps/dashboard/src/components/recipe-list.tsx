@@ -6,6 +6,7 @@ import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { BookOpen, ChevronRight, Layers } from "lucide-react";
 import { SearchField } from "@/components/opengroow/filter-bar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -58,7 +59,8 @@ export function RecipeOriginBadge({ recipe }: { recipe: { origin?: RecipeOrigin 
   return <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{recipeOriginLabel(recipe.origin)}</span>;
 }
 
-function RecipeCard({ recipe, instanceId }: { recipe: RecipeRow; instanceId: string }) {
+/** `incompatible`: no installed Agent offers the recipe's Mission type, so it cannot be used (it is kept, ADR-091). */
+function RecipeCard({ recipe, instanceId, incompatible }: { recipe: RecipeRow; instanceId: string; incompatible: boolean }) {
   const href = `/projects/${encodeURIComponent(instanceId)}/recipes/${encodeURIComponent(recipe._id)}`;
   return (
     <li className="min-w-0">
@@ -71,6 +73,7 @@ function RecipeCard({ recipe, instanceId }: { recipe: RecipeRow; instanceId: str
             </Link>
           </div>
           <p className="m-0 line-clamp-2 text-xs text-muted-foreground">{recipe.description}</p>
+          {incompatible ? <Badge variant="outline" size="xs" className="w-fit">No compatible Agent</Badge> : null}
         </div>
       </Card>
     </li>
@@ -197,7 +200,7 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
                   </header>
                   <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                     {shown.map((recipe) => (
-                      <RecipeCard key={recipe._id} recipe={recipe} instanceId={instanceId} />
+                      <RecipeCard key={recipe._id} recipe={recipe} instanceId={instanceId} incompatible={targets !== undefined && targetOf(recipe) === undefined} />
                     ))}
                   </ul>
                 </section>
