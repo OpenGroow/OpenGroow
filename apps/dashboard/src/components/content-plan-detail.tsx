@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, CalendarDays, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -45,7 +45,18 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
   );
 }
 
-export function ContentDetail({ content, period, readOnly = false }: { content: PlannedContentView; period: { periodStart: string; periodEnd: string }; readOnly?: boolean }) {
+export function ContentDetail({
+  content,
+  period,
+  readOnly = false,
+  onClose,
+}: {
+  content: PlannedContentView;
+  period: { periodStart: string; periodEnd: string };
+  readOnly?: boolean;
+  /** Closes the sheet; offered in the content's menu. */
+  onClose: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remove = useMutation(api.content_plan_edit.remove);
@@ -67,24 +78,32 @@ export function ContentDetail({ content, period, readOnly = false }: { content: 
 
   return (
     <div aria-label={`Content: ${content.title}`} data-detail={content._id} className={`grid min-w-0 content-start gap-4 p-5 sm:p-6${removed || cancelled ? " opacity-70" : ""}`}>
-      <div className="flex items-center gap-2 pr-8">
+      <div className="flex items-center gap-2">
         <span aria-hidden="true" className={`flex size-8 items-center justify-center rounded-md ${style.tile}`}>
           <TypeIcon className="size-4" />
         </span>
         <span className={`text-sm font-medium ${style.text}`}>{style.label}</span>
-        {editable && !editing ? (
+        {!editing ? (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Content actions" className="ml-auto" />}>
+            <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label="Content actions" className="ml-auto" />}>
               <EllipsisVertical />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setEditing(true)}>
-                <Pencil />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem className="text-status-error" onClick={() => void removeContent()}>
-                <Trash2 />
-                Remove
+              {editable ? (
+                <>
+                  <DropdownMenuItem onClick={() => setEditing(true)}>
+                    <Pencil />
+                    Edit
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="text-status-error" onClick={() => void removeContent()}>
+                    <Trash2 />
+                    Remove
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+              <DropdownMenuItem onClick={onClose}>
+                <X />
+                Close
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
