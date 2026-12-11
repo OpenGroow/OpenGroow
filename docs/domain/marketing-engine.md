@@ -265,7 +265,7 @@ See ADR-086.
 
 ### Marketing Loop
 
-*ADR-097 to ADR-100. A full real cycle (Review to the next Review reading its results) is still to be validated end to end (#364).*
+*ADR-097 to ADR-100, phases amended by ADR-106. A full real cycle (Review to the next Review reading its results) is still to be validated end to end (#364).*
 
 The continuous model of how a Project's marketing operates, fixed by OpenGroow and configured and monitored per Project. It coordinates work that already exists (Jobs, Missions, Publications, performance collection) and owns none of it. It is not a run-once workflow: its phases run at their own frequencies and several iterations coexist.
 
@@ -280,7 +280,11 @@ The continuous model of how a Project's marketing operates, fixed by OpenGroow a
 
 ### Loop phase
 
-One of the seven fixed steps of the **Marketing Loop**: Discover (Sources), Understand (enriched Sources; no scoring, ADR-101), Learn (Strategic Memory), Plan (Content Plan), Produce (deliverables), Distribute (Publications), Measure (Performance Snapshots). The user cannot add, remove or reorder them.
+One of the six fixed steps of the **Marketing Loop**, in this order: Discover (Sources: ingestion and Enrichment), Plan (Content Plan), Create (Missions and their deliverables, up to the Approved output), Publish (Publications), Measure (Performance Snapshots), Learn (Strategic Review and Strategic Memory). Learn closes the loop back to Discover and also feeds Plan through the Strategic Memory. The user cannot add, remove or reorder them.
+
+- **Brand Core is not a phase**: it is the context every phase reads, drawn at the centre of the loop.
+- **No phase gates another**: each phase's actions keep only their own prerequisites; the order explains the marketing, it does not sequence execution.
+- _Avoid_: Understand, Produce, Distribute (retired by ADR-106); "stage" or "step" for a Loop phase.
 
 ### Production Start
 
