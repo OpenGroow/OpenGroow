@@ -214,6 +214,7 @@ describe("Generation History", () => {
       row({ generationId: "g2", state: "created", proposal: { name: "Letter reveal" } }),
     ]);
     expect(container.querySelector('[aria-label="Generation History"]')).not.toBeNull();
+    expect(container.querySelector("h2")?.textContent).toContain("2 generations");
     expect(container.textContent).toContain("Calm reaction clip");
     expect(container.textContent).toContain("Ready");
     await act(async () => button("Review")!.click());
@@ -247,12 +248,13 @@ describe("Generation History", () => {
     const failed = attempts.querySelector('[aria-label="Attempt 1: Failed. its parent does not exist"]');
     expect(failed?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/trace?runId=r1");
     expect(attempts.querySelector('[aria-label="Attempt 2: Running"]')).not.toBeNull();
-    const activity = Array.from(attempts.querySelectorAll("a")).find((a) => a.textContent === "View activity");
+    const activity = Array.from(attempts.querySelectorAll("a")).find((a) => a.textContent === "Activity");
     expect(activity?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/trace?runId=r2");
   });
 
   it("says when there is no generation yet", async () => {
     await render([]);
     expect(container.textContent).toContain("No generation yet");
+    expect(container.textContent).not.toContain("0 generations");
   });
 });

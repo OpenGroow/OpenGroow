@@ -4,10 +4,10 @@ import * as React from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowRight, Check, Info, Layers, Sparkles, SquarePlay } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleX, GitBranch, Info, Layers, LoaderCircle, Sparkles, SquarePlay } from "lucide-react";
 import { SearchField } from "@/components/opengroow/filter-bar";
 import Link from "next/link";
-import { STATUS_DOTS, StatusBadge } from "@/components/opengroow/status-badge";
+import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";
 import { runStatus } from "@/components/opengroow/mission-status";
 import { cn } from "@/lib/utils";
 import { runTraceHref } from "@/src/lib/instance-path";
@@ -69,7 +69,6 @@ const STATES: Record<Generation["state"], { label: string; tone: "progress" | "i
   recipe_deleted: { label: "Recipe deleted", tone: "neutral" },
 };
 
-const dateTime = (value: number): string => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(value);
 
 /** Reads the generations of the Project: shared by the action and the history so both agree on "in flight". */
 export function useGenerations(instanceId: string): Generations | undefined {
@@ -398,7 +397,7 @@ const titleOfGeneration = (generation: Generation): string => {
 const HISTORY_SHOWN = 3;
 
 /**
- * The latest generations of the Project as a compact panel, one row each (its tries as dots): its state, what it
+ * The latest generations of the Project as a compact panel, one row each (its tries as status icons): its state, what it
  * was about, its date and the action that fits (review a proposal, view a created one, read why it failed).
  * `onReview` receives the generation (Run id and proposal) of a row to review.
  */
@@ -410,7 +409,14 @@ export function GenerationHistory({ instanceId, onReview }: { instanceId: string
   return (
     <section aria-label="Generation History" className="grid min-w-0 content-start gap-3 rounded-2xl border border-border bg-card p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="m-0 text-xl font-semibold text-foreground">Generation History</h2>
+        <h2 className="m-0 flex items-baseline gap-2 text-xl font-semibold text-foreground">
+          Generation History
+          {generations.length > 0 ? (
+            <span className="text-sm font-normal text-muted-foreground">
+              {generations.length} {generations.length === 1 ? "generation" : "generations"}
+            </span>
+          ) : null}
+        </h2>
         {generations.length > HISTORY_SHOWN ? (
           <Button type="button" variant="outline" size="sm" onClick={() => setAll((value) => !value)}>
             {all ? "Show fewer" : "View all"}
@@ -423,7 +429,7 @@ export function GenerationHistory({ instanceId, onReview }: { instanceId: string
       ) : generations.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">No generation yet. Your proposals appear here to review.</p>
       ) : (
-        <ul className="m-0 grid min-w-0 list-none p-0">
+        <ul className="m-0 grid min-w-0 list-none gap-3 p-0">
           {shown.map((generation) => (
             <GenerationRow key={generation.generationId} instanceId={instanceId} generation={generation} onReview={onReview} />
           ))}
@@ -443,59 +449,95 @@ function GenerationRow({ instanceId, generation, onReview }: { instanceId: strin
         ? generation.reason
         : undefined;
   const hasProposal = generation.proposal !== undefined;
+  const action =
+    generation.state === "ready_to_review" ? (
+      <Button type="button" size="sm" onClick={() => onReview(generation)}>
+        Review
+        <ArrowRight aria-hidden="true" />
+      </Button>
+    ) : generation.state === "created" && hasProposal ? (
+      <Button type="button" size="sm" variant="outline" onClick={() => onReview(generation)}>
+        View
+      </Button>
+    ) : explanation ? (
+      <Button type="button" size="sm" variant="outline" aria-expanded={details} onClick={() => setDetails((open) => !open)}>
+        Details
+      </Button>
+    ) : null;
   return (
-    <li className="min-w-0 border-b border-border py-3 last:border-b-0">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <StatusBadge tone={tone} label={label} />
-        <span className="min-w-0 flex-1 basis-40 truncate text-sm font-medium text-foreground" title={titleOfGeneration(generation)}>
-          {titleOfGeneration(generation)}
+    <li className="grid min-w-0 gap-3 rounded-xl border border-border bg-background/40 p-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-violet/15 text-brand-violet">
+          <Layers className="size-5" />
         </span>
-        <span className="text-sm text-muted-foreground tabular-nums">{dateTime(generation.createdAt)}</span>
-        {generation.state === "ready_to_review" ? (
-          <Button type="button" size="sm" onClick={() => onReview(generation)}>
-            Review
-          </Button>
-        ) : generation.state === "created" && hasProposal ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => onReview(generation)}>
-            View
-          </Button>
-        ) : explanation ? (
-          <Button type="button" size="sm" variant="outline" aria-expanded={details} onClick={() => setDetails((open) => !open)}>
-            Details
-          </Button>
-        ) : null}
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <span className="truncate text-base font-semibold text-foreground" title={titleOfGeneration(generation)}>
+            {titleOfGeneration(generation)}
+          </span>
+          <span className="text-sm text-muted-foreground tabular-nums">{shortDateTime(generation.createdAt)}</span>
+        </div>
+        <StatusBadge tone={tone} label={label} />
       </div>
-      {details && explanation ? (
-        <p className={generation.state === "failed" ? "m-0 mt-2 break-words text-sm text-destructive [overflow-wrap:anywhere]" : "m-0 mt-2 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]"}>{explanation}</p>
+      {generation.startingRecipe?.name ? (
+        <p className="m-0 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+          <GitBranch aria-hidden="true" className="size-4 shrink-0" />
+          Generated from
+          <span className="truncate text-foreground">{generation.startingRecipe.name}</span>
+        </p>
       ) : null}
-      {generation.idea && hasProposal ? <p className="m-0 mt-1 truncate text-xs text-muted-foreground">{`Idea: ${generation.idea}`}</p> : null}
-      {generation.startingRecipe?.name ? <p className="m-0 mt-1 truncate text-xs text-muted-foreground">{`From: ${generation.startingRecipe.name}`}</p> : null}
-      <GenerationAttempts instanceId={instanceId} generation={generation} />
+      {generation.idea && hasProposal ? <p className="m-0 truncate text-sm text-muted-foreground">{`Idea: ${generation.idea}`}</p> : null}
+      {details && explanation ? (
+        <p className={generation.state === "failed" ? "m-0 break-words text-sm text-destructive [overflow-wrap:anywhere]" : "m-0 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]"}>{explanation}</p>
+      ) : null}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+        <GenerationAttempts instanceId={instanceId} generation={generation} />
+        {action}
+      </div>
     </li>
   );
 }
 
-/** One dot per try, each opening that Run's activity, and the latest try's activity: what the Agent is doing or did. */
+const shortDateTime = (value: number): string => {
+  const date = new Date(value);
+  const day = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const time = date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  return `${day} · ${time}`;
+};
+
+const ATTEMPT_ICONS: Record<StatusTone, { icon: React.ComponentType<{ className?: string }>; color: string }> = {
+  active: { icon: CircleCheck, color: "text-tone-green" },
+  error: { icon: CircleX, color: "text-status-error" },
+  progress: { icon: LoaderCircle, color: "text-brand-cyan motion-safe:animate-spin" },
+  info: { icon: CircleDot, color: "text-tone-blue" },
+  warning: { icon: CircleAlert, color: "text-status-warning" },
+  neutral: { icon: CircleDashed, color: "text-muted-foreground" },
+};
+
+/** Each try as its status icon, opening that Run's activity, and the latest try's activity: what the Agent is doing or did. */
 function GenerationAttempts({ instanceId, generation }: { instanceId: string; generation: Generation }) {
   const { attempts, templateId } = generation;
   const latest = attempts[attempts.length - 1];
-  if (!latest) return null;
+  if (!latest) return <span />;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-attempts={generation.generationId}>
+    <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground" data-attempts={generation.generationId}>
       <span className="flex items-center gap-1">
         {attempts.map((attempt, index) => {
           const status = runStatus(attempt.status);
+          const { icon: Icon, color } = ATTEMPT_ICONS[status.tone];
           const label = `Attempt ${index + 1}: ${status.label}${attempt.reason ? `. ${attempt.reason}` : ""}`;
           return (
-            <Link key={attempt.runId} href={runTraceHref(instanceId, templateId, attempt.runId)} aria-label={label} title={label} className="flex size-4 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-ring">
-              <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[status.tone])} />
-            </Link>
+            <React.Fragment key={attempt.runId}>
+              {index > 0 ? <ChevronRight aria-hidden="true" className="size-3.5" /> : null}
+              <Link href={runTraceHref(instanceId, templateId, attempt.runId)} aria-label={label} title={label} className="flex rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+                <Icon className={cn("size-4", color)} />
+              </Link>
+            </React.Fragment>
           );
         })}
       </span>
       <span>{attempts.length} {attempts.length === 1 ? "attempt" : "attempts"}</span>
-      <Button variant="link" size="sm" className="h-auto p-0 text-xs" nativeButton={false} render={<Link href={runTraceHref(instanceId, templateId, latest.runId)} />}>
-        View activity
+      <Button variant="link" size="sm" className="h-auto p-0" nativeButton={false} render={<Link href={runTraceHref(instanceId, templateId, latest.runId)} />}>
+        Activity
       </Button>
     </div>
   );
