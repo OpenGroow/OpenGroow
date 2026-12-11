@@ -8,7 +8,9 @@ import { failStrategicReviewRun } from "../strategic_review_jobs";
 import { failContentPlanningRun } from "../content_planning_runs";
 import { failRecipeGenerationRun } from "../recipe_generation";
 import { settleSourceJobRun } from "../source_jobs";
-import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
+import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
+import { insertCustomRecipe, insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-091 (ticket #210): a Template version below profile schemaVersion 3 is outdated. Nothing new starts from it,
 // everything already produced stays readable, and a Schedule or Job skips its occurrences until the Template is updated.
@@ -236,9 +238,10 @@ describe("Jobs and Recipe Generation", () => {
 
     it("a Recipe Generation inserts no Run and its last try says why", async () => {
       installWriter(3);
-      const runId = await t.run((ctx) => ctx.db.insert("runs", {
+      const runId = await t.run(async (ctx) => ctx.db.insert("runs", {
         ownerId: OWNER.subject, instanceId: PROJECT, templateId: TEMPLATE, agentName: "writer", sessionKey: "s", status: "failed",
-        errorMessage: "invalid_result: bad", createdAt: NOW, updatedAt: NOW, recipeGeneration: { idea: "An idea", sourceIds: [], tryCount: 1 },
+        errorMessage: "invalid_result: bad", createdAt: NOW, updatedAt: NOW,
+        recipeGeneration: { idea: "An idea", sourceIds: [], tryCount: 1, startingRecipe: await insertStartingRecipe(ctx, PROJECT, { templateId: TEMPLATE }) },
       }));
       installWriter(1);
       const run = (await t.run((ctx) => ctx.db.get(runId)))!;
@@ -248,23 +251,25 @@ describe("Jobs and Recipe Generation", () => {
     });
   });
 
-  it("refuses a Recipe Generation on an outdated Strategy Agent and inserts no Run", async () => {
-    const base = loadFixtureTemplate("strategy-capable");
-    const tools = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
-    const strategist = (schemaVersion: 1 | 2 | 3) => ({
-      ...base,
-      manifest: { ...base.manifest, schemaVersion, mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } }] },
-    }) as unknown as typeof base;
-    await t.mutation(internal.project_agents.upsert, { instanceId: PROJECT, templateId: base.manifest.id, status: "active", workspaceKey: "ws-s", openclawAgentName: "strategist" });
+  it("refuses a Recipe Generation on an outdated Recipe Agent and inserts no Run", async () => {
+    const recipeAgent = (schemaVersion: 1 | 2 | 3) => {
+      const template = recipeAgentTemplate();
+      return { ...template, manifest: { ...template.manifest, schemaVersion } };
+    };
+    await t.mutation(internal.project_agents.upsert, { instanceId: PROJECT, templateId: RECIPE_AGENT_TEMPLATE_ID, status: "active", workspaceKey: "ws-r", openclawAgentName: "recipe" });
 
+    // The Starting Recipe targets a creative Mission type of another Template (ADR-104).
+    const creative = fixtureTemplate("example/creative", { schemaVersion: 3, missionTypes: [{ type: "make_post", kind: "creative", label: "Post", agentsMd: "a.md" }] } as never);
+    const adaptFromRecipeId = await t.run((ctx) => insertCustomRecipe(ctx, PROJECT, { templateId: "example/creative", missionType: "make_post" }));
+    const start = () => owner().mutation(api.recipe_generation.generateRecipe, { instanceId: PROJECT, idea: "A calm morning routine", adaptFromRecipeId });
     restoreRegistry?.();
-    restoreRegistry = installTemplateRegistry([PROJECT], [strategist(1)]);
-    await expect(owner().mutation(api.recipe_generation.generateRecipe, { instanceId: PROJECT, idea: "A calm morning routine" })).rejects.toThrow(/outdated/i);
+    restoreRegistry = installTemplateRegistry([PROJECT], [recipeAgent(1), creative]);
+    await expect(start()).rejects.toThrow(/outdated/i);
     expect(await rows("runs")).toEqual([]);
 
     restoreRegistry();
-    restoreRegistry = installTemplateRegistry([PROJECT], [strategist(3)]);
-    await owner().mutation(api.recipe_generation.generateRecipe, { instanceId: PROJECT, idea: "A calm morning routine" });
+    restoreRegistry = installTemplateRegistry([PROJECT], [recipeAgent(3), creative]);
+    await start();
     expect(await rows("runs")).toHaveLength(1);
   });
 });

@@ -224,6 +224,18 @@ describe("analytics.listForProject attribution (ADR-084)", () => {
     expect(rows.find((x) => x.missionName === "B")?.attribution).toBeUndefined();
   });
 
+  it("names a recipe that still exists by its current name, and a deleted one by its snapshot's name (issue #395)", async () => {
+    const s = await seed();
+    const kept = await s.recipe("Close-up");
+    const gone = await s.recipe("Steps");
+    await s.publish({ target: "instagram:me", state: "waiting", name: "A", recipe: { ...kept, name: "Old close-up" } });
+    await s.publish({ target: "instagram:me", state: "waiting", name: "B", recipe: { ...gone, name: "Old steps" } });
+    await s.t.run((ctx) => ctx.db.delete(gone.id));
+    const rows = await s.list();
+    expect(rows.find((x) => x.missionName === "A")?.attribution).toEqual({ recipeId: kept.id, recipeName: "Close-up", version: 2 });
+    expect(rows.find((x) => x.missionName === "B")?.attribution).toEqual({ recipeId: gone.id, recipeName: "Old steps", version: 2 });
+  });
+
   it("narrows to a recipe or a period, leaving out unattributed Publications when a recipe is asked", async () => {
     const s = await seed();
     const a = await s.recipe("Close-up");

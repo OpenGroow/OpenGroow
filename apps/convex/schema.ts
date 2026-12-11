@@ -279,6 +279,19 @@ const runSharedFields = {
 };
 
 /**
+ * The Starting Recipe of a Recipe Generation (ADR-104): the recipe, the id and number of its latest version at the
+ * start, the use, and its name and description at the start (what a proposal is compared with, whatever the use).
+ */
+export const startingRecipePinV = v.object({
+  recipeId: v.id("productionRecipes"),
+  versionId: v.id("productionRecipeVersions"),
+  version: v.number(),
+  use: v.union(v.literal("adapt"), v.literal("modify")),
+  name: v.string(),
+  description: v.string(),
+});
+
+/**
  * A Technical Recipe (ADR-092): the production MCP's own JSON object, stored as written, as a native Convex object.
  * OpenGroow never reads inside it, so only its being an object is a rule here. Known MVP limitation of OpenGroow's
  * storage (not of MCP): Convex refuses a field name that starts with `$` or `_`, so such a key is refused early, with
@@ -617,8 +630,8 @@ export default defineSchema({
           idea: v.optional(v.string()),
           sourceIds: v.optional(v.array(v.id("sources"))),
           instructions: v.optional(v.string()),
-          // ADR-092: set when the owner asks to change an existing recipe; `idea` is then the change request.
-          baseRecipeId: v.optional(v.id("productionRecipes")),
+          // ADR-104: the Starting Recipe at the version the generation starts from, carried unchanged by the retries.
+          startingRecipe: startingRecipePinV,
           // 1 for the first try, +1 per retry after a refused result.
           tryCount: v.number(),
           // The first Run of the generation (itself for the first try): links the tries as one operation.

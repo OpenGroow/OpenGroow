@@ -20,6 +20,7 @@ const OFFICIAL_TEMPLATE_IDS = [
   "hello",
   "moneyprinterturbo",
   "openmontage-agent",
+  "recipe",
   "seo",
   "social-engagement",
   "source",

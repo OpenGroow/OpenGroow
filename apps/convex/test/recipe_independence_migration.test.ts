@@ -5,6 +5,7 @@ import { runToCompletion } from "@convex-dev/migrations";
 import { components, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
+import { insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 
 // ADR-088: Production Recipes and Recipe Generation Runs stop referencing a Creative Family.
 
@@ -37,39 +38,41 @@ describe("migrations.stripRecipeGenerationFamily", () => {
     migrationsComponent.register(t);
     const ids = await t.run(async (ctx) => {
       const familyId = await ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" });
+      const startingRecipe = await insertStartingRecipe(ctx, INSTANCE);
       const old = await addSource(ctx, familyId, NOW - 3000);
       const recent = await addSource(ctx, familyId, NOW - 1000);
       await addSource(ctx, familyId, NOW - 2000, { excluded: true });
       await addSource(ctx, familyId, NOW - 500, { status: "processing" });
-      const first = await ctx.db.insert("runs", { ...base, status: "failed", recipeGeneration: { familyId, tryCount: 1 } } as never);
+      const first = await ctx.db.insert("runs", { ...base, status: "failed", recipeGeneration: { familyId, tryCount: 1, startingRecipe } } as never);
       const retry = await ctx.db.insert("runs", {
         ...base, status: "running", resumedFromRunId: first,
-        recipeGeneration: { familyId, instructions: "Keep it short", tryCount: 2, generationId: first, feedback: "name: must not be empty" },
+        recipeGeneration: { familyId, instructions: "Keep it short", tryCount: 2, generationId: first, feedback: "name: must not be empty", startingRecipe },
       } as never);
-      return { old, recent, first, retry };
+      return { old, recent, first, retry, startingRecipe };
     });
 
     await migrate(t, internal.migrations.stripRecipeGenerationFamily);
 
     await t.run(async (ctx) => {
       const retry = (await ctx.db.get(ids.retry)) as { recipeGeneration: Record<string, unknown> };
-      expect(retry.recipeGeneration).toEqual({ sourceIds: [ids.recent, ids.old], instructions: "Keep it short", tryCount: 2, generationId: ids.first, feedback: "name: must not be empty" });
+      expect(retry.recipeGeneration).toEqual({ sourceIds: [ids.recent, ids.old], instructions: "Keep it short", tryCount: 2, generationId: ids.first, feedback: "name: must not be empty", startingRecipe: ids.startingRecipe });
       const first = (await ctx.db.get(ids.first)) as { recipeGeneration: Record<string, unknown> };
-      expect(first.recipeGeneration).toEqual({ sourceIds: [], tryCount: 1 });
+      expect(first.recipeGeneration).toEqual({ sourceIds: [], tryCount: 1, startingRecipe: ids.startingRecipe });
     });
   });
 
   it("keeps the historical result of a settled generation, and is idempotent", async () => {
     const t = convexTest(schema, modules);
     migrationsComponent.register(t);
-    const { runId, recipeId } = await t.run(async (ctx) => {
+    const { runId, recipeId, startingRecipe } = await t.run(async (ctx) => {
       const familyId = await ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" });
+      const startingRecipe = await insertStartingRecipe(ctx, INSTANCE);
       await addSource(ctx, familyId, NOW);
       const recipeId = await ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: "example/post", missionType: "make_post", name: "Example recipe", description: "d" });
       const runId = await ctx.db.insert("runs", {
-        ...base, status: "completed", recipeGeneration: { familyId, tryCount: 1 }, recipeProposal: { proposal: { name: "Example recipe" } }, recipeId,
+        ...base, status: "completed", recipeGeneration: { familyId, tryCount: 1, startingRecipe }, recipeProposal: { proposal: { name: "Example recipe" } }, recipeId,
       } as never);
-      return { runId, recipeId };
+      return { runId, recipeId, startingRecipe };
     });
 
     await migrate(t, internal.migrations.stripRecipeGenerationFamily);
@@ -77,7 +80,7 @@ describe("migrations.stripRecipeGenerationFamily", () => {
 
     await t.run(async (ctx) => {
       const run = (await ctx.db.get(runId)) as Record<string, unknown>;
-      expect(run.recipeGeneration).toEqual({ sourceIds: [], tryCount: 1 });
+      expect(run.recipeGeneration).toEqual({ sourceIds: [], tryCount: 1, startingRecipe });
       expect(run.recipeProposal).toEqual({ proposal: { name: "Example recipe" } });
       expect(run.recipeId).toBe(recipeId);
     });
@@ -88,8 +91,9 @@ describe("migrations.stripRecipeGenerationFamily", () => {
     migrationsComponent.register(t);
     const runId = await t.run(async (ctx) => {
       const familyId = await ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "article-1", name: "Example family", description: "A mechanic" });
+      const startingRecipe = await insertStartingRecipe(ctx, INSTANCE);
       for (let i = 0; i < 30; i++) await addSource(ctx, familyId, NOW - i);
-      return await ctx.db.insert("runs", { ...base, status: "pending", recipeGeneration: { familyId, tryCount: 1 } } as never);
+      return await ctx.db.insert("runs", { ...base, status: "pending", recipeGeneration: { familyId, tryCount: 1, startingRecipe } } as never);
     });
     await migrate(t, internal.migrations.stripRecipeGenerationFamily);
     await t.run(async (ctx) => {

@@ -1,6 +1,6 @@
 # ADR-087: Recipe Generation runs as a Standalone Run, and an Agent holds one Standalone Run at a time
 
-**Status:** Proposed
+**Status:** Proposed. Amended by ADR-104: a dedicated Recipe Agent runs the Recipe Generation, from a Starting Recipe pinned at its version.
 
 ## Context
 

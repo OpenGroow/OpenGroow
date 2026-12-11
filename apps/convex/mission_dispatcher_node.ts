@@ -289,15 +289,16 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       });
       return;
     case "persistRecipeProposal":
-      // Validate the proposal's Technical Recipe against the effective tool schema in a Node action.
-      // A key Convex cannot store would be refused by the transport of this very call: it is reported first, and the
-      // recipe leaves the envelope (MVP limitation of the storage, ADR-094).
+      // Validate the proposal's Technical Recipe (its changes applied to the Starting Recipe, ADR-104) against the
+      // effective tool schema in a Node action. A key Convex cannot store (a pointer, or a key inside a new value) would
+      // be refused by the transport of this very call: it is reported first, and the changes leave the envelope (MVP
+      // limitation of the storage, ADR-094).
       const envelope = decision.envelope as Record<string, unknown> | undefined;
-      const keyProblem = technicalRecipeKeyProblem(envelope?.technicalRecipe);
+      const keyProblem = technicalRecipeKeyProblem(envelope?.technicalRecipeChanges, "technicalRecipeChanges");
       await ctx.runAction(internal.recipe_generation_node.persistProposal, {
         runId: state.runId,
         result: { status: "success", summary: "Recipe Generation result received" },
-        envelope: keyProblem ? { ...envelope, technicalRecipe: undefined } : decision.envelope,
+        envelope: keyProblem ? { ...envelope, technicalRecipeChanges: undefined } : decision.envelope,
         ...(keyProblem ? { keyProblem } : {}),
       });
       return;

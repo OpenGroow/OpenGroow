@@ -7,6 +7,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 import { schemaFingerprint } from "../mcp_tool_schemas";
 
 // Version 4 Recipe validation (ADR-094, #282): the Recipe of a native-MCP Mission type is validated locally by Ajv against the
@@ -91,9 +92,7 @@ async function setup(tools: Tool[] = recorded) {
   });
   await discover(t, tools);
   const owner = t.withIdentity(OWNER);
-  const { recipeId } = await owner.mutation(api.production_recipes.create, {
-    instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE, name: "Reel", description: "", instructions: "Be calm.", constraints: [],
-  });
+  const recipeId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: TEMPLATE, missionType: TYPE, name: "Reel", instructions: "Be calm." }));
   return { t, owner, recipeId };
 }
 

@@ -86,6 +86,19 @@ export function repoPackageTemplate(name: "hello" | "source" | "engagement"): Ag
   return result.template;
 }
 
+/** The six Internal MCP tools a Recipe Generation reads with (`RECIPE_GENERATION_TOOLS`). */
+export const RECIPE_AGENT_TOOLS = ["get_brand_core", "list_generation_sources", "get_source", "list_production_recipes", "get_production_recipe", "list_mission_types"];
+
+/**
+ * The Recipe Agent's Template (ADR-104) as its hub package declares it: the Internal MCP with the generation tools,
+ * no Job, no Mission type. `tools` stands in for an older release declaring fewer.
+ */
+export function recipeAgentTemplate(tools: readonly string[] = RECIPE_AGENT_TOOLS): AgentTemplate {
+  return fixtureTemplate("@opengroow/recipe", {
+    mcpServers: [{ name: "opengroow", transport: "streamable-http", url: "", internal: { tools: [...tools] } }],
+  } as Partial<AgentTemplate["manifest"]>);
+}
+
 /**
  * The fixture standing in for an official Template id in the engine tests.
  * No Template content is compiled into the product (#674): `hello`, `source`
@@ -100,6 +113,8 @@ export function officialFixtureTemplate(id: string): AgentTemplate {
       return repoPackageTemplate("source");
     case "@opengroow/engagement":
       return repoPackageTemplate("engagement");
+    case "@opengroow/recipe":
+      return recipeAgentTemplate();
     case "@opengroow/seo":
       return loadFixtureTemplate("seo");
     case "@opengroow/video-demo":

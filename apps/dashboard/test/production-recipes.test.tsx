@@ -15,6 +15,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "recipes.remove": vi.fn(),
   "recipes.setTarget": vi.fn(),
   "recipes.duplicate": vi.fn(),
+  "recipes.updateDetails": vi.fn(),
 };
 const actions: Record<string, ReturnType<typeof vi.fn>> = {};
 const convexQuery = vi.fn();
@@ -34,6 +35,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("@convex/_generated/api", () => ({
   api: {
+    template_images: { agentImages: "templateImages.agentImages" },
     production_recipes: {
       create: "recipes.create",
       saveVersion: "recipes.saveVersion",
@@ -46,8 +48,9 @@ vi.mock("@convex/_generated/api", () => ({
       setTarget: "recipes.setTarget",
       duplicate: "recipes.duplicate",
     },
+    production_recipe_details: { update: "recipes.updateDetails" },
     recipe_generation: { generateRecipe: "generation.generate" },
-    recipe_generation_node: { createFromProposal: "generation.createFromProposal" },
+    recipe_generation_node: { createFromProposal: "generation.createFromProposal", saveModification: "generation.saveModification" },
     recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
     mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation_views: { listGenerations: "generation.list" },
@@ -126,7 +129,7 @@ describe("Production Recipes UI", () => {
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
     expect(container.textContent).toContain("Reaction clip");
     const family = container.querySelector('[aria-label="Recipes for Video Demo"]');
-    expect(family?.querySelector("h3")?.textContent).toBe("Video Demo");
+    expect(family?.querySelector("h3 span")?.textContent).toBe("Video Demo");
     expect(family?.querySelector("a")?.getAttribute("href")).toBe("/projects/p1/recipes/rec-1");
   });
 
@@ -173,7 +176,7 @@ describe("Production Recipes UI", () => {
     expect(names()).toEqual(["Charlie"]);
   });
 
-  it("limits each Template group to six Recipes until it is expanded", async () => {
+  it("shows six Recipes per Agent, and all of an Agent's Recipes once it is picked", async () => {
     targets = [
       ...TARGETS,
       { templateId: "@example/other", templateName: "Other", missionType: "create_letter_video", label: "Letter video" },
@@ -191,56 +194,28 @@ describe("Production Recipes UI", () => {
     expect(other?.querySelectorAll("li")).toHaveLength(1);
     expect(other?.querySelector("button")).toBeNull();
 
-    await press("View all recipes");
-    expect(video?.querySelectorAll("li")).toHaveLength(7);
-    expect(video?.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
-    expect(other?.querySelectorAll("li")).toHaveLength(1);
+    await press("View all");
+    const selected = container.querySelector('[aria-label="Recipes for Video Demo"]');
+    expect(selected?.querySelectorAll("li")).toHaveLength(7);
+    expect(container.querySelector('[aria-label="Recipes for Other"]')).toBeNull();
+    const agents = container.querySelector('nav[aria-label="Agents"]')!;
+    expect(agents.querySelector('button[aria-pressed="true"]')?.textContent).toContain("Video Demo");
 
-    await press("Show fewer");
-    expect(video?.querySelectorAll("li")).toHaveLength(6);
-    expect(video?.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => Array.from(agents.querySelectorAll("button")).find((b) => b.textContent?.includes("All recipes"))!.click());
+    expect(container.querySelector('[aria-label="Recipes for Video Demo"]')?.querySelectorAll("li")).toHaveLength(6);
+    expect(container.querySelector('[aria-label="Recipes for Other"]')?.querySelectorAll("li")).toHaveLength(1);
   });
 
-  it("opens the creation form from the Build a new Recipe panel", async () => {
+  it("offers no creation by hand: a new Recipe starts from a Bundled or Custom Recipe, duplicated or adapted", async () => {
     await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create manually");
-    expect(document.body.querySelector("#recipe-name")).not.toBeNull();
-  });
-
-  it("creates a recipe with prompt and constraints", async () => {
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create Recipe");
-    await fill("#recipe-name", " Reaction clip ");
-    await fill("#recipe-description", "A reaction");
-    await choose("#recipe-target", "0");
-    await fill("#recipe-prompt", "Close-up of a woman");
-    await fill("#recipe-instructions", "Write a hook");
-    await fill("#recipe-constraints", "No dialogue\n\n No text ");
-    await submit();
-    expect(mutations["recipes.create"]).toHaveBeenCalledWith({
-      instanceId: "p1",
-      templateId: "@example/video-demo",
-      missionType: "create_letter_video",
-      name: "Reaction clip",
-      description: "A reaction",
-      prompt: "Close-up of a woman",
-      instructions: "Write a hook",
-      constraints: ["No dialogue", "No text"],
-    });
-    expect(document.body.querySelector("form")).toBeNull();
-  });
-
-  it("shows the server error and keeps the form open", async () => {
-    mutations["recipes.create"].mockRejectedValue(new Error("[Request ID: x] Server Error\nUncaught Error: Something went wrong\n    at handler"));
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create Recipe");
-    await fill("#recipe-name", "R");
-    await fill("#recipe-description", "d");
-    await choose("#recipe-target", "0");
-    await fill("#recipe-instructions", "i");
-    await submit();
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("Something went wrong");
-    expect(document.body.querySelector("form")).not.toBeNull();
+    const labels = Array.from(document.body.querySelectorAll("button")).map((b) => b.textContent);
+    expect(labels).not.toContain("Create manually");
+    expect(labels).not.toContain("Create Recipe");
+    expect(labels).toContain("Generate with AI");
+    const panel = document.body.querySelector('section[aria-label="Build a new Recipe"]');
+    expect(panel?.textContent).toMatch(/Bundled or Custom Recipe/);
+    expect(panel?.textContent).toMatch(/duplicate/i);
+    expect(document.body.querySelector("#recipe-name")).toBeNull();
   });
 
   it("shows the latest version and edits it into a new version", async () => {
@@ -262,13 +237,14 @@ describe("Production Recipes UI", () => {
     });
   });
 
-  it("shows a Bundled Recipe read-only: no Edit, Delete or Mission type change, but Duplicate", async () => {
+  it("shows a Bundled Recipe read-only: no Edit, Delete or Mission type change, but Duplicate and Adapt with AI", async () => {
     mutations["recipes.duplicate"]!.mockResolvedValue({ recipeId: "rec-copy" });
     recipe = { ...RECIPE, origin: "bundled" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(buttons).toContain("Duplicate");
+    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Adapt with AI"]));
     expect(buttons).not.toContain("Edit");
+    expect(buttons).not.toContain("Rename");
     expect(buttons).not.toContain("Delete");
     expect(container.querySelector('select[data-slot="native-select"]')).toBeNull();
     expect(container.textContent).toContain("Bundled");
@@ -282,9 +258,32 @@ describe("Production Recipes UI", () => {
     recipe = { ...RECIPE, origin: "custom" };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Edit", "Delete"]));
+    expect(buttons).toEqual(expect.arrayContaining(["Duplicate", "Adapt with AI", "Edit", "Delete"]));
     expect(container.querySelector('select[data-slot="native-select"]')).not.toBeNull();
     expect(container.textContent).toContain("Custom");
+  });
+
+  it("renames a Custom Recipe and changes its description, without saving a version (issue #395)", async () => {
+    recipe = { ...RECIPE, origin: "custom" };
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Rename");
+    expect((document.body.querySelector("#recipe-details-name") as HTMLInputElement).value).toBe("Reaction clip");
+    expect((document.body.querySelector("#recipe-details-description") as HTMLTextAreaElement).value).toBe("A reaction");
+    await fill("#recipe-details-name", "Calm reaction");
+    await fill("#recipe-details-description", "A calm reaction");
+    await submit();
+    expect(mutations["recipes.updateDetails"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1", name: "Calm reaction", description: "A calm reaction" });
+    expect(mutations["recipes.saveVersion"]).not.toHaveBeenCalled();
+  });
+
+  it("shows the server error when the rename is refused and keeps the dialog open", async () => {
+    recipe = { ...RECIPE, origin: "custom" };
+    mutations["recipes.updateDetails"]!.mockRejectedValue(new Error("A Production Recipe needs a name"));
+    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
+    await press("Rename");
+    await submit();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("A Production Recipe needs a name");
+    expect(document.body.querySelector("#recipe-details-name")).not.toBeNull();
   });
 
   it("browses the version history", async () => {
@@ -341,15 +340,5 @@ describe("Production Recipes UI", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(mutations["recipes.setTarget"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1", templateId: "@example/video-demo", missionType: "other_video" });
-  });
-
-  it("asks for a Mission type before creating, and says when none is available", async () => {
-    await act(async () => root.render(<RecipesContent instanceId="p1" />));
-    await press("Create Recipe");
-    await fill("#recipe-name", "R");
-    await fill("#recipe-description", "d");
-    await fill("#recipe-instructions", "i");
-    expect((Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent === "Create recipe") as HTMLButtonElement).disabled).toBe(true);
-    expect(mutations["recipes.create"]).not.toHaveBeenCalled();
   });
 });

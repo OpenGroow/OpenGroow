@@ -1,17 +1,18 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
-import { appendVersion, cleanContent, requireOpenProposal, requireValidTarget } from "./production_recipes.js";
+import { appendVersion, requireCustom, requireOpenProposal, requireOwnedRecipe, requireValidTarget, versionContent } from "./production_recipes.js";
+import { recipeName } from "./production_recipe_rules.js";
 import { pauseUntilRecipeValidated, resumeAfterRecipeValidated, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { technicalRecipeV, validationIssuesV } from "./schema.js";
-import { isNativeProduction, latestValidation, productionOf, type ValidationStatus } from "./recipe_validation_reads.js";
+import { isNativeProduction, latestValidation, type ValidationStatus } from "./recipe_validation_reads.js";
 
 /** Appends a validation record. A record that is not `accepted` pauses the Schedules using the recipe. */
-async function appendRecord(
+export async function appendRecord(
   ctx: MutationCtx,
   recipe: Doc<"productionRecipes">,
   record: { version: number; status: ValidationStatus; fingerprint?: string | undefined; issues?: unknown[] | undefined },
@@ -78,18 +79,9 @@ export const insertValidatedVersion = internalMutation({
     constraints: v.array(v.string()),
   },
   handler: async (ctx, args) => {
-    const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
-    if (!recipe) throw new Error("Production Recipe not found");
-    if (recipe.bundledId !== undefined) throw new Error("A Bundled Recipe cannot be edited: it comes from its Template");
-    const version = await appendVersion(
-      ctx,
-      recipe,
-      cleanContent({
-        technicalRecipe: args.technicalRecipe,
-        instructions: args.instructions,
-        constraints: args.constraints,
-      }),
-    );
+    const recipe = await requireOwnedRecipe(ctx, args.instanceId, args.recipeId);
+    requireCustom(recipe, "edited");
+    const version = await appendVersion(ctx, recipe, versionContent(args));
     await appendRecord(ctx, recipe, { version, status: "accepted", fingerprint: args.fingerprint });
     return version;
   },
@@ -175,17 +167,6 @@ export const invalidateRecipesPage = internalMutation({
   },
 });
 
-/** The Project of a Recipe Generation Run and whether a Mission type is produced through an MCP (to validate a proposal). */
-export const generationTarget = internalQuery({
-  args: { runId: v.id("runs"), templateId: v.string(), missionType: v.string() },
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.runId);
-    if (!run || !("recipeGeneration" in run)) return null;
-    const template = await getTemplateRegistry(ctx).resolve(run.instanceId, args.templateId);
-    return { instanceId: run.instanceId, production: template ? productionOf(template.manifest, args.missionType) !== undefined : false };
-  },
-});
-
 /**
  * Creates a Recipe from a Recipe Proposal with a locally validated Technical Recipe: the recipe, its version 1
  * and the accepted record in one transaction, and the proposal's Run is tied to it, at most once.
@@ -205,23 +186,14 @@ export const insertValidatedRecipe = internalMutation({
   },
   handler: async (ctx, args) => {
     // The calling action has checked ownership (`authorize`).
-    const name = args.name.trim().replace(/\s+/g, " ");
-    if (name === "") throw new Error("A Production Recipe needs a name");
+    const name = recipeName(args.name);
     await requireValidTarget(ctx, args.instanceId, args.templateId, args.missionType);
-    const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId);
+    const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId, args);
     const recipeId = await ctx.db.insert("productionRecipes", {
       instanceId: args.instanceId, templateId: args.templateId, missionType: args.missionType, name, description: args.description.trim(),
     });
     const recipe = (await ctx.db.get(recipeId))!;
-    const version = await appendVersion(
-      ctx,
-      recipe,
-      cleanContent({
-        technicalRecipe: args.technicalRecipe,
-        instructions: args.instructions,
-        constraints: args.constraints,
-      }),
-    );
+    const version = await appendVersion(ctx, recipe, versionContent(args));
     await appendRecord(ctx, recipe, { version, status: "accepted", fingerprint: args.fingerprint });
     await ctx.db.patch(proposalRun._id, { recipeId });
     return { recipeId, version };

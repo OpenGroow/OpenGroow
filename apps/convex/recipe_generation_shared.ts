@@ -32,17 +32,18 @@ export const IN_FLIGHT_STATUSES = ["pending", "dispatching", "running", "awaitin
 type RunStatus = (typeof IN_FLIGHT_STATUSES)[number];
 type Ctx = Pick<QueryCtx, "db">;
 export type GenerationPin = NonNullable<Extract<Doc<"runs">, { recipeGeneration?: unknown }>["recipeGeneration"]>;
+export type StartingRecipePin = GenerationPin["startingRecipe"];
 
-/** The `recipeGeneration` pin of a Run: the idea, the Sources and the instructions carry over, the rest is set per try. */
+/** The `recipeGeneration` pin of a Run: the idea, the Sources, the instructions and the Starting Recipe carry over, the rest is set per try. */
 export function buildGenerationPin(
-  base: { idea?: string; sourceIds: Id<"sources">[]; instructions?: string; baseRecipeId?: GenerationPin["baseRecipeId"] },
+  base: { idea?: string; sourceIds: Id<"sources">[]; instructions?: string; startingRecipe: StartingRecipePin },
   extra: { tryCount: number; generationId?: GenerationPin["generationId"]; feedback?: string },
 ): GenerationPin {
   return {
     ...(base.idea ? { idea: base.idea } : {}),
     sourceIds: base.sourceIds,
     ...(base.instructions ? { instructions: base.instructions } : {}),
-    ...(base.baseRecipeId ? { baseRecipeId: base.baseRecipeId } : {}),
+    startingRecipe: base.startingRecipe,
     tryCount: extra.tryCount,
     ...(extra.generationId ? { generationId: extra.generationId } : {}),
     ...(extra.feedback ? { feedback: extra.feedback } : {}),

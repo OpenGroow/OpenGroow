@@ -5,6 +5,7 @@ import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, inMemoryRegistry, installTemplateRegistry } from "./helpers/template_registry.helpers";
 import { setTemplateRegistryForTests } from "../template_registry";
+import { insertCustomRecipe, insertStartingRecipe, startingPinOf } from "./helpers/starting_recipe.helpers";
 
 let restoreRegistry: () => void;
 
@@ -52,23 +53,33 @@ const content = {
   constraints: ["No dialogue", "  "],
 };
 
+/** A Custom Recipe of the owner's Project, written directly (its creation is tested from a Recipe Proposal). */
+const customRecipe = (t: T, name: string, target: { templateId: string; missionType: string } = TARGET) =>
+  t.run((ctx) => insertCustomRecipe(ctx, INSTANCE_ID, { ...target, name, description: "d", prompt: content.prompt, instructions: content.instructions, constraints: ["No dialogue"] }));
+
+/** A completed Adapt generation whose Recipe Proposal targets `target`: the Run a recipe is created from. */
+async function proposalRun(t: T, target: { templateId: string; missionType: string } = TARGET, fields: Record<string, unknown> = {}) {
+  const startingRecipe = await t.run((ctx) => insertStartingRecipe(ctx, INSTANCE_ID, target));
+  return await t.run((ctx) => {
+    const now = Date.now();
+    return ctx.db.insert("runs", {
+      ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/strategist", agentName: "a", sessionKey: "s", status: "completed", createdAt: now, updatedAt: now,
+      recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe },
+      recipeProposal: { proposal: { name: "Generated", ...target, sourceIds: [], rationale: "r" } },
+      ...fields,
+    } as never);
+  });
+}
+
 async function setup() {
   const t = convexTest(schema, modules);
   await seed(t);
   const owner = t.withIdentity(OWNER);
-  const created = await owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "Recipe A", description: "d", ...TARGET, ...content });
-  return { t, owner, ...created };
+  const recipeId = await customRecipe(t, "Recipe A");
+  return { t, owner, recipeId };
 }
 
 describe("production_recipes", () => {
-  it("creates a recipe with version 1 and cleans blank constraints", async () => {
-    const { owner, recipeId, version } = await setup();
-    expect(version).toBe(1);
-    const got = await owner.query(api.production_recipes.get, { instanceId: INSTANCE_ID, recipeId });
-    expect(got).toMatchObject({ name: "Recipe A", latest: { version: 1, constraints: ["No dialogue"] } });
-    expect(got).not.toHaveProperty("status");
-  });
-
   it("appends versions and never modifies a saved one", async () => {
     const { owner, recipeId } = await setup();
     const v2 = await owner.mutation(api.production_recipes.saveVersion, {
@@ -92,10 +103,10 @@ describe("production_recipes", () => {
 
   it("keeps the proposal that created a deleted recipe marked as created, so it cannot create another", async () => {
     const { t, owner, recipeId } = await setup();
-    const runId = await t.run((ctx) =>
+    const runId = await t.run(async (ctx) =>
       ctx.db.insert("runs", {
         ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/video", agentName: "strategy", sessionKey: "s", status: "completed",
-        createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1 }, recipeProposal: { proposal: {} }, recipeId,
+        createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe: await startingPinOf(ctx, recipeId) }, recipeProposal: { proposal: {} }, recipeId,
       } as never),
     );
     await owner.mutation(api.production_recipes.remove, { instanceId: INSTANCE_ID, recipeId });
@@ -111,7 +122,7 @@ describe("production_recipes", () => {
       const ctx = await setup();
       const { t, recipeId } = ctx;
       const ids = await t.run(async (db) => {
-        const runId = await db.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/strategy", agentName: "strategy", sessionKey: "p", status: "completed", createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1 } } as never);
+        const runId = await db.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/strategy", agentName: "strategy", sessionKey: "p", status: "completed", createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe: await startingPinOf(db, recipeId) } } as never);
         const plan = (status: "draft" | "approved") => db.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, periodStart: day(-10), periodEnd: day(10), rationale: "r", status, createdAt: 1 });
         const draft = await plan("draft");
         const approved = await plan("approved");
@@ -173,15 +184,9 @@ describe("production_recipes", () => {
     });
   });
 
-  it("creates a recipe that belongs to no Creative Family and keeps no inspiration", async () => {
-    const { t, recipeId } = await setup();
-    const row = (await t.run((ctx) => ctx.db.get(recipeId)))!;
-    expect(Object.keys(row).filter((key) => !key.startsWith("_")).sort()).toEqual(["description", "instanceId", "missionType", "name", "templateId"]);
-  });
-
-  it("lists every recipe of the Project, whichever way it was created", async () => {
-    const { owner } = await setup();
-    await owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "B", description: "", ...TARGET, ...content });
+  it("lists every recipe of the Project", async () => {
+    const { t, owner } = await setup();
+    await customRecipe(t, "B");
     const listed = await owner.query(api.production_recipes.list, { instanceId: INSTANCE_ID });
     expect(listed.map((recipe) => recipe.name).sort()).toEqual(["B", "Recipe A"]);
     expect(listed[0]).toMatchObject({ latestVersion: 1 });
@@ -205,21 +210,6 @@ describe("production_recipes", () => {
     expect(await owner.query(api.production_recipes.get, { instanceId: INSTANCE_ID, recipeId })).toMatchObject(TARGET);
   });
 
-  it("refuses a Mission type that is not creative, an unknown one and a Template that is not installed", async () => {
-    const { owner } = await setup();
-    const base = { instanceId: INSTANCE_ID, name: "B", description: "", ...content };
-    await expect(owner.mutation(api.production_recipes.create, { ...base, templateId: "@example/operational-only", missionType: "create_letter_video" })).rejects.toThrow("not creative");
-    await expect(owner.mutation(api.production_recipes.create, { ...base, templateId: "@example/video-a", missionType: "nope" })).rejects.toThrow("does not exist");
-    await expect(owner.mutation(api.production_recipes.create, { ...base, templateId: "@example/missing", missionType: "create_letter_video" })).rejects.toThrow("not installed");
-  });
-
-  it("allows several recipes for the same Mission type, and a same-named type on another Template", async () => {
-    const { owner } = await setup();
-    const base = { instanceId: INSTANCE_ID, description: "", ...content };
-    await owner.mutation(api.production_recipes.create, { ...base, name: "B", ...TARGET });
-    await owner.mutation(api.production_recipes.create, { ...base, name: "C", templateId: "@example/video-b", missionType: "create_letter_video" });
-    expect(await owner.query(api.production_recipes.list, { instanceId: INSTANCE_ID })).toHaveLength(3);
-  });
 
   it("changes the target, validated", async () => {
     const { owner, recipeId } = await setup();
@@ -232,8 +222,7 @@ describe("production_recipes", () => {
 
   it("offers the recipes of that Template and Mission type, to the owner", async () => {
     const { t, owner, recipeId } = await setup();
-    const base = { instanceId: INSTANCE_ID, description: "", ...content };
-    await owner.mutation(api.production_recipes.create, { ...base, name: "Other Template", templateId: "@example/video-b", missionType: "create_letter_video" });
+    await customRecipe(t, "Other Template", { templateId: "@example/video-b", missionType: "create_letter_video" });
     const offered = await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, ...TARGET });
     expect(offered).toEqual([{ selectable: true, _id: recipeId, name: "Recipe A", description: "d", latestVersion: 1, origin: "custom" }]);
     expect(await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, templateId: TARGET.templateId, missionType: "create_letter_only_video" })).toEqual([]);
@@ -266,10 +255,13 @@ describe("production_recipes", () => {
     expect(await owner.query(api.production_recipes.listTargets, args)).toEqual([expect.objectContaining({ templateId: current.manifest.id })]);
     expect(await owner.query(api.production_recipes.listForMissionType, { ...args, ...TARGET })).toEqual([]);
     expect(await owner.query(api.production_recipes.get, { ...args, recipeId })).toMatchObject({ selectable: false, latest: { version: 1 } });
-    await expect(owner.mutation(api.production_recipes.create, { ...args, ...TARGET, name: "New", description: "", ...content })).rejects.toThrow(/outdated/i);
+    const proposalRunId = await proposalRun(t);
+    await expect(owner.mutation(api.production_recipes.create, { ...args, ...TARGET, name: "New", description: "", ...content, proposalRunId })).rejects.toThrow(/outdated/i);
   });
 
   describe("staged Template version", () => {
+    const STAGED = { templateId: "@example/video-staged", missionType: "create_letter_video" };
+
     async function setupStaged() {
       const ctx = await setup();
       // v1 (current) is operational; v2 (staged, not applied) does.
@@ -292,76 +284,87 @@ describe("production_recipes", () => {
     }
 
     it("offers a target only the staged version declares, and accepts a recipe for it", async () => {
-      const { owner } = await setupStaged();
+      const { t, owner } = await setupStaged();
       const targets = await owner.query(api.production_recipes.listTargets, { instanceId: INSTANCE_ID });
       expect(targets).toHaveLength(1);
       expect(targets[0]).toMatchObject({ templateId: "@example/video-staged", missionType: "create_letter_video" });
-      await expect(
-        owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "S", description: "", ...content, templateId: "@example/video-staged", missionType: "create_letter_video" }),
-      ).resolves.toBeTruthy();
+      const proposalRunId = await proposalRun(t, STAGED);
+      await expect(owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "S", description: "", ...content, ...STAGED, proposalRunId })).resolves.toBeTruthy();
     });
 
     it("still refuses when no installed version is creative", async () => {
-      const { owner } = await setupStaged();
+      const { t, owner } = await setupStaged();
       setTemplateRegistryForTests(inMemoryRegistry([INSTANCE_ID], [template("@example/video-staged", [missionType({ kind: "operational" })])]));
-      await expect(
-        owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "S", description: "", ...content, templateId: "@example/video-staged", missionType: "create_letter_video" }),
-      ).rejects.toThrow("not creative");
+      const proposalRunId = await proposalRun(t, STAGED);
+      await expect(owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "S", description: "", ...content, ...STAGED, proposalRunId })).rejects.toThrow("not creative");
     });
   });
 });
 
 describe("production_recipes.create from a Recipe Proposal (ADR-087)", () => {
-  const proposal = { proposal: { recipe: { name: "Generated" }, sourceIds: [], rationale: "r" } };
+  // The Starting Recipe of the generation is not counted.
+  const createdRecipes = (t: ReturnType<typeof convexTest>) => t.run((ctx) => ctx.db.query("productionRecipes").collect().then((rows) => rows.filter((r) => r.name !== "Starting recipe")));
 
   async function withProposal() {
     const t = convexTest(schema, modules);
     await seed(t);
     const owner = t.withIdentity(OWNER);
-    const insertRun = (fields: Record<string, unknown>) =>
-      t.run((ctx) => {
-        const now = Date.now();
-        return ctx.db.insert("runs", {
-          ownerId: OWNER.subject,
-          instanceId: INSTANCE_ID,
-          templateId: "@example/strategist",
-          agentName: "a",
-          sessionKey: "s",
-          status: "completed",
-          createdAt: now,
-          updatedAt: now,
-          recipeGeneration: { sourceIds: [], tryCount: 1 },
-          recipeProposal: proposal,
-          ...fields,
-        } as never);
-      });
+    const insertRun = (fields: Record<string, unknown>) => proposalRun(t, TARGET, fields);
     const runId = await insertRun({});
     const args = (proposalRunId: unknown = runId): Record<string, unknown> =>
       ({ instanceId: INSTANCE_ID, name: "Edited name", description: "d", ...TARGET, ...content, proposalRunId });
     return { t, owner, runId, insertRun, args };
   }
 
-  it("creates one Recipe at version 1 and marks the Run", async () => {
+  it("creates one Recipe at version 1, with blank constraints dropped, and marks the Run", async () => {
     const { t, owner, runId, args } = await withProposal();
     const created = await owner.mutation(api.production_recipes.create, args() as never);
     expect(created.version).toBe(1);
     const run = await t.run((ctx) => ctx.db.get(runId));
     expect(run && "recipeId" in run ? run.recipeId : undefined).toBe(created.recipeId);
-    expect(await t.run((ctx) => ctx.db.get(created.recipeId))).not.toBeNull();
+    const got = await owner.query(api.production_recipes.get, { instanceId: INSTANCE_ID, recipeId: created.recipeId });
+    expect(got).toMatchObject({ name: "Edited name", origin: "custom", latest: { version: 1, constraints: ["No dialogue"] } });
+    expect(got).not.toHaveProperty("status");
+  });
+
+  it("creates a recipe that belongs to no Creative Family and keeps no inspiration", async () => {
+    const { t, owner, args } = await withProposal();
+    const { recipeId } = await owner.mutation(api.production_recipes.create, args() as never);
+    const row = (await t.run((ctx) => ctx.db.get(recipeId)))!;
+    expect(Object.keys(row).filter((key) => !key.startsWith("_")).sort()).toEqual(["description", "instanceId", "missionType", "name", "templateId"]);
+  });
+
+  it("refuses a Mission type that is not creative, an unknown one and a Template that is not installed", async () => {
+    const { t, owner, args } = await withProposal();
+    const refused = async (target: { templateId: string; missionType: string }, error: string) =>
+      expect(owner.mutation(api.production_recipes.create, { ...args(await proposalRun(t, target)), ...target } as never)).rejects.toThrow(error);
+    await refused({ templateId: "@example/operational-only", missionType: "create_letter_video" }, "not creative");
+    await refused({ templateId: "@example/video-a", missionType: "nope" }, "does not exist");
+    await refused({ templateId: "@example/missing", missionType: "create_letter_video" }, "not installed");
+    expect(await createdRecipes(t)).toHaveLength(0);
   });
 
   it("refuses a second creation from the same proposal and creates nothing", async () => {
     const { t, owner, args } = await withProposal();
     await owner.mutation(api.production_recipes.create, args() as never);
     await expect(owner.mutation(api.production_recipes.create, args() as never)).rejects.toThrow(/already/);
-    expect(await t.run((ctx) => ctx.db.query("productionRecipes").collect())).toHaveLength(1);
+    expect(await createdRecipes(t)).toHaveLength(1);
+  });
+
+  it("refuses a Modify proposal: it is saved on the recipe it modifies, never as a new recipe", async () => {
+    const { t, owner, insertRun, args } = await withProposal();
+    const pin = await t.run((ctx) => insertStartingRecipe(ctx, INSTANCE_ID, { ...TARGET, use: "modify" }));
+    const modify = await insertRun({ recipeGeneration: { sourceIds: [], tryCount: 1, idea: "Shorter", startingRecipe: pin } });
+    await expect(owner.mutation(api.production_recipes.create, args(modify) as never)).rejects.toThrow(/modification/);
+    expect(await createdRecipes(t)).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get(modify))).not.toHaveProperty("recipeId");
   });
 
   it("refuses a proposal Run of another Project", async () => {
     const { t, owner, insertRun, args } = await withProposal();
     const other = await insertRun({ instanceId: OTHER_INSTANCE_ID });
     await expect(owner.mutation(api.production_recipes.create, args(other) as never)).rejects.toThrow(/proposal/i);
-    expect(await t.run((ctx) => ctx.db.query("productionRecipes").collect())).toHaveLength(0);
+    expect(await createdRecipes(t)).toHaveLength(0);
   });
 
   it("refuses a Run that holds no proposal", async () => {
@@ -376,14 +379,15 @@ describe("production_recipes.create from a Recipe Proposal (ADR-087)", () => {
     const { t, owner, runId, args } = await withProposal();
     const bad = { ...args(runId), templateId: "@example/operational-only" };
     await expect(owner.mutation(api.production_recipes.create, bad as never)).rejects.toThrow();
-    expect(await t.run((ctx) => ctx.db.query("productionRecipes").collect())).toHaveLength(0);
+    expect(await createdRecipes(t)).toHaveLength(0);
     const run = await t.run((ctx) => ctx.db.get(runId));
     expect(run && "recipeId" in run ? run.recipeId : undefined).toBeUndefined();
   });
 
-  it("still creates manually without a proposal", async () => {
-    const { owner } = await withProposal();
-    const created = await owner.mutation(api.production_recipes.create, { instanceId: INSTANCE_ID, name: "M", description: "d", ...TARGET, ...content });
-    expect(created.version).toBe(1);
+  it("refuses a creation with no proposal: a Custom Recipe comes from Duplicate or a Recipe Proposal", async () => {
+    const { t, owner } = await withProposal();
+    const manual = { instanceId: INSTANCE_ID, name: "M", description: "d", ...TARGET, ...content };
+    await expect(owner.mutation(api.production_recipes.create, manual as never)).rejects.toThrow(/proposalRunId/);
+    expect(await createdRecipes(t)).toHaveLength(0);
   });
 });

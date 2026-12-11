@@ -1143,4 +1143,10 @@ export function isTemplateVisible(
  * `@opengroow` scope.
  */
 export const SOURCE_AGENT_TEMPLATE_ID = "@opengroow/source";
+
+/**
+ * The system Recipe Agent's Template id (ADR-104): optional, it runs the
+ * Recipe Generation and nothing else. OpenGroow selects it by this id.
+ */
+export const RECIPE_AGENT_TEMPLATE_ID = "@opengroow/recipe";
 export { INTERNAL_MCP_TOOL_NAMES, isInternalMcpToolName, type InternalMcpToolName } from "./internal-mcp";

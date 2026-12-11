@@ -1,13 +1,15 @@
 import type { QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { readAttributed, type AttributedGroup } from "./analytics_attributed.js";
+import { recipeNames } from "./recipe_current_name.js";
 
 // Performance by Production Recipe (ADR-084): a Publication is attributed through its Mission's Recipe
-// Snapshot, never through the live recipe, so editing, renaming or deleting a recipe does not move history.
+// Snapshot, never through the live recipe, so editing, renaming or deleting a recipe does not move history. Only the
+// name shown is the recipe's current one while it exists (issue #395).
 
 export type RecipePerformance = Omit<AttributedGroup, "members"> & {
   recipeId: string;
-  /** The name at the time of the Missions (from the snapshots), not the current one. */
+  /** The recipe's current name, or for a deleted recipe the name of its newest snapshot. */
   recipeName: string;
   /** Publications per recipe version used, oldest version first, each with its last publication date. */
   versions: Array<{ version: number; publications: number; lastPublishedAt: number }>;
@@ -40,6 +42,7 @@ export async function summarizeByRecipe(
     platform: options.platform,
     now: options.now,
   });
+  const recipeNameOf = recipeNames(ctx, instanceId);
   const recipes: RecipePerformance[] = [];
   for (const [recipeId, { members, ...group }] of read.groups) {
     const newest = members.reduce((a, m) => (m.publishedAt > a.publishedAt ? m : a));
@@ -53,7 +56,7 @@ export async function summarizeByRecipe(
     }
     recipes.push({
       recipeId,
-      recipeName: newest.mission.recipeSnapshot!.recipeName,
+      recipeName: await recipeNameOf(newest.mission.recipeSnapshot!),
       ...group,
       versions: [...versions.entries()].sort(([a], [b]) => a - b).map(([version, v]) => ({ version, ...v })),
     });

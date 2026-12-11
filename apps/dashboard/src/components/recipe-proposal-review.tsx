@@ -10,11 +10,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GuidelineRow, ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import type { Generation } from "@/src/components/recipe-generation";
+import { StartingRecipeChanges } from "@/src/components/recipe-changes";
 import { cn } from "@/lib/utils";
 import { recipeTargetLabel, type RecipeTarget } from "@/src/lib/production-recipe-form";
 
-// Review of a Recipe Proposal (ADR-087, ticket #195, ADR-088): the existing Production Recipe form, prefilled and editable,
-// with the rationale and cited Sources read-only. Cancel writes nothing; Save creates the Recipe from the proposal's Run.
+// Review of a Recipe Proposal (ADR-087, ticket #195, ADR-088, ADR-104): the Production Recipe form, prefilled and
+// editable (Technical Recipe included) but for its target, with the rationale and cited Sources read-only.
+// Cancel writes nothing; Save creates the Recipe from the proposal's Run.
 
 export type RecipeProposal = {
   name: string;
@@ -94,13 +96,6 @@ function ProposalContext({ instanceId, generation, proposal }: { instanceId: str
           {fullRationale ? "View less" : "View more"}
         </Button>
       </div>
-      {proposal.technicalRecipe ? (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t border-border pt-4">
-          <h4 className="m-0 text-sm font-semibold text-foreground">Technical Recipe</h4>
-          <p className="m-0 text-xs text-muted-foreground">Validated against the tool’s input schema. You can edit these arguments in the Recipe Editor.</p>
-          <pre aria-label="Technical Recipe" className="m-0 max-h-64 overflow-auto rounded-lg bg-card p-3 text-xs">{JSON.stringify(proposal.technicalRecipe, null, 2)}</pre>
-        </div>
-      ) : null}
       <div className="border-t border-border pt-4">
         {proposal.sourceIds && proposal.sourceIds.length > 0 ? <CitedSources instanceId={instanceId} runId={generation.runId} /> : <p className="m-0 text-sm text-muted-foreground">Generated from your idea, with no Source.</p>}
       </div>
@@ -195,16 +190,32 @@ export function RecipeProposalReview({
       open
       onOpenChange={(open) => (open ? undefined : onClose())}
       title="Review recipe"
-      review={{ subtitle: "Generated from your idea and Sources", aside: <ProposalContext instanceId={instanceId} generation={generation} proposal={proposal} /> }}
+      review={{
+        subtitle: generation.startingRecipe?.name ? `Adapted from ${generation.startingRecipe.name}` : "Generated from your idea and Sources",
+        aside: <ProposalContext instanceId={instanceId} generation={generation} proposal={proposal} />,
+        // ADR-104: everything the Agent proposed is editable before saving, the Technical Recipe included.
+        ...(proposal.technicalRecipe ? { technicalRecipe: proposal.technicalRecipe } : {}),
+        changes: (current, technicalUnreadable) => (
+          <StartingRecipeChanges
+            instanceId={instanceId}
+            runId={generation.runId}
+            templateId={proposal.templateId}
+            missionType={proposal.missionType}
+            after={current}
+            technicalUnreadable={technicalUnreadable}
+          />
+        ),
+      }}
+      // ADR-104: the proposal keeps its Starting Recipe's target, shown, not chosen.
       targets={targets}
       initial={{ ...(proposal.prompt ? { prompt: proposal.prompt } : {}), instructions: proposal.instructions, constraints: proposal.constraints }}
       prefill={{ name: proposal.name, description: proposal.description, templateId: proposal.templateId, missionType: proposal.missionType }}
       onSubmit={async (fields) => {
-        if (proposal.technicalRecipe) {
+        if (fields.technicalRecipe) {
           // A Mission type produced through an MCP: OpenGroow validates the Technical Recipe before anything is created.
           const result = await createFromProposal({
             instanceId, proposalRunId: generation.runId as Id<"runs">, templateId: fields.templateId, missionType: fields.missionType, name: fields.name,
-            description: fields.description, technicalRecipe: proposal.technicalRecipe, instructions: fields.instructions, constraints: fields.constraints,
+            description: fields.description, technicalRecipe: fields.technicalRecipe, instructions: fields.instructions, constraints: fields.constraints,
           });
           if (!result.ok) throw new Error(result.message);
           return;

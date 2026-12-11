@@ -6,7 +6,7 @@ import { isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-
 import { outdatedTemplateMessage } from "./template_runnable.js";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { isRecipeTarget, validateRecipeTarget } from "./production_recipe_rules.js";
+import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_recipe_rules.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
@@ -50,6 +50,15 @@ export function cleanContent(args: RecipeContent): RecipeContent {
   };
 }
 
+/** The cleaned content of a Recipe Version, or of a form giving one: its Technical Recipe (when any), instructions and constraints. */
+export function versionContent(content: { technicalRecipe?: Record<string, unknown>; instructions: string; constraints: string[] }): RecipeContent {
+  return cleanContent({
+    ...(content.technicalRecipe === undefined ? {} : { technicalRecipe: content.technicalRecipe }),
+    instructions: content.instructions,
+    constraints: content.constraints,
+  });
+}
+
 /**
  * The installed versions of a Template a recipe may target, newest first: the
  * staged one (offered, not applied yet), then the current one. A pilot can
@@ -84,7 +93,7 @@ export async function requireValidTarget(ctx: QueryCtx, instanceId: string, temp
   validateRecipeTarget(template.manifest, missionType);
 }
 
-async function requireOwnedRecipe(ctx: QueryCtx, instanceId: string, recipeId: Id<"productionRecipes">) {
+export async function requireOwnedRecipe(ctx: QueryCtx, instanceId: string, recipeId: Id<"productionRecipes">) {
   const recipe = await ownedRecipe(ctx, instanceId, recipeId);
   if (!recipe) throw new Error("Production Recipe not found");
   return recipe;
@@ -110,7 +119,7 @@ function bundledRefusal(recipe: Doc<"productionRecipes">, action: string): strin
     : `A Bundled Recipe cannot be ${action}: it comes from its Template. Duplicate it to get a Custom Recipe you can change`;
 }
 
-function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
+export function requireCustom(recipe: Doc<"productionRecipes">, action: string) {
   const refusal = bundledRefusal(recipe, action);
   if (refusal) throw new Error(refusal);
 }
@@ -158,16 +167,28 @@ function versionView(version: Doc<"productionRecipeVersions">) {
   };
 }
 
-/** The Run holding a Recipe Proposal of this Project that has created no Recipe yet, or throws. */
-export async function requireOpenProposal(ctx: QueryCtx, instanceId: string, runId: Id<"runs">) {
+/**
+ * The Run holding an Adapt Recipe Proposal of this Project that has created no Recipe yet, or throws. The recipe saved
+ * from it keeps the proposal's target, its Starting Recipe's (ADR-104).
+ */
+export async function requireOpenProposal(ctx: QueryCtx, instanceId: string, runId: Id<"runs">, target: { templateId: string; missionType: string }) {
   const run = await ctx.db.get(runId);
-  if (!run || run.instanceId !== instanceId || !("recipeGeneration" in run)) throw new Error("Recipe Proposal not found");
+  if (!run || run.instanceId !== instanceId || !("recipeGeneration" in run) || !run.recipeGeneration) throw new Error("Recipe Proposal not found");
   if (!run.recipeProposal || typeof run.recipeProposal !== "object" || !("proposal" in run.recipeProposal)) throw new Error("This generation holds no Recipe Proposal");
+  // ADR-104: a Modify proposal becomes the next version of the recipe it modifies (`recipe_generation_node.saveModification`).
+  if (run.recipeGeneration.startingRecipe.use !== "adapt") throw new Error("This Recipe Proposal is a modification: save it on the recipe it modifies");
   if (run.recipeId) throw new Error("A Production Recipe was already created from this Recipe Proposal");
+  const proposal = (run.recipeProposal as { proposal: { templateId?: string; missionType?: string } }).proposal;
+  if (proposal.templateId !== target.templateId || proposal.missionType !== target.missionType) {
+    throw new Error(`A recipe saved from this proposal keeps the target of its Starting Recipe (${proposal.templateId}, ${proposal.missionType}).`);
+  }
   return run;
 }
 
-/** Creates a recipe with its version 1. */
+/**
+ * Creates a recipe with its version 1 from an Adapt Recipe Proposal (ADR-087, ADR-104), tied to its Run at most once.
+ * There is no creation by hand: a Custom Recipe comes from Duplicate or from a Recipe Proposal.
+ */
 export const create = mutation({
   args: {
     instanceId: v.string(),
@@ -176,16 +197,14 @@ export const create = mutation({
     name: v.string(),
     description: v.string(),
     ...contentArgs,
-    // Set when saving a Recipe Proposal (ADR-087): ties the creation to its Run, at most once.
-    proposalRunId: v.optional(v.id("runs")),
+    proposalRunId: v.id("runs"),
   },
   handler: async (ctx, args) => {
     await ownerIdFor(ctx, args.instanceId);
-    const name = args.name.trim().replace(/\s+/g, " ");
-    if (name === "") throw new Error("A Production Recipe needs a name");
+    const name = recipeName(args.name);
     const content = cleanContent(args);
     await requireValidTarget(ctx, args.instanceId, args.templateId, args.missionType);
-    const proposalRun = args.proposalRunId ? await requireOpenProposal(ctx, args.instanceId, args.proposalRunId) : null;
+    const proposalRun = await requireOpenProposal(ctx, args.instanceId, args.proposalRunId, args);
     const recipeId = await ctx.db.insert("productionRecipes", {
       instanceId: args.instanceId,
       templateId: args.templateId,
@@ -195,7 +214,7 @@ export const create = mutation({
     });
     const recipe = (await ctx.db.get(recipeId))!;
     const version = await appendVersion(ctx, recipe, content);
-    if (proposalRun) await ctx.db.patch(proposalRun._id, { recipeId });
+    await ctx.db.patch(proposalRun._id, { recipeId });
     return { recipeId, version };
   },
 });
@@ -246,8 +265,7 @@ export const duplicate = mutation({
     const latest = await latestVersion(ctx, source._id);
     if (!latest) throw new Error("This Production Recipe has no version to duplicate");
     await requireValidTarget(ctx, args.instanceId, source.templateId, source.missionType);
-    const name = (args.name ?? `${source.name} (copy)`).trim().replace(/\s+/g, " ");
-    if (name === "") throw new Error("A Production Recipe needs a name");
+    const name = recipeName(args.name ?? `${source.name} (copy)`);
     const recipeId = await ctx.db.insert("productionRecipes", {
       instanceId: args.instanceId,
       templateId: source.templateId,

@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 import { offerTemplateUpdate } from "../template_registry_store";
 import { installTemplatePackage, applyStagedUpdate } from "../template_install";
 import { readClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
@@ -209,9 +210,7 @@ describe("a recipe-less creative Schedule", () => {
 describe("a recipe that goes away", () => {
   async function withSchedule() {
     const ctx = await setup();
-    const { recipeId } = await ctx.owner.mutation(api.production_recipes.create, {
-      instanceId: PROJECT, templateId: TEMPLATE, missionType: "write_post", name: "Mine", description: "d", instructions: "i", constraints: [],
-    });
+    const recipeId = await ctx.t.run((db) => insertCustomRecipe(db, PROJECT, { templateId: TEMPLATE, missionType: "write_post", name: "Mine", description: "d", instructions: "i" }));
     const { scheduleId } = await create(ctx.owner, { recipeId });
     return { ...ctx, recipeId, scheduleId };
   }

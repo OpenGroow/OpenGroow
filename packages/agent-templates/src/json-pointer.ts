@@ -25,8 +25,7 @@ export function resolveJsonPointer(root: unknown, pointer: string): { found: tru
   if (pointer === "") return { found: true, value: root };
   if (!pointer.startsWith("/")) return { found: false };
   let current = root;
-  for (const raw of pointer.slice(1).split("/")) {
-    const segment = raw.replace(/~1/g, "/").replace(/~0/g, "~");
+  for (const segment of jsonPointerTokens(pointer)) {
     if (Array.isArray(current)) {
       if (!/^(0|[1-9]\d*)$/.test(segment) || Number(segment) >= current.length) return { found: false };
       current = current[Number(segment)];
@@ -37,4 +36,21 @@ export function resolveJsonPointer(root: unknown, pointer: string): { found: tru
     }
   }
   return { found: true, value: current };
+}
+
+/** The unescaped reference tokens of a pointer starting with "/" (`~1` is "/", `~0` is "~"); the empty pointer has none. */
+export function jsonPointerTokens(pointer: string): string[] {
+  if (pointer === "") return [];
+  return pointer.slice(1).split("/").map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
+}
+
+/**
+ * Sets `value` at a JSON Pointer of `root`, in place. The parent of the pointer must exist (callers resolve or check it
+ * first): this walks without checks. On an array parent the last token is an index.
+ */
+export function setJsonPointer(root: Record<string, unknown>, pointer: string, value: unknown): void {
+  const tokens = jsonPointerTokens(pointer);
+  let parent: unknown = root;
+  for (const token of tokens.slice(0, -1)) parent = (parent as Record<string, unknown>)[token];
+  (parent as Record<string, unknown>)[tokens[tokens.length - 1]!] = value;
 }
