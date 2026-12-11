@@ -26,6 +26,7 @@ import {
   renderProductionRecipeSection,
   VALID_CONTEXT_PROVIDER_NAMES,
 } from "./mission_dispatcher/context_providers.js";
+import { renderStrategicContextSection } from "./mission_dispatcher/strategic_context.js";
 import { getTemplateRegistry, resolveMissionTemplate, runTemplateVersion } from "./template_registry.js";
 import {
   computeRunMaxMs,
@@ -607,6 +608,9 @@ export const dispatchPendingRuns = internalAction({
         if (recipeSection) contextMd += "\n" + recipeSection;
         const briefSection = renderMissionBriefSection(mission.brief);
         if (briefSection) contextMd += "\n" + briefSection;
+        // Why a cycle Mission's content exists (ADR-108, issue #420): the brief says what, this section says why.
+        const strategicSection = renderStrategicContextSection(mission.strategicContext ?? null);
+        if (strategicSection) contextMd += "\n" + strategicSection;
 
         if (declaredProduction) {
           const dispatch = await dispatchProductionContext(ctx, claimed.runId, mission, declaredProduction);

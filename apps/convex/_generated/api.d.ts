@@ -154,9 +154,11 @@ import type * as mission_dispatcher_publish_resource from "../mission_dispatcher
 import type * as mission_dispatcher_reconcile_apply_node from "../mission_dispatcher/reconcile_apply_node.js";
 import type * as mission_dispatcher_reconciliation from "../mission_dispatcher/reconciliation.js";
 import type * as mission_dispatcher_session_budget from "../mission_dispatcher/session_budget.js";
+import type * as mission_dispatcher_strategic_context from "../mission_dispatcher/strategic_context.js";
 import type * as mission_dispatcher_node from "../mission_dispatcher_node.js";
 import type * as mission_recipe from "../mission_recipe.js";
 import type * as mission_review from "../mission_review.js";
+import type * as mission_strategic_context from "../mission_strategic_context.js";
 import type * as mission_summary_http from "../mission_summary_http.js";
 import type * as mission_validation from "../mission_validation.js";
 import type * as missions from "../missions.js";
@@ -466,9 +468,11 @@ declare const fullApi: ApiFromModules<{
   "mission_dispatcher/reconcile_apply_node": typeof mission_dispatcher_reconcile_apply_node;
   "mission_dispatcher/reconciliation": typeof mission_dispatcher_reconciliation;
   "mission_dispatcher/session_budget": typeof mission_dispatcher_session_budget;
+  "mission_dispatcher/strategic_context": typeof mission_dispatcher_strategic_context;
   mission_dispatcher_node: typeof mission_dispatcher_node;
   mission_recipe: typeof mission_recipe;
   mission_review: typeof mission_review;
+  mission_strategic_context: typeof mission_strategic_context;
   mission_summary_http: typeof mission_summary_http;
   mission_validation: typeof mission_validation;
   missions: typeof missions;

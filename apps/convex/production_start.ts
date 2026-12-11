@@ -85,12 +85,14 @@ export const createMission = internalMutation({
 
     await fixedOn("agent", () => activeProjectAgent(ctx, instanceId, templateId));
     await fixedOn("publisher", () => assertMissionCreatable(ctx, { instanceId, templateId, type: missionType, payload }));
+    const plan = await ctx.db.get(content.planId);
     const sourceId = await sourceFor(ctx, content, contentTypeOf(declared, manifest!.contextProviders).sourceRequired);
     // What is left for the creation itself to refuse is the Recipe (a version not validated, for instance).
     const { missionId } = await fixedOn("recipe", () =>
       insertMissionAndDispatch(ctx, {
         ownerId: content.ownerId, instanceId, templateId, type: missionType, payload, name: content.title, brief: content.brief,
-        recipe: { recipeId: recipe._id }, plannedContentId: content._id, ...(sourceId ? { sourceObservationId: sourceId } : {}),
+        recipe: { recipeId: recipe._id }, plannedContentId: content._id,
+        ...(plan ? { strategicCycleId: plan.strategicCycleId } : {}), ...(sourceId ? { sourceObservationId: sourceId } : {}),
       }),
     );
 

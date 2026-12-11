@@ -23,6 +23,7 @@ import { missionStatus, runStatus } from "@/components/opengroow/mission-status"
 import { Card } from "@/components/ui/card";
 import { PublicationList } from "./publication-list";
 import { MissionReviewContent } from "./mission-review-page";
+import { MissionStrategy } from "./mission-strategy";
 import { titleCase } from "@/src/lib/mission-type";
 import { Bot, Calendar, Code, Ellipsis, FileText, Layers, ListTree, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -399,6 +400,7 @@ export function MissionDetailContent({
         <DetailRow icon={Calendar} label="Created">{formatLocalTimestamp(mission.createdAt)}</DetailRow>
         <DetailRow icon={RefreshCw} label="Updated">{formatLocalTimestamp(mission.updatedAt)}</DetailRow>
       </dl>
+      <MissionStrategy instanceId={instanceId} missionId={missionId} inCycle={mission.strategicCycleId !== undefined} />
       {/* Without a Publishing card (no `publish` declared), Auto-publish stays here. */}
       {autoPublish && !declaresPublish && (
         <AutoPublishToggle
