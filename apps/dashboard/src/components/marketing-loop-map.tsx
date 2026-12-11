@@ -42,8 +42,8 @@ export function MarketingLoopMap({ instanceId, overview, outcomes, selected, onS
   const { phases, nextReviewAt } = overview;
   return (
     <nav aria-label="Loop phases" className="min-w-0">
-      <div className="@container relative mx-auto w-full max-w-2xl md:aspect-square md:max-w-[min(52rem,max(28rem,calc((100dvh-16rem)/var(--zoom,1)-4.5rem)))]">
-        <LoopArrows drawing={DRAWING} id="engine-arrow" labelClassName="text-sm" />
+      <div className="@container relative mx-auto w-full max-w-2xl md:aspect-square md:max-w-[min(64rem,max(28rem,calc(100dvh-20.5rem)))]">
+        <LoopArrows drawing={DRAWING} id="engine-arrow" labelClassName="text-sm @3xl:text-base" />
 
         <BrandCore instanceId={instanceId} />
 
@@ -99,9 +99,9 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         onClick={() => onSelect(view.phase)}
       >
         <span aria-hidden="true" className={cn("absolute top-[13%] right-[18%] size-2 rounded-full", STATUS_DOTS[state.tone])} />
-        <Icon aria-hidden="true" className={cn("size-6", text)} />
-        <span className="text-sm font-semibold text-foreground">{LOOP_PHASE_LABELS[view.phase]}</span>
-        <span className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">{headline || LOOP_PHASE_LOOK[view.phase].role}</span>
+        <Icon aria-hidden="true" className={cn("size-6 @3xl:size-8", text)} />
+        <span className="text-sm font-semibold text-foreground @3xl:text-lg">{LOOP_PHASE_LABELS[view.phase]}</span>
+        <span className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums @3xl:text-sm">{headline || LOOP_PHASE_LOOK[view.phase].role}</span>
         <span className="sr-only">{state.label}</span>
         {running ? (
           <>
@@ -122,11 +122,11 @@ function BrandCore({ instanceId }: { instanceId: string }) {
         href={projectPagePath(instanceId, "brand")}
         className="flex size-24 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-border bg-card text-center hover:bg-muted md:size-[22cqw]"
       >
-        <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-          <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground" />
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground @3xl:text-lg">
+          <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground @3xl:size-5" />
           Brand Core
         </span>
-        <span className="px-2 text-xs text-muted-foreground">Shared context</span>
+        <span className="px-2 text-xs text-muted-foreground @3xl:text-sm">Shared context</span>
       </Link>
     </div>
   );
