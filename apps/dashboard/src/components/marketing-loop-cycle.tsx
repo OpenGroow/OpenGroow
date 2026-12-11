@@ -12,13 +12,14 @@ const daysBetween = (from: number, to: number) => Math.round((new Date(to).setHo
 
 /** The reporting window as the page header shows it: for a cycle with an end, the day it is at, in a ring. */
 export function CyclePeriod({ instanceId, window: { from, days }, nextReviewAt }: { instanceId: string; window: LoopOutcomes["window"]; nextReviewAt: number | null }) {
+  // No scheduled Review has run yet (one run by hand opens no cycle): the rolling period, then when the first cycle opens.
   // The Strategic Review is a Job: its recurrence is set on the Jobs page.
   if (days !== undefined)
     return (
       <p className="m-0 text-sm text-muted-foreground">
         Last {days} days ·{" "}
         <Link href={projectPagePath(instanceId, "jobs")} className="underline-offset-4 hover:text-foreground hover:underline">
-          no scheduled review yet
+          {nextReviewAt === null ? "no review scheduled" : `first cycle starts ${formatDay(nextReviewAt)}`}
         </Link>
       </p>
     );

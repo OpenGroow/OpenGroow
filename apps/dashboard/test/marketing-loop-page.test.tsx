@@ -252,10 +252,13 @@ describe("MarketingLoopContent", () => {
 
     const cycle = outcomes.window;
     outcomes.window = { from: cycle.from, days: 30 };
-    await render();
-    expect(container.textContent).toContain("Last 30 days · no scheduled review yet");
-    const schedule = [...container.querySelectorAll("a")].find((link) => link.textContent === "no scheduled review yet");
+    await render({}, { nextReviewAt: null });
+    expect(container.textContent).toContain("Last 30 days · no review scheduled");
+    const schedule = [...container.querySelectorAll("a")].find((link) => link.textContent === "no review scheduled");
     expect(schedule?.getAttribute("href")).toMatch(/\/jobs$/);
+    // A Review run by hand opens no cycle: the first scheduled one does.
+    await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
+    expect(container.textContent).toContain("Last 30 days · first cycle starts Mar 11");
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
     outcomes.window = cycle;
   });
