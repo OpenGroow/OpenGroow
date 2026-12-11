@@ -29,6 +29,7 @@ const modules = {
   "../../planned_content_cancel.ts": () => import("../../planned_content_cancel.js"),
   "../../publications.ts": () => import("../../publications.js"),
   "../../missions.ts": () => import("../../missions.js"),
+  "../../mission_strategic_context.ts": () => import("../../mission_strategic_context.js"),
   "../../runs.ts": () => import("../../runs.js"),
   "../../commands.ts": () => import("../../commands.js"),
   "../../commands_node.ts": () => import("../../commands_node.js"),
@@ -59,6 +60,7 @@ export const missionTypes = () => [mission("make_video"), mission("make_from_sou
 
 export let t: ReturnType<typeof convexTest>;
 export let planId: Id<"contentPlans">;
+export let strategicCycleId: Id<"strategicCycles">;
 export let recipeId: Id<"productionRecipes">;
 let restoreRegistry: () => void = () => {};
 
@@ -105,7 +107,7 @@ export async function setUpProduction({ fakeTimers = false } = {}) {
     });
     const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "producer", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW });
     // Cycle #1 runs from 2030-03-05 to 2030-03-11 in Paris.
-    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+    strategicCycleId = await ctx.db.insert("strategicCycles", {
       ownerId: OWNER.subject, instanceId: INSTANCE, number: 1, status: "active", createdAt: NOW, approvedAt: NOW,
       startedAt: Date.UTC(2030, 2, 4, 23), expectedEndAt: Date.UTC(2030, 2, 11, 23),
       configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "Europe/Paris" },

@@ -544,6 +544,9 @@ export default defineSchema({
     sourceObservationId: v.optional(v.id("sources")),
     // The Planned Content this Mission produces (ADR-100); its `production` record points back here.
     plannedContentId: v.optional(v.id("plannedContents")),
+    // The Strategic Cycle whose approved plan holds that Planned Content (ADR-108, issue #420): written once by
+    // Production Start, never changed. Absent on a Mission started outside a cycle (Schedule, manual).
+    strategicCycleId: v.optional(v.id("strategicCycles")),
     // Opt-in to auto-chaining "approve" then "publish" once the Run reaches
     // `needs_human_review`, skipping the manual review step (issue #328,
     // PRD #326). Only meaningful for Templates whose review contract supports
@@ -602,7 +605,9 @@ export default defineSchema({
     // Scopes both `missions.listActiveByInstance` (per-status `.take(n)`) and
     // `missions.listDoneByInstance` (paginated "Done" kanban column) to an
     // index-ordered scan instead of an unbounded per-instance `.collect()`.
-    .index("by_instance_status_updated", ["instanceId", "status", "updatedAt"]),
+    .index("by_instance_status_updated", ["instanceId", "status", "updatedAt"])
+    // The Missions of a Strategic Cycle, by status (ADR-108).
+    .index("by_cycle_status", ["strategicCycleId", "status"]),
   projectCounters: defineTable({
     instanceId: v.string(),
     missionCount: v.number(),
