@@ -18,6 +18,7 @@ const modules = {
   "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
   "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
 };
 
@@ -75,7 +76,7 @@ beforeEach(async () => {
     familyId = await ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: "f", name: "F", description: "d" });
   });
   jobId = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((job) => job.type === "content_planning")!._id;
-  await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: [{ contentType: "video", quantity: 3, publishTargets: ["social:example"] }] });
+  await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "video", quantity: 3, publishTargets: ["social:example"] }] });
 });
 afterEach(() => {
   vi.useRealTimers();

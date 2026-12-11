@@ -1,4 +1,4 @@
-import { productionTargetsOf, usableTargets, type PlanningOptions } from "@opengroow/protocol/content-planning-config";
+import { strategicConfigurationOf, usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { NO_PRODUCTION_TARGET, type SingleJobType } from "@opengroow/protocol/marketing-loop";
 import type { Doc } from "./_generated/dataModel.js";
@@ -67,8 +67,9 @@ export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOpti
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "approved")).order("desc").first(),
   ]);
   const missing = planning ? [...planning.problems] : [noAgent(jobLabelOf("content_planning"))];
-  if (planning && usableTargets(productionTargetsOf(planning.job.config), options).usable.length === 0) {
-    const configured = productionTargetsOf(planning.job.config).length > 0;
+  const { productionTargets } = strategicConfigurationOf(record?.strategicConfiguration);
+  if (planning && usableTargets(productionTargets, options).usable.length === 0) {
+    const configured = productionTargets.length > 0;
     missing.push({ message: configured ? "No production target can be planned." : NO_PRODUCTION_TARGET, path: "jobs" });
   }
 

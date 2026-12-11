@@ -179,10 +179,9 @@ describe("a pending trigger", () => {
   });
 
   it("is consumed by a pass with nothing to run", async () => {
-    const { _id: jobId } = await jobOf("content_planning");
-    await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: [] });
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [] });
     await cycle();
-    await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: [{ contentType: "video", quantity: 1, publishTargets: ["blog:example"] }] });
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "video", quantity: 1, publishTargets: ["blog:example"] }] });
     await startPlanning();
     expect(await runCount()).toBe(0);
   });

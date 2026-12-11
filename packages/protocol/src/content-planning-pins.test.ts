@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planningPeriodOf, remainingOf } from "./content-planning-pins";
 
 describe("planningPeriodOf", () => {
-  it("starts the day after the Run and lasts planningDays inclusive days, in UTC", () => {
+  it("starts the day after the Run and lasts the given number of inclusive days, in UTC", () => {
     expect(planningPeriodOf(Date.UTC(2030, 2, 4, 10, 0), 7)).toEqual({ periodStart: "2030-03-05", periodEnd: "2030-03-11" });
   });
   it("is a single day for a 1-day horizon", () => {

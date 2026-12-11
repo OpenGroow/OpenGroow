@@ -19,6 +19,7 @@ const modules = {
   "../project_agents.ts": () => import("../project_agents.js"),
   "../runs.ts": () => import("../runs.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
 };
@@ -90,7 +91,7 @@ const recipe = (missionType = "make_video", instanceId = INSTANCE) =>
 const source = (instanceId = INSTANCE) => t.run((ctx) => ctx.db.insert("sources", { instanceId, ownerId: OWNER.subject, templateId: PRODUCER, sourceId: "s", label: "S", family: "f", marketing: {}, status: "ready", origin: "example", capturedAt: NOW, createdAt: NOW, analysis: {} } as never));
 
 const configure = (productionTargets: Array<{ contentType: string; quantity: number; publishTargets: string[] }>) =>
-  owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets });
+  owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets });
 
 /** A running Run of the Job, with its pins taken as dispatch takes them (period 2030-03-05 to 2030-03-11). */
 async function startRun(targets = [{ contentType: "video", quantity: 2, publishTargets: ["social:example"] }]) {

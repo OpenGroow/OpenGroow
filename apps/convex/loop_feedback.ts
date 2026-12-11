@@ -1,6 +1,6 @@
 import { analyticsDeclarationFor } from "@opengroow/agent-templates";
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
-import type { ProductionTarget } from "@opengroow/protocol/content-planning-config";
+import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { CoverageState, LoopCoverage, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";

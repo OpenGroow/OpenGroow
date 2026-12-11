@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { api } from "../_generated/api";
+import { setProductionTargets } from "./helpers/strategic_configuration.helpers";
 import { completeReview, draftPlan, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, scheduledReview, setUpLoop, startPlanning, t, tearDownLoop } from "./helpers/planning_cycle.helpers";
 
 // The Loop phases view (ADR-097, PRD marketing-loop-v1 §1, §7, §8, issue #361).
@@ -50,7 +51,7 @@ describe("the Loop phases", () => {
   });
 
   it("names what a required phase lacks and where to fix it", async () => {
-    await patchJob("content_planning", { config: { planningDays: 7, productionTargets: [] } });
+    await setProductionTargets(t, INSTANCE, []);
     expect(await phaseOf("plan")).toMatchObject({ readiness: "incomplete", missing: [{ message: "No production target is set.", path: "jobs" }] });
     await patchJob("strategic_review", { state: "paused" });
     expect(await phaseOf("learn")).toMatchObject({ readiness: "incomplete", missing: [{ message: "Strategic Review is paused.", path: "jobs" }] });

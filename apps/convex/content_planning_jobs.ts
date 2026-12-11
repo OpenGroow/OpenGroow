@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
-import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
+import { ownerIdsFor } from "./instance_ownership.js";
 import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
@@ -13,34 +13,24 @@ import { startRun } from "./content_planning_runs.js";
 import { approvedCountsByContentType } from "./content_plan_counts.js";
 import { producibilityProblem } from "./producible_content.js";
 import { contentTypeOf } from "./planning_reads.js";
-import { chosenJobOf, jobsOfType } from "./marketing_loop_jobs.js";
+import { chosenJobOf, jobsOfType, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { consumePlanningTrigger, followsStrategicReview, takePendingTrigger } from "./planning_cycle.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
 import { planningPeriodOf, remainingOf } from "@opengroow/protocol/content-planning-pins";
-import {
-  planningDaysOf,
-  productionTargetsOf,
-  usableTargets,
-  validateContentPlanningConfig,
-  type PlanningOptions,
-} from "@opengroow/protocol/content-planning-config";
+import { usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 
 // The `content_planning` Job type (ADR-086, issue #174). A Job of the Strategy
 // Agent, not a Mission: its own recurrence and Run Now, no Mission. This module
-// owns its configuration (planning horizon and production targets per format),
-// the options the Project offers for it, and the pass that decides whether a
-// Run can start at all. Skips happen before dispatch and create no Run.
+// owns the options the Project offers a Production target and the pass that
+// decides whether a Run can start at all. Its Planning period is the cycle
+// duration and its targets those of the strategic configuration (issue #414).
+// Skips happen before dispatch and create no Run.
 
 export const NO_TARGETS_SUMMARY = "no production targets configured";
 export const DRAFT_EXISTS_SUMMARY = "a draft Content Plan is waiting for review";
 export const TARGETS_MET_SUMMARY = "targets already met";
 
 const IN_FLIGHT = new Set(["pending", "dispatching", "running", "awaiting_job"]);
-
-/** What a new Job holds: a week horizon and no target. */
-export function defaultContentPlanningConfig() {
-  return { planningDays: planningDaysOf({}), productionTargets: [] };
-}
 
 /** Every publishing Mission type of the Project's active Agents, with why it cannot be produced when it cannot. */
 export async function publishingMissionTypesOf(ctx: QueryCtx, instanceId: string) {
@@ -97,37 +87,12 @@ export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Prom
   return { formats: [...formats].sort(), publishTargets, publishTargetsByFormat, unavailable };
 }
 
-/** The options of the Jobs page form. */
+/** The options of the strategic configuration form. */
 export const options = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
     if ((await ownerIdsFor(ctx, args.instanceId)) === null) return { formats: [], publishTargets: [], publishTargetsByFormat: {}, unavailable: [] };
     return await planningOptionsOf(ctx, args.instanceId);
-  },
-});
-
-async function loadOwnedJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Doc<"jobs">> {
-  const job = await ctx.db.get(jobId);
-  if (!job || job.type !== CONTENT_PLANNING_JOB_TYPE) throw new Error("Forbidden");
-  await requireOwnedRow(ctx, job);
-  return job;
-}
-
-/** Saves the horizon and the targets; refused with every reason when the validator does not accept them. */
-export const setConfig = mutation({
-  args: {
-    jobId: v.id("jobs"),
-    planningDays: v.number(),
-    productionTargets: v.array(v.object({ contentType: v.string(), quantity: v.number(), publishTargets: v.array(v.string()) })),
-  },
-  handler: async (ctx, args) => {
-    const job = await loadOwnedJob(ctx, args.jobId);
-    const checked = validateContentPlanningConfig(
-      { planningDays: args.planningDays, productionTargets: args.productionTargets },
-      await planningOptionsOf(ctx, job.instanceId),
-    );
-    if (!checked.ok) throw new Error(checked.errors.join(" "));
-    await ctx.db.patch(job._id, { config: checked.value, updatedAt: Date.now() });
   },
 });
 
@@ -150,22 +115,6 @@ function skipSummary(base: string, ignored: readonly string[]): string {
   return ignored.length > 0 ? `${base} (ignored: ${ignored.join("; ")})` : base;
 }
 
-/**
- * The reason a stored configuration may not start a Run (horizon outside its bounds, total quantity over the limit,
- * a format listed twice...), or null. The shared validator is applied to its structure only: a format or Publish target
- * the Project no longer offers is not an error here, `usableTargets` ignores it and reports it.
- */
-function invalidStoredConfig(config: unknown): string | null {
-  const stored = config === undefined || config === null ? defaultContentPlanningConfig() : config;
-  const targets = productionTargetsOf(stored);
-  const checked = validateContentPlanningConfig(stored, {
-    formats: targets.map((target) => target.contentType),
-    publishTargets: targets.flatMap((target) => target.publishTargets),
-    publishTargetsByFormat: Object.fromEntries(targets.map((target) => [target.contentType, target.publishTargets])),
-  });
-  return checked.ok ? null : `The stored configuration is invalid: ${checked.errors.join(" ")}`;
-}
-
 async function hasRunInFlight(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
   const runId = runtimeOf(job).inFlightRunId;
   const run = typeof runId === "string" ? await ctx.db.get(runId as Id<"runs">) : null;
@@ -176,11 +125,12 @@ async function hasRunInFlight(ctx: MutationCtx, job: Doc<"jobs">): Promise<boole
 async function pinsFor(
   ctx: MutationCtx,
   job: Doc<"jobs">,
+  cycleDurationDays: number,
   usable: readonly { contentType: string; quantity: number; publishTargets: string[] }[],
   ignored: readonly string[],
   now: number,
 ): Promise<ContentPlanningPins> {
-  const { periodStart, periodEnd } = planningPeriodOf(now, planningDaysOf(job.config));
+  const { periodStart, periodEnd } = planningPeriodOf(now, cycleDurationDays);
   // Approved Planned Contents of the period, from any plan; Missions and Publications outside plans never count.
   const approved = await approvedCountsByContentType(ctx, job.instanceId, periodStart, periodEnd);
   return {
@@ -216,12 +166,8 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: "The Agent is not active." });
     return;
   }
-  const invalid = invalidStoredConfig(job.config);
-  if (invalid) {
-    await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: invalid });
-    return;
-  }
-  const { usable, ignored } = usableTargets(productionTargetsOf(job.config), await planningOptionsOf(ctx, job.instanceId));
+  const configuration = await strategicConfigurationFor(ctx, job.instanceId);
+  const { usable, ignored } = usableTargets(configuration.productionTargets, await planningOptionsOf(ctx, job.instanceId));
   if (usable.length === 0) {
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(NO_TARGETS_SUMMARY, ignored), lastError: undefined });
     return;
@@ -234,7 +180,7 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(DRAFT_EXISTS_SUMMARY, ignored), lastError: undefined });
     return;
   }
-  const pins = await pinsFor(ctx, job, usable, ignored, now);
+  const pins = await pinsFor(ctx, job, configuration.cycleDurationDays, usable, ignored, now);
   if (pins.targets.every((entry) => entry.remaining === 0)) {
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "succeeded", lastSummary: skipSummary(TARGETS_MET_SUMMARY, ignored), lastError: undefined });
     return;

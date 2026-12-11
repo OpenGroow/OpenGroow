@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { scheduleReadings } from "../analytics";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS, WEB_ANALYTICS } from "./analytics_fixture";
+import { setProductionTargets } from "./helpers/strategic_configuration.helpers";
 import { INSTANCE, mission, NOW, OWNER, owner, serve, setUpProduction, t, tearDownProduction, TEMPLATE } from "./helpers/production.helpers";
 
 // Feedback coverage and the closed loop (PRD marketing-loop-v1 §7, issue #362).
@@ -23,11 +24,7 @@ const OTHER_TYPE = mission("make_other", { analytics: { collect: [1] } });
 const channel = (extra: Record<string, unknown> = {}) => ({ target: TARGET, channelId: "c1", channelService: "social", ...extra });
 const publisher = (patch: Record<string, unknown>) =>
   t.run(async (ctx) => ctx.db.patch((await ctx.db.query("publishers").first())!._id, patch));
-const planningTargets = (productionTargets: unknown[]) =>
-  t.run(async (ctx) => {
-    const planning = (await ctx.db.query("jobs").collect()).find((job) => job.type === "content_planning")!;
-    await ctx.db.patch(planning._id, { config: { planningDays: 7, productionTargets } });
-  });
+const planningTargets = (productionTargets: Parameters<typeof setProductionTargets>[2]) => setProductionTargets(t, INSTANCE, productionTargets);
 const reviewJob = (config: Record<string, unknown>) =>
   t.run(async (ctx) => {
     const { _id, _creationTime, ...rest } = (await ctx.db.query("jobs").first())!;

@@ -279,6 +279,7 @@ import type * as source_thumbnails from "../source_thumbnails.js";
 import type * as sources from "../sources.js";
 import type * as sources_social from "../sources_social.js";
 import type * as starting_recipe from "../starting_recipe.js";
+import type * as strategic_configuration from "../strategic_configuration.js";
 import type * as strategic_memory from "../strategic_memory.js";
 import type * as strategic_review_jobs from "../strategic_review_jobs.js";
 import type * as strategic_review_rules from "../strategic_review_rules.js";
@@ -588,6 +589,7 @@ declare const fullApi: ApiFromModules<{
   sources: typeof sources;
   sources_social: typeof sources_social;
   starting_recipe: typeof starting_recipe;
+  strategic_configuration: typeof strategic_configuration;
   strategic_memory: typeof strategic_memory;
   strategic_review_jobs: typeof strategic_review_jobs;
   strategic_review_rules: typeof strategic_review_rules;
