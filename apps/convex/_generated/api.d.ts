@@ -203,6 +203,7 @@ import type * as project_node_operations from "../project_node_operations.js";
 import type * as project_overview from "../project_overview.js";
 import type * as project_provider_operations from "../project_provider_operations.js";
 import type * as project_publishers from "../project_publishers.js";
+import type * as project_setup_checklist from "../project_setup_checklist.js";
 import type * as project_templates from "../project_templates.js";
 import type * as project_templates_node from "../project_templates_node.js";
 import type * as project_timezone from "../project_timezone.js";
@@ -509,6 +510,7 @@ declare const fullApi: ApiFromModules<{
   project_overview: typeof project_overview;
   project_provider_operations: typeof project_provider_operations;
   project_publishers: typeof project_publishers;
+  project_setup_checklist: typeof project_setup_checklist;
   project_templates: typeof project_templates;
   project_templates_node: typeof project_templates_node;
   project_timezone: typeof project_timezone;
