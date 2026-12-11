@@ -173,6 +173,17 @@ describe("listGenerations", () => {
     expect(generation).not.toHaveProperty("proposal");
   });
 
+  it("lists every try, oldest first, with why a refused one was refused, and the Agent that ran them", async () => {
+    const { runId } = await started();
+    await t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, recipeProposalEnvelope: { kind: "proposal" } });
+    const [generation] = (await list()).generations;
+    expect(generation!.templateId).toBe(RECIPE_AGENT_TEMPLATE_ID);
+    expect(generation!.attempts).toHaveLength(2);
+    expect(generation!.attempts[0]).toMatchObject({ runId, status: "failed", reason: expect.any(String) });
+    expect(generation!.attempts[1]).toMatchObject({ runId: generation!.runId, status: "pending" });
+    expect(generation!.attempts[1]).not.toHaveProperty("reason");
+  });
+
   it("shows a failure with its reason", async () => {
     const { runId } = await started();
     await fail(runId, "The Agent crashed");

@@ -100,6 +100,7 @@ import type * as internal_mcp_mission_types from "../internal_mcp/mission_types.
 import type * as internal_mcp_run_liveness from "../internal_mcp/run_liveness.js";
 import type * as internal_mcp_server from "../internal_mcp/server.js";
 import type * as jobs from "../jobs.js";
+import type * as jobs_node from "../jobs_node.js";
 import type * as jobs_outdated from "../jobs_outdated.js";
 import type * as local_folder_gate from "../local_folder_gate.js";
 import type * as loop_feedback from "../loop_feedback.js";
@@ -406,6 +407,7 @@ declare const fullApi: ApiFromModules<{
   "internal_mcp/run_liveness": typeof internal_mcp_run_liveness;
   "internal_mcp/server": typeof internal_mcp_server;
   jobs: typeof jobs;
+  jobs_node: typeof jobs_node;
   jobs_outdated: typeof jobs_outdated;
   local_folder_gate: typeof local_folder_gate;
   loop_feedback: typeof loop_feedback;

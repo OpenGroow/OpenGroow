@@ -10,6 +10,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { AutoPublishToggle, supportsAutoPublish, type AutoPublishControl } from "./auto-publish-toggle";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { useStopRun } from "@/src/hooks/use-stop-run";
 import { ProductionManifestView } from "@/src/components/production-manifest-view";
 import { missionRunHref } from "@/src/lib/instance-path";
 import { blockedExternalResult } from "@/src/lib/mission-result";
@@ -238,7 +239,7 @@ export function MissionDetailContent({
   const setAutoPublish = useMutation(api.missions.setAutoPublish);
   const cancelMission = useAction(api.missions_node.cancelMission);
   const [isRetrying, setIsRetrying] = useState(false);
-  const [isStopping, setIsStopping] = useState(false);
+  const { stopping, stop } = useStopRun((id: Id<"missions">) => cancelMission({ missionId: id }), "Failed to stop mission");
   const [tab, setTab] = useUrlTab<"overview" | "runs">(["overview", "runs"], "overview");
 
   async function handleDelete(): Promise<void> {
@@ -255,14 +256,7 @@ export function MissionDetailContent({
   async function handleStop(): Promise<void> {
     const confirmed = window.confirm("Stop this mission? The running agent process will be killed.");
     if (!confirmed) return;
-    setIsStopping(true);
-    try {
-      await cancelMission({ missionId: missionId as Id<"missions"> });
-    } catch (error: unknown) {
-      window.alert(extractConvexErrorMessage(error, "Failed to stop mission"));
-    } finally {
-      setIsStopping(false);
-    }
+    await stop(missionId as Id<"missions">);
   }
 
   async function handleAutoPublishToggle(next: boolean): Promise<void> {
@@ -459,10 +453,10 @@ export function MissionDetailContent({
                 type="button"
                 aria-label="Stop mission"
                 data-stop-mission={missionId}
-                disabled={isStopping}
+                disabled={stopping !== null}
                 onClick={() => void handleStop()}
               >
-                {isStopping ? "Stopping…" : "Stop"}
+                {stopping !== null ? "Stopping…" : "Stop"}
               </Button>
             )}
             {/* The "more actions" menu: Delete today, room for other actions later. */}

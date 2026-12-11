@@ -164,6 +164,8 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
       const before = await stored(t);
       await t.run(async (ctx) => {
         for (const file of await ctx.db.query("templateFiles").collect()) if (file.path.startsWith("schemas/")) await ctx.db.delete(file._id);
+        // A package's files change only with its digest: the corrupted install is not served from the Template cache.
+        for (const row of await ctx.db.query("installedTemplates").collect()) await ctx.db.patch(row._id, { digest: `${row.digest}-corrupted` });
       });
       expect(await refreshOverrides(owner)).toMatchObject({ status: "error", retryable: false });
       expect(await stored(t)).toEqual(before);

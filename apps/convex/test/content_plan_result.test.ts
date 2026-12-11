@@ -174,23 +174,6 @@ describe("a valid result", () => {
   });
 });
 
-describe("a large result", () => {
-  it("reads the Template once for all the items of one Recipe, so many items stay one cheap mutation", async () => {
-    const runId = await startRun([{ contentType: "video", quantity: 27, publishTargets: ["social:example"] }]);
-    const registry = inMemoryRegistry([INSTANCE], [loadFixtureTemplate(TEMPLATE), producer()]);
-    let resolves = 0;
-    setTemplateRegistryForTests({ ...registry, resolve: (...args) => { resolves += 1; return registry.resolve(...args); } });
-    const recipeId = await recipe();
-    const sourceId = await source();
-    const items = Array.from({ length: 27 }, (_, index) => ({
-      missionType: "make_video", recipeId, sourceId, title: `Title ${index}`, brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why",
-    }));
-    await complete(runId, { rationale: "r", items });
-    expect(await contents()).toHaveLength(27);
-    expect(resolves).toBe(1);
-  });
-});
-
 describe("an empty result", () => {
   it("completes the Run with the rationale in lastSummary and creates no plan; repeating changes nothing", async () => {
     const runId = await startRun();
@@ -421,5 +404,32 @@ describe("reconciliation", () => {
   });
   it("an unparsable file fails the Run", () => {
     expect(decideReconciliation(snapshot("{nope"), ctx)).toMatchObject({ type: "markFailed", code: "file_invalid" });
+  });
+});
+
+describe("a Stop racing a retry (issue #482)", () => {
+  it("holds the retry created during the kill round-trip and cancels it with the stopped Run", async () => {
+    const first = await startRun();
+    expect(await t.mutation(internal.jobs.reserveCancellation, { jobId, ownerId: OWNER.subject })).toMatchObject({ run: { _id: first } });
+    // The runtime answers late: the Agent's invalid result lands first and the Core creates a retry.
+    await complete(first, { rationale: "r", items: [await item({ title: "" })] });
+    const retryId = ((await getJob())!.runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
+    expect(retryId).not.toBe(first);
+    expect(await t.mutation(internal.runs.claimNextPending, {})).toBeNull();
+    await t.mutation(internal.jobs.finishCancellation, { jobId, runId: first });
+    expect(await getRun(retryId)).toMatchObject({ status: "cancelled" });
+    expect(await getJob()).toMatchObject({ cancelling: false });
+  });
+
+  it("lets the Job go on when the Stop failed", async () => {
+    await startRun();
+    await t.mutation(internal.jobs.reserveCancellation, { jobId, ownerId: OWNER.subject });
+    await t.mutation(internal.jobs.releaseCancellation, { jobId });
+    expect(await getJob()).toMatchObject({ cancelling: false });
+  });
+
+  it("refuses a Stop by someone else", async () => {
+    await startRun();
+    await expect(t.mutation(internal.jobs.reserveCancellation, { jobId, ownerId: "intruder" })).rejects.toThrow("Forbidden");
   });
 });

@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 
 export function WorkspaceMarkdown({ content }: { content: string }) {
   return (
-    <div className="grid gap-4 text-base leading-7 text-foreground">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-base leading-7 text-foreground [overflow-wrap:anywhere]">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -57,14 +57,14 @@ export function WorkspaceMarkdown({ content }: { content: string }) {
           ),
           code: ({ children, className }) =>
             className ? (
-              <code className={className}>{children}</code>
+              <code className={`${className} [overflow-wrap:anywhere]`}>{children}</code>
             ) : (
-              <code className="rounded-md bg-muted px-1.5 py-0.5 text-[0.92em] text-primary">
+              <code className="rounded-md bg-muted px-1.5 py-0.5 text-[0.92em] text-primary [overflow-wrap:anywhere]">
                 {children}
               </code>
             ),
           pre: ({ children }) => (
-            <pre className="m-0 overflow-x-auto rounded-xl border border-border bg-muted px-4 py-4 text-sm leading-6 text-foreground">
+            <pre className="m-0 min-w-0 max-w-full overflow-x-auto rounded-xl border border-border bg-muted px-4 py-4 text-sm leading-6 text-foreground">
               {children}
             </pre>
           ),

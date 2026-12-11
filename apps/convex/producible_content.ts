@@ -1,4 +1,4 @@
-import { isTemplateVersionRunnable, publishDeclarationFor, type AgentManifest, type AgentTemplate, type MissionType } from "@opengroow/agent-templates";
+import { isTemplateVersionRunnable, publishDeclarationFor, type AgentManifest, type MissionType } from "@opengroow/agent-templates";
 import { missingRequiredFields, validateMissionPayload } from "@opengroow/agent-templates/mission-payload";
 import type { StartFix } from "@opengroow/protocol/marketing-loop";
 import type { Doc } from "./_generated/dataModel.js";
@@ -61,13 +61,11 @@ export async function projectProducibilityProblem(
   instanceId: string,
   templateId: string,
   missionType: string,
-  /** The Template already resolved by the caller (a loop over many items resolves it once). */
-  preloaded?: { template: AgentTemplate | undefined },
 ): Promise<ProducibilityProblem | null> {
   const agent = await ctx.db
     .query("projectAgents")
     .withIndex("by_instance_template", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId))
     .unique();
-  const template = preloaded ? preloaded.template : await getTemplateRegistry(ctx as QueryCtx).resolve(instanceId, templateId);
+  const template = await getTemplateRegistry(ctx as QueryCtx).resolve(instanceId, templateId);
   return producibilityProblem(agent, template?.manifest, missionType);
 }

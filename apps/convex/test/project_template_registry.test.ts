@@ -141,6 +141,25 @@ describe("Project Template registry", () => {
     expect(listed).toContain("acme-seo");
   });
 
+  it("rebuilds an installed Template once, and again only when its content changes", async () => {
+    const t = convexTest(schema, modules);
+    await seedProjects(t);
+    const install = (marker: string, version: string) =>
+      t.withIdentity(OWNER).mutation(api.project_templates.install, {
+        projectId: PROJECT_A,
+        files: withFile(withFile(seoPackage(), "workspace/AGENTS.md", marker), "package.json", JSON.stringify({ ...JSON.parse(seoPackage().find((f) => f.path === "package.json")!.content), version })),
+      });
+    await install("# First\n", "0.0.1");
+    const same = await t.run(async (ctx) => {
+      const registry = getTemplateRegistry(ctx);
+      return (await registry.resolve(PROJECT_A, "@acme/seo")) === (await getTemplateRegistry(ctx).resolve(PROJECT_A, "@acme/seo"));
+    });
+    expect(same).toBe(true);
+    await install("# Second\n", "0.0.2");
+    expect((await resolveIn(t, PROJECT_A, "@acme/seo"))?.agentsMd).toBe("# Second\n");
+    expect((await resolveIn(t, PROJECT_A, "@acme/seo", "0.0.1"))?.agentsMd).toBe("# First\n");
+  });
+
   it("keeps several versions: latest by default, an exact version on request", async () => {
     const t = convexTest(schema, modules);
     await seedProjects(t);

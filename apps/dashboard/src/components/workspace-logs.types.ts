@@ -19,9 +19,15 @@ export type TranscriptState =
 export type JobSummary = {
   _id: Id<"jobs">;
   jobType: string;
-  agentName: string;
-  lastOutcome?: string;
-  lastRunAt?: number;
-  lastError?: string;
+  label: string;
   running?: boolean;
+};
+
+/** One Standalone operation and its tries: the client-side shape of `workspace_logs.listStandaloneRunsForWorkspace`. */
+export type StandaloneGroup = {
+  rootId: Id<"runs">;
+  kind: "generation" | "suggestion";
+  detail?: string;
+  createdAt: number;
+  attempts: { _id: Id<"runs">; status: string; createdAt: number }[];
 };

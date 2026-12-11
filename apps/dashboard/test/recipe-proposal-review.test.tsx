@@ -31,7 +31,10 @@ const PROPOSAL = {
   name: "Reaction clip", description: "A reaction", templateId: "@example/video-demo", missionType: "make_post",
   instructions: "Write a hook", constraints: ["short"], sourceIds: ["src-1"], rationale: "It works",
 };
-const GENERATION: Generation = { generationId: "run-1", runId: "run-1", createdAt: 0, tryCount: 1, state: "ready_to_review", proposal: PROPOSAL };
+const GENERATION: Generation = {
+  generationId: "run-1", runId: "run-1", createdAt: 0, tryCount: 1, state: "ready_to_review", proposal: PROPOSAL,
+  templateId: "@example/recipe", attempts: [{ runId: "run-1", status: "completed" }],
+};
 
 describe("RecipeProposalReview", () => {
   let container: HTMLDivElement;

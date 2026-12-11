@@ -6,7 +6,7 @@ import { pinnedStartingRecipe, startingRecipeCompared } from "./starting_recipe.
 import { readOwnerId } from "./instance_ownership.js";
 
 // What the Recipes workspace shows of Recipe Generations (ADR-087, ADR-088). Read-only: the state of a generation
-// is derived from its last Run, no status is stored. One generation is one row whatever its number of tries.
+// is derived from its last Run, no status is stored. One generation is one row, listing its tries.
 
 /** Generations shown in the history. */
 export const GENERATIONS_SHOWN = 10;
@@ -39,9 +39,11 @@ export function deriveGeneration(last: Doc<"runs">): { state: GenerationState; r
   return { state: "failed", reason: message || (last.status === "cancelled" ? "The generation was cancelled." : "The generation failed.") };
 }
 
-async function lastRunOf(ctx: Pick<QueryCtx, "db">, generationId: Id<"runs">): Promise<GenerationRun | null> {
-  const tries = await ctx.db.query("runs").withIndex("by_generation", (q) => q.eq("recipeGeneration.generationId", generationId)).take(10);
-  return tries.filter(isGenerationRun).reduce<GenerationRun | null>((best, run) => (best === null || run.recipeGeneration.tryCount > best.recipeGeneration.tryCount ? run : best), null);
+/** Every try of a generation, oldest first: its first Run and the retries after a refused result. */
+async function triesOf(ctx: Pick<QueryCtx, "db">, first: GenerationRun): Promise<GenerationRun[]> {
+  const retries = await ctx.db.query("runs").withIndex("by_generation", (q) => q.eq("recipeGeneration.generationId", first._id)).take(10);
+  return [first, ...retries.filter(isGenerationRun).filter((run) => run._id !== first._id)]
+    .sort((a, b) => a.recipeGeneration.tryCount - b.recipeGeneration.tryCount);
 }
 
 /** The latest generations of the Project (newest first), one row each, and whether one is in flight. */
@@ -58,7 +60,8 @@ export const listGenerations = query({
     const firstTries = rows.filter(isGenerationRun);
     const generations = [];
     for (const first of firstTries) {
-      const last = (await lastRunOf(ctx, first._id)) ?? first;
+      const tries = await triesOf(ctx, first);
+      const last = tries[tries.length - 1]!;
       const proposal = outcomeOf(last)?.proposal;
       const derived = deriveGeneration(last);
       // The Recipe it created was deleted since: the generation is over and cannot be reviewed again.
@@ -73,6 +76,12 @@ export const listGenerations = query({
         runId: last._id,
         createdAt: first.createdAt,
         tryCount: last.recipeGeneration.tryCount,
+        // The Agent that ran it, and each try with why it was refused: the user follows a generation Run by Run.
+        templateId: first.templateId,
+        attempts: tries.map((run) => {
+          const reason = run.status === "failed" || run.status === "cancelled" ? deriveGeneration(run).reason : undefined;
+          return { runId: run._id, status: run.status, ...(reason ? { reason } : {}) };
+        }),
         ...(first.recipeGeneration.idea ? { idea: first.recipeGeneration.idea } : {}),
         ...(first.recipeGeneration.instructions ? { instructions: first.recipeGeneration.instructions } : {}),
         ...(recipeDeleted ? { state: "recipe_deleted" as const } : derived),
