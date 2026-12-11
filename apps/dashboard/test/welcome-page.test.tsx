@@ -12,10 +12,17 @@ const push = vi.fn();
 const recordOnboarding = vi.fn(async (_args: { outcome: string }): Promise<null> => null);
 let outcome: { outcome: "completed" | "skipped"; at: number } | null | undefined;
 let instances: Array<{ jobId: string; openclawId?: string; updatedAt?: string }> | undefined;
+let convexAuthenticated = true;
+const onboardingQueryArgs: unknown[] = [];
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: push }) }));
 vi.mock("convex/react", () => ({
-  useQuery: (name: string) => (name === "user_preferences.onboarding" ? outcome : undefined),
+  useConvexAuth: () => ({ isLoading: !convexAuthenticated, isAuthenticated: convexAuthenticated }),
+  useQuery: (name: string, args: unknown) => {
+    if (name !== "user_preferences.onboarding") return undefined;
+    onboardingQueryArgs.push(args);
+    return args === "skip" ? undefined : outcome;
+  },
   useMutation: (name: string) => (name === "user_preferences.recordOnboarding" ? recordOnboarding : vi.fn()),
 }));
 vi.mock("@convex/_generated/api", () => ({
@@ -36,6 +43,8 @@ describe("Onboarding /welcome", () => {
     recordOnboarding.mockClear();
     outcome = null;
     instances = PROJECTS;
+    convexAuthenticated = true;
+    onboardingQueryArgs.length = 0;
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -67,6 +76,14 @@ describe("Onboarding /welcome", () => {
     const links = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a[target=_blank]"));
     expect(links.map((link) => link.href)).toEqual(["https://github.com/OpenGroow/groowhub", "https://github.com/OpenGroow/OpenGroow"]);
     expect(links.every((link) => link.rel.includes("noopener"))).toBe(true);
+  });
+
+  it("does not ask for the outcome before Convex holds the session, and lets nothing leave meanwhile", async () => {
+    convexAuthenticated = false;
+    await render();
+    expect(onboardingQueryArgs.length).toBeGreaterThan(0);
+    expect(onboardingQueryArgs.every((args) => args === "skip")).toBe(true);
+    expect(button("Skip introduction")?.hasAttribute("disabled")).toBe(true);
   });
 
   it("walks the six phases in loop order and reaches any phase directly", async () => {

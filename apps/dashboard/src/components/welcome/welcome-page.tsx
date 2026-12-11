@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "@convex/_generated/api";
 import { LOOP_PHASES, type LoopPhase } from "@opengroow/protocol/marketing-loop";
@@ -32,7 +32,9 @@ function lastProject(projects: Project[]): Project | undefined {
 
 export function WelcomePage({ from }: { from?: string }) {
   const router = useRouter();
-  const outcome = useQuery(api.user_preferences.onboarding, {});
+  // The outcome is the caller's own: ask only once Convex holds the session, not on the first client render.
+  const { isAuthenticated } = useConvexAuth();
+  const outcome = useQuery(api.user_preferences.onboarding, isAuthenticated ? {} : "skip");
   const recordOnboarding = useMutation(api.user_preferences.recordOnboarding);
   const projects = useAuthenticatedInstances<Project>();
   const [phase, setPhase] = useState<LoopPhase | null>(null);
