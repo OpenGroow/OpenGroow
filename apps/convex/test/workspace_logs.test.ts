@@ -778,9 +778,9 @@ describe("workspace_logs.listStandaloneRunsForWorkspace", () => {
 
     const groups = await list(t);
     expect(groups).toEqual([
-      { rootId: suggestion, kind: "suggestion", title: "2 Sources to classify", createdAt: 3000, attempts: [{ _id: suggestion, status: "completed", createdAt: 3000 }] },
+      { rootId: suggestion, kind: "suggestion", detail: "2 Sources to classify", createdAt: 3000, attempts: [{ _id: suggestion, status: "completed", createdAt: 3000 }] },
       {
-        rootId: first, kind: "generation", title: "A calm reaction", createdAt: 1000,
+        rootId: first, kind: "generation", detail: "A calm reaction", createdAt: 1000,
         attempts: [{ _id: first, status: "failed", createdAt: 1000 }, { _id: retry, status: "running", createdAt: 2000 }],
       },
     ]);

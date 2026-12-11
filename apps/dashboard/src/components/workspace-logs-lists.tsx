@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { LogsStatePanel } from "@/src/components/workspace-logs-state-panel";
 import type { JobSummary, StandaloneGroup } from "@/src/components/workspace-logs.types";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronRight, Square, Workflow } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers, Shapes, Square, Workflow } from "lucide-react";
 import { JOB_IMAGES } from "@/src/components/job-images";
 import { isTerminalRunStatus } from "@/src/lib/trace/normalize-trace";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
@@ -96,14 +96,19 @@ function MissionRow({
         <RunList runs={runs}>
           {(run) => (
             <div key={run._id} className="flex items-stretch gap-2">
-              <RunButton
+              <ExecutionCard
+                createdAt={run.createdAt}
                 selected={run._id === selectedRunId}
-                layout="flex min-w-0 flex-1 items-center justify-between gap-3"
+                className="min-w-0 flex-1"
                 onClick={() => onSelectRun(run._id)}
               >
-                <span>{new Date(run.createdAt).toLocaleString()}</span>
+                <span
+                  role="img"
+                  aria-label={runStatus(run.status).label}
+                  className={cn("size-2 rounded-full", STATUS_DOTS[runStatus(run.status).tone])}
+                />
                 <span>{runStatus(run.status).label}</span>
-              </RunButton>
+              </ExecutionCard>
               {mission.status === "doing" && !isTerminalRunStatus(run.status) ? (
                 <Button type="button" size="sm" variant="outline" disabled={stopping} onClick={onStopRun}>
                   <Square aria-hidden="true" />
@@ -231,44 +236,73 @@ function JobRunGroups({
 
 /** One execution and its tries: its date, one dot per try, and the latest try's transcript on click. */
 function ExecutionButton({
-  title,
+  detail,
   attempts,
   selectedRunId,
   onSelectRun,
 }: {
-  title?: string;
+  detail?: string;
   attempts: { _id: Id<"runs">; status: string; createdAt: number }[];
   selectedRunId: Id<"runs"> | null;
   onSelectRun: (runId: Id<"runs">) => void;
 }) {
   const latestAttempt = attempts[attempts.length - 1];
   return (
-    <RunButton
+    <ExecutionCard
+      createdAt={attempts[0].createdAt}
+      detail={detail}
       selected={attempts.some((attempt) => attempt._id === selectedRunId)}
-      layout="grid grid-cols-[minmax(0,1fr)] gap-1"
       onClick={() => onSelectRun(latestAttempt._id)}
     >
-      {title ? <span className="truncate font-medium text-foreground">{title}</span> : null}
-      <span>{formatExecutionDate(attempts[0].createdAt)}</span>
-      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-        <span className="flex items-center gap-1.5" aria-label={`${attempts.length} attempts`}>
-          {attempts.map((attempt, index) => (
-            <span
-              key={attempt._id}
-              role="img"
-              aria-label={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
-              title={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
-              className={cn("size-2 rounded-full", STATUS_DOTS[runStatus(attempt.status).tone])}
-            />
-          ))}
-        </span>
-        <span>{attempts.length} {attempts.length === 1 ? "attempt" : "attempts"}</span>
+      <span className="flex items-center gap-1.5" aria-label={`${attempts.length} attempts`}>
+        {attempts.map((attempt, index) => (
+          <span
+            key={attempt._id}
+            role="img"
+            aria-label={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
+            title={`Attempt ${index + 1}: ${runStatus(attempt.status).label}`}
+            className={cn("size-2 rounded-full", STATUS_DOTS[runStatus(attempt.status).tone])}
+          />
+        ))}
       </span>
+      <span>{attempts.length} {attempts.length === 1 ? "attempt" : "attempts"}</span>
+    </ExecutionCard>
+  );
+}
+
+/** One Run or execution under its parent, the same for Missions, Jobs and Standalone Runs: date, optional detail, status line. */
+function ExecutionCard({
+  createdAt,
+  detail,
+  selected,
+  className,
+  onClick,
+  children,
+}: {
+  createdAt: number;
+  detail?: string;
+  selected: boolean;
+  className?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <RunButton selected={selected} layout={cn("grid grid-cols-[minmax(0,1fr)] gap-1", className)} onClick={onClick}>
+      <span>{formatExecutionDate(createdAt)}</span>
+      {detail ? <span className="truncate">{detail}</span> : null}
+      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">{children}</span>
     </RunButton>
   );
 }
 
-/** The Agent's Standalone Runs (Recipe Generations, Family Suggestions), one execution per operation with its tries. */
+export const STANDALONE_KIND_LABELS: Record<StandaloneGroup["kind"], string> = {
+  generation: "Recipe generation",
+  suggestion: "Family suggestion",
+};
+
+const STANDALONE_KIND_ICONS: Record<StandaloneGroup["kind"], typeof Layers> = { generation: Layers, suggestion: Shapes };
+
+/** The Agent's Standalone Runs (Recipe Generations, Family Suggestions): one parent per kind, like a Job, then one execution per operation with its tries. */
 export function StandaloneList({
   groups,
   selectedRunId,
@@ -278,13 +312,42 @@ export function StandaloneList({
   selectedRunId: Id<"runs"> | null;
   onSelectRun: (runId: Id<"runs">) => void;
 }) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<StandaloneGroup["kind"]>>(new Set());
   if (groups === undefined) return <LogsStatePanel title="Loading" description="Fetching this Agent's Runs." />;
   if (groups.length === 0) return <LogsStatePanel title="Nothing yet" description="This Agent has not run on its own yet." borderless />;
+  const kinds = (Object.keys(STANDALONE_KIND_LABELS) as StandaloneGroup["kind"][]).filter((kind) => groups.some((group) => group.kind === kind));
   return (
-    <div className="grid min-w-0 gap-2">
-      {groups.map((group) => (
-        <ExecutionButton key={group.rootId} title={group.title} attempts={group.attempts} selectedRunId={selectedRunId} onSelectRun={onSelectRun} />
-      ))}
+    <div className="grid min-w-0 gap-3">
+      {kinds.map((kind) => {
+        const Icon = STANDALONE_KIND_ICONS[kind];
+        const expanded = !collapsed.has(kind);
+        return (
+          <ParentCard
+            key={kind}
+            title={STANDALONE_KIND_LABELS[kind]}
+            icon={(
+              <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-violet/15 text-brand-violet">
+                <Icon className="size-4" />
+              </span>
+            )}
+            expanded={expanded}
+            onToggle={() => setCollapsed((current) => {
+              const next = new Set(current);
+              if (expanded) next.add(kind);
+              else next.delete(kind);
+              return next;
+            })}
+          >
+            {expanded ? (
+              <div className="grid gap-2">
+                {groups.filter((group) => group.kind === kind).map((group) => (
+                  <ExecutionButton key={group.rootId} detail={group.detail} attempts={group.attempts} selectedRunId={selectedRunId} onSelectRun={onSelectRun} />
+                ))}
+              </div>
+            ) : null}
+          </ParentCard>
+        );
+      })}
     </div>
   );
 }

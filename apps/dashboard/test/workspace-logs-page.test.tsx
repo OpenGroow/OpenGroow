@@ -68,7 +68,7 @@ let standaloneGroups: unknown[] = [];
 const GENERATION = {
   rootId: "gen-1",
   kind: "generation",
-  title: "A calm reaction",
+  detail: "A calm reaction",
   createdAt: 5000,
   attempts: [{ _id: "gen-1", status: "failed", createdAt: 5000 }, { _id: "gen-2", status: "completed", createdAt: 6000 }],
 };
@@ -332,6 +332,7 @@ describe("WorkspaceLogsPage", () => {
     transcript({ found: true, turns: [{ kind: "message", role: "assistant", text: "generation transcript" }], runId: "gen-2", parent: { kind: "standalone", runId: "gen-2" } });
     await renderPage();
     await click(Array.from(document.querySelectorAll('[role="tab"]')).find((tab) => tab.textContent === "Generations"));
+    expect(document.body.textContent).toContain("Recipe generation");
     expect(document.body.textContent).toContain("A calm reaction");
     expect(document.querySelector('[aria-label="Attempt 1: Failed"]')).not.toBeNull();
     await click(buttonWith("2 attempts"));

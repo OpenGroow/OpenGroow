@@ -160,7 +160,8 @@ export const listRunsForJob = query({
 export type ClientSafeStandaloneGroup = {
   rootId: Doc<"runs">["_id"];
   kind: "generation" | "suggestion";
-  title: string;
+  /** The idea of a Recipe Generation, or the size of a Family Suggestion; absent when the generation had no idea. */
+  detail?: string;
   createdAt: number;
   attempts: Pick<Doc<"runs">, "_id" | "status" | "createdAt">[];
 };
@@ -194,15 +195,15 @@ export const listStandaloneRunsForWorkspace = query({
     for (const run of runs) {
       if (run.ownerId !== ownerId) continue;
       const pin = "recipeGeneration" in run && run.recipeGeneration
-        ? { kind: "generation" as const, rootId: run.recipeGeneration.generationId ?? run._id, title: run.recipeGeneration.idea }
+        ? { kind: "generation" as const, rootId: run.recipeGeneration.generationId ?? run._id, detail: run.recipeGeneration.idea }
         : "familySuggestion" in run && run.familySuggestion
-          ? { kind: "suggestion" as const, rootId: run.familySuggestion.generationId ?? run._id, title: `${run.familySuggestion.sourceIds.length} Sources to classify` }
+          ? { kind: "suggestion" as const, rootId: run.familySuggestion.generationId ?? run._id, detail: `${run.familySuggestion.sourceIds.length} Sources to classify` }
           : null;
       if (!pin) continue;
       const group = groups.get(pin.rootId) ?? {
         rootId: pin.rootId,
         kind: pin.kind,
-        title: pin.title ?? (pin.kind === "generation" ? "Recipe generation" : "Family suggestion"),
+        ...(pin.detail ? { detail: pin.detail } : {}),
         createdAt: run.createdAt,
         attempts: [],
       };

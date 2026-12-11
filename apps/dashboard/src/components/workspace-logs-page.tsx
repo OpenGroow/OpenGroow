@@ -9,7 +9,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import type { InstanceRecord } from "@/src/components/instance-workspace.types";
 import { useAuthenticatedInstances } from "@/src/hooks/use-authenticated-instances";
 import { Button } from "@/components/ui/button";
-import { JobList, MissionList, StandaloneList } from "@/src/components/workspace-logs-lists";
+import { JobList, MissionList, STANDALONE_KIND_LABELS, StandaloneList } from "@/src/components/workspace-logs-lists";
 import { LogsStatePanel } from "@/src/components/workspace-logs-state-panel";
 import { TranscriptPanel } from "@/src/components/workspace-logs-transcript";
 import type { StandaloneGroup, TranscriptState } from "@/src/components/workspace-logs.types";
@@ -236,7 +236,7 @@ export function WorkspaceLogsPage({ params, agentTemplateId }: WorkspaceLogsPage
                 selectedJobId
                   ? selectedJob?.label
                   : selectedStandalone
-                    ? selectedStandalone.title
+                    ? selectedStandalone.detail ?? STANDALONE_KIND_LABELS[selectedStandalone.kind]
                   : selectedRun?.missionId
                     ? missions?.find((mission) => mission._id === selectedRun.missionId)?.name ?? "Mission"
                     : undefined

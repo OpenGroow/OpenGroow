@@ -27,7 +27,7 @@ export type JobSummary = {
 export type StandaloneGroup = {
   rootId: Id<"runs">;
   kind: "generation" | "suggestion";
-  title: string;
+  detail?: string;
   createdAt: number;
   attempts: { _id: Id<"runs">; status: string; createdAt: number }[];
 };
