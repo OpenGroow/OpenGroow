@@ -1,4 +1,4 @@
-import { Brain, CalendarDays, ChartColumn, Clapperboard, Send, Target, type LucideIcon } from "lucide-react"
+import { Brain, CalendarDays, ChartColumn, Clapperboard, Fingerprint, Send, Target, type LucideIcon } from "lucide-react"
 import type { LoopItem, LoopMetric, LoopPhaseView } from "@opengroow/protocol/loop-view"
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop"
 import type { StatusTone } from "@/components/opengroow/status-badge"
@@ -35,6 +35,9 @@ export const LOOP_PHASE_LOOK: Record<LoopPhase, Look> = {
   measure: { icon: ChartColumn, text: "text-tone-green", selected: selected.green, destination: "analytics", description: "Understand the impact of your marketing.", explore: "Explore Analytics", action: action.green },
   learn: { icon: Brain, text: "text-status-warning", selected: selected.amber, destination: "memory", description: "Turn market intelligence and performance into strategy.", explore: "Explore Strategic Memory", action: action.amber },
 }
+
+/** The Brand Core at the centre of the loop: the context of every phase, not a phase. */
+export const BRAND_CORE_ICON: LucideIcon = Fingerprint
 
 /** What each colour of a phase's dot means. */
 export const STATE_LEGEND: ReadonlyArray<{ tone: StatusTone; label: string }> = [

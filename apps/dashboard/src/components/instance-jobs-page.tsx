@@ -59,6 +59,8 @@ import {
   Square,
 } from "lucide-react";
 import { JOB_IMAGES } from "@/src/components/job-images";
+import { LOOP_PHASE_LABELS } from "@opengroow/protocol/marketing-loop";
+import { runNowRefusal } from "@/src/lib/job-run-now";
 
 type Props = {
   params: Promise<{ instanceId: string }>;
@@ -114,9 +116,9 @@ const STATUS_FILTERS = ["running", "paused", "failed"] as const;
 // The marketing cycle, in order: every step is always listed, with or without jobs. Source enrichment
 // (`intelligence`) is part of Discover (ADR-106).
 const LIFECYCLES: { ids: JobLifecycle[]; label: string; description: string }[] = [
-  { ids: ["discovery", "intelligence"], label: "Discover", description: "Discover, collect and analyse content opportunities" },
-  { ids: ["planning"], label: "Plan", description: "Turn insights into actionable content" },
-  { ids: ["strategy"], label: "Strategy", description: "Learn from performance and improve strategy" },
+  { ids: ["discovery", "intelligence"], label: LOOP_PHASE_LABELS.discover, description: "Discover, collect and analyse content opportunities" },
+  { ids: ["planning"], label: LOOP_PHASE_LABELS.plan, description: "Turn insights into actionable content" },
+  { ids: ["strategy"], label: LOOP_PHASE_LABELS.learn, description: "Learn from performance and improve strategy" },
 ];
 
 /** One section per lifecycle step, then "Other" for the jobs whose Template declares none. */
@@ -384,7 +386,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button type="button" variant="accent" disabled={job.running} onClick={() => void runNow()}>
+              <Button type="button" variant="accent" disabled={runNowRefusal(job) !== null} title={runNowRefusal(job) ?? undefined} onClick={() => void runNow()}>
                 <Play />
                 Run
               </Button>

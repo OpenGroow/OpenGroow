@@ -9,7 +9,7 @@ import { WelcomePage } from "@/src/components/welcome/welcome-page";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const push = vi.fn();
-const recordOnboarding = vi.fn(async () => null);
+const recordOnboarding = vi.fn(async (_args: { outcome: string }): Promise<null> => null);
 let outcome: { outcome: "completed" | "skipped"; at: number } | null | undefined;
 let instances: Array<{ jobId: string; openclawId?: string; updatedAt?: string }> | undefined;
 
@@ -103,7 +103,36 @@ describe("Onboarding /welcome", () => {
     await render();
     await click("Skip introduction");
     expect(recordOnboarding).toHaveBeenCalledWith({ outcome: "skipped" });
-    expect(push).toHaveBeenCalledWith("/?create=project");
+    expect(push).toHaveBeenCalledWith("/?create=1");
+  });
+
+  it("offers to skip the introduction from the Marketing Loop screen too", async () => {
+    instances = [];
+    await render();
+    await click("Discover how it works");
+    await click("Skip introduction");
+    expect(recordOnboarding).toHaveBeenCalledWith({ outcome: "skipped" });
+  });
+
+  it("stays when the outcome cannot be recorded, then lets the user retry", async () => {
+    recordOnboarding.mockRejectedValueOnce(new Error("Network down"));
+    await render();
+    await click("Skip introduction");
+    expect(push).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("could not be saved");
+
+    await click("Skip introduction");
+    expect(recordOnboarding).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenCalledWith("/projects/project-recent/overview");
+  });
+
+  it("lets the user leave anyway when the outcome cannot be recorded", async () => {
+    recordOnboarding.mockRejectedValueOnce(new Error("Network down"));
+    await render();
+    await click("Skip introduction");
+    await click("Leave anyway");
+    expect(recordOnboarding).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith("/projects/project-recent/overview");
   });
 
   it("on replay writes nothing and returns to the Project it came from", async () => {

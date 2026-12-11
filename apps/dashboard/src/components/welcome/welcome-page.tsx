@@ -9,6 +9,8 @@ import { LOOP_PHASES, type LoopPhase } from "@opengroow/protocol/marketing-loop"
 import { useAuthenticatedInstances } from "@/src/hooks/use-authenticated-instances";
 import { findInstanceById } from "@/src/components/instance-workspace.utils";
 import { getInstancePathId } from "@/src/lib/instance-path";
+import { projectHomePath } from "@/src/lib/project-paths";
+import { Button } from "@/components/ui/button";
 import { LoopScreen } from "./loop-screen";
 import { VisionScreen } from "./vision-screen";
 
@@ -19,9 +21,9 @@ type Project = { jobId: string; openclawId?: string; updatedAt?: string };
 type Outcome = "completed" | "skipped";
 
 /** Where Project creation opens: the Project list with its New Project dialog open. */
-export const PROJECT_CREATION_HREF = "/?create=project";
+export const PROJECT_CREATION_HREF = "/?create=1";
 
-const overviewHref = (project: Project) => `/projects/${encodeURIComponent(getInstancePathId(project))}/overview`;
+const overviewHref = (project: Project) => projectHomePath(encodeURIComponent(getInstancePathId(project)));
 
 /** The most recently active Project, the one the user last worked on. */
 function lastProject(projects: Project[]): Project | undefined {
@@ -35,6 +37,13 @@ export function WelcomePage({ from }: { from?: string }) {
   const projects = useAuthenticatedInstances<Project>();
   const [phase, setPhase] = useState<LoopPhase | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  /** First run: the most recent Project's Overview, otherwise Project creation. */
+  function goOn() {
+    const project = lastProject(projects ?? []);
+    router.push(project ? overviewHref(project) : PROJECT_CREATION_HREF);
+  }
 
   async function leave(result: Outcome) {
     setLeaving(true);
@@ -44,12 +53,16 @@ export function WelcomePage({ from }: { from?: string }) {
       router.push(origin ? overviewHref(origin) : "/");
       return;
     }
+    setFailed(false);
     try {
       await recordOnboarding({ outcome: result });
-    } finally {
-      const project = lastProject(projects ?? []);
-      router.push(project ? overviewHref(project) : PROJECT_CREATION_HREF);
+    } catch {
+      // Unrecorded, /welcome opens again next time: the user may retry, or leave anyway.
+      setFailed(true);
+      setLeaving(false);
+      return;
     }
+    goOn();
   }
 
   // The outcome decides first run or replay: nothing leaves before it is known.
@@ -77,6 +90,14 @@ export function WelcomePage({ from }: { from?: string }) {
         ) : (
           <VisionScreen onDiscover={() => setPhase(LOOP_PHASES[0])} {...exits} />
         )}
+        {failed ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+            <span>Your choice could not be saved, so this introduction will open again next time. Try again, or leave anyway.</span>
+            <Button variant="outline" size="sm" type="button" onClick={goOn}>
+              Leave anyway
+            </Button>
+          </div>
+        ) : null}
       </div>
     </main>
   );

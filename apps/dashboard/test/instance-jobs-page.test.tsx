@@ -219,15 +219,15 @@ const planningOptions = {
       makeJob({ _id: "j-ingestion", lifecycle: "discovery" }),
       makeJob({ _id: "j-enrichment", agentName: "Enrichment", lifecycle: "intelligence" }),
     ]);
-    expect(headings()).toEqual(["Discover", "Plan", "Strategy", "Other"]);
-    expect(document.querySelector('section[aria-label="Strategy"]')?.textContent).toContain("Review");
+    expect(headings()).toEqual(["Discover", "Plan", "Learn", "Other"]);
+    expect(document.querySelector('section[aria-label="Learn"]')?.textContent).toContain("Review");
     // Source enrichment is part of Discover (ADR-106).
     expect(document.querySelector('section[aria-label="Discover"]')?.textContent).toContain("Enrichment");
   });
 
   it("lists every numbered step even without a job for it", async () => {
     await render([makeJob({ lifecycle: "discovery" })]);
-    expect(headings()).toEqual(["Discover", "Plan", "Strategy"]);
+    expect(headings()).toEqual(["Discover", "Plan", "Learn"]);
     const planning = document.querySelector('section[aria-label="Plan"]')?.textContent;
     expect(planning).toContain("02");
     expect(planning).toContain("Turn insights into actionable content");

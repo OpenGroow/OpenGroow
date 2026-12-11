@@ -7,6 +7,7 @@ import { ArrowRight, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { projectPagePath } from "@/src/lib/project-paths";
 
 /**
  * The Project setup checklist at the top of the Overview: two optional first steps, never a wizard. Hidden once
@@ -18,20 +19,19 @@ export function ProjectSetupChecklist({ projectId }: { projectId: string }) {
   const dismiss = useMutation(api.project_setup_checklist.dismiss);
 
   if (!state || state.dismissed) return null;
-  const projectPath = `/projects/${encodeURIComponent(projectId)}`;
   const items = [
     {
       id: "brand-core",
       label: "Define your Brand Core",
       hint: "Who you talk to and how: your Agents write from it.",
-      href: `${projectPath}/brand`,
+      href: projectPagePath(projectId, "brand"),
       done: state.brandCoreDefined,
     },
     {
       id: "agent",
       label: "Set up your first Agent",
       hint: "Install an Agent and activate it.",
-      href: `${projectPath}/agents`,
+      href: projectPagePath(projectId, "agents"),
       done: state.agentActive,
     },
   ];

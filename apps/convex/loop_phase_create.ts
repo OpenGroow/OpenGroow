@@ -19,7 +19,7 @@ const PAGE = 50;
 const SHOWN_CONTENTS = 20;
 
 /** A format of the production targets (any producible one when none is set) needs a Mission type and its Recipe. */
-async function missingToProduce(ctx: QueryCtx, instanceId: string, planningConfig: unknown, options: PlanningOptions, types: MissionTypes): Promise<LoopItem[]> {
+async function missingToCreate(ctx: QueryCtx, instanceId: string, planningConfig: unknown, options: PlanningOptions, types: MissionTypes): Promise<LoopItem[]> {
   const producible = types.filter((type) => type.problem === null);
   const targeted = productionTargetsOf(planningConfig).map((target) => target.contentType);
   const formats = targeted.length > 0 ? targeted : options.formats;
@@ -55,8 +55,8 @@ async function currentMissions(ctx: QueryCtx, instanceId: string, now: number) {
 /** Whether a content not produced yet is past its publication date. */
 export const missedBy = (timezone: string, now: number) => (content: Doc<"plannedContents">) => publicationAtOf(content, timezone) <= now;
 
-/** The approved contents of the last 30 days and to come that are not produced: refused, missed, then upcoming. */
-export async function contentsToProduce(ctx: QueryCtx, instanceId: string, now: number) {
+/** The approved contents of the last 30 days and to come that are not created yet: refused, missed, then upcoming. */
+export async function contentsToCreate(ctx: QueryCtx, instanceId: string, now: number) {
   const rows = await ctx.db
     .query("plannedContents")
     .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("plannedAt", utcDateOf(now - CURRENT_MS)))
@@ -74,15 +74,15 @@ export async function createPhase(
     now: number;
   },
 ): Promise<{ view: LoopPhaseView; contents: Doc<"plannedContents">[]; approvedMissions: Doc<"missions">[] }> {
-  const [missing, missions, { waiting: toProduce, produced }, timezone] = await Promise.all([
-    missingToProduce(ctx, instanceId, planningConfig, options, types),
+  const [missing, missions, { waiting: toCreate, produced }, timezone] = await Promise.all([
+    missingToCreate(ctx, instanceId, planningConfig, options, types),
     currentMissions(ctx, instanceId, now),
-    contentsToProduce(ctx, instanceId, now),
+    contentsToCreate(ctx, instanceId, now),
     projectTimezoneOf(ctx, instanceId),
   ]);
   const missed = missedBy(timezone, now);
   // Nothing retries a Missed content (ADR-100): its refused start is no longer an error to act on.
-  const refused = toProduce.filter((content) => content.startError && !missed(content));
+  const refused = toCreate.filter((content) => content.startError && !missed(content));
   const blockers: LoopItem[] = [
     ...refused.map((content) => ({
       message: `"${content.title}" could not start: ${content.startError!.message}`,
@@ -115,7 +115,7 @@ export async function createPhase(
   ];
 
   const rank = (content: Doc<"plannedContents">) => (missed(content) ? 1 : content.startError ? 0 : 2);
-  const contents = [...toProduce].sort((a, b) => rank(a) - rank(b) || a.plannedAt.localeCompare(b.plannedAt)).slice(0, SHOWN_CONTENTS);
+  const contents = [...toCreate].sort((a, b) => rank(a) - rank(b) || a.plannedAt.localeCompare(b.plannedAt)).slice(0, SHOWN_CONTENTS);
   return {
     view: phaseView({ phase: "create", operations, missing, blockers, waiting, running: missions.running.length > 0 }),
     contents,

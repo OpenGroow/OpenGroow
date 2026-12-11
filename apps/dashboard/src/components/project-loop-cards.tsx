@@ -8,11 +8,14 @@ import type { Id } from "@convex/_generated/dataModel";
 import { ArrowRight, CircleAlert } from "lucide-react";
 import type { LoopItem, LoopOperation, LoopOutcomes, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { LOOP_PHASE_LABELS, START_FIXES, type LoopPhase } from "@opengroow/protocol/marketing-loop";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { LOOP_PHASE_LOOK } from "@/components/opengroow/loop-phase-presentation";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { relativeTime } from "@/src/lib/relative-time";
+import { runNowRefusal } from "@/src/lib/job-run-now";
+import { projectPagePath } from "@/src/lib/project-paths";
 
 // The six Loop phase cards of the Overview (ADR-106, PRD onboarding-and-marketing-loop §5): each phase's existing
 // `LoopPhaseView`, presented for daily use with one line of state and one direct action. Nothing here is stored or
@@ -26,7 +29,13 @@ type Action = { label: string; href: string } | { label: string; runJobId: strin
 type CardView = { presentation: Presentation; line: string; action: Action; secondary?: { label: string; href: string } };
 
 /** What the Overview reads besides the phase views: the existing readings of The Engine and of the Sources page. */
-type Readings = { sources: number; plan: LoopOutcomes["plan"]["period"]; review: LoopOutcomes["learn"] };
+type Readings = {
+  sources: number;
+  /** An Agent of the Project declares a Source type: Sources can be brought in, by hand or by a Job. */
+  canBringSources: boolean;
+  plan: LoopOutcomes["plan"]["period"];
+  review: LoopOutcomes["learn"];
+};
 
 const FIX_LABELS: Record<string, string> = {
   ...Object.fromEntries(Object.values(START_FIXES).map((fix) => [fix.path, fix.label])),
@@ -41,52 +50,46 @@ const fixLabelOf = (path: string) => (path.startsWith("missions/") ? "Open Missi
 
 const jobOf = (view: LoopPhaseView) => view.operations.find((operation): operation is LoopOperation & { job: NonNullable<LoopOperation["job"]> } => operation.kind === "job" && operation.job !== undefined);
 const operationOf = (view: LoopPhaseView, id: string) => view.operations.find((operation) => operation.id === id);
-
-/** No operation of the phase is configured yet: nobody performs it. */
-function notSetUp(view: LoopPhaseView): boolean {
-  switch (view.phase) {
-    case "discover":
-    case "plan":
-    case "learn":
-      return jobOf(view) === undefined;
-    case "publish":
-      return (operationOf(view, "publishing")?.performers.length ?? 0) === 0;
-    case "create":
-    case "measure":
-      return view.missing.length > 0;
-  }
-}
-
-const SET_UP_LABELS: Record<LoopPhase, string> = {
-  discover: "Explore agents",
-  plan: "Set up content planning",
-  create: "Explore agents",
-  publish: "Connect publisher",
-  measure: "Connect analytics",
-  learn: "Set up strategic review",
-};
-
-function setUpAction(view: LoopPhaseView): Action {
-  const path = view.missing[0]?.path ?? (view.phase === "publish" || view.phase === "measure" ? "publishers" : "agents");
-  if (view.phase === "create" && path === "recipes") return { label: "Open recipes", href: path };
-  return { label: SET_UP_LABELS[view.phase], href: path };
-}
+/** Nobody performs the operation: no Agent or integration is there to do it. */
+const nobodyPerforms = (view: LoopPhaseView, id: string) => (operationOf(view, id)?.performers.length ?? 0) === 0;
 
 const since = (label: string, at: number | undefined, otherwise: string) => (at === undefined ? otherwise : `${label} ${relativeTime(at)}.`);
 
-/** The phase's own action and line once it is set up. */
-function inUse(view: LoopPhaseView, readings: Readings, running: boolean): Omit<CardView, "presentation"> {
+type PhaseRules = {
+  /** No operation of the phase is configured yet: nobody performs it. A partly configured phase is in use. */
+  notSetUp: (view: LoopPhaseView, readings: Readings) => boolean;
+  /** The set-up action's label. */
+  setUp: string;
+  /** The phase's own line and action once it is set up. */
+  inUse: (view: LoopPhaseView, readings: Readings, running: boolean) => Omit<CardView, "presentation">;
+};
+
+const stateOf = (view: LoopPhaseView) => {
   const waiting = view.waiting.find((item) => item.path) ?? view.waiting[0];
-  const state = (fallback: string) => waiting?.message ?? view.missing[0]?.message ?? fallback;
-  const job = jobOf(view);
-  const progress = { label: "View progress", href: "jobs" };
-  switch (view.phase) {
-    case "discover": {
+  return (fallback: string) => waiting?.message ?? view.missing[0]?.message ?? fallback;
+};
+const progress = { label: "View progress", href: "jobs" };
+
+const PHASE_RULES: Record<LoopPhase, PhaseRules> = {
+  discover: {
+    // Sources can still be added by hand without any Source collection Job.
+    notSetUp: (view, readings) => jobOf(view) === undefined && readings.sources === 0 && !readings.canBringSources,
+    setUp: "Explore agents",
+    inUse: (view, readings, running) => {
       const line = readings.sources === 0 ? "No Source yet." : `${readings.sources} ${readings.sources === 1 ? "Source" : "Sources"}.`;
-      return { line: running ? `${job?.name ?? "Source collection"} is running.` : state(line), action: { label: readings.sources === 0 ? "Add source" : "View sources", href: "sources" } };
-    }
-    case "plan": {
-      if (running) return { line: `${job!.name} is running.`, action: progress };
+      return {
+        line: running ? `${jobOf(view)?.name ?? "Source collection"} is running.` : stateOf(view)(line),
+        action: { label: readings.sources === 0 ? "Add source" : "View sources", href: "sources" },
+      };
+    },
+  },
+  plan: {
+    notSetUp: (view) => jobOf(view) === undefined,
+    setUp: "Set up content planning",
+    inUse: (view, readings, running) => {
+      const job = jobOf(view)!;
+      const state = stateOf(view);
+      if (running) return { line: `${job.name} is running.`, action: progress };
       if (readings.plan?.status === "draft") return { line: state("A Content Plan is waiting for your approval."), action: { label: "Review plan", href: "content-plans" } };
       if (readings.plan?.status === "approved") {
         return {
@@ -95,55 +98,91 @@ function inUse(view: LoopPhaseView, readings: Readings, running: boolean): Omit<
           secondary: { label: "Editorial Calendar", href: "editorial-calendar" },
         };
       }
-      return { line: state("No plan for the coming period."), action: { label: "Build plan", runJobId: job!.job.id } };
-    }
-    case "create": {
+      return { line: state("No plan for the coming period."), action: { label: "Build plan", runJobId: job.job.id } };
+    },
+  },
+  create: {
+    notSetUp: (view) => nobodyPerforms(view, "creative-missions"),
+    setUp: "Explore agents",
+    inUse: (view, _readings, running) => {
+      const waiting = view.waiting.find((item) => item.path);
       if (waiting?.path) return { line: waiting.message, action: { label: "Review content", href: waiting.path } };
       if (running) return { line: "Missions are in production.", action: { label: "View missions", href: "missions" } };
+      const noRecipe = view.missing.find((item) => item.path === "recipes");
+      if (noRecipe) return { line: noRecipe.message, action: { label: "Open recipes", href: "recipes" } };
       const lastAt = operationOf(view, "creative-missions")?.lastAt;
       return lastAt === undefined
-        ? { line: "No Mission yet.", action: { label: "Create mission", href: "missions?create=1" } }
+        ? { line: view.missing[0]?.message ?? "No Mission yet.", action: { label: "Create mission", href: "missions?create=1" } }
         : { line: since("Last Mission activity", lastAt, ""), action: { label: "View missions", href: "missions" } };
-    }
-    case "publish": {
+    },
+  },
+  publish: {
+    notSetUp: (view) => nobodyPerforms(view, "publishing"),
+    setUp: "Connect publisher",
+    inUse: (view, _readings, running) => {
       const publishing = operationOf(view, "publishing");
       const line = publishing?.nextAt !== undefined
         ? `Next publication ${new Date(publishing.nextAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
         : since("Last published", publishing?.lastAt, "Nothing published yet.");
-      return { line: running ? "Publishing now." : state(line), action: { label: "View publications", href: "analytics" } };
-    }
-    case "measure":
-      return { line: state(since("Last reading", operationOf(view, "performance-readings")?.lastAt, "No reading yet.")), action: { label: "View performance", href: "analytics" } };
-    case "learn": {
-      if (running) return { line: `${job!.name} is running.`, action: progress };
+      return { line: running ? "Publishing now." : stateOf(view)(line), action: { label: "View publications", href: "analytics" } };
+    },
+  },
+  measure: {
+    notSetUp: (view) => nobodyPerforms(view, "performance-readings"),
+    setUp: "Connect analytics",
+    inUse: (view) => ({
+      line: stateOf(view)(since("Last reading", operationOf(view, "performance-readings")?.lastAt, "No reading yet.")),
+      action: { label: "View performance", href: "analytics" },
+    }),
+  },
+  learn: {
+    notSetUp: (view) => jobOf(view) === undefined,
+    setUp: "Set up strategic review",
+    inUse: (view, readings, running) => {
+      const job = jobOf(view)!;
+      const state = stateOf(view);
+      if (running) return { line: `${job.name} is running.`, action: progress };
       if (readings.review) return { line: state(since("Last Strategic Review", readings.review.reviewedAt, "")), action: { label: "View strategic memory", href: "memory" } };
-      return { line: state("No Strategic Review yet."), action: { label: "Run strategic review", runJobId: job!.job.id } };
-    }
-  }
+      return { line: state("No Strategic Review yet."), action: { label: "Run strategic review", runJobId: job.job.id } };
+    },
+  },
+};
+
+function setUpAction(view: LoopPhaseView): Action {
+  const path = view.missing[0]?.path ?? (view.phase === "publish" || view.phase === "measure" ? "publishers" : "agents");
+  if (view.phase === "create" && path === "recipes") return { label: "Open recipes", href: path };
+  return { label: PHASE_RULES[view.phase].setUp, href: path };
 }
 
 function cardOf(view: LoopPhaseView, readings: Readings): CardView {
+  const rules = PHASE_RULES[view.phase];
   const blocker: LoopItem | undefined = view.blockers[0];
   if (blocker) {
     const more = view.blockers.length > 1 ? ` (and ${view.blockers.length - 1} more)` : "";
-    const fallback = inUse(view, readings, false).action;
+    const fallback = rules.inUse(view, readings, false).action;
     return { presentation: "blocked", line: `${blocker.message}${more}`, action: blocker.path ? { label: fixLabelOf(blocker.path), href: blocker.path } : fallback };
   }
-  if (notSetUp(view)) return { presentation: "not_set_up", line: view.missing[0]?.message ?? "Not set up yet.", action: setUpAction(view) };
+  if (rules.notSetUp(view, readings)) return { presentation: "not_set_up", line: view.missing[0]?.message ?? "Not set up yet.", action: setUpAction(view) };
   const running = view.activity === "running";
-  return { presentation: running ? "running" : "configured", ...inUse(view, readings, running) };
+  return { presentation: running ? "running" : "configured", ...rules.inUse(view, readings, running) };
 }
 
-const ACTION_CLASS = "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
+/** Why Run Now cannot start the action's Job right now, as the Jobs page says; null when it can. */
+function refusalOf(view: LoopPhaseView, action: Action): string | null {
+  if (!("runJobId" in action)) return null;
+  const job = view.operations.find((operation) => operation.job?.id === action.runJobId)?.job;
+  return job ? runNowRefusal(job) : null;
+}
 
-function PhaseCard({ view, readings, projectPath }: { view: LoopPhaseView; readings: Readings; projectPath: string }) {
+function PhaseCard({ view, readings, projectId }: { view: LoopPhaseView; readings: Readings; projectId: string }) {
   const runNow = useMutation(api.jobs.runNow);
   const [starting, setStarting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const look = LOOP_PHASE_LOOK[view.phase];
   const Icon = look.icon;
   const { presentation, line, action, secondary } = cardOf(view, readings);
-  const href = (path: string) => `${projectPath}/${path}`;
+  const refusal = refusalOf(view, action);
+  const href = (path: string) => projectPagePath(projectId, path);
 
   async function start(jobId: string) {
     setError(null);
@@ -183,26 +222,30 @@ function PhaseCard({ view, readings, projectPath }: { view: LoopPhaseView; readi
         </p>
         <div className="mt-auto flex flex-wrap items-center gap-3">
           {"runJobId" in action ? (
-            <button
+            <Button
               type="button"
+              variant="accent"
+              size="sm"
               data-slot="loop-phase-action"
-              disabled={starting}
+              disabled={refusal !== null}
+              loading={starting}
+              title={refusal ?? undefined}
               onClick={() => void start(action.runJobId)}
-              className={cn(ACTION_CLASS, look.action)}
             >
               {action.label}
-            </button>
+            </Button>
           ) : (
-            <Link data-slot="loop-phase-action" href={href(action.href)} className={cn(ACTION_CLASS, look.action)}>
+            <Link data-slot="loop-phase-action" href={href(action.href)} className={buttonVariants({ variant: "accent", size: "sm" })}>
               {action.label}
             </Link>
           )}
           {secondary ? (
-            <Link href={href(secondary.href)} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+            <Link href={href(secondary.href)} className={buttonVariants({ variant: "link", size: "sm", className: "px-0" })}>
               {secondary.label}
-              <ArrowRight aria-hidden="true" className="size-4" />
+              <ArrowRight aria-hidden="true" />
             </Link>
           ) : null}
+          {refusal ? <span className="text-sm text-muted-foreground">{refusal}</span> : null}
         </div>
         {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       </Card>
@@ -215,15 +258,15 @@ export function ProjectLoopCards({ projectId }: { projectId: string }) {
   const loop = useQuery(api.loop_phases.get, { instanceId: projectId }) as { phases: LoopPhaseView[] } | null | undefined;
   const outcomes = useQuery(api.loop_outcomes.get, { instanceId: projectId }) as Pick<LoopOutcomes, "plan" | "learn"> | null | undefined;
   const sources = useQuery(api.sources.counts, { instanceId: projectId });
-  if (!loop || !outcomes || !sources) return null;
+  const platforms = useQuery(api.source_platforms.forInstance, { instanceId: projectId });
+  if (!loop || !outcomes || !sources || !platforms) return null;
 
-  const readings: Readings = { sources: sources.total, plan: outcomes.plan.period, review: outcomes.learn };
-  const projectPath = `/projects/${encodeURIComponent(projectId)}`;
+  const readings: Readings = { sources: sources.total, canBringSources: platforms.length > 0, plan: outcomes.plan.period, review: outcomes.learn };
   return (
     <section aria-label="Marketing Loop" data-slot="loop-phases">
       <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3">
         {loop.phases.map((view) => (
-          <PhaseCard key={view.phase} view={view} readings={readings} projectPath={projectPath} />
+          <PhaseCard key={view.phase} view={view} readings={readings} projectId={projectId} />
         ))}
       </ul>
     </section>

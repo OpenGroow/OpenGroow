@@ -1,10 +1,10 @@
-import { ArrowLeft, ArrowRight, Fingerprint } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { CSSProperties } from "react";
 import { LOOP_PHASES, LOOP_PHASE_LABELS, type LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { LOOP_PHASE_LOOK } from "@/components/opengroow/loop-phase-presentation";
+import { BRAND_CORE_ICON, LOOP_PHASE_LOOK } from "@/components/opengroow/loop-phase-presentation";
 import { cn } from "@/lib/utils";
 import { LOOP_PHASE_CONTENT } from "./loop-phase-content";
 import { LoopPhaseWorkflow } from "./loop-phase-workflow";
@@ -59,7 +59,7 @@ function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: Loo
     <nav aria-label="Marketing Loop phases" className="relative grid grid-cols-3 gap-2 md:mx-auto md:block md:aspect-square md:w-full md:max-w-md">
       <LoopArrows />
       <div className="absolute top-1/2 left-1/2 hidden size-[28%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1 rounded-full bg-card text-center ring-1 ring-border md:flex">
-        <Fingerprint aria-hidden="true" className="size-6 text-primary" />
+        <BRAND_CORE_ICON aria-hidden="true" className="size-6 text-primary" />
         <span className="text-sm font-semibold text-foreground">Brand Core</span>
       </div>
       {LOOP_PHASES.map((id, index) => {
@@ -159,7 +159,7 @@ export function LoopScreen({ phase, onSelect, onBack, onFinish, onSkip, busy }: 
           Back
         </Button>
         <Button variant="ghost" size="lg" type="button" className="ml-auto" onClick={onSkip} disabled={busy}>
-          Skip
+          Skip introduction
         </Button>
         {next ? (
           <Button size="lg" type="button" onClick={() => onSelect(next)}>

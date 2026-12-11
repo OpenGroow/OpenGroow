@@ -1,15 +1,12 @@
 import { v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
+import { requireIdentity } from "./instance_ownership.js";
 
 // The onboarding's outcome per user identity (PRD onboarding-and-marketing-loop §4, issue #404).
 
 const onboardingOutcome = v.union(v.literal("completed"), v.literal("skipped"));
 
-async function callerId(ctx: QueryCtx): Promise<string> {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Authentication required");
-  return identity.tokenIdentifier;
-}
+const callerId = async (ctx: QueryCtx): Promise<string> => (await requireIdentity(ctx)).tokenIdentifier;
 
 async function preferencesOf(ctx: QueryCtx, userId: string) {
   return await ctx.db
