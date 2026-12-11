@@ -10,6 +10,7 @@ import { projectTimezoneOf } from "./project_timezone.js";
 import { countByContentType } from "./content_plan_counts.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
+import { staleReasonOf } from "./strategic_cycle_records.js";
 
 // Dashboard reads of Content Plans (ADR-086, issue #179): the current draft with its Planned Contents, then the
 // history. Owner-scoped and read-only; the mutations of review (edit, approve, reject) are added next to these.
@@ -144,8 +145,11 @@ export const current = query({
     // A removed proposal is kept (shown struck) but counts toward nothing.
     const live = rows.filter((row) => row.status !== "rejected");
     const byContentType = countByContentType(live);
+    const cycle = await ctx.db.get(draft.strategicCycleId);
     return {
       ...(await planView(ctx, draft)),
+      // Why the draft cannot be approved until it is regenerated (issue #418), or null.
+      stale: cycle ? await staleReasonOf(ctx, cycle) : null,
       contents,
       quantities: [...byContentType].map(([contentType, count]) => ({ contentType, count })),
       distribution: { explore: live.filter((row) => row.intent === "explore").length, exploit: live.filter((row) => row.intent === "exploit").length },

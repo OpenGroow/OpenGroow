@@ -7,7 +7,8 @@ import { hasRunInFlight, planningOptionsOf } from "./content_planning_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { ownerIdFor, ownerIdsFor } from "./instance_ownership.js";
 import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, reviewBlock, type StrategicCycle } from "./strategic_cycle_records.js";
+import { contentsOf } from "./content_plan_review.js";
+import { activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
 import { activeReviewJobOf, queuePlanning, queueReview, startPreparation } from "./strategic_cycle_preparation.js";
 
@@ -40,6 +41,8 @@ export const prepare = mutation({
       const block = reviewBlock(next);
       if (block) throw new ConvexError(block);
       await assertNewRunAllowed(ctx, instanceId, job.templateId);
+      // A preparation planned again (after a Reject) plans with the configuration as it is now (issue #418).
+      await refreshSnapshot(ctx, next);
       await queuePlanning(ctx, instanceId, now);
       return { cycleId: next._id, number: next.number };
     }
@@ -66,6 +69,36 @@ async function failedPreparation(ctx: MutationCtx, cycleId: Id<"strategicCycles"
   }
   return cycle;
 }
+
+/**
+ * Regenerate draft (replacing Content Planning's Run Now, issue #418): the draft is superseded, with an optional User
+ * note for the next planning, the cycle's Configuration snapshot is taken again, and Content Planning plans the cycle.
+ * A superseded draft never starts production.
+ */
+export const regenerate = mutation({
+  args: { planId: v.id("contentPlans"), note: v.optional(v.string()) },
+  handler: async (ctx, { planId, note }): Promise<{ cycleId: Id<"strategicCycles">; number: number }> => {
+    const userNote = userNoteOf(note);
+    const plan = await ctx.db.get(planId);
+    if (!plan) throw new ConvexError("Content Plan not found.");
+    await ownerIdFor(ctx, plan.instanceId);
+    if (plan.status !== "draft") throw new ConvexError(`This Content Plan is already ${plan.status}; only a draft can be regenerated.`);
+    const cycle = await ctx.db.get(plan.strategicCycleId);
+    if (cycle?.status !== "preparing") throw new ConvexError(`Cycle #${cycle?.number ?? "?"} is no longer being prepared: this draft cannot be regenerated.`);
+    const job = await chosenJobOf(ctx, plan.instanceId, CONTENT_PLANNING_JOB_TYPE);
+    if (!job) throw new ConvexError("No Content Planning Job: activate an Agent that plans content (the Strategy Agent) first.");
+    await assertNewRunAllowed(ctx, plan.instanceId, job.templateId);
+
+    const now = Date.now();
+    for (const content of await contentsOf(ctx, plan._id)) {
+      if (content.status === "proposed") await ctx.db.patch(content._id, { status: "rejected" });
+    }
+    await ctx.db.patch(plan._id, { status: "superseded", supersededAt: now, ...(userNote ? { userNote } : {}) });
+    await refreshSnapshot(ctx, cycle);
+    await queuePlanning(ctx, plan.instanceId, now);
+    return { cycleId: cycle._id, number: cycle.number };
+  },
+});
 
 /** Retry review: runs the preparation's Strategic Review again; Content Planning follows its success. Recorded on the cycle. */
 export const retryReview = mutation({
