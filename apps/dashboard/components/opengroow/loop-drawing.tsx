@@ -81,10 +81,11 @@ export function loopDrawing({ node, discover }: { node: number; discover: { widt
 /** Where a node sits, as the CSS variables its `md:` placement reads. */
 export const placeAt = ({ x, y }: Point) => ({ "--x": `${x}%`, "--y": `${y}%` }) as React.CSSProperties;
 
+/** Arrows stay quieter than the nodes and the labels they lead to. */
 const ARROW_TONE: Record<ArrowKind, string> = {
-  cycle: "text-muted-foreground",
-  memory: "text-muted-foreground",
-  sources: LOOP_PHASE_LOOK.discover.text,
+  cycle: "text-muted-foreground/50",
+  memory: "text-muted-foreground/50",
+  sources: "text-tone-orange/60",
 };
 
 /**
