@@ -46,14 +46,14 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
     ...phaseIssues(view, overview.planningStopped).filter((item) => item.message !== NO_PRODUCTION_TARGET),
     ...waiting.map((item) => ({ ...item, tone: "info" as const })),
   ]);
-  const produce = phase === "produce";
+  const create = phase === "create";
   const discovered = metrics.find((metric) => metric.short === "new");
   // What waits for the user's approval is counted once, on the action that leads to it.
-  const reviewed = phase === "produce" ? "to validate" : phase === "plan" ? "to approve" : null;
+  const reviewed = create ? "to validate" : phase === "plan" ? "to approve" : null;
   const waitingReview = metrics.find((metric) => metric.short === reviewed && metric.value > 0);
-  const actionLabel = waitingReview ? `${phase === "produce" ? "Review Missions" : "Review Content Plans"} (${metricValue(waitingReview)})` : explore;
+  const actionLabel = waitingReview ? `${create ? "Review Missions" : "Review Content Plans"} (${metricValue(waitingReview)})` : explore;
   const lines = waitingReview ? items.filter((item) => item.tone !== "info") : items;
-  const missed = phase === "produce" ? outcomes.produce.missed : 0;
+  const missed = create ? outcomes.create.missed : 0;
   const attention = [
     ...lines.slice(0, SHOWN),
     ...(missed > 0 ? [{ message: `${missed} missed production start${missed === 1 ? "" : "s"}`, path: "content-plans", tone: "warning" as const }] : []),
@@ -81,16 +81,17 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
           ) : null}
         </div>
 
-        {phase === "distribute" ? (
+        {phase === "publish" ? (
           <PublishingRing metrics={metrics} />
-        ) : produce || phase === "measure" ? (
-          <HeadlineBlock metric={metrics.find((metric) => metric.short === (produce ? "approved" : "measured"))} color={text} />
+        ) : create || phase === "measure" ? (
+          <HeadlineBlock metric={metrics.find((metric) => metric.short === (create ? "approved" : "measured"))} color={text} />
         ) : phase === "plan" ? (
           <PlanRing metrics={metrics} period={outcomes.plan.period} />
         ) : phase === "discover" ? (
-          <HeadlineBlock metric={discovered && { ...discovered, label: "New sources discovered" }} color={text} />
-        ) : phase === "understand" ? (
-          <AnalysisFigures metrics={metrics} color={text} />
+          <>
+            <HeadlineBlock metric={discovered && { ...discovered, label: "New sources discovered" }} color={text} />
+            <AnalysisFigures metrics={metrics} color={text} />
+          </>
         ) : null}
 
         <PhaseResults instanceId={instanceId} phase={phase} overview={overview} outcomes={outcomes} />
@@ -117,7 +118,7 @@ function PublishingRing({ metrics }: { metrics: LoopMetric[] }) {
 }
 
 /**
- * The one figure of Discover, Produce and Measure, on one line. What is in production is not counted: the phase pulses
+ * The one figure of Discover, Create and Measure, on one line. What is in production is not counted: the phase pulses
  * while it is.
  */
 function HeadlineBlock({ metric, color }: { metric: LoopMetric | undefined; color: string }) {

@@ -9,7 +9,7 @@ import { channelOf, type ProjectPublisher } from "./project_publishers.js";
 import { notConfiguredTargets } from "./publication_targets.js";
 import { publisherMetaOf } from "./publisher_packages.js";
 
-// The Distribute and Measure phases (ADR-097): publishing is observed, never triggered, and measured by the
+// The Publish and Measure phases (ADR-097, ADR-106): publishing is observed, never triggered, and measured by the
 // Analytics Adapters of the channels.
 
 const PAGE = 50;
@@ -51,7 +51,7 @@ async function missingChannels(ctx: QueryCtx, publishers: readonly ProjectPublis
 export const publicationsIn = (ctx: QueryCtx, instanceId: string, status: Doc<"publications">["status"], limit = PAGE) =>
   ctx.db.query("publications").withIndex("by_instance_and_status", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").take(limit);
 
-export async function distributePhase(
+export async function publishPhase(
   ctx: QueryCtx,
   instanceId: string,
   publishers: readonly ProjectPublisher[],
@@ -88,7 +88,7 @@ export async function distributePhase(
     path: "publishers",
   };
   return phaseView({
-    phase: "distribute",
+    phase: "publish",
     operations: [operation],
     missing: await missingChannels(ctx, publishers, targets),
     blockers,

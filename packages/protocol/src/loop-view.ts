@@ -1,4 +1,4 @@
-// What the Marketing Loop page shows of each Loop phase (ADR-097, PRD marketing-loop-v1 §7 and §8). Derived on read
+// What the Marketing Loop page shows of each Loop phase (ADR-097, ADR-106, PRD marketing-loop-v1 §7 and §8). Derived on read
 // by Convex and never stored.
 
 import type { LoopPhase } from "./marketing-loop.js";
@@ -108,13 +108,12 @@ export type LoopOutcomes = {
    */
   window: { from: number; days?: number };
   metrics: Record<LoopPhase, LoopMetric[]>;
-  discover: { byKind: LoopBreakdown };
-  /** The content patterns several analysed Sources share. */
-  understand: { patterns: LoopBreakdown };
+  /** What was collected, by kind, and the content patterns several analysed Sources share. */
+  discover: { byKind: LoopBreakdown; patterns: LoopBreakdown };
+  plan: { period?: { start: string; end: string; status: "draft" | "approved" }; targets: Array<{ format: string; quantity: number }> };
+  create: { byFormat: LoopBreakdown; missed: number };
+  publish: { byChannel: LoopBreakdown; nextAt?: number };
+  measure: { providers: LoopProvider[] };
   /** The Review that opened the cycle, else the latest one; null before the first Review. */
   learn: { reviewedAt: number; learnings: string[] } | null;
-  plan: { period?: { start: string; end: string; status: "draft" | "approved" }; targets: Array<{ format: string; quantity: number }> };
-  produce: { byFormat: LoopBreakdown; missed: number };
-  distribute: { byChannel: LoopBreakdown; nextAt?: number };
-  measure: { providers: LoopProvider[] };
 };

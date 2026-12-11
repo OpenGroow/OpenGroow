@@ -157,18 +157,29 @@ describe("changing the chosen Job", () => {
 
 });
 
-describe("Understand", () => {
-  it("lists Source Enrichment alone, and nothing about scoring, even with a scoring Job left from before ADR-101", async () => {
+describe("Discover", () => {
+  it("gathers Source collection and Source Enrichment, and nothing about scoring, even with a scoring Job left from before ADR-101", async () => {
     const t = await setup();
     await activate(t, "job-capable");
     const { _id, _creationTime, ...enrichment } = await jobOf(t, "job-capable", "source_enrichment");
     await t.run((ctx) => ctx.db.insert("jobs", { ...enrichment, type: "source_scoring", lastOutcome: "failed", lastError: "scoring failed" }));
 
-    const understand = (await asOwner(t).query(api.loop_phases.get, { instanceId: INSTANCE }))!.phases.find((entry) => entry.phase === "understand")!;
+    const discover = (await asOwner(t).query(api.loop_phases.get, { instanceId: INSTANCE }))!.phases.find((entry) => entry.phase === "discover")!;
 
-    expect(understand.operations.map((operation) => operation.name)).toEqual(["Source enrichment"]);
-    expect(JSON.stringify([understand.missing, understand.blockers, understand.waiting])).not.toMatch(/scor/i);
+    expect(discover.operations.map((operation) => operation.name)).toEqual(["Source collection", "Source enrichment", "Manual Source submission"]);
+    expect(JSON.stringify([discover.missing, discover.blockers, discover.waiting])).not.toMatch(/scor/i);
     expect((await loop(t)).singleTypes.map((entry) => entry.type)).not.toContain("source_scoring");
+  });
+
+  it("is blocked by a failed Source enrichment", async () => {
+    const t = await setup();
+    await activate(t, "job-capable");
+    const enrichment = await jobOf(t, "job-capable", "source_enrichment");
+    await t.run((ctx) => ctx.db.patch(enrichment._id, { lastOutcome: "failed", lastError: "The Agent did not answer." }));
+
+    const discover = (await asOwner(t).query(api.loop_phases.get, { instanceId: INSTANCE }))!.phases.find((entry) => entry.phase === "discover")!;
+
+    expect(discover).toMatchObject({ activity: "blocked", blockers: [{ message: "Source enrichment failed.", path: "jobs" }] });
   });
 });
 
@@ -201,6 +212,6 @@ describe("the Marketing Loop page", () => {
         { templateId: SECOND, agentName: "Second strategy fixture", state: "paused" },
       ],
     });
-    expect((await singleType(t, "source_enrichment"))).toMatchObject({ phase: "understand", chosenJobId: null, jobs: [] });
+    expect((await singleType(t, "source_enrichment"))).toMatchObject({ phase: "discover", chosenJobId: null, jobs: [] });
   });
 });
