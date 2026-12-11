@@ -73,9 +73,9 @@ describe("installing a third-party Strategy Agent", () => {
   });
 
   it("refuses it, naming what is missing, and stores nothing", async () => {
-    const files = strategyWith((text) => text.replace("        - list_sources\n", "").replace("  - content-planning-targets\n", ""));
+    const files = strategyWith((text) => text.replace("        - list_sources\n", "").replace("  - strategic-cycle-plan\n", ""));
     await expect(install(files)).rejects.toThrow(
-      /"content_planning" needs the Internal MCP tool list_sources and the context provider "content-planning-targets"/,
+      /"content_planning" needs the Internal MCP tool list_sources and the context provider "strategic-cycle-plan"/,
     );
     expect(await installed()).toEqual([]);
   });
@@ -158,11 +158,10 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
     await owner().mutation(api.jobs.runNow, { jobId: jobs.planning._id });
     await t.mutation(internal.content_planning_jobs.tick, {});
     const runId = await runningRunOf(jobs.planning._id);
-    const plannedAt = (await t.run((ctx) => ctx.db.get(runId)))!.contentPlanning!.periodStart;
     const recipeId = (await t.run((ctx) => ctx.db.query("productionRecipes").collect()))[0]!._id;
     await t.mutation(internal.runs.markCompleted, {
       runId, result: SUCCESS,
-      contentPlanEnvelope: { rationale: "The plan", items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", plannedAt, plannedTime: "09:00", intent: "explore", rationale: "Why" }] },
+      contentPlanEnvelope: { rationale: "The plan", items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", cycleDay: 1, plannedTime: "09:00", intent: "explore", rationale: "Why" }] },
     });
     expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([expect.objectContaining({ runId, status: "draft" })]);
     expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toEqual([

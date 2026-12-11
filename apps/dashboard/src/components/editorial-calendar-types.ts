@@ -13,7 +13,8 @@ export type CalendarItem = {
   rationale: string;
   publishTargets: string[];
   targets?: CalendarTarget[];
-  plan: { periodStart: string; periodEnd: string } | null;
+  /** The plan's Strategic Cycle and its dates (ADR-108). */
+  plan: { cycleNumber: number | null; periodStart: string | null; periodEnd: string | null } | null;
   templateId?: string;
 };
 

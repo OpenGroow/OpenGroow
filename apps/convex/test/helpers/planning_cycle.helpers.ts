@@ -22,6 +22,8 @@ const modules = {
   "../runs.ts": () => import("../../runs.js"),
   "../source_jobs.ts": () => import("../../source_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../../strategic_review_jobs.js"),
+  "../strategic_cycles.ts": () => import("../../strategic_cycles.js"),
+  "../project_timezone.ts": () => import("../../project_timezone.js"),
 };
 
 export const INSTANCE = "instance-planning-cycle";
@@ -117,15 +119,28 @@ export async function startPlanning(): Promise<void> {
 }
 
 /** The running planning Run returns one video; returns the draft Content Plan. */
-export async function draftPlan() {
+export async function draftPlan(items: Array<{ cycleDay: unknown; plannedTime?: string }> = [{ cycleDay: 7 }]) {
   const runId = await runningRun("content_planning");
   const recipeId = await t.run((ctx) =>
     ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType: "make_video", name: "R", description: "d" } as never),
   );
-  const plannedAt = (await t.run((ctx) => ctx.db.get(runId)))!.contentPlanning!.periodEnd;
-  const item = { missionType: "make_video", recipeId, title: "T", brief: "b", plannedAt, plannedTime: "09:00", intent: "exploit", rationale: "w" };
-  await t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, contentPlanEnvelope: { rationale: "plan", items: [item] } });
+  const envelope = {
+    rationale: "plan",
+    items: items.map(({ cycleDay, plannedTime = "09:00" }) => ({ missionType: "make_video", recipeId, title: "T", brief: "b", cycleDay, plannedTime, intent: "exploit", rationale: "w" })),
+  };
+  await t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, contentPlanEnvelope: envelope });
   return (await t.run((ctx) => ctx.db.query("contentPlans").collect())).find((plan) => plan.runId === runId)!;
 }
+
+/** "Prepare next cycle" from The Engine, then the planning tick it schedules. */
+export async function prepareCycle() {
+  const prepared = await owner().mutation(api.strategic_cycles.prepare, { instanceId: INSTANCE });
+  await t.mutation(internal.content_planning_jobs.tick, {});
+  return prepared;
+}
+
+export const approve = (planId: Id<"contentPlans">) => owner().mutation(api.content_plan_decision.approve, { planId });
+
+export const cycles = () => t.run(async (ctx) => (await ctx.db.query("strategicCycles").collect()).sort((a, b) => a.number - b.number));
 
 export const reject = (planId: Id<"contentPlans">) => owner().mutation(api.content_plan_decision.reject, { planId });

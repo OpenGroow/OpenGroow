@@ -18,7 +18,7 @@ const STRATEGY_JOB_CONTRACTS: Record<string, { tools: readonly InternalMcpToolNa
   // The memory it plans from, the Recipe and Mission type of each item, and the Source some types require (ADR-086).
   content_planning: {
     tools: ["get_strategic_memory", "list_production_recipes", "list_sources"],
-    contextProvider: "content-planning-targets",
+    contextProvider: "strategic-cycle-plan",
   },
 };
 

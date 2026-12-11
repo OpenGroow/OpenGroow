@@ -1,13 +1,10 @@
 import type { PlanningOptions, ProductionTarget } from "@opengroow/protocol/strategic-configuration";
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { START_FIXES } from "@opengroow/protocol/marketing-loop";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import type { publishingMissionTypesOf } from "./content_planning_jobs.js";
 import { creativeMissionReader, CURRENT_MS, phaseView } from "./loop_phase_facts.js";
-import { publicationAtOf } from "./marketing_loop_jobs.js";
-import { projectTimezoneOf } from "./project_timezone.js";
 
 // The Create phase (ADR-100, ADR-106): Production Start, the creative Missions and the approval of their deliverables.
 // It ends on the Approved output, where Publish starts.
@@ -53,13 +50,13 @@ async function currentMissions(ctx: QueryCtx, instanceId: string, now: number) {
 }
 
 /** Whether a content not produced yet is past its publication date. */
-export const missedBy = (timezone: string, now: number) => (content: Doc<"plannedContents">) => publicationAtOf(content, timezone) <= now;
+export const missedBy = (now: number) => (content: Doc<"plannedContents">) => content.publishAt !== undefined && content.publishAt <= now;
 
 /** The approved contents of the last 30 days and to come that are not created yet: refused, missed, then upcoming. */
 export async function contentsToCreate(ctx: QueryCtx, instanceId: string, now: number) {
   const rows = await ctx.db
     .query("plannedContents")
-    .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("plannedAt", utcDateOf(now - CURRENT_MS)))
+    .withIndex("by_instance_status_publishAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("publishAt", now - CURRENT_MS))
     .take(500);
   return { waiting: rows.filter((content) => !content.production), produced: rows.filter((content) => content.production) };
 }
@@ -74,13 +71,12 @@ export async function createPhase(
     now: number;
   },
 ): Promise<{ view: LoopPhaseView; contents: Doc<"plannedContents">[]; approvedMissions: Doc<"missions">[] }> {
-  const [missing, missions, { waiting: toCreate, produced }, timezone] = await Promise.all([
+  const [missing, missions, { waiting: toCreate, produced }] = await Promise.all([
     missingToCreate(ctx, instanceId, targets, options, types),
     currentMissions(ctx, instanceId, now),
     contentsToCreate(ctx, instanceId, now),
-    projectTimezoneOf(ctx, instanceId),
   ]);
-  const missed = missedBy(timezone, now);
+  const missed = missedBy(now);
   // Nothing retries a Missed content (ADR-100): its refused start is no longer an error to act on.
   const refused = toCreate.filter((content) => content.startError && !missed(content));
   const blockers: LoopItem[] = [
@@ -115,7 +111,7 @@ export async function createPhase(
   ];
 
   const rank = (content: Doc<"plannedContents">) => (missed(content) ? 1 : content.startError ? 0 : 2);
-  const contents = [...toCreate].sort((a, b) => rank(a) - rank(b) || a.plannedAt.localeCompare(b.plannedAt)).slice(0, SHOWN_CONTENTS);
+  const contents = [...toCreate].sort((a, b) => rank(a) - rank(b) || (a.publishAt ?? 0) - (b.publishAt ?? 0)).slice(0, SHOWN_CONTENTS);
   return {
     view: phaseView({ phase: "create", operations, missing, blockers, waiting, running: missions.running.length > 0 }),
     contents,

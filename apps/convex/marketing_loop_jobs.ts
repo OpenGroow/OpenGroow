@@ -1,8 +1,6 @@
 import {
-  DEFAULT_PUBLICATION_TIME,
   isSingleJobType,
   publicationClock,
-  publicationInstant,
   SINGLE_JOB_TYPE_LABELS,
   type SingleJobType,
 } from "@opengroow/protocol/marketing-loop";
@@ -22,20 +20,15 @@ export async function strategicConfigurationFor(ctx: QueryCtx, instanceId: strin
   return strategicConfigurationOf((await loopRecordOf(ctx, instanceId))?.strategicConfiguration);
 }
 
-/** When a content is published: as fixed at approval, else its day and time in the Project's timezone (ADR-100). */
-export function publicationAtOf(
-  { plannedAt, plannedTime, publishAt }: Pick<Doc<"plannedContents">, "plannedAt" | "plannedTime" | "publishAt">,
-  timezone: string,
-): number {
-  return publishAt ?? publicationInstant(plannedAt, plannedTime ?? DEFAULT_PUBLICATION_TIME, timezone);
-}
-
-/** The day and time a content is shown at: once approved, its instant read in the Project's current timezone. */
+/**
+ * The day and time a content is shown at: once approved, its planned publication time read in the Project's current
+ * timezone; before, its cycle day and local time only (ADR-108: the cycle's dates are fixed at approval).
+ */
 export function plannedClockOf(
-  { plannedAt, plannedTime = DEFAULT_PUBLICATION_TIME, publishAt }: Pick<Doc<"plannedContents">, "plannedAt" | "plannedTime" | "publishAt">,
+  { plannedTime, publishAt }: Pick<Doc<"plannedContents">, "plannedTime" | "publishAt">,
   timezone: string,
-): { plannedAt: string; plannedTime: string } {
-  if (publishAt === undefined) return { plannedAt, plannedTime };
+): { plannedAt?: string; plannedTime: string } {
+  if (publishAt === undefined) return { plannedTime };
   const { day, time } = publicationClock(publishAt, timezone);
   return { plannedAt: day, plannedTime: time };
 }

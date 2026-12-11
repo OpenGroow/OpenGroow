@@ -12,7 +12,7 @@ mcpServers:
         - list_sources
 contextProviders:
   - strategic-review-period
-  - content-planning-targets
+  - strategic-cycle-plan
 jobTypes:
   - type: strategic_review
     agentsMd: jobs/strategic-review.md

@@ -1,24 +1,25 @@
 import { v } from "convex/values";
-import { remainingOf, utcDateOf } from "@opengroow/protocol/content-planning-pins";
+import { cycleDayInstant } from "@opengroow/protocol/strategic-cycle";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internal } from "./_generated/api.js";
 import { mutation, type MutationCtx } from "./_generated/server.js";
-import { approvedCountsByContentType, countByContentType } from "./content_plan_counts.js";
+import { countByContentType } from "./content_plan_counts.js";
 import { contentsOf } from "./content_plan_review.js";
 import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
 import { ownerIdFor } from "./instance_ownership.js";
-import { ensureLoopRecord, publicationAtOf } from "./marketing_loop_jobs.js";
-import { projectTimezoneOf } from "./project_timezone.js";
+import { ensureLoopRecord } from "./marketing_loop_jobs.js";
+import { approvalBoundaries } from "./strategic_cycle_records.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 
 // Decision on a whole Content Plan (ADR-086, issue #181). Each decision is one atomic mutation: the plan is read
-// as `draft` and written in the same transaction, so two concurrent decisions cannot both succeed. Approval creates
-// no Mission, production or Publication itself; it marks the plan and its retained contents `approved`, and Production
-// Start then takes them up (ADR-100).
+// as `draft` and written in the same transaction, so two concurrent decisions cannot both succeed. Approval activates
+// the plan's Strategic Cycle (ADR-108): it fixes the cycle's boundaries and resolves each retained content's cycle day
+// and time into its planned publication time. It creates no Mission, production or Publication itself; Production
+// Start then takes the contents up (ADR-100).
 
 export type DecisionResult =
   | { ok: true }
-  | { ok: false; reason: "not_draft" | "no_content" | "past_date" | "invalid" | "over_quota"; message: string };
+  | { ok: false; reason: "not_draft" | "not_preparing" | "no_content" | "invalid" | "over_quota"; message: string };
 
 const refuse = (reason: Extract<DecisionResult, { ok: false }>["reason"], message: string): DecisionResult => ({ ok: false, reason, message });
 
@@ -34,8 +35,8 @@ async function loadDraft(ctx: MutationCtx, planId: Id<"contentPlans">): Promise<
 }
 
 /**
- * Approves the plan: revalidates every retained (`proposed`) content against the Project as it is now, using the
- * targets pinned on the Run and the existing quantity recomputed now. Approving below the targets is allowed.
+ * Approves the plan and activates its cycle: revalidates every retained (`proposed`) content against the Project as
+ * it is now and against the targets of the cycle pinned on the Run. Approving below the targets is allowed.
  */
 export const approve = mutation({
   args: { planId: v.id("contentPlans") },
@@ -43,12 +44,9 @@ export const approve = mutation({
     const loaded = await loadDraft(ctx, args.planId);
     if ("ok" in loaded) return loaded;
     const { plan, retained } = loaded;
+    const cycle = await ctx.db.get(plan.strategicCycleId);
+    if (cycle?.status !== "preparing") return refuse("not_preparing", `Cycle #${cycle?.number ?? "?"} is no longer being prepared: this draft cannot be approved.`);
     if (retained.length === 0) return refuse("no_content", "No content is retained: keep at least one content or reject the plan.");
-    const today = utcDateOf(Date.now());
-    const past = retained.filter((content) => content.plannedAt < today);
-    if (past.length > 0) {
-      return refuse("past_date", `${past.length} retained ${past.length === 1 ? "content is" : "contents are"} dated in the past (${[...new Set(past.map((c) => c.plannedAt))].sort().join(", ")}): change the date or remove it.`);
-    }
 
     const carried = await pinsOf(ctx, plan);
     if (!carried) return refuse("invalid", NO_PINS_MESSAGE);
@@ -67,23 +65,24 @@ export const approve = mutation({
     }
     if (errors.length > 0) return refuse("invalid", errors.join(" "));
 
-    // Existing quantity now: approved contents of the period, from any plan (this one is still a draft).
-    const approved = await approvedCountsByContentType(ctx, plan.instanceId, plan.periodStart, plan.periodEnd);
-    const overs: string[] = [];
+    // Production targets are per cycle: one approved plan per cycle, so its contents are all that count.
     const retainedByContentType = countByContentType(retained);
-    for (const target of pins.targets) {
-      const contentType = target.contentType;
-      const count = retainedByContentType.get(contentType) ?? 0;
-      const remaining = remainingOf(target.target, approved.get(contentType) ?? 0);
-      if (count > remaining) overs.push(`Content Type "${contentType}": ${count} contents retained but only ${remaining} remain to plan.`);
-    }
+    const overs = pins.targets
+      .filter((target) => (retainedByContentType.get(target.contentType) ?? 0) > target.target)
+      .map((target) => `Content Type "${target.contentType}": ${retainedByContentType.get(target.contentType)} contents retained but the cycle's target is ${target.target}.`);
     if (overs.length > 0) return refuse("over_quota", overs.join(" "));
 
     const now = Date.now();
-    const timezone = await projectTimezoneOf(ctx, plan.instanceId);
-    for (const content of retained) await ctx.db.patch(content._id, { status: "approved", publishAt: publicationAtOf(content, timezone) });
+    const { status, startedAt, expectedEndAt } = await approvalBoundaries(ctx, cycle, now);
+    const { timezone } = cycle.configuration;
+    for (const content of retained) {
+      await ctx.db.patch(content._id, { status: "approved", publishAt: cycleDayInstant(startedAt, content.cycleDay, content.plannedTime, timezone) });
+    }
     await ctx.db.patch(plan._id, { status: "approved", approvedAt: now });
-    // Production starts at approval (ADR-100); the record is what the passes that retry a refused start read.
+    await ctx.db.patch(cycle._id, { status, approvedAt: now, startedAt, expectedEndAt });
+    await ctx.scheduler.runAt(expectedEndAt, internal.strategic_cycles.close, { cycleId: cycle._id });
+    // Production starts at approval (ADR-100), also for a scheduled cycle; the record is what the passes that retry a
+    // refused start read.
     await ensureLoopRecord(ctx, plan.instanceId);
     await ctx.scheduler.runAfter(0, internal.automatic_start.runProject, { instanceId: plan.instanceId });
     return { ok: true };

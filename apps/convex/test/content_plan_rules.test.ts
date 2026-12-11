@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT_PLAN_LIMITS, parseContentPlanEnvelope } from "../content_plan_rules";
 
-// Issue #176: the shape and limits of what a Content Planning Run returns (ADR-086), without any database.
+// Issue #176, #416: the shape and limits of what a Content Planning Run returns, in cycle days (ADR-086, ADR-108),
+// without any database.
 
-const PERIOD = { periodStart: "2030-03-05", periodEnd: "2030-03-11" };
+const PERIOD = { cycleDurationDays: 7 };
 const item = (over: Record<string, unknown> = {}) => ({
-  missionType: "make_video", recipeId: "recipe-1", title: "A title", brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why", ...over,
+  missionType: "make_video", recipeId: "recipe-1", title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", intent: "exploit", rationale: "Why", ...over,
 });
 const envelope = (over: Record<string, unknown> = {}) => ({ rationale: "Plan", items: [item()], ...over });
 
@@ -23,7 +24,7 @@ describe("parseContentPlanEnvelope", () => {
 
   it("names every faulty item with its position", () => {
     const result = parseContentPlanEnvelope(
-      envelope({ items: [item(), item({ title: "" }), item({ intent: "maybe" }), item({ plannedAt: "2030-03-12" }), item({ plannedAt: "2030-02-30" })] }),
+      envelope({ items: [item(), item({ title: "" }), item({ intent: "maybe" }), item({ cycleDay: 8 }), item({ cycleDay: "2030-03-06" })] }),
       PERIOD,
     );
     expect(result.ok).toBe(false);
@@ -31,8 +32,18 @@ describe("parseContentPlanEnvelope", () => {
     expect(errors).toHaveLength(4);
     expect(errors[0]).toMatch(/items\[1\].*title/);
     expect(errors[1]).toMatch(/items\[2\].*intent/);
-    expect(errors[2]).toMatch(/items\[3\].*2030-03-05.*2030-03-11/);
-    expect(errors[3]).toMatch(/items\[4\].*plannedAt/);
+    expect(errors[2]).toBe("items[3]: cycleDay must be a day of the cycle, from 1 to 7.");
+    expect(errors[3]).toBe("items[4]: cycleDay must be a day of the cycle, from 1 to 7.");
+  });
+
+  it("refuses a date where a cycle day is expected: the cycle has no dates before approval", () => {
+    const { cycleDay: _left, ...undated } = item();
+    expect(parseContentPlanEnvelope(envelope({ items: [{ ...undated, plannedAt: "2030-03-06" }] }), PERIOD)).toMatchObject({
+      ok: false, errors: ["items[0]: cycleDay must be a day of the cycle, from 1 to 7."],
+    });
+    expect(parseContentPlanEnvelope(envelope({ items: [item({ cycleDay: 1 }), item({ cycleDay: 7 })] }), PERIOD)).toMatchObject({
+      ok: true, value: { items: [{ cycleDay: 1 }, { cycleDay: 7 }] },
+    });
   });
 
   it("refuses an item without a time: no content silently falls on a fallback time", () => {
@@ -61,7 +72,7 @@ describe("parseContentPlanEnvelope", () => {
     expect(errors(envelope({ items: Array.from({ length: CONTENT_PLAN_LIMITS.items + 1 }, () => item()) }))[0]).toMatch(/100/);
   });
 
-  it("ignores any status, project, period or publish target the Agent adds", () => {
+  it("ignores any status, project, date or publish target the Agent adds", () => {
     const parsed = parseContentPlanEnvelope(envelope({ status: "approved", instanceId: "x", items: [item({ publishTargets: ["a:b"], status: "approved" })] }), PERIOD);
     expect(parsed).toMatchObject({ ok: true });
     expect(JSON.stringify(parsed)).not.toMatch(/approved|publishTargets|instanceId/);

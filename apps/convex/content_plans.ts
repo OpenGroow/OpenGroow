@@ -8,9 +8,10 @@ import { projectProducibilityProblem } from "./producible_content.js";
 import { parseContentPlanEnvelope, type PlannedItem } from "./content_plan_rules.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
+import { draftOfCycle } from "./strategic_cycle_records.js";
 
 // Persistence of Content Plans (ADR-086, issue #176). One atomic mutation context: the result of a Content Planning
-// Run is validated as a whole against the Project and the pins taken at dispatch, then written as one `draft` plan
+// Run is validated as a whole against the Project, its Strategic Cycle and the pins taken at dispatch, then written as one `draft` plan
 // with its `proposed` Planned Contents, or not at all. Nothing else is written (no Mission, Publication, Recipe
 // or Strategic Memory).
 
@@ -25,7 +26,7 @@ export type PersistPlanResult =
       rationale?: string;
     }
   | { ok: false; reason: "invalid_result"; message: string; errors: string[] }
-  | { ok: false; reason: "draft_exists"; message: string };
+  | { ok: false; reason: "draft_exists" | "superseded"; message: string };
 
 const invalid = (errors: string[]): PersistPlanResult => ({ ok: false, reason: "invalid_result", message: errors.join(" "), errors });
 
@@ -127,22 +128,29 @@ export function itemResolver(
 /**
  * Validates and persists the result of a Content Planning Run. Idempotent: the plan already persisted for the Run is
  * returned, and a Run already completed (an empty result creates no plan) changes nothing. The same mutation
- * checks for a draft and inserts, so two concurrent completions cannot produce two drafts.
+ * checks the cycle is still preparing and has no draft, then inserts, so two concurrent completions cannot produce
+ * two drafts of a cycle.
  */
 export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, envelope: unknown): Promise<PersistPlanResult> {
   const pins = run.contentPlanning;
-  if (!pins) return invalid(["The Run carries no Planning period."]);
+  if (!pins) return invalid(["The Run carries no Strategic Cycle."]);
   const existing = await ctx.db.query("contentPlans").withIndex("by_instance_run", (q) => q.eq("instanceId", run.instanceId).eq("runId", run._id)).first();
   if (existing) return { ok: true, planId: existing._id, created: false, count: 0, uncertain: [] };
   if (run.status === "completed") return { ok: true, planId: null, created: false, count: 0, uncertain: [] };
 
-  const parsed = parseContentPlanEnvelope(envelope, pins);
+  // A Run of a preparation that ended (approved, cancelled) continues nothing (ADR-108).
+  const cycle = await ctx.db.get(pins.strategicCycleId);
+  if (cycle?.status !== "preparing") {
+    return { ok: false, reason: "superseded", message: `Cycle #${cycle?.number ?? "?"} is no longer being prepared: this result is not kept.` };
+  }
+  const parsed = parseContentPlanEnvelope(envelope, cycle.configuration);
   if (!parsed.ok) return invalid(parsed.errors);
   const { rationale, items } = parsed.value;
   if (items.length === 0) return { ok: true, planId: null, created: false, count: 0, uncertain: [], rationale };
 
-  const draft = await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", run.instanceId).eq("status", "draft")).first();
-  if (draft) return { ok: false, reason: "draft_exists", message: "A draft Content Plan is waiting for review: approve or reject it before a new one is planned." };
+  if (await draftOfCycle(ctx, cycle._id)) {
+    return { ok: false, reason: "draft_exists", message: `A draft Content Plan of Cycle #${cycle.number} is waiting for review: approve or reject it before a new one is planned.` };
+  }
 
   const publishers = await projectPublishers(ctx, run.instanceId);
   const errors: string[] = [];
@@ -158,15 +166,15 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
   }
   if (errors.length === 0) {
     for (const [contentType, count] of countByContentType(resolved)) {
-      const remaining = pins.targets.find((entry) => entry.contentType === contentType)?.remaining ?? 0;
-      if (count > remaining) errors.push(`Content Type "${contentType}": ${count} contents proposed but only ${remaining} remain to plan.`);
+      const target = pins.targets.find((entry) => entry.contentType === contentType)?.target ?? 0;
+      if (count > target) errors.push(`Content Type "${contentType}": ${count} contents proposed but the cycle's target is ${target}.`);
     }
   }
   if (errors.length > 0) return invalid(errors);
 
   const now = Date.now();
   const planId = await ctx.db.insert("contentPlans", {
-    ownerId: run.ownerId, instanceId: run.instanceId, runId: run._id, periodStart: pins.periodStart, periodEnd: pins.periodEnd,
+    ownerId: run.ownerId, instanceId: run.instanceId, runId: run._id, strategicCycleId: cycle._id,
     rationale, status: "draft", createdAt: now,
   });
   for (const [index, item] of items.entries()) {
@@ -174,8 +182,8 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
       ownerId: run.ownerId, instanceId: run.instanceId, planId, contentType: resolved[index]!.contentType, missionType: item.missionType,
       recipeId: ctx.db.normalizeId("productionRecipes", item.recipeId)!,
       ...(item.sourceId !== undefined ? { sourceId: ctx.db.normalizeId("sources", item.sourceId)! } : {}),
-      publishTargets: resolved[index]!.publishTargets, title: item.title, brief: item.brief, plannedAt: item.plannedAt,
-      ...(item.plannedTime !== undefined ? { plannedTime: item.plannedTime } : {}),
+      publishTargets: resolved[index]!.publishTargets, title: item.title, brief: item.brief,
+      cycleDay: item.cycleDay, plannedTime: item.plannedTime,
       intent: item.intent, rationale: item.rationale, status: "proposed", createdAt: now,
     });
   }

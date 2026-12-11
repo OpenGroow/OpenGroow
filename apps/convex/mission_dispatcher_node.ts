@@ -839,7 +839,7 @@ async function dispatchStrategicReviewRun(ctx: ActionCtx, runId: Id<"runs">, par
 /** Dispatch a Content Planning Run: its period and targets were pinned on the Run when it started. */
 async function dispatchContentPlanningRun(ctx: ActionCtx, runId: Id<"runs">, parent: Extract<RunParent, { kind: "job" }>): Promise<boolean> {
   const inputs = await ctx.runQuery(internal.content_planning_dispatch.loadDispatchInputs, { runId });
-  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildContentPlanningRunFile({ ...loaded.pins, timezone: loaded.timezone }, loaded.feedback), { type: "content_planning", filePath: "jobs/content-planning.md" });
+  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildContentPlanningRunFile(loaded.cycle, loaded.feedback), { type: "content_planning", filePath: "jobs/content-planning.md" });
 }
 
 /** Dispatch a Family Suggestion Run (ADR-103): its instructions and the active families are written by OpenGroow in the run file. */

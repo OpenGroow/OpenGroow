@@ -1,8 +1,8 @@
-import { isIsoDate } from "@opengroow/protocol/content-planning-pins";
+import { isCycleDay } from "@opengroow/protocol/strategic-cycle";
 import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
 
 // Pure rules of a Content Planning result (ADR-086, issue #176): the envelope shape, the size limits and the
-// dates. No database access; what depends on the Project is checked where the plan is persisted.
+// cycle days (ADR-108). No database access; what depends on the Project is checked where the plan is persisted.
 
 /** The size limits of a Content Planning result, in one place. */
 export const CONTENT_PLAN_LIMITS = {
@@ -19,8 +19,9 @@ export type PlannedItem = {
   sourceId?: string;
   title: string;
   brief: string;
-  plannedAt: string;
-  /** `HH:MM` in the Project's timezone: the Agent spreads the publications over the day. */
+  /** The day of the cycle, 1 to its duration (ADR-108): never a date, the cycle starts at approval. */
+  cycleDay: number;
+  /** `HH:MM` in the cycle's timezone: the Agent spreads the publications over the day. */
   plannedTime: string;
   intent: "explore" | "exploit";
   rationale: string;
@@ -31,13 +32,13 @@ export type ContentPlanEnvelope = { rationale: string; items: PlannedItem[] };
 const isRecord = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
 
 /**
- * Validates the Agent's envelope against the pinned Planning period. The whole result is rejected, never filtered:
+ * Validates the Agent's envelope against the duration of the cycle it plans. The whole result is rejected, never filtered:
  * every faulty item is named by its position so the Agent can correct them all at once. Fields the Agent has no say
- * on (status, Project, period, Publish targets) are dropped, not read.
+ * on (status, Project, dates, Publish targets) are dropped, not read.
  */
 export function parseContentPlanEnvelope(
   raw: unknown,
-  period: { periodStart: string; periodEnd: string },
+  cycle: { cycleDurationDays: number },
 ): { ok: true; value: ContentPlanEnvelope } | { ok: false; errors: string[] } {
   if (!isRecord(raw)) return { ok: false, errors: ["The result must be an object."] };
   const errors: string[] = [];
@@ -72,13 +73,12 @@ export function parseContentPlanEnvelope(
     text("rationale", L.itemRationaleChars, true);
     if (entry.sourceId !== undefined && (typeof entry.sourceId !== "string" || entry.sourceId === "")) errors.push(`${at}: sourceId must be a non-empty string when given.`);
     if (entry.intent !== "explore" && entry.intent !== "exploit") errors.push(`${at}: intent must be "explore" or "exploit".`);
-    if (typeof entry.plannedAt !== "string" || !isIsoDate(entry.plannedAt)) errors.push(`${at}: plannedAt must be a date written YYYY-MM-DD.`);
-    else if (entry.plannedAt < period.periodStart || entry.plannedAt > period.periodEnd) {
-      errors.push(`${at}: plannedAt ${entry.plannedAt} is outside the Planning period ${period.periodStart} to ${period.periodEnd}.`);
+    if (!isCycleDay(entry.cycleDay, cycle.cycleDurationDays)) {
+      errors.push(`${at}: cycleDay must be a day of the cycle, from 1 to ${cycle.cycleDurationDays}.`);
     }
     // Required: left out, every content would silently fall on the same fallback time.
     if (typeof entry.plannedTime !== "string" || !isPublicationTime(entry.plannedTime)) {
-      errors.push(`${at}: plannedTime is required, a time of the day written HH:MM in the Project's timezone.`);
+      errors.push(`${at}: plannedTime is required, a time of the day written HH:MM in the cycle's timezone.`);
     }
     if (errors.length === before) {
       items.push({
@@ -87,7 +87,7 @@ export function parseContentPlanEnvelope(
         ...(typeof entry.sourceId === "string" ? { sourceId: entry.sourceId } : {}),
         title: entry.title as string,
         brief: entry.brief as string,
-        plannedAt: entry.plannedAt as string,
+        cycleDay: entry.cycleDay as number,
         plannedTime: entry.plannedTime as string,
         intent: entry.intent as "explore" | "exploit",
         rationale: entry.rationale as string,

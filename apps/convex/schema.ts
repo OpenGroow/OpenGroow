@@ -185,23 +185,18 @@ const runSharedFields = {
       byRecurrence: v.optional(v.boolean()),
     }),
   ),
-  // Content Planning Runs only (ADR-086, issue #175): everything the plan depends
-  // on, pinned by Convex when the Run starts and copied by a retried Run. The
-  // Planning period (UTC `YYYY-MM-DD`, inclusive) and per format the target, the
-  // approved Planned Contents already in the period, the remaining quantity and
-  // the Publish targets (only those still existing at dispatch). `ignored` lists
-  // what the stored configuration asked for and was unavailable.
+  // Content Planning Runs only (ADR-086, ADR-108): everything the plan depends on, pinned by Convex when the Run
+  // starts and copied by a retried Run. The Strategic Cycle it prepares (its Configuration snapshot gives the duration
+  // and the timezone) and, per Content Type, the target of the cycle and the Publish targets (only those still existing
+  // at dispatch). `ignored` lists what the configuration asked for and was unavailable.
   contentPlanning: v.optional(
     v.object({
-      periodStart: v.string(),
-      periodEnd: v.string(),
+      strategicCycleId: v.id("strategicCycles"),
       targets: v.array(
         v.object({
           // The Content Type (`publish.kind` of the manifest).
           contentType: v.string(),
           target: v.number(),
-          existing: v.number(),
-          remaining: v.number(),
           publishTargets: v.array(v.string()),
         }),
       ),
@@ -746,15 +741,39 @@ export default defineSchema({
     .index("by_instance_created", ["instanceId", "createdAt"])
     // Idempotency: the Review already persisted for a Run (no uniqueness constraint in Convex).
     .index("by_instance_run", ["instanceId", "runId"]),
-  // A Content Plan (ADR-086): proposed by a Content Planning Run, reviewed as a whole.
-  // Schema only for now; the writes arrive with persistence (#176).
+  // A Strategic Cycle (ADR-108): the Project's unit of strategic execution, persisted from the start of its
+  // preparation. At most one `active` and one next iteration (`preparing` or `scheduled`) per Project. Its boundaries
+  // are local midnights of its snapshot's timezone, stored as UTC instants, fixed at approval.
+  strategicCycles: defineTable({
+    ownerId: v.string(),
+    instanceId: v.string(),
+    // Per Project, from 1: "Cycle #4".
+    number: v.number(),
+    status: v.union(v.literal("preparing"), v.literal("scheduled"), v.literal("active"), v.literal("closed"), v.literal("cancelled")),
+    // The Configuration snapshot taken when the preparation started.
+    configuration: v.object({
+      cycleDurationDays: v.number(),
+      observationDays: v.number(),
+      productionTargets: v.array(v.object({ contentType: v.string(), quantity: v.number(), publishTargets: v.array(v.string()) })),
+      timezone: v.string(),
+    }),
+    createdAt: v.number(),
+    approvedAt: v.optional(v.number()),
+    startedAt: v.optional(v.number()),
+    expectedEndAt: v.optional(v.number()),
+    endedAt: v.optional(v.number()),
+  })
+    .index("by_instance_number", ["instanceId", "number"])
+    .index("by_instance_status", ["instanceId", "status"])
+    // The safety net of closure: active cycles whose end has passed.
+    .index("by_status_expectedEndAt", ["status", "expectedEndAt"]),
+  // A Content Plan (ADR-086, ADR-108): proposed by a Content Planning Run for one Strategic Cycle, reviewed as a whole.
   contentPlans: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),
     runId: v.id("runs"),
-    // The Planning period pinned on the Run (UTC `YYYY-MM-DD`, inclusive).
-    periodStart: v.string(),
-    periodEnd: v.string(),
+    // The cycle whose preparation produced it.
+    strategicCycleId: v.id("strategicCycles"),
     // Markdown.
     rationale: v.string(),
     status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected")),
@@ -765,7 +784,9 @@ export default defineSchema({
     // Idempotency: the plan already persisted for a Run (no uniqueness constraint in Convex).
     .index("by_instance_run", ["instanceId", "runId"])
     // "Does the Project have a draft?"
-    .index("by_instance_status", ["instanceId", "status"]),
+    .index("by_instance_status", ["instanceId", "status"])
+    // The draft or the approved plan of a cycle.
+    .index("by_cycle_status", ["strategicCycleId", "status"]),
   // One content of a Content Plan; `approved` ones form the Editorial Calendar.
   plannedContents: defineTable({
     ownerId: v.string(),
@@ -779,12 +800,12 @@ export default defineSchema({
     publishTargets: v.array(v.string()),
     title: v.string(),
     brief: v.string(),
-    // UTC `YYYY-MM-DD`.
-    plannedAt: v.string(),
-    // `HH:MM` on that day, chosen by the planning Agent and editable until approval. Absent: 09:00.
-    plannedTime: v.optional(v.string()),
-    // The publication instant, fixed at approval: a later change of timezone moves nothing. Only a content that has
-    // one starts on its own, so one approved before production started at approval waits for the user (ADR-100).
+    // The day of its cycle (1..duration) and the local time (`HH:MM`), chosen by the planning Agent and editable until
+    // approval (ADR-108). Never a date: the cycle's start is only known at approval.
+    cycleDay: v.number(),
+    plannedTime: v.string(),
+    // The planned publication time, resolved from the cycle day and time at approval and immutable: a later change
+    // of timezone moves nothing (ADR-100, ADR-108).
     publishAt: v.optional(v.number()),
     intent: v.union(v.literal("explore"), v.literal("exploit")),
     rationale: v.string(),
@@ -797,10 +818,10 @@ export default defineSchema({
   })
     // The contents of a plan.
     .index("by_plan", ["planId"])
-    // Existing quantity: `approved` of a format within a date range; and the calendar by date.
-    .index("by_instance_status_plannedAt", ["instanceId", "status", "plannedAt"])
+    // The calendar and Production Start: `approved` contents by planned publication time.
+    .index("by_instance_status_publishAt", ["instanceId", "status", "publishAt"])
     // The contents still to be produced with a Recipe, before deleting it.
-    .index("by_recipe_status_plannedAt", ["recipeId", "status", "plannedAt"]),
+    .index("by_recipe_status_publishAt", ["recipeId", "status", "publishAt"]),
   // The Marketing Loop of a Project, one record each (ADR-097).
   marketingLoops: defineTable({
     instanceId: v.string(),

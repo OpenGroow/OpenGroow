@@ -1,6 +1,6 @@
 import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { LoopBreakdown, LoopMetric, LoopOutcomes, LoopProvider } from "@opengroow/protocol/loop-view";
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
+import { localDateOf } from "@opengroow/protocol/strategic-cycle";
 import { analysisDaysOf } from "@opengroow/protocol/strategic-review-period";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
@@ -142,18 +142,28 @@ async function learnOutcomes(ctx: QueryCtx, instanceId: string, opening: Doc<"st
   return review ? { reviewedAt: review.createdAt, learnings: learningsOf(review.consolidatedMemory) } : null;
 }
 
+/** The cycle of the draft, or of the latest approved plan while that cycle has not ended (ADR-108). */
+async function planPeriodOf(ctx: QueryCtx, plan: Doc<"contentPlans"> | null, now: number): Promise<LoopOutcomes["plan"]["period"]> {
+  const cycle = plan ? await ctx.db.get(plan.strategicCycleId) : null;
+  if (!plan || !cycle) return undefined;
+  if (plan.status === "draft") return { cycleNumber: cycle.number, status: "draft" };
+  if (cycle.startedAt === undefined || cycle.expectedEndAt === undefined || cycle.expectedEndAt <= now) return undefined;
+  const { timezone } = cycle.configuration;
+  return { cycleNumber: cycle.number, status: "approved", start: localDateOf(cycle.startedAt, timezone), end: localDateOf(cycle.expectedEndAt - 1, timezone) };
+}
+
 async function planOutcomes(ctx: QueryCtx, instanceId: string, targets: readonly ProductionTarget[], from: number, now: number) {
-  const today = utcDateOf(now);
-  const contents = (status: "proposed" | "approved", day: string) =>
+  const contents = (status: "proposed" | "approved", since: number) =>
     ctx.db
       .query("plannedContents")
-      .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("plannedAt", day))
+      .withIndex("by_instance_status_publishAt", (q) => (status === "approved" ? q.eq("instanceId", instanceId).eq("status", status).gte("publishAt", since) : q.eq("instanceId", instanceId).eq("status", status)))
       .take(CAP + 1);
   const plan = (status: "draft" | "approved") =>
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").first();
-  // A content is planned for its creation day or later: older planned dates hold nothing planned in the window.
-  const [proposed, approved, draft, lastApproved] = await Promise.all([contents("proposed", ""), contents("approved", utcDateOf(from)), plan("draft"), plan("approved")]);
-  const current = draft ?? (lastApproved && lastApproved.periodEnd >= today ? lastApproved : null);
+  // A content is planned for after its creation: older planned publication times hold nothing planned in the window.
+  const [proposed, approved, draft, lastApproved] = await Promise.all([contents("proposed", 0), contents("approved", from), plan("draft"), plan("approved")]);
+  const period = await planPeriodOf(ctx, draft ?? lastApproved, now);
+  const latestCycle = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).order("desc").first();
   const planned = (rows: Doc<"plannedContents">[]) => ({ value: rows.filter((content) => content.createdAt >= from).length, capped: rows.length > CAP });
   const pending = planned(proposed);
   const accepted = planned(approved);
@@ -165,7 +175,8 @@ async function planOutcomes(ctx: QueryCtx, instanceId: string, targets: readonly
       metric("Not approved yet", "pending", pending),
     ],
     plan: {
-      period: current ? { start: current.periodStart, end: current.periodEnd, status: current.status as "draft" | "approved" } : undefined,
+      period,
+      ...(latestCycle ? { latestCycleNumber: latestCycle.number } : {}),
       targets: targets.map(({ contentType, quantity }) => ({ format: contentType, quantity })),
     },
   };
@@ -207,7 +218,7 @@ async function createOutcomes(ctx: QueryCtx, instanceId: string, from: number, n
     ],
     create: {
       byFormat: breakdown(formats, { limit: formats.length }),
-      missed: waiting.filter(missedBy(timezone, now)).length,
+      missed: waiting.filter(missedBy(now)).length,
     },
   };
 }

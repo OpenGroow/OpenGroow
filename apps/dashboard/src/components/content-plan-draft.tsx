@@ -1,6 +1,5 @@
 "use client";
 
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { useState } from "react";
 import { Check, ChevronDown, EllipsisVertical, Sparkles, X } from "lucide-react";
 import { useMutation } from "convex/react";
@@ -11,13 +10,10 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { PlanContents } from "@/src/components/content-plan-contents";
-import { formatDay, periodLabel, periodTitle, type DraftPlanView } from "@/src/components/content-plan-types";
+import { periodLabel, planTitle, type DraftPlanView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
-
-/** The period is inclusive and in UTC: a draft is stale from the day after its last day. Nothing expires. */
-const isStale = (plan: { periodEnd: string }, now: Date) => utcDateOf(now.getTime()) > plan.periodEnd;
 
 /** The plan's Markdown rationale, folded to one line until it is opened; opened, it scrolls inside the summary. */
 function PlanRationale({ rationale }: { rationale: string }) {
@@ -55,23 +51,14 @@ function Figure({ name, value, label, tone }: { name: string; value: number; lab
 }
 
 export function DraftPlan({ draft }: { draft: DraftPlanView }) {
-  const stale = isStale(draft, new Date());
   const kept = draft.contents.filter((content) => content.status !== "rejected");
   const { explore, exploit } = draft.distribution;
   const byFormat = [...draft.quantities].sort((a, b) => a.contentType.localeCompare(b.contentType));
   return (
     <div className="grid min-w-0 gap-4">
-      {stale ? (
-        <Card role="alert" className="grid gap-1 border-status-warning/40 p-4">
-          <p className="m-0 text-base font-semibold">This draft's period has passed</p>
-          <p className="m-0 text-sm text-muted-foreground">
-            Its Planning period ended on {formatDay(draft.periodEnd)}. The draft stays until you decide on it; some proposed dates are in the past.
-          </p>
-        </Card>
-      ) : null}
       <Card aria-label="Plan summary" className="sticky top-0 z-10 gap-3 px-5 py-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h3 className="m-0 text-lg font-semibold" title={`Planning period: ${periodLabel(draft)}`}>{periodTitle(draft)}</h3>
+          <h3 className="m-0 text-lg font-semibold" title={`${periodLabel(draft)}: its days are dated when the plan is approved`}>{planTitle(draft)}</h3>
           <StatusBadge tone="info" label="Draft" />
           <PlanDecision planId={draft._id} />
         </div>
@@ -106,13 +93,13 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
         <h3 className="m-0 text-lg font-semibold">
           Planned contents <span className="text-sm font-normal text-muted-foreground tabular-nums">{kept.length}</span>
         </h3>
-        <PlanContents contents={draft.contents} period={draft} />
+        <PlanContents contents={draft.contents} plan={draft} />
       </section>
     </div>
   );
 }
 
-/** Approve the whole plan, or reject it from the menu; a refusal (past date, deleted Recipe, exceeded quantity…) is shown as is. */
+/** Approve the whole plan (its cycle starts at the next local midnight), or reject it from the menu; a refusal is shown as is. */
 function PlanDecision({ planId }: { planId: string }) {
   const approve = useMutation(api.content_plan_decision.approve);
   const reject = useMutation(api.content_plan_decision.reject);

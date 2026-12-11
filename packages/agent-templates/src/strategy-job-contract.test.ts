@@ -28,8 +28,8 @@ describe("a package declaring a strategy Job type", () => {
   });
 
   it("is refused naming what each of its Jobs misses", () => {
-    expect(errorsOf("get_strategic_memory", "list_sources", "content-planning-targets")).toEqual([
-      'Template "@acme/strategy" is refused: the Job type "strategic_review" needs the Internal MCP tool get_strategic_memory; the Job type "content_planning" needs the Internal MCP tools get_strategic_memory, list_sources and the context provider "content-planning-targets"',
+    expect(errorsOf("get_strategic_memory", "list_sources", "strategic-cycle-plan")).toEqual([
+      'Template "@acme/strategy" is refused: the Job type "strategic_review" needs the Internal MCP tool get_strategic_memory; the Job type "content_planning" needs the Internal MCP tools get_strategic_memory, list_sources and the context provider "strategic-cycle-plan"',
     ]);
   });
 

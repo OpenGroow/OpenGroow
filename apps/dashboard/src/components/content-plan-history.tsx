@@ -51,7 +51,7 @@ export function HistoryPlan({ plan }: { plan: PlanHistoryView }) {
           {contents === undefined ? (
             <p className="m-0 text-sm text-muted-foreground">Loading…</p>
           ) : contents === null ? null : (
-            <PlanContents contents={contents} period={plan} readOnly />
+            <PlanContents contents={contents} plan={plan} readOnly />
           )}
         </div>
       ) : null}

@@ -12,6 +12,15 @@ import { formatIcon } from "@/src/components/editorial-calendar-format";
 import { formatDay, intentLabel } from "@/src/components/content-plan-types";
 import { formatLabel, type CalendarItem, type CalendarTarget } from "@/src/components/editorial-calendar-types";
 
+/** " (Cycle #2, Mar 5, 2030 to Mar 11, 2030)" for the originating plan, as far as it is known. */
+function planLabel(plan: CalendarItem["plan"]): string {
+  if (!plan) return "";
+  const cycle = plan.cycleNumber !== null ? `Cycle #${plan.cycleNumber}` : null;
+  const dates = plan.periodStart && plan.periodEnd ? `${formatDay(plan.periodStart)} to ${formatDay(plan.periodEnd)}` : null;
+  const parts = [cycle, dates].filter((part): part is string => part !== null);
+  return parts.length > 0 ? ` (${parts.join(", ")})` : "";
+}
+
 const LONG_BRIEF = 280;
 
 /**
@@ -100,7 +109,7 @@ export function Details({ item, instanceId }: { item: CalendarItem; instanceId: 
           </div>
           <Button variant="outline" nativeButton={false} className="h-auto w-fit max-w-full whitespace-normal text-left" render={<Link href={`/projects/${encodeURIComponent(instanceId)}/content-plans#plan-${item.planId}`} />}>
             <ExternalLink aria-hidden="true" />
-            View the originating plan{item.plan ? ` (${formatDay(item.plan.periodStart)} to ${formatDay(item.plan.periodEnd)})` : ""}
+            View the originating plan{planLabel(item.plan)}
           </Button>
         </div>
       </Card>

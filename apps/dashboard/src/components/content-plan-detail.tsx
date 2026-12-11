@@ -13,7 +13,7 @@ import { StatusBadge } from "@/components/opengroow/status-badge";
 import { CancelContent } from "@/src/components/content-plan-cancel";
 import { ContentEditForm } from "@/src/components/content-plan-edit";
 import { ContentProduction } from "@/src/components/content-plan-start";
-import { formatDay, intentLabel, type PlannedContentView } from "@/src/components/content-plan-types";
+import { formatDay, intentLabel, whenLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { PlatformLogo } from "@/src/components/platform-logo";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
@@ -47,12 +47,12 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
 
 export function ContentDetail({
   content,
-  period,
+  plan,
   readOnly = false,
   onClose,
 }: {
   content: PlannedContentView;
-  period: { periodStart: string; periodEnd: string };
+  plan: PlanCycle;
   readOnly?: boolean;
   /** Closes the sheet; offered in the content's menu. */
   onClose: () => void;
@@ -115,7 +115,7 @@ export function ContentDetail({
           <StatusBadge tone={content.intent === "explore" ? "info" : "neutral"} label={intentLabel(content.intent)} />
           <span className="inline-flex items-center gap-1.5" title={content.timezone}>
             <CalendarDays aria-hidden="true" className="size-4" />
-            {formatDay(content.plannedAt)} · {content.plannedTime}
+            {whenLabel(content)}
           </span>
           {removed ? <StatusBadge tone="neutral" label="Removed" /> : null}
           {cancelled ? <StatusBadge tone="neutral" label="Cancelled" /> : null}
@@ -123,7 +123,7 @@ export function ContentDetail({
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       {editing ? (
-        <ContentEditForm content={content} period={period} onClose={() => setEditing(false)} />
+        <ContentEditForm content={content} durationDays={plan.cycle?.durationDays ?? content.cycleDay} onClose={() => setEditing(false)} />
       ) : (
         <>
           <dl className="m-0 grid min-w-0 gap-3 border-t border-border pt-4">
