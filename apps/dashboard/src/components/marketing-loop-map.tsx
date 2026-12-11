@@ -18,7 +18,7 @@ import { formatDay, headlineMetric, metricValue } from "@/src/components/marketi
 // The Brand Core at the centre is the context of every phase, not a phase.
 
 /** A ring node's diameter and the Discover box, in the units of the map's 100×100 box (and so in `cqw`). */
-const DRAWING = loopDrawing({ node: 15, discover: { width: 26, height: 13 } });
+const DRAWING = loopDrawing({ node: 17, discover: { width: 26, height: 13 } });
 
 const headlineOf = (phase: LoopPhase, overview: LoopOverview, outcomes: LoopOutcomes) => {
   if (phase === "learn") return outcomes.learn ? `Reviewed ${formatDay(outcomes.learn.reviewedAt)}` : "Not reviewed yet";
@@ -42,12 +42,12 @@ export function MarketingLoopMap({ instanceId, overview, outcomes, selected, onS
   const { phases, nextReviewAt } = overview;
   return (
     <nav aria-label="Loop phases" className="min-w-0">
-      <div className="@container relative mx-auto w-full max-w-2xl md:aspect-square md:max-w-[min(42rem,max(28rem,calc((100dvh-16rem)/var(--zoom,1)-4.5rem)))]">
-        <LoopArrows drawing={DRAWING} id="engine-arrow" />
+      <div className="@container relative mx-auto w-full max-w-2xl md:aspect-square md:max-w-[min(52rem,max(28rem,calc((100dvh-16rem)/var(--zoom,1)-4.5rem)))]">
+        <LoopArrows drawing={DRAWING} id="engine-arrow" labelClassName="text-sm" />
 
         <BrandCore instanceId={instanceId} />
 
-        <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:static md:block">
+        <ol className="m-0 grid list-none grid-cols-3 gap-2 p-0 md:static md:block">
           {phases.map((view) => (
             <Node
               key={view.phase}
@@ -91,9 +91,9 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         title={state.label}
         aria-pressed={pressed}
         className={cn(
-          "relative size-28",
+          "relative size-24",
           // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
-          view.phase === "discover" ? "rounded-2xl md:h-[13cqw] md:w-[26cqw]" : "md:size-[15cqw]",
+          view.phase === "discover" ? "rounded-2xl md:h-[13cqw] md:w-[26cqw]" : "md:size-[17cqw]",
           selected,
         )}
         onClick={() => onSelect(view.phase)}
@@ -120,7 +120,7 @@ function BrandCore({ instanceId }: { instanceId: string }) {
     <div style={placeAt(DRAWING.centre)} className="mb-3 flex justify-center md:absolute md:top-(--y) md:left-(--x) md:mb-0 md:-translate-x-1/2 md:-translate-y-1/2">
       <Link
         href={projectPagePath(instanceId, "brand")}
-        className="flex size-28 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-foreground/70 bg-card text-center hover:bg-muted md:size-[17cqw]"
+        className="flex size-24 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-foreground/70 bg-card text-center hover:bg-muted md:size-[19cqw]"
       >
         <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground" />

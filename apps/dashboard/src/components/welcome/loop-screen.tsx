@@ -20,7 +20,7 @@ const number = (phase: LoopPhase) => String(LOOP_PHASES.indexOf(phase) + 1).padS
 function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: LoopPhase) => void }) {
   return (
     <nav aria-label="Marketing Loop phases" className="relative grid grid-cols-3 gap-2 md:mx-auto md:block md:aspect-square md:w-full md:max-w-md">
-      <LoopArrows drawing={DRAWING} id="welcome-arrow" />
+      <LoopArrows drawing={DRAWING} id="welcome-arrow" labelClassName="text-xs" />
       <div
         style={placeAt(DRAWING.centre)}
         className="absolute top-(--y) left-(--x) hidden size-[24%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-foreground/70 bg-card text-center md:flex"

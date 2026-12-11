@@ -181,7 +181,8 @@ describe("MarketingLoopContent", () => {
     expect(Array.from(map.querySelectorAll("svg path[data-arrow]"), (arrow) => arrow.getAttribute("data-arrow"))).toEqual([
       "discover-plan", "plan-create", "create-publish", "publish-measure", "measure-learn", "learn-plan",
     ]);
-    expect(map.querySelector("svg")!.textContent).toBe("SourcesStrategicMemory");
+    const labels = Array.from(map.querySelectorAll(":scope > div > span[aria-hidden]"), (label) => label.textContent);
+    expect(labels).toEqual(["Sources", "StrategicMemory"]);
     // One colour per phase.
     const colours = tiles().map((tile) => tile.querySelector("svg")!.getAttribute("class")!.split(" ").find((name) => name.startsWith("text-")));
     expect(new Set(colours).size).toBe(6);

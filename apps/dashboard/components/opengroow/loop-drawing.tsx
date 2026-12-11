@@ -52,7 +52,7 @@ export function loopDrawing({ node, discover }: { node: number; discover: { widt
     arrows: [{ from: "discover", to: "plan", kind: "sources", d: `M ${CENTRE.x} ${sources.from} L ${CENTRE.x} ${sources.to}` }, ...arcs],
     labels: {
       memory: onRing((angleOf("learn") + angleOf("plan") + 360) / 2, RADIUS + 9),
-      sources: { x: CENTRE.x + 2.5, y: (sources.from + sources.to) / 2 + 1 },
+      sources: { x: CENTRE.x + 2.5, y: (sources.from + sources.to) / 2 },
     },
   };
 }
@@ -66,35 +66,42 @@ const ARROW_TONE: Record<ArrowKind, string> = {
   sources: LOOP_PHASE_LOOK.discover.text,
 };
 
-/** The arrows and their two labels, drawn over the whole box from `md` up. */
-export function LoopArrows({ drawing, id }: { drawing: LoopDrawing; id: string }) {
+/**
+ * The arrows and their two labels, drawn over the whole box from `md` up. The labels are text over the drawing, not in
+ * it, so they keep the size `labelClassName` gives them whatever the size of the box.
+ */
+export function LoopArrows({ drawing, id, labelClassName }: { drawing: LoopDrawing; id: string; labelClassName?: string }) {
+  const label = cn("pointer-events-none absolute top-(--y) left-(--x) hidden -translate-y-1/2 font-medium md:block", labelClassName);
   return (
-    <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 hidden size-full overflow-visible md:block">
-      {drawing.arrows.map(({ from, to, kind, d }) => (
-        <g key={`${from}-${to}`} className={ARROW_TONE[kind]}>
-          <defs>
-            <marker id={`${id}-${from}-${to}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="2.4" markerHeight="2.4" markerUnits="userSpaceOnUse" orient="auto">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-            </marker>
-          </defs>
-          <path
-            data-arrow={`${from}-${to}`}
-            d={d}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={0.4}
-            strokeDasharray={kind === "sources" ? "1.2 1" : undefined}
-            markerEnd={`url(#${id}-${from}-${to})`}
-          />
-        </g>
-      ))}
-      <text x={drawing.labels.sources.x} y={drawing.labels.sources.y} fontSize={2.6} className={cn("fill-current", LOOP_PHASE_LOOK.discover.text)}>
+    <>
+      <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 hidden size-full overflow-visible md:block">
+        {drawing.arrows.map(({ from, to, kind, d }) => (
+          <g key={`${from}-${to}`} className={ARROW_TONE[kind]}>
+            <defs>
+              <marker id={`${id}-${from}-${to}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="2.4" markerHeight="2.4" markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+              </marker>
+            </defs>
+            <path
+              data-arrow={`${from}-${to}`}
+              d={d}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={0.4}
+              strokeDasharray={kind === "sources" ? "1.2 1" : undefined}
+              markerEnd={`url(#${id}-${from}-${to})`}
+            />
+          </g>
+        ))}
+      </svg>
+      <span aria-hidden="true" style={placeAt(drawing.labels.sources)} className={cn(label, LOOP_PHASE_LOOK.discover.text)}>
         Sources
-      </text>
-      <text x={drawing.labels.memory.x} y={drawing.labels.memory.y} fontSize={2.6} textAnchor="middle" className={cn("fill-current", LOOP_PHASE_LOOK.learn.text)}>
-        <tspan x={drawing.labels.memory.x}>Strategic</tspan>
-        <tspan x={drawing.labels.memory.x} dy={3.2}>Memory</tspan>
-      </text>
-    </svg>
+      </span>
+      <span aria-hidden="true" style={placeAt(drawing.labels.memory)} className={cn(label, "-translate-x-1/2 text-center leading-tight", LOOP_PHASE_LOOK.learn.text)}>
+        Strategic
+        <br />
+        Memory
+      </span>
+    </>
   );
 }
