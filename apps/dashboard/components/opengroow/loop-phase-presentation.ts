@@ -28,7 +28,7 @@ export const LOOP_PHASE_LOOK: Record<LoopPhase, Look> = {
 }
 
 /** The colour (`--tone`) of the Brand Core at the centre of the loop. */
-export const BRAND_CORE_TONE = "[--tone:var(--color-primary)]"
+export const BRAND_CORE_TONE = "[--tone:var(--color-foreground)]"
 
 /** The Brand Core at the centre of the loop: the context of every phase, not a phase. */
 export const BRAND_CORE_ICON: LucideIcon = Fingerprint
