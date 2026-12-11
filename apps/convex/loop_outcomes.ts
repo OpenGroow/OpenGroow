@@ -121,8 +121,8 @@ function learningsOf(memory: string): string[] {
 }
 
 /**
- * The Review that opened the current cycle: the latest persisted one (a failed Run persists none) whose Run the Job's
- * recurrence started, not a Run Now.
+ * The Review that opened the current cycle: the latest persisted one (a failed Run persists none) that ran for a
+ * Strategic Cycle's preparation, not a standalone one.
  */
 async function cycleReviewOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"strategicReviews"> | null> {
   const recent = await ctx.db
@@ -130,10 +130,7 @@ async function cycleReviewOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"st
     .withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId))
     .order("desc")
     .take(REVIEWS_SCANNED);
-  for (const review of recent) {
-    if ((await ctx.db.get(review.runId))?.strategicReview?.byRecurrence) return review;
-  }
-  return null;
+  return recent.find((review) => review.strategicCycleId !== undefined) ?? null;
 }
 
 /** What the Review opening the cycle learned; without a cycle, the latest Review. */

@@ -176,7 +176,7 @@ describe("Jobs and Recipe Generation", () => {
     expect((await job(id)).runNowAt).toBeUndefined();
   });
 
-  it("skips a due Job pass and a queued Run now without a Run or an error, then runs again after the update", async () => {
+  it("skips a queued Run now without a Run or an error, then runs again after the update", async () => {
     installWriter(3);
     const id = await seedJob("strategic_review", { runNowAt: NOW - 10, runtime: { runNowRequestedAt: NOW - 10, runNowRestorePaused: false } });
     installWriter(1);
@@ -188,10 +188,9 @@ describe("Jobs and Recipe Generation", () => {
     expect(skipped).toMatchObject({ state: "active", lastOutcome: "skipped" });
     expect(skipped.runNowAt).toBeUndefined();
     expect(skipped.lastError).toBeUndefined();
-    expect(skipped.nextRunAt).toBeGreaterThan(NOW);
 
     installWriter(3);
-    await t.run((ctx) => ctx.db.patch(id, { nextRunAt: NOW - 1 }));
+    await owner().mutation(api.jobs.runNow, { jobId: id });
     await t.mutation(internal.strategic_review_jobs.tick, {});
     expect(await rows("runs")).toHaveLength(1);
   });

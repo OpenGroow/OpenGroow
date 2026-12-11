@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleDayInstant, cycleEndAt, isCycleDay, localDateOf, nextLocalMidnight } from "./strategic-cycle.js";
+import { cycleDayInstant, cycleEndAt, isCycleDay, localDateOf, nextLocalMidnight, renewalAt } from "./strategic-cycle.js";
 
 const iso = (instant: number) => new Date(instant).toISOString();
 const HOUR = 3_600_000;
@@ -59,5 +59,15 @@ describe("Strategic Cycle boundaries in local calendar days (ADR-108)", () => {
     ["3", 7, false],
   ])("accepts %s as a day of a %s-day cycle: %s", (day, duration, expected) => {
     expect(isCycleDay(day, duration)).toBe(expected);
+  });
+
+  it("prepares the next cycle two local days before the end: J−2 at local midnight", () => {
+    expect(iso(renewalAt(Date.parse("2030-03-12T00:00:00Z"), "UTC"))).toBe("2030-03-10T00:00:00.000Z");
+  });
+
+  it("counts J−2 in local days across a clock change, not as 48 hours", () => {
+    const end = Date.parse("2026-03-30T22:00:00Z"); // 2026-03-31 00:00 in Paris (UTC+2)
+    expect(iso(renewalAt(end, "Europe/Paris"))).toBe("2026-03-28T23:00:00.000Z"); // 2026-03-29 00:00 in Paris (UTC+1)
+    expect((end - renewalAt(end, "Europe/Paris")) / HOUR).toBe(47);
   });
 });

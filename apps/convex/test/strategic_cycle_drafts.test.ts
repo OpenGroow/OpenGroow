@@ -9,7 +9,6 @@ import {
   contentPlanningRuns,
   cycles,
   draftPlan,
-  jobOf,
   owner,
   pauseReview,
   prepareCycle,
@@ -44,14 +43,15 @@ describe("rejecting a draft", () => {
     expect((await cycles())[0]!.status).toBe("preparing");
   });
 
-  it("generates nothing automatically: the Job's recurrence plans no new draft for the cycle", async () => {
+  it("generates nothing automatically: no tick plans a new draft for the cycle", async () => {
     await pauseReview();
     await prepareCycle();
     await rejectPlan((await draftPlan())._id);
     vi.setSystemTime(MONDAY + 60_000);
+    await t.mutation(internal.strategic_review_jobs.tick, {});
     await t.mutation(internal.content_planning_jobs.tick, {});
+    await t.mutation(internal.strategic_cycles.tick, {});
     expect(await contentPlanningRuns()).toHaveLength(1);
-    expect((await jobOf("content_planning")).lastSummary).toMatch(/rejected/i);
   });
 
   it("lets the user prepare the cycle again explicitly", async () => {

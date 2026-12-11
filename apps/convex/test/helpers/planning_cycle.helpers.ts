@@ -7,7 +7,7 @@ import { insertInstance } from "../instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./template_registry.helpers";
 import { D1 } from "./decisions.helpers";
 
-// A Project with both loop Jobs (weekly, Monday 06:00 UTC) and a video target (issue #360).
+// A Project with both strategy Jobs (no recurrence, ADR-108) and a video target (issue #360).
 
 const modules = {
   "../_generated/api.ts": () => import("../../_generated/api.js"),
@@ -36,7 +36,7 @@ const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "tes
 const SUCCESS = { status: "success" as const, summary: "received" };
 export const DAY = 86_400_000;
 export const HOUR = 3_600_000;
-/** A Monday, 10:00 UTC: both Jobs are next due on `MONDAY`. */
+/** A Monday, 10:00 UTC. */
 const SETUP = Date.UTC(2030, 2, 4, 10);
 export const MONDAY = Date.UTC(2030, 2, 11, 6);
 export const NEXT_MONDAY = MONDAY + 7 * DAY;
@@ -89,6 +89,7 @@ const runsOf = async (type: "strategic_review" | "content_planning") => {
   return t.run(async (ctx) => (await ctx.db.query("runs").collect()).filter((run) => (run as { jobId?: Id<"jobs"> }).jobId === _id));
 };
 export const contentPlanningRuns = () => runsOf("content_planning");
+export const reviewRuns = () => runsOf("strategic_review");
 
 /** The in-flight Run of the Job, marked running as the dispatcher would. */
 export async function runningRun(type: "strategic_review" | "content_planning"): Promise<Id<"runs">> {
@@ -97,9 +98,19 @@ export async function runningRun(type: "strategic_review" | "content_planning"):
   return runId;
 }
 
-/** The Review tick at `at`: its recurrence starts a Run. */
-export async function scheduledReview(at: number = MONDAY): Promise<Id<"runs">> {
+/**
+ * The Review of a cycle's preparation at `at`: "Prepare next cycle" opens one, or, when a preparation is open, its
+ * Review runs again as after a failure.
+ */
+export async function cycleReview(at: number = MONDAY): Promise<Id<"runs">> {
   vi.setSystemTime(at);
+  const preparing = (await cycles()).find((cycle) => cycle.status === "preparing");
+  if (preparing) {
+    await t.run((ctx) => ctx.db.patch(preparing._id, { review: { status: "failed" } }));
+    await owner().mutation(api.strategic_cycles.retryReview, { cycleId: preparing._id });
+  } else {
+    await owner().mutation(api.strategic_cycles.prepare, { instanceId: INSTANCE });
+  }
   await t.mutation(internal.strategic_review_jobs.tick, {});
   return runningRun("strategic_review");
 }
@@ -148,9 +159,16 @@ export async function draftPlan(items: Array<{ cycleDay: unknown; plannedTime?: 
   return (await t.run((ctx) => ctx.db.query("contentPlans").collect())).find((plan) => plan.runId === runId)!;
 }
 
-/** "Prepare next cycle" from The Engine, then the planning tick it schedules. */
+/**
+ * "Prepare next cycle" from The Engine, then what it schedules: the Strategic Review, completed when one runs, and the
+ * planning tick.
+ */
 export async function prepareCycle() {
   const prepared = await owner().mutation(api.strategic_cycles.prepare, { instanceId: INSTANCE });
+  await t.mutation(internal.strategic_review_jobs.tick, {});
+  const review = (await jobOf("strategic_review")).runtime as { inFlightRunId?: Id<"runs"> };
+  const run = review.inFlightRunId ? await t.run((ctx) => ctx.db.get(review.inFlightRunId!)) : null;
+  if (run?.status === "pending") await completeReview(await runningRun("strategic_review"));
   await t.mutation(internal.content_planning_jobs.tick, {});
   return prepared;
 }

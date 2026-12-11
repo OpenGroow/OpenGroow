@@ -2,7 +2,6 @@ import { v } from "convex/values";
 import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdsFor } from "./instance_ownership.js";
-import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import { capabilityFor } from "@opengroow/publisher-sdk";
@@ -12,22 +11,22 @@ import { standaloneInFlight } from "./recipe_generation_shared.js";
 import { startRun } from "./content_planning_runs.js";
 import { producibilityProblem } from "./producible_content.js";
 import { contentTypeOf } from "./planning_reads.js";
-import { chosenJobOf, jobsOfType, strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { consumePlanningTrigger, followsStrategicReview, takePendingTrigger } from "./planning_cycle.js";
+import { strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
-import { draftOfCycle, draftWasRejected, nextIterationOf, openPreparation } from "./strategic_cycle_records.js";
+import { draftOfCycle, nextIterationOf, openPreparation, reviewBlock } from "./strategic_cycle_records.js";
 import { usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 
 // The `content_planning` Job type (ADR-086, issue #174). A Job of the Strategy
 // Agent, not a Mission: no Mission. This module owns the options the Project
 // offers a Production target and the pass that decides whether a Run can start
-// at all. Every Run plans the Project's next Strategic Cycle (ADR-108): the pass
-// opens its preparation when there is none, and pins the cycle and its targets.
-// Skips happen before dispatch and create no Run.
+// at all. The Job has no recurrence: every Run plans the Project's next
+// Strategic Cycle (ADR-108), queued by its preparation after the Strategic
+// Review, or by a Run Now, which opens the preparation when there is none. The
+// pass pins the cycle and its targets. Skips happen before dispatch and create
+// no Run.
 
 export const NO_TARGETS_SUMMARY = "no production targets configured";
 export const DRAFT_EXISTS_SUMMARY = "a draft Content Plan is waiting for review";
-export const DRAFT_REJECTED_SUMMARY = "the draft was rejected: prepare the cycle again to plan it";
 export const CYCLE_SCHEDULED_SUMMARY = "the next Strategic Cycle is already approved";
 
 const IN_FLIGHT = new Set(["pending", "dispatching", "running", "awaiting_job"]);
@@ -134,14 +133,6 @@ function pinsFor(
   };
 }
 
-async function draftExists(ctx: MutationCtx, instanceId: string): Promise<boolean> {
-  return (await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "draft")).first()) !== null;
-}
-
-function nextRunPatch(job: Doc<"jobs">, now: number) {
-  return job.state === "active" ? { nextRunAt: computeNextRunAt(frequencyOf(job), job.timezone, now) } : {};
-}
-
 /** One pass of a Job: starts a Run, or records why there is nothing to run. */
 async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise<void> {
   const manual = job.runNowAt !== undefined;
@@ -150,7 +141,6 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     ...(manual ? { runNowAt: undefined, ...(restorePaused ? { state: "paused" as const } : {}) } : {}),
     runtime: consumedRuntime(job),
     updatedAt: now,
-    ...nextRunPatch(job, now),
   };
   if (!(await agentIsActive(ctx, job))) {
     await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: "The Agent is not active." });
@@ -159,6 +149,12 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
   const next = await nextIterationOf(ctx, job.instanceId);
   if (next?.status === "scheduled") {
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: CYCLE_SCHEDULED_SUMMARY, lastError: undefined });
+    return;
+  }
+  // The preparation plans after its Strategic Review, never around a failed one (issue #417).
+  const reviewPending = next ? reviewBlock(next) : null;
+  if (reviewPending) {
+    await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: reviewPending, lastError: undefined });
     return;
   }
   // The preparing cycle plans with its Configuration snapshot; a new preparation takes the configuration as it is.
@@ -176,62 +172,24 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(DRAFT_EXISTS_SUMMARY, ignored), lastError: undefined });
     return;
   }
-  // After a Reject only an explicit request plans the cycle again (issue #418).
-  if (next && !manual && (await draftWasRejected(ctx, next._id))) {
-    await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: DRAFT_REJECTED_SUMMARY, lastError: undefined });
-    return;
-  }
   const cycle = next ?? (await openPreparation(ctx, job.instanceId, job.ownerId, now));
   await startRun(ctx, job, pinsFor(cycle._id, usable, ignored), settled, now);
 }
 
-/** What makes a pending trigger wait: the pass is not made and nothing is written (ADR-099). */
-async function triggerMustWait(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
-  if (job.state === "paused" || (await draftExists(ctx, job.instanceId))) return true;
-  for (const planning of await jobsOfType(ctx, job.instanceId, CONTENT_PLANNING_JOB_TYPE)) {
-    if (await hasRunInFlight(ctx, planning)) return true;
-  }
-  return await standaloneInFlight(ctx, job.instanceId, job.templateId);
-}
-
-/** Makes the pass of each pending trigger; whatever it finds, a pass that is made consumes the trigger. */
-async function runTriggeredPasses(ctx: MutationCtx, now: number): Promise<void> {
-  const records = await ctx.db.query("marketingLoops").withIndex("by_pending_planning", (q) => q.eq("planningCycle.pending", true)).take(1000);
-  for (const record of records) {
-    if (!(await takePendingTrigger(ctx, record, now))) continue;
-    const job = await chosenJobOf(ctx, record.instanceId, CONTENT_PLANNING_JOB_TYPE);
-    if (!job || (await triggerMustWait(ctx, job))) continue;
-    if (!(await skipJobOnOutdatedTemplate(ctx, job, now))) await runPass(ctx, job, now);
-    await consumePlanningTrigger(ctx, record.instanceId);
-  }
-}
-
 /**
- * Starts the due passes: scheduled ones of active Jobs, queued Run Now requests and the pending triggers of automated
- * Projects.
+ * Starts the queued passes: a Run Now, or the Content Planning of a cycle's preparation. The Job has no recurrence
+ * (ADR-108, issue #417).
  */
 export const tick = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const [activeDue, manualDue] = await Promise.all([
-      ctx.db.query("jobs").withIndex("by_type_state_nextRun", (q) => q.eq("type", CONTENT_PLANNING_JOB_TYPE).eq("state", "active").lte("nextRunAt", now)).take(100),
-      ctx.db.query("jobs").withIndex("by_type_runNowAt", (q) => q.eq("type", CONTENT_PLANNING_JOB_TYPE).gte("runNowAt", 0).lte("runNowAt", now)).take(100),
-    ]);
-    const due = [...new Map([...activeDue, ...manualDue].map((job) => [job._id, job])).values()];
+    const due = await ctx.db.query("jobs").withIndex("by_type_runNowAt", (q) => q.eq("type", CONTENT_PLANNING_JOB_TYPE).gte("runNowAt", 0).lte("runNowAt", now)).take(100);
     for (const job of due) {
-      const manual = job.runNowAt !== undefined;
-      if (job.state === "paused" && !manual) continue;
-      // The recurrence is not read (ADR-099); its date still moves on, so the Job does not stay in the due list.
-      if (!manual && (await followsStrategicReview(ctx, job))) {
-        await ctx.db.patch(job._id, nextRunPatch(job, now));
-        continue;
-      }
       if (await skipJobOnOutdatedTemplate(ctx, job, now)) continue;
-      // A Standalone Run holds the Agent (ADR-087): postpone without writing, the Job stays due and a Run Now stays queued.
+      // A Standalone Run holds the Agent (ADR-087): postpone without writing, the Run Now stays queued.
       if (await standaloneInFlight(ctx, job.instanceId, job.templateId)) continue;
       await runPass(ctx, job, now);
     }
-    await runTriggeredPasses(ctx, now);
   },
 });

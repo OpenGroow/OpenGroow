@@ -1,38 +1,31 @@
 import { ConvexError, v } from "convex/values";
 import { usableTargets } from "@opengroow/protocol/strategic-configuration";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel.js";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server.js";
 import { hasRunInFlight, planningOptionsOf } from "./content_planning_jobs.js";
-import { CONTENT_PLANNING_JOB_TYPE, runtimeOf } from "./content_planning_shared.js";
+import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { ownerIdFor, ownerIdsFor } from "./instance_ownership.js";
 import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { contentsOf } from "./content_plan_review.js";
-import { activeCycleOf, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, userNoteOf, type StrategicCycle } from "./strategic_cycle_records.js";
+import { activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
+import { activeReviewJobOf, queuePlanning, queueReview, startPreparation } from "./strategic_cycle_preparation.js";
 
-// The lifecycle of a Strategic Cycle (ADR-108, issue #416): "Prepare next cycle" opens a preparation and runs
-// Content Planning for it; approval (content_plan_decision.ts) activates it; closure at its end is scheduled at
-// approval, with a cron as safety net, and is idempotent. Deterministic backend logic: no Agent, no Job of its own.
+// The lifecycle of a Strategic Cycle (ADR-108, issues #416, #417): "Prepare next cycle", or the renewal at J−2 local
+// of the active cycle, opens a preparation that runs the Strategic Review then Content Planning
+// (strategic_cycle_preparation.ts); approval (content_plan_decision.ts) activates or schedules it; renewal and closure
+// are scheduled at approval, with a cron as safety net, and are idempotent. Deterministic backend logic: no Agent, no
+// Job of its own.
 
-/** How many due cycles one safety-net pass closes; the next pass takes the rest. */
-const CLOSE_BATCH = 100;
-
-/** Queues a Run Now of the Content Planning Job, as the Jobs page does; its tick plans the preparing cycle. */
-async function queuePlanning(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise<void> {
-  await ctx.db.patch(job._id, {
-    nextRunAt: now,
-    runNowAt: now,
-    runtime: { ...runtimeOf(job), runNowRequestedAt: now, runNowRestorePaused: job.state === "paused" },
-    updatedAt: now,
-  });
-  await ctx.scheduler.runAfter(0, internal.content_planning_jobs.tick, {});
-}
+/** How many due cycles one safety-net pass closes, or renews; the next pass takes the rest. */
+const BATCH = 100;
 
 /**
- * Prepare next cycle (also "Generate your first content plan"): opens the preparation of the Project's next cycle
- * and runs Content Planning for it. Idempotent while the preparation already has a draft or a Run in flight;
- * refused when the next cycle is already approved.
+ * Prepare next cycle (also "Generate your first content plan"): opens the preparation of the Project's next cycle,
+ * which runs the Strategic Review then Content Planning. On a preparation already open it plans again when nothing
+ * is waiting. Idempotent while the Review runs or a draft or a Run is in flight; refused when the next cycle is
+ * already approved, or when its Review failed and nothing was chosen.
  */
 export const prepare = mutation({
   args: { instanceId: v.string() },
@@ -42,20 +35,40 @@ export const prepare = mutation({
     if (!job) throw new ConvexError("No Content Planning Job: activate an Agent that plans content (the Strategy Agent) first.");
     const next = await nextIterationOf(ctx, instanceId);
     if (next?.status === "scheduled") throw new ConvexError(`Cycle #${next.number} is already approved and starts when the active cycle ends.`);
-    if (next && ((await draftOfCycle(ctx, next._id)) !== null || (await hasRunInFlight(ctx, job)))) return { cycleId: next._id, number: next.number };
-    if (!next) {
-      const { usable } = usableTargets((await strategicConfigurationFor(ctx, instanceId)).productionTargets, await planningOptionsOf(ctx, instanceId));
-      if (usable.length === 0) throw new ConvexError("Set at least one production target in the strategic configuration before preparing a cycle.");
-    }
-    await assertNewRunAllowed(ctx, instanceId, job.templateId);
     const now = Date.now();
-    // A preparation planned again (after a Reject) plans with the configuration as it is now (issue #418).
-    if (next) await refreshSnapshot(ctx, next);
-    const cycle = next ?? (await openPreparation(ctx, instanceId, ownerId, now));
-    await queuePlanning(ctx, job, now);
+    if (next) {
+      if (next.review?.status === "running" || (await draftOfCycle(ctx, next._id)) !== null || (await hasRunInFlight(ctx, job))) return { cycleId: next._id, number: next.number };
+      const block = reviewBlock(next);
+      if (block) throw new ConvexError(block);
+      await assertNewRunAllowed(ctx, instanceId, job.templateId);
+      // A preparation planned again (after a Reject) plans with the configuration as it is now (issue #418).
+      await refreshSnapshot(ctx, next);
+      await queuePlanning(ctx, instanceId, now);
+      return { cycleId: next._id, number: next.number };
+    }
+    const { usable } = usableTargets((await strategicConfigurationFor(ctx, instanceId)).productionTargets, await planningOptionsOf(ctx, instanceId));
+    if (usable.length === 0) throw new ConvexError("Set at least one production target in the strategic configuration before preparing a cycle.");
+    await assertNewRunAllowed(ctx, instanceId, job.templateId);
+    const cycle = await openPreparation(ctx, instanceId, ownerId, now);
+    // Prepared earlier by hand: the active cycle's renewal is done.
+    const active = await activeCycleOf(ctx, instanceId);
+    if (active?.renewalAt !== undefined) await ctx.db.patch(active._id, { renewalAt: undefined });
+    await startPreparation(ctx, cycle, now);
     return { cycleId: cycle._id, number: cycle.number };
   },
 });
+
+/** The preparing cycle of an owned Project whose Review failed: what Retry review and Plan without review act on. */
+async function failedPreparation(ctx: MutationCtx, cycleId: Id<"strategicCycles">): Promise<StrategicCycle> {
+  const cycle = await ctx.db.get(cycleId);
+  if (!cycle) throw new ConvexError("This Strategic Cycle does not exist.");
+  await ownerIdFor(ctx, cycle.instanceId);
+  if (cycle.status !== "preparing") throw new ConvexError(`Cycle #${cycle.number} is no longer being prepared.`);
+  if (cycle.review?.status !== "failed" || cycle.plannedWithoutReviewAt !== undefined) {
+    throw new ConvexError(`The Strategic Review of Cycle #${cycle.number} did not fail: there is nothing to retry or plan around.`);
+  }
+  return cycle;
+}
 
 /**
  * Regenerate draft (replacing Content Planning's Run Now, issue #418): the draft is superseded, with an optional User
@@ -82,21 +95,57 @@ export const regenerate = mutation({
     }
     await ctx.db.patch(plan._id, { status: "superseded", supersededAt: now, ...(userNote ? { userNote } : {}) });
     await refreshSnapshot(ctx, cycle);
-    await queuePlanning(ctx, job, now);
+    await queuePlanning(ctx, plan.instanceId, now);
     return { cycleId: cycle._id, number: cycle.number };
   },
 });
 
-/** Ends an active cycle whose end has come and starts the cycle scheduled after it. Stops nothing else. */
-async function closeCycle(ctx: MutationCtx, cycle: StrategicCycle, now: number): Promise<void> {
-  if (cycle.status !== "active" || cycle.expectedEndAt === undefined || now < cycle.expectedEndAt) return;
-  await ctx.db.patch(cycle._id, { status: "closed", endedAt: cycle.expectedEndAt });
-  const scheduled = await ctx.db
-    .query("strategicCycles")
-    .withIndex("by_instance_status", (q) => q.eq("instanceId", cycle.instanceId).eq("status", "scheduled"))
-    .first();
-  if (scheduled) await ctx.db.patch(scheduled._id, { status: "active" });
+/** Retry review: runs the preparation's Strategic Review again; Content Planning follows its success. Recorded on the cycle. */
+export const retryReview = mutation({
+  args: { cycleId: v.id("strategicCycles") },
+  handler: async (ctx, { cycleId }) => {
+    const cycle = await failedPreparation(ctx, cycleId);
+    const review = await activeReviewJobOf(ctx, cycle.instanceId);
+    if (!review) throw new ConvexError("The Strategic Review is paused or missing: plan without it, or resume it first.");
+    await assertNewRunAllowed(ctx, cycle.instanceId, review.templateId);
+    await ctx.db.patch(cycle._id, { review: { status: "running", retries: (cycle.review?.retries ?? 0) + 1 } });
+    await queueReview(ctx, review, cycle._id, Date.now());
+  },
+});
+
+/** Plan without review: Content Planning runs for the preparation although its Review failed. Recorded on the cycle. */
+export const planWithoutReview = mutation({
+  args: { cycleId: v.id("strategicCycles") },
+  handler: async (ctx, { cycleId }) => {
+    const cycle = await failedPreparation(ctx, cycleId);
+    const job = await chosenJobOf(ctx, cycle.instanceId, CONTENT_PLANNING_JOB_TYPE);
+    if (!job) throw new ConvexError("No Content Planning Job: activate an Agent that plans content (the Strategy Agent) first.");
+    await assertNewRunAllowed(ctx, cycle.instanceId, job.templateId);
+    const now = Date.now();
+    await ctx.db.patch(cycle._id, { plannedWithoutReviewAt: now });
+    await queuePlanning(ctx, cycle.instanceId, now);
+  },
+});
+
+/**
+ * Renewal: at J−2 of an active cycle, opens the preparation of the next one, once. Nothing is opened when a next
+ * iteration already exists or was prepared by hand; the renewal is then done all the same.
+ */
+async function renewCycle(ctx: MutationCtx, cycle: StrategicCycle, now: number): Promise<void> {
+  if (cycle.status !== "active" || cycle.renewalAt === undefined || now < cycle.renewalAt) return;
+  await ctx.db.patch(cycle._id, { renewalAt: undefined });
+  if (await nextIterationOf(ctx, cycle.instanceId)) return;
+  await startPreparation(ctx, await openPreparation(ctx, cycle.instanceId, cycle.ownerId, now), now);
 }
+
+/** Scheduled at approval for J−2 of the cycle's end. Idempotent: a cycle not active, not due or already renewed is left as it is. */
+export const renew = internalMutation({
+  args: { cycleId: v.id("strategicCycles") },
+  handler: async (ctx, { cycleId }) => {
+    const cycle = await ctx.db.get(cycleId);
+    if (cycle) await renewCycle(ctx, cycle, Date.now());
+  },
+});
 
 /** Scheduled at approval for the cycle's end. Idempotent: a cycle that is not active, or not yet due, is left as it is. */
 export const close = internalMutation({
@@ -107,23 +156,34 @@ export const close = internalMutation({
   },
 });
 
-/** The safety net of closure (cron): every active cycle whose end has passed is closed. */
+/**
+ * The safety net of closure and renewal (cron): every active cycle whose end has passed is closed, which activates
+ * the cycle scheduled after it, then every active cycle whose renewal is due is renewed.
+ */
 export const tick = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const due = await ctx.db
+    const ending = await ctx.db
       .query("strategicCycles")
       .withIndex("by_status_expectedEndAt", (q) => q.eq("status", "active").lte("expectedEndAt", now))
-      .take(CLOSE_BATCH);
-    for (const cycle of due) await closeCycle(ctx, cycle, now);
+      .take(BATCH);
+    for (const cycle of ending) await closeCycle(ctx, cycle, now);
+    const renewing = await ctx.db
+      .query("strategicCycles")
+      .withIndex("by_status_renewalAt", (q) => q.eq("status", "active").gte("renewalAt", 0).lte("renewalAt", now))
+      .take(BATCH);
+    for (const cycle of renewing) await renewCycle(ctx, cycle, now);
   },
 });
 
 /** What The Engine shows of a cycle. */
 function cycleView(cycle: StrategicCycle) {
-  const { _id, number, status, configuration, createdAt, approvedAt, startedAt, expectedEndAt, endedAt } = cycle;
-  return { _id, number, status, cycleDurationDays: configuration.cycleDurationDays, timezone: configuration.timezone, createdAt, approvedAt, startedAt, expectedEndAt, endedAt };
+  const { _id, number, status, configuration, createdAt, approvedAt, startedAt, expectedEndAt, endedAt, review, plannedWithoutReviewAt } = cycle;
+  return {
+    _id, number, status, cycleDurationDays: configuration.cycleDurationDays, timezone: configuration.timezone, createdAt, approvedAt, startedAt, expectedEndAt, endedAt,
+    review, plannedWithoutReviewAt,
+  };
 }
 
 /** The active cycle and the next iteration of the Project, with whether the next one has a draft waiting. */

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { api, internal } from "../_generated/api";
-import { completeReview, DAY, draftPlan, HOUR, INSTANCE, manualReview, MONDAY, NEXT_MONDAY, owner, scheduledReview, setUpLoop, startPlanning, t, tearDownLoop } from "./helpers/planning_cycle.helpers";
+import { completeReview, DAY, draftPlan, HOUR, INSTANCE, manualReview, MONDAY, NEXT_MONDAY, owner, cycleReview, setUpLoop, startPlanning, t, tearDownLoop } from "./helpers/planning_cycle.helpers";
 
 // What each Loop phase accomplished, for the Marketing Loop page (ADR-097).
 
@@ -27,7 +27,7 @@ describe("the outcomes of the loop", () => {
   });
 
   it("counts the Review and what waits for an approval", async () => {
-    await completeReview(await scheduledReview(), "# Memory\n\n- First Review, covering 2030-01-01 → 2030-01-31.\n- Short videos perform best. Twelve of them were read.\n- Tutorials bring clicks.");
+    await completeReview(await cycleReview(), "# Memory\n\n- First Review, covering 2030-01-01 → 2030-01-31.\n- Short videos perform best. Twelve of them were read.\n- Tutorials bring clicks.");
     await startPlanning();
     await draftPlan();
 
@@ -37,16 +37,16 @@ describe("the outcomes of the loop", () => {
     expect((await valuesOf("plan"))["Awaiting approval"]).toBeGreaterThan(0);
   });
 
-  it("opens the cycle when a scheduled Review succeeds, and not on a failed or manual one", async () => {
-    await completeReview(await scheduledReview(), "- Scheduled learning.");
+  it("opens the cycle when the Review of a preparation succeeds, and not on a failed or standalone one", async () => {
+    await completeReview(await cycleReview(), "- Cycle learning.");
     const openedAt = Date.now();
     expect((await outcomes()).window).toEqual({ from: openedAt });
 
     await completeReview(await manualReview(MONDAY + HOUR), "- Manual learning.");
-    await t.mutation(internal.runs.markFailed, { runId: await scheduledReview(NEXT_MONDAY), code: "runtime_error", message: "No answer." });
+    await t.mutation(internal.runs.markFailed, { runId: await cycleReview(NEXT_MONDAY), code: "runtime_error", message: "No answer." });
     const kept = await outcomes();
     expect(kept.window).toEqual({ from: openedAt });
-    expect(kept.learn).toEqual({ reviewedAt: openedAt, learnings: ["Scheduled learning."] });
+    expect(kept.learn).toEqual({ reviewedAt: openedAt, learnings: ["Cycle learning."] });
   });
 
   it("falls back to the rolling days while only manual Reviews exist", async () => {
@@ -68,7 +68,7 @@ describe("the outcomes of the loop", () => {
       );
     await source(Date.now(), "ready");
     await source(Date.now(), "processing");
-    await completeReview(await scheduledReview(), "- Learning.");
+    await completeReview(await cycleReview(), "- Learning.");
     await startPlanning();
     await draftPlan();
     await source(Date.now(), "ready");
@@ -79,13 +79,13 @@ describe("the outcomes of the loop", () => {
     expect(planned).toMatchObject({ Planned: 1, "Not approved yet": 1, "Awaiting approval": 1 });
 
     // The next cycle plans nothing yet: what waits for an approval is still there.
-    await completeReview(await scheduledReview(NEXT_MONDAY), "- Learning.");
+    await completeReview(await cycleReview(NEXT_MONDAY), "- Learning.");
     expect(await valuesOf("plan")).toMatchObject({ Planned: 0, "Awaiting approval": 1 });
     expect((await valuesOf("discover"))["Awaiting analysis"]).toBe(1);
   });
 
   it("dates analyses by when they ended, and says when the window holds undated ones", async () => {
-    await completeReview(await scheduledReview(), "- Learning.");
+    await completeReview(await cycleReview(), "- Learning.");
     const from = Date.now();
     let origin = 0;
     const source = (status: "ready" | "failed", capturedAt: number, dates: { analyzedAt?: number; analysisFailedAt?: number }) =>
@@ -112,7 +112,7 @@ describe("the outcomes of the loop", () => {
   });
 
   it("keeps the recent analyses past the read cap", async () => {
-    await completeReview(await scheduledReview(), "- Learning.");
+    await completeReview(await cycleReview(), "- Learning.");
     const from = Date.now();
     await t.run(async (ctx) => {
       const source = (index: number, status: "failed" | "processing", at: number) =>
@@ -134,7 +134,7 @@ describe("the outcomes of the loop", () => {
   });
 
   it("counts in Create the outputs approved in the cycle, published or not", async () => {
-    await completeReview(await scheduledReview(), "- Learning.");
+    await completeReview(await cycleReview(), "- Learning.");
     const from = Date.now();
     const output = (status: "to_validate" | "approved" | "done", approvedAt: number | null) =>
       t.run(async (ctx) => {
