@@ -12,6 +12,7 @@ import { analyticsMissV } from "./analytics_schema.js";
 import { LIST_LIMIT, publishedOf, SCAN_LIMIT } from "./analytics_window.js";
 import { hasPublicThumbnail, postFace } from "./analytics_face.js";
 import { recipeNames } from "./recipe_current_name.js";
+import { observationAges } from "@opengroow/protocol/observation";
 
 // Performance Snapshots (ADR-078, docs/domain/publishing.md): when a
 // Publication becomes `published`, its readings are scheduled and the core
@@ -34,17 +35,28 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * The delays (ms after publication, ascending) of a Publication's readings: the Template's, else
- * the adapter's, else the default. Delays that fall on the same moment once held back by the
+ * the adapter's, else the default, plus the `observedDays` a Strategic Cycle requires whatever
+ * those are (ADR-108, issue #425). Delays that fall on the same moment once held back by the
  * adapter's earliest delay are one reading.
  */
-export function readingDelays(templateDays: number[] | undefined, adapter: AnalyticsAdapterMeta | undefined): number[] {
+export function readingDelays(templateDays: number[] | undefined, adapter: AnalyticsAdapterMeta | undefined, observedDays: number[] = []): number[] {
   const earliest = adapter?.earliestDelayMs ?? 0;
   const wanted = templateDays
     ? templateDays.map((days) => days * DAY_MS)
     : adapter?.collect
       ? adapter.collect.map(collectDelayMs)
       : DEFAULT_COLLECT_DELAYS_MS;
-  return [...new Set(wanted.map((delay) => Math.max(delay, earliest)))].sort((a, b) => a - b);
+  const observed = observedDays.map((days) => days * DAY_MS);
+  return [...new Set([...wanted, ...observed].map((delay) => Math.max(delay, earliest)))].sort((a, b) => a - b);
+}
+
+/** The ages (days) a Publication of a Strategic Cycle is observed at, whatever its Template declares; none outside a cycle. */
+async function cycleObservedDays(ctx: Pick<QueryCtx, "db">, mission: Doc<"missions">): Promise<number[]> {
+  if (!mission.strategicCycleId) return [];
+  const cycle = await ctx.db.get(mission.strategicCycleId);
+  if (!cycle) return [];
+  const { provisional, mature } = observationAges(cycle.configuration.observationDays);
+  return provisional === undefined ? [mature] : [provisional, mature];
 }
 
 /**
@@ -85,10 +97,11 @@ export async function scheduleReadings(ctx: MutationCtx, publication: Doc<"publi
   for (const row of rows) if (row.postSeries !== postSeries && !row.done) await ctx.db.patch(row._id, { done: true, updatedAt: Date.now() });
   if (!publisherAdapter) return;
   const current = rows.filter((row) => row.postSeries === postSeries);
+  const observedDays = await cycleObservedDays(ctx, mission);
   const wanted = links.length > 0 ? links.map((l) => l.adapter) : [undefined];
   for (const adapter of wanted) {
     if (current.some((row) => row.adapter === adapter?.id)) continue;
-    const all = readingDelays(declaration.collect, adapter);
+    const all = readingDelays(declaration.collect, adapter, observedDays);
     const delays = options.backfill ? all.filter((delay) => publishedAt + delay > now) : all;
     // Nothing left to schedule: the post is old enough that only a refresh reads it.
     const finished = delays.length === 0;
