@@ -203,7 +203,10 @@ describe("Generation History", () => {
     return onReview;
   };
   const button = (name: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.trim() === name) as HTMLElement | undefined;
-  const row = (over: Record<string, unknown>) => ({ generationId: "g", runId: "g", createdAt: 0, tryCount: 1, state: "ready_to_review", ...over });
+  const row = (over: Record<string, unknown>) => ({
+    generationId: "g", runId: "g", createdAt: 0, tryCount: 1, state: "ready_to_review",
+    templateId: "@example/recipe", attempts: [{ runId: "g", status: "completed" }], ...over,
+  });
 
   it("names a generation by its proposal, offers to review a ready one and to view a created one", async () => {
     const onReview = await render([
@@ -232,6 +235,20 @@ describe("Generation History", () => {
     expect(container.querySelectorAll("li")).toHaveLength(3);
     await act(async () => button("View all")!.click());
     expect(container.querySelectorAll("li")).toHaveLength(5);
+  });
+
+  it("shows each try of a generation, why a refused one was refused, and links to its activity", async () => {
+    await render([row({
+      generationId: "g1", state: "in_progress", runId: "r2",
+      attempts: [{ runId: "r1", status: "failed", reason: "its parent does not exist" }, { runId: "r2", status: "running" }],
+    })]);
+    const attempts = container.querySelector('[data-attempts="g1"]')!;
+    expect(attempts.textContent).toContain("2 attempts");
+    const failed = attempts.querySelector('[aria-label="Attempt 1: Failed. its parent does not exist"]');
+    expect(failed?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/trace?runId=r1");
+    expect(attempts.querySelector('[aria-label="Attempt 2: Running"]')).not.toBeNull();
+    const activity = Array.from(attempts.querySelectorAll("a")).find((a) => a.textContent === "View activity");
+    expect(activity?.getAttribute("href")).toBe("/projects/p1/agents/%40example%2Frecipe/trace?runId=r2");
   });
 
   it("says when there is no generation yet", async () => {

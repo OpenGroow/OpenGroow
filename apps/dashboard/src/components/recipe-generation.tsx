@@ -6,7 +6,11 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { ArrowRight, Check, Info, Layers, Sparkles, SquarePlay } from "lucide-react";
 import { SearchField } from "@/components/opengroow/filter-bar";
-import { StatusBadge } from "@/components/opengroow/status-badge";
+import Link from "next/link";
+import { STATUS_DOTS, StatusBadge } from "@/components/opengroow/status-badge";
+import { runStatus } from "@/components/opengroow/mission-status";
+import { cn } from "@/lib/utils";
+import { runTraceHref } from "@/src/lib/instance-path";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -41,6 +45,9 @@ export type Generation = {
   /** The validated Recipe Proposal, for the review form. */
   proposal?: unknown;
   recipeId?: string;
+  /** The Agent that ran it, and each of its tries (oldest first), with why a refused one was refused. */
+  templateId: string;
+  attempts: { runId: string; status: string; reason?: string }[];
   /** The recipe the generation adapts or modifies; `name` is absent once it was deleted. */
   startingRecipe?: { recipeId: string; use: "adapt" | "modify"; version: number; name?: string };
 };
@@ -391,7 +398,7 @@ const titleOfGeneration = (generation: Generation): string => {
 const HISTORY_SHOWN = 3;
 
 /**
- * The latest generations of the Project as a compact panel, one row each (retries are hidden): its state, what it
+ * The latest generations of the Project as a compact panel, one row each (its tries as dots): its state, what it
  * was about, its date and the action that fits (review a proposal, view a created one, read why it failed).
  * `onReview` receives the generation (Run id and proposal) of a row to review.
  */
@@ -418,7 +425,7 @@ export function GenerationHistory({ instanceId, onReview }: { instanceId: string
       ) : (
         <ul className="m-0 grid min-w-0 list-none p-0">
           {shown.map((generation) => (
-            <GenerationRow key={generation.generationId} generation={generation} onReview={onReview} />
+            <GenerationRow key={generation.generationId} instanceId={instanceId} generation={generation} onReview={onReview} />
           ))}
         </ul>
       )}
@@ -426,7 +433,7 @@ export function GenerationHistory({ instanceId, onReview }: { instanceId: string
   );
 }
 
-function GenerationRow({ generation, onReview }: { generation: Generation; onReview: (generation: Generation) => void }) {
+function GenerationRow({ instanceId, generation, onReview }: { instanceId: string; generation: Generation; onReview: (generation: Generation) => void }) {
   const [details, setDetails] = React.useState(false);
   const { label, tone } = STATES[generation.state];
   const explanation =
@@ -463,6 +470,33 @@ function GenerationRow({ generation, onReview }: { generation: Generation; onRev
       ) : null}
       {generation.idea && hasProposal ? <p className="m-0 mt-1 truncate text-xs text-muted-foreground">{`Idea: ${generation.idea}`}</p> : null}
       {generation.startingRecipe?.name ? <p className="m-0 mt-1 truncate text-xs text-muted-foreground">{`From: ${generation.startingRecipe.name}`}</p> : null}
+      <GenerationAttempts instanceId={instanceId} generation={generation} />
     </li>
+  );
+}
+
+/** One dot per try, each opening that Run's activity, and the latest try's activity: what the Agent is doing or did. */
+function GenerationAttempts({ instanceId, generation }: { instanceId: string; generation: Generation }) {
+  const { attempts, templateId } = generation;
+  const latest = attempts[attempts.length - 1];
+  if (!latest) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-attempts={generation.generationId}>
+      <span className="flex items-center gap-1">
+        {attempts.map((attempt, index) => {
+          const status = runStatus(attempt.status);
+          const label = `Attempt ${index + 1}: ${status.label}${attempt.reason ? `. ${attempt.reason}` : ""}`;
+          return (
+            <Link key={attempt.runId} href={runTraceHref(instanceId, templateId, attempt.runId)} aria-label={label} title={label} className="flex size-4 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+              <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[status.tone])} />
+            </Link>
+          );
+        })}
+      </span>
+      <span>{attempts.length} {attempts.length === 1 ? "attempt" : "attempts"}</span>
+      <Button variant="link" size="sm" className="h-auto p-0 text-xs" nativeButton={false} render={<Link href={runTraceHref(instanceId, templateId, latest.runId)} />}>
+        View activity
+      </Button>
+    </div>
   );
 }
