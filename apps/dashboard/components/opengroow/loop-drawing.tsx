@@ -16,8 +16,8 @@ const MARGIN = 1.5;
 
 type Point = { x: number; y: number };
 type ArrowKind = "cycle" | "memory" | "sources";
-/** An arrow, with what it carries from one phase to the next: its label, line by line, and where the label sits. */
-export type LoopArrow = { from: LoopPhase; to: LoopPhase; kind: ArrowKind; d: string; label: string[]; labelAt: Point; labelAlign: "start" | "center" };
+/** An arrow, with what it carries from one phase to the next: its label (one line, two for the longest) and where it sits. */
+export type LoopArrow = { from: LoopPhase; to: LoopPhase; kind: ArrowKind; d: string; label: string; labelAt: Point; labelAlign: "start" | "center" };
 export type LoopDrawing = {
   centre: Point;
   positions: Record<LoopPhase, Point>;
@@ -25,14 +25,17 @@ export type LoopDrawing = {
 };
 
 /** What each arrow carries, in the glossary's words: what the phase it leaves hands to the next. */
-const CARRIES: Record<string, string[]> = {
-  "discover-plan": ["Sources"],
-  "plan-create": ["Content", "Plan"],
-  "create-publish": ["Approved", "content"],
-  "publish-measure": ["Publications"],
-  "measure-learn": ["Performance", "Snapshots"],
-  "learn-plan": ["Strategic", "Memory"],
+const CARRIES: Record<string, string> = {
+  "discover-plan": "Sources",
+  "plan-create": "Content Plan",
+  "create-publish": "Approved content",
+  "publish-measure": "Publications",
+  "measure-learn": "Performance Snapshots",
+  "learn-plan": "Strategic Memory",
 };
+
+/** The labels too long for one line: as wide as their longest word, on two lines. */
+const WRAPPED = new Set(["Performance Snapshots"]);
 
 const onRing = (degrees: number, radius = RADIUS): Point => {
   const radians = (degrees * Math.PI) / 180;
@@ -119,20 +122,15 @@ export function LoopArrows({ drawing, id, labelClassName }: { drawing: LoopDrawi
           </g>
         ))}
       </svg>
-      {drawing.arrows.map(({ from, to, label: lines, labelAt, labelAlign }) => (
+      {drawing.arrows.map(({ from, to, label: carried, labelAt, labelAlign }) => (
         <span
           key={`${from}-${to}`}
           aria-hidden="true"
           data-carries={`${from}-${to}`}
           style={placeAt(labelAt)}
-          className={cn(label, labelAlign === "center" && "-translate-x-1/2 text-center", "loop-label leading-tight", LOOP_PHASE_LOOK[from].tone)}
+          className={cn(label, labelAlign === "center" && "-translate-x-1/2 text-center", "loop-label leading-tight", WRAPPED.has(carried) ? "w-min" : "whitespace-nowrap", LOOP_PHASE_LOOK[from].tone)}
         >
-          {lines.map((line, index) => (
-            <span key={line} className="block">
-              {index > 0 ? " " : null}
-              {line}
-            </span>
-          ))}
+          {carried}
         </span>
       ))}
     </>
