@@ -97,3 +97,12 @@ export async function getToken() {
   }
   return auth.getToken();
 }
+
+/** Runs a Convex query as the signed-in user, from a server component. */
+export const fetchAuthQuery: AuthServer["fetchAuthQuery"] = (query, ...args) => {
+  const auth = getAuthServer();
+  if (!auth) {
+    throw new Error("Missing Convex auth environment. Set CONVEX_URL and CONVEX_SITE_URL.");
+  }
+  return auth.fetchAuthQuery(query, ...args);
+};

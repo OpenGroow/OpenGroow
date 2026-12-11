@@ -298,7 +298,7 @@ The continuous model of how a Project's marketing operates, fixed by OpenGroow a
 
 ### Loop phase
 
-One of the six fixed steps of the **Marketing Loop**, in this order: Discover (Sources: ingestion and Enrichment), Plan (Content Plan), Create (Missions and their deliverables, up to the Approved output), Publish (Publications), Measure (Performance Snapshots), Learn (Strategic Review and Strategic Memory). Learn closes the loop back to Discover and also feeds Plan through the Strategic Memory. The user cannot add, remove or reorder them.
+One of the six fixed steps of the **Marketing Loop**, in this order: Discover (Sources: ingestion and Enrichment), Plan (Content Plan), Create (Missions and their deliverables, up to the Approved output), Publish (Publications), Measure (Performance Snapshots), Learn (Strategic Review and Strategic Memory). Plan to Learn form the cycle, Learn closing it on Plan through the Strategic Memory; Discover stands outside the cycle and brings external knowledge to Plan as Sources. The user cannot add, remove or reorder them.
 
 - **Brand Core is not a phase**: it is the context every phase reads, drawn at the centre of the loop.
 - **No phase gates another**: each phase's actions keep only their own prerequisites; the order explains the marketing, it does not sequence execution.
@@ -309,7 +309,7 @@ One of the six fixed steps of the **Marketing Loop**, in this order: Discover (S
 The creation by OpenGroow of the Mission of an approved **Planned Content**, as soon as its Content Plan is approved. It is deterministic work of OpenGroow, neither a **Job** nor a **Schedule**, and the Mission it creates has the ordinary Mission lifecycle. A Planned Content gets at most one Mission automatically.
 
 - **Approve and schedule**: approving the deliverable of a Planned Content also schedules its publication; a date already passed publishes nothing.
-- **Refused start**: the reason is kept on the content, with where to fix it, and blocks the Produce phase while it can still be retried.
+- **Refused start**: the reason is kept on the content, with where to fix it, and blocks the Create phase while it can still be retried.
 - **Missed**: the publication date of an approved Planned Content passed before its production started. Only an explicit user action starts it then, and a former refusal no longer blocks the loop.
 - **Cancelled**: the user may cancel a Planned Content whose production has not started. Starts and cancellations are kept; a deleted Mission is never created again.
 - _Avoid_: "Content Dispatch" ("Dispatch" is never shown to the user).

@@ -5,7 +5,7 @@ import type { LoopMetric, LoopOutcomes, LoopPhaseView } from "@opengroow/protoco
 import { LOOP_PHASE_LABELS, NO_PRODUCTION_TARGET } from "@opengroow/protocol/marketing-loop";
 import { inProgress, LOOP_PHASE_LOOK, phaseIssues, phaseState, uniqueByMessage } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
-import { Card } from "@/components/ui/card";
+import { SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { MarketingLoopAgents, type ImageOf } from "@/src/components/marketing-loop-agents";
@@ -30,7 +30,7 @@ type Props = {
 };
 
 /**
- * The summary of the selected Loop phase: what needs the user under its title, then what it produced, then what powers
+ * The summary of the selected Loop phase, in a sheet on the right: what needs the user under its title, then what it produced, then what powers
  * it. A failure never hides the results.
  */
 export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singleTypes, imageOf }: Props) {
@@ -46,25 +46,25 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
     ...phaseIssues(view, overview.planningStopped).filter((item) => item.message !== NO_PRODUCTION_TARGET),
     ...waiting.map((item) => ({ ...item, tone: "info" as const })),
   ]);
-  const produce = phase === "produce";
+  const create = phase === "create";
   const discovered = metrics.find((metric) => metric.short === "new");
   // What waits for the user's approval is counted once, on the action that leads to it.
-  const reviewed = phase === "produce" ? "to validate" : phase === "plan" ? "to approve" : null;
+  const reviewed = create ? "to validate" : phase === "plan" ? "to approve" : null;
   const waitingReview = metrics.find((metric) => metric.short === reviewed && metric.value > 0);
-  const actionLabel = waitingReview ? `${phase === "produce" ? "Review Missions" : "Review Content Plans"} (${metricValue(waitingReview)})` : explore;
+  const actionLabel = waitingReview ? `${create ? "Review Missions" : "Review Content Plans"} (${metricValue(waitingReview)})` : explore;
   const lines = waitingReview ? items.filter((item) => item.tone !== "info") : items;
-  const missed = phase === "produce" ? outcomes.produce.missed : 0;
+  const missed = create ? outcomes.create.missed : 0;
   const attention = [
     ...lines.slice(0, SHOWN),
     ...(missed > 0 ? [{ message: `${missed} missed production start${missed === 1 ? "" : "s"}`, path: "content-plans", tone: "warning" as const }] : []),
   ];
   return (
     <section aria-label={label} className="min-w-0">
-      <Card className="gap-7 px-5 py-7 @4xl:max-h-[calc((100dvh-18.5rem)/var(--zoom,1))] @4xl:overflow-y-auto">
+      <div className="grid gap-7 px-5 py-7">
         <div className="grid gap-2">
           <div className="flex items-center gap-3">
             <Icon aria-hidden="true" className={cn("size-6 shrink-0", text)} />
-            <h2 className="m-0 flex-1 text-2xl font-semibold">{label}</h2>
+            <SheetTitle render={<h2 />} className="flex-1 text-2xl">{label}</SheetTitle>
             <Tooltip>
               <TooltipTrigger delay={100} render={<span tabIndex={0} />} className="flex shrink-0 cursor-default rounded-full p-1.5">
                 <span aria-hidden="true" className={cn("size-2.5 rounded-full", STATUS_DOTS[state.tone], running && "animate-pulse motion-reduce:animate-none")} />
@@ -81,16 +81,17 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
           ) : null}
         </div>
 
-        {phase === "distribute" ? (
+        {phase === "publish" ? (
           <PublishingRing metrics={metrics} />
-        ) : produce || phase === "measure" ? (
-          <HeadlineBlock metric={metrics.find((metric) => metric.short === (produce ? "approved" : "measured"))} color={text} />
+        ) : create || phase === "measure" ? (
+          <HeadlineBlock metric={metrics.find((metric) => metric.short === (create ? "approved" : "measured"))} color={text} />
         ) : phase === "plan" ? (
           <PlanRing metrics={metrics} period={outcomes.plan.period} />
         ) : phase === "discover" ? (
-          <HeadlineBlock metric={discovered && { ...discovered, label: "New sources discovered" }} color={text} />
-        ) : phase === "understand" ? (
-          <AnalysisFigures metrics={metrics} color={text} />
+          <>
+            <HeadlineBlock metric={discovered && { ...discovered, label: "New sources discovered" }} color={text} />
+            <AnalysisFigures metrics={metrics} color={text} />
+          </>
         ) : null}
 
         <PhaseResults instanceId={instanceId} phase={phase} overview={overview} outcomes={outcomes} />
@@ -99,7 +100,7 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
 
         <MarketingLoopAgents view={view} imageOf={imageOf} singleTypes={singleTypes} />
         <PhaseAction instanceId={instanceId} path={destination} label={actionLabel} className={action} />
-      </Card>
+      </div>
     </section>
   );
 }
@@ -117,7 +118,7 @@ function PublishingRing({ metrics }: { metrics: LoopMetric[] }) {
 }
 
 /**
- * The one figure of Discover, Produce and Measure, on one line. What is in production is not counted: the phase pulses
+ * The one figure of Discover, Create and Measure, on one line. What is in production is not counted: the phase pulses
  * while it is.
  */
 function HeadlineBlock({ metric, color }: { metric: LoopMetric | undefined; color: string }) {

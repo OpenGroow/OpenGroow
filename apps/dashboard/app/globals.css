@@ -278,6 +278,33 @@
     0 0 18px color-mix(in srgb, var(--color-tone-blue) 12%, transparent);
 }
 
+/* A Marketing Loop node (The Engine, the onboarding): border, inner light and halo in its phase's colour, set as --tone. */
+@utility loop-node {
+  border-color: color-mix(in srgb, var(--tone) 65%, transparent) !important;
+  background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--tone) 18%, var(--color-card)), var(--color-card) 72%) !important;
+  box-shadow:
+    0 0 26px color-mix(in srgb, var(--tone) 22%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--tone) 12%, transparent);
+  transition: box-shadow 150ms, border-color 150ms;
+}
+
+/* A Marketing Loop node lit up: hovered, or its phase open. */
+@utility loop-node-lit {
+  border-color: var(--tone) !important;
+  box-shadow:
+    0 0 38px color-mix(in srgb, var(--tone) 38%, transparent),
+    inset 0 0 26px color-mix(in srgb, var(--tone) 20%, transparent);
+}
+
+/* What a Marketing Loop arrow carries, as a pill in the colour (--tone) of the phase it leaves. */
+@utility loop-label {
+  color: var(--tone);
+  border: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
+  background: color-mix(in srgb, var(--tone) 12%, var(--color-background));
+  border-radius: 0.5rem;
+  padding: 0.125rem 0.5rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;

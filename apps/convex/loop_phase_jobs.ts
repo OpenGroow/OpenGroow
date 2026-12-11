@@ -7,7 +7,7 @@ import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_fac
 import { chosenAmong, jobsOfType } from "./marketing_loop_jobs.js";
 import { followsStrategicReview, isTriggerLive } from "./planning_cycle.js";
 
-// The four Loop phases performed by Jobs: Discover, Understand, Learn and Plan (ADR-097).
+// The three Loop phases performed by Jobs: Discover, Plan and Learn (ADR-097, ADR-106).
 
 type Loop = { instanceId: string; record: Doc<"marketingLoops"> | null };
 
@@ -19,35 +19,29 @@ async function chosenFacts(ctx: QueryCtx, { instanceId, record }: Loop, type: Si
 const present = <T>(value: T | null): value is T => value !== null;
 const noAgent = (what: string): LoopItem => ({ message: `No Agent provides ${what}.`, path: "agents" });
 
-/** Ready as soon as one Source collection runs; the user can always submit a Source by hand. */
-export async function discoverPhase(ctx: QueryCtx, { instanceId }: Loop, required: boolean): Promise<LoopPhaseView> {
-  const jobs = await ctx.db
-    .query("jobs")
-    .withIndex("by_instance_type_template", (q) => q.eq("instanceId", instanceId).eq("type", "source_ingestion"))
-    .take(100);
+/**
+ * Source collection and Source Enrichment (ADR-106). Collection is ready as soon as one Source collection runs; the
+ * user can always submit a Source by hand.
+ */
+export async function discoverPhase(ctx: QueryCtx, loop: Loop, required: boolean): Promise<LoopPhaseView> {
+  const [jobs, enrichment] = await Promise.all([
+    ctx.db
+      .query("jobs")
+      .withIndex("by_instance_type_template", (q) => q.eq("instanceId", loop.instanceId).eq("type", "source_ingestion"))
+      .take(100),
+    chosenFacts(ctx, loop, "source_enrichment"),
+  ]);
   const facts = await Promise.all(jobs.map((job) => jobFacts(ctx, job, jobLabelOf("source_ingestion"))));
   const manual: LoopOperation = { id: "manual-sources", name: "Manual Source submission", kind: "manual", performers: [], trigger: { when: "When you add one" }, path: "sources" };
   const collecting = facts.some((entry) => entry.problems.length === 0);
+  const collectionMissing = collecting ? [] : facts.length === 0 ? [noAgent(jobLabelOf("source_ingestion"))] : facts.flatMap((entry) => entry.problems);
   return phaseView({
     phase: "discover",
     required,
-    operations: [...facts.map((entry) => entry.operation), manual],
-    missing: collecting ? [] : facts.length === 0 ? [noAgent(jobLabelOf("source_ingestion"))] : facts.flatMap((entry) => entry.problems),
-    blockers: facts.map((entry) => entry.failure).filter(present),
-    running: facts.some((entry) => entry.operation.job.running),
-  });
-}
-
-/** Source Enrichment alone performs Understand (ADR-101). */
-export async function understandPhase(ctx: QueryCtx, loop: Loop, required: boolean): Promise<LoopPhaseView> {
-  const enrichment = await chosenFacts(ctx, loop, "source_enrichment");
-  return phaseView({
-    phase: "understand",
-    required,
-    operations: enrichment ? [enrichment.operation] : [],
-    missing: enrichment ? enrichment.problems : [noAgent(jobLabelOf("source_enrichment"))],
-    blockers: [enrichment?.failure ?? null].filter(present),
-    running: enrichment?.operation.job.running,
+    operations: [...facts.map((entry) => entry.operation), ...(enrichment ? [enrichment.operation] : []), manual],
+    missing: [...collectionMissing, ...(enrichment ? enrichment.problems : [noAgent(jobLabelOf("source_enrichment"))])],
+    blockers: [...facts.map((entry) => entry.failure), enrichment?.failure ?? null].filter(present),
+    running: facts.some((entry) => entry.operation.job.running) || enrichment?.operation.job.running,
   });
 }
 

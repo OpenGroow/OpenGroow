@@ -13,11 +13,18 @@ const useAuthenticatedInstancesMock = vi.fn();
 vi.mock("convex/react", () => ({
   // Both Overview queries stay loading: the notice does not depend on them.
   useQuery: () => undefined,
+  useMutation: () => () => Promise.resolve(null),
 }));
 vi.mock("@convex/_generated/api", () => ({
   api: {
     project_overview: { projectOverview: "project_overview.projectOverview" },
     project_agents: { listByInstance: "project_agents.listByInstance" },
+    loop_phases: { get: "loop_phases.get" },
+    loop_outcomes: { get: "loop_outcomes.get" },
+    sources: { counts: "sources.counts" },
+    source_platforms: { forInstance: "source_platforms.forInstance" },
+    jobs: { runNow: "jobs.runNow" },
+    project_setup_checklist: { get: "project_setup_checklist.get", dismiss: "project_setup_checklist.dismiss" },
   },
 }));
 vi.mock("@/src/hooks/use-project-manifests", () => ({

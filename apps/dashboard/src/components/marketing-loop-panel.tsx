@@ -8,7 +8,7 @@ import type { StatusTone } from "@/components/opengroow/status-badge";
 import { cn } from "@/lib/utils";
 import { Ring, type RingSegment } from "@/src/components/marketing-loop-ring";
 
-// The parts of a Loop phase panel: what needs the user, the one action, and the formats Produce completed.
+// The parts of a Loop phase panel: what needs the user, the one action, and the formats Create completed.
 
 /** Each format keeps its colour, whatever else was completed; the rest share the last one, then fold into Other. */
 const total = (entries: LoopBreakdown) => entries.reduce((sum, entry) => sum + entry.value, 0);

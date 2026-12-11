@@ -8,10 +8,10 @@ ADR-097 fixed seven Loop phases: Discover, Understand, Learn, Plan, Produce, Dis
 
 ## Decision
 
-- The Loop phases are, in order: **Discover, Plan, Create, Publish, Measure, Learn**. Learn is followed by Discover.
+- The Loop phases are, in order: **Discover, Plan, Create, Publish, Measure, Learn**.
+- Plan, Create, Publish, Measure and Learn form the cycle; Learn closes it on Plan through the Strategic Memory, the information every Content Planning reads. Discover stands outside the cycle: the external knowledge it gathers reaches Plan as Sources. The automatic start of a planning after a scheduled Review stays governed by ADR-099.
 - Understand merges into Discover: `source_ingestion` and `source_enrichment` both map to Discover. Produce is renamed Create, Distribute is renamed Publish.
 - The **Brand Core** is drawn at the centre of the loop as the context of every phase, never as a phase.
-- Learn also feeds Plan through the Strategic Memory. This link is drawn as a second arrow. It is the information every Content Planning reads; the automatic start of a planning after a scheduled Review stays governed by ADR-099.
 - The order explains the marketing and sequences nothing: each action keeps only its own prerequisites.
 - One definition in `packages/protocol` (phase ids, order, labels) is shared by Convex, The Engine, the Overview and the onboarding. Each presentation keeps its own components.
 - Everything else in ADR-097 holds: the Job type is the contract, one active Job per single type, readiness derived on read, nothing about phases stored.
@@ -19,6 +19,7 @@ ADR-097 fixed seven Loop phases: Discover, Understand, Learn, Plan, Produce, Dis
 ## Considered options
 
 - **Keep seven phases and show six in the onboarding.** Rejected: two cuts of one loop, and two words for the same step.
+- **Learn followed by Discover, with a second arrow from Learn to Plan.** Rejected: learnings do not send the Project back to collecting Sources; they inform the next plan, and Sources are an input to planning, not a step after learning.
 - **Keep Learn before Plan, as ADR-097 ordered it.** Rejected: it reads as "learn before acting"; a new user expects results to be measured before they are learnt from.
 
 ## Consequences

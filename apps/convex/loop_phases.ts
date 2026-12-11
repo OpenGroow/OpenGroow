@@ -8,20 +8,20 @@ import { planningOptionsOf, publishingMissionTypesOf } from "./content_planning_
 import { contentViews } from "./content_plan_review.js";
 import { ownerIdsFor } from "./instance_ownership.js";
 import { isClosed, loopCoverage, readFeedback } from "./loop_feedback.js";
-import { distributePhase, loopChannelsOf, measurePhase } from "./loop_phase_delivery.js";
-import { discoverPhase, learnPhase, planningStoppedBy, planPhase, understandPhase } from "./loop_phase_jobs.js";
-import { producePhase } from "./loop_phase_produce.js";
+import { loopChannelsOf, measurePhase, publishPhase } from "./loop_phase_delivery.js";
+import { createPhase } from "./loop_phase_create.js";
+import { discoverPhase, learnPhase, planningStoppedBy, planPhase } from "./loop_phase_jobs.js";
 import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
 import { projectPublishers } from "./project_publishers.js";
 import { projectOfInstance } from "./projects.js";
 
-// The Loop phases view of the Marketing Loop page (ADR-097, PRD marketing-loop-v1 §1, §7 and §8). Everything is
+// The Loop phases view of the Marketing Loop page (ADR-097, ADR-106, PRD marketing-loop-v1 §1, §7 and §8). Everything is
 // derived on read: no loop or phase status is stored.
 
 type MissionTypes = Awaited<ReturnType<typeof publishingMissionTypesOf>>;
 
 /**
- * Whether a planned Mission type needs a Source, which makes Discover and Understand required. Planned is: the Mission
+ * Whether a planned Mission type needs a Source, which makes Discover required. Planned is: the Mission
  * type of a content still to produce (proposed or approved, from today), or a production target whose format only
  * Mission types needing a Source can produce.
  */
@@ -64,16 +64,16 @@ export const get = query({
     const channels = loopChannelsOf(planningConfig, publishers);
     const needsSource = await sourceNeeded(ctx, instanceId, planningConfig, types, now);
     const feedback = await readFeedback(ctx, { instanceId, publishers, channels, now });
-    const [discover, understand, learn, plan, produce, measure] = await Promise.all([
+    const [discover, plan, create, measure, learn] = await Promise.all([
       discoverPhase(ctx, loop, needsSource),
-      understandPhase(ctx, loop, needsSource),
-      learnPhase(ctx, loop),
       planPhase(ctx, loop, options, now),
-      producePhase(ctx, { instanceId, planningConfig, options, types, now }),
+      createPhase(ctx, { instanceId, planningConfig, options, types, now }),
       measurePhase(publishers, channels, feedback),
+      learnPhase(ctx, loop),
     ]);
-    const distribute = await distributePhase(ctx, instanceId, publishers, channels, produce.approvedMissions, now);
-    const phases: LoopPhaseView[] = [discover, understand, learn.view, plan, produce.view, distribute, measure];
+    // Create ends on the Approved output; Publish starts from it.
+    const publish = await publishPhase(ctx, instanceId, publishers, channels, create.approvedMissions, now);
+    const phases: LoopPhaseView[] = [discover, plan, create.view, publish, measure, learn.view];
     const required = phases.filter((phase) => phase.required);
     const readyCount = required.filter((phase) => phase.readiness === "ready").length;
     const review = learn.review;
@@ -92,7 +92,7 @@ export const get = query({
       nextReviewAt: review && review.problems.length === 0 ? review.job.nextRunAt : null,
       planningStopped: await planningStoppedBy(ctx, loop, review, now),
       unavailableFormats: options.unavailable ?? [],
-      contents: await contentViews(ctx, produce.contents, publishers),
+      contents: await contentViews(ctx, create.contents, publishers),
     };
   },
 });

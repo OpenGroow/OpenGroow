@@ -10,6 +10,7 @@ import {
   CheckCheck,
   CircleAlert,
   CircleCheck,
+  CircleHelp,
   CirclePause,
   CircleStop,
   Clock,
@@ -21,6 +22,8 @@ import {
 } from "lucide-react";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { NoProviderNotice } from "@/src/components/no-provider-notice";
+import { ProjectSetupChecklist } from "@/src/components/project-setup-checklist";
+import { ProjectLoopCards } from "@/src/components/project-loop-cards";
 import { relativeTime } from "@/src/lib/relative-time";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -197,15 +200,26 @@ export function ProjectOverviewPage({ projectId }: { projectId: string }) {
         title="Overview"
         description="How your agents are doing over time."
         action={
-          <FilterChips
-            label="Period"
-            options={RANGES}
-            value={String(days)}
-            onChange={(id) => setDays(Number(id) as Days)}
-          />
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              href={`/welcome?from=${encodeURIComponent(projectId)}`}
+              className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+            >
+              <CircleHelp className="size-4" aria-hidden="true" />
+              How it works
+            </Link>
+            <FilterChips
+              label="Period"
+              options={RANGES}
+              value={String(days)}
+              onChange={(id) => setDays(Number(id) as Days)}
+            />
+          </div>
         }
       />
       <NoProviderNotice projectId={projectId} />
+      <ProjectSetupChecklist projectId={projectId} />
+      <ProjectLoopCards projectId={projectId} />
     </>
   );
 

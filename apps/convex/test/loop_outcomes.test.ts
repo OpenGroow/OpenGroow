@@ -68,14 +68,14 @@ describe("the outcomes of the loop", () => {
     await source(Date.now(), "ready");
 
     expect((await valuesOf("discover"))["New sources"]).toBe(1);
-    expect((await valuesOf("understand"))).toMatchObject({ "Sources analyzed": 1, "Awaiting analysis": 1 });
+    expect((await valuesOf("discover"))).toMatchObject({ "Sources analyzed": 1, "Awaiting analysis": 1 });
     const planned = await valuesOf("plan");
     expect(planned).toMatchObject({ Planned: 1, "Not approved yet": 1, "Awaiting approval": 1 });
 
     // The next cycle plans nothing yet: what waits for an approval is still there.
     await completeReview(await scheduledReview(NEXT_MONDAY), "- Learning.");
     expect(await valuesOf("plan")).toMatchObject({ Planned: 0, "Awaiting approval": 1 });
-    expect((await valuesOf("understand"))["Awaiting analysis"]).toBe(1);
+    expect((await valuesOf("discover"))["Awaiting analysis"]).toBe(1);
   });
 
   it("dates analyses by when they ended, and says when the window holds undated ones", async () => {
@@ -93,14 +93,15 @@ describe("the outcomes of the loop", () => {
     await source("ready", from - DAY, { analyzedAt: from + 1 });
     await source("failed", from - DAY, { analysisFailedAt: from + 1 });
     await source("ready", from - DAY, {});
-    const complete = (await outcomes()).metrics.understand;
+    const analyses = async () => (await outcomes()).metrics.discover.filter((metric) => metric.short !== "new" && metric.short !== "feeds");
+    const complete = await analyses();
     expect(complete.map((metric) => [metric.label, metric.value, metric.partial])).toEqual([
       ["Sources analyzed", 1, undefined], ["Awaiting analysis", 0, undefined], ["Failed analyses", 1, undefined],
     ]);
 
     await source("ready", from + 1, {});
     await source("failed", from + 1, {});
-    const partial = (await outcomes()).metrics.understand;
+    const partial = await analyses();
     expect(partial.map((metric) => [metric.value, metric.partial])).toEqual([[1, true], [0, undefined], [1, true]]);
   });
 
@@ -122,11 +123,11 @@ describe("the outcomes of the loop", () => {
       await source(1001, "processing", from + 1);
     });
 
-    expect((await valuesOf("understand"))["Failed analyses"]).toBe(1);
+    expect((await valuesOf("discover"))["Failed analyses"]).toBe(1);
     expect((await valuesOf("discover"))["New sources"]).toBe(2);
   });
 
-  it("counts in Produce the outputs approved in the cycle, published or not", async () => {
+  it("counts in Create the outputs approved in the cycle, published or not", async () => {
     await completeReview(await scheduledReview(), "- Learning.");
     const from = Date.now();
     const output = (status: "to_validate" | "approved" | "done", approvedAt: number | null) =>
@@ -145,8 +146,8 @@ describe("the outcomes of the loop", () => {
     await output("done", null);
     await output("to_validate", null);
 
-    expect(await valuesOf("produce")).toMatchObject({ Approved: 2, "To validate": 1 });
-    expect((await outcomes()).produce.byFormat).toEqual([{ label: "video", value: 2 }]);
+    expect(await valuesOf("create")).toMatchObject({ Approved: 2, "To validate": 1 });
+    expect((await outcomes()).create.byFormat).toEqual([{ label: "video", value: 2 }]);
   });
 
   it("is null for a Project the caller does not own", async () => {

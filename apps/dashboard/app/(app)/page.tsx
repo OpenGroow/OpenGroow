@@ -3,7 +3,7 @@ import { DashboardHome } from "@/src/components/dashboard-home";
 export const dynamic = "force-dynamic";
 
 type HomeProps = {
-  searchParams?: Promise<{ openClawId?: string }>;
+  searchParams?: Promise<{ openClawId?: string; create?: string }>;
 };
 
 // Issue #306: self-host now shares this same multi-Project list/creation UI
@@ -15,5 +15,5 @@ export default async function Home({ searchParams }: HomeProps) {
   const params = searchParams ? await searchParams : undefined;
   const openClawId = params?.openClawId;
 
-  return <DashboardHome focusInstanceId={openClawId} />;
+  return <DashboardHome focusInstanceId={openClawId} openCreate={params?.create === "1"} />;
 }

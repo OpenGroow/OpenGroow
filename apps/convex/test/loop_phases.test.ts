@@ -17,9 +17,9 @@ const patchJob = async (type: "strategic_review" | "content_planning", patch: Re
 };
 
 describe("the Loop phases", () => {
-  it("lists the seven phases, with the Job of a phase, its Agent, its recurrence and its next execution", async () => {
+  it("lists the six phases in loop order, with the Job of a phase, its Agent, its recurrence and its next execution", async () => {
     const { phases } = await view();
-    expect(phases.map((entry) => entry.phase)).toEqual(["discover", "understand", "learn", "plan", "produce", "distribute", "measure"]);
+    expect(phases.map((entry) => entry.phase)).toEqual(["discover", "plan", "create", "publish", "measure", "learn"]);
     const learn = await phaseOf("learn");
     expect(learn).toMatchObject({ required: true, readiness: "ready", activity: null, missing: [] });
     expect(learn.operations).toEqual([
@@ -58,7 +58,7 @@ describe("the Loop phases", () => {
 
   it("counts the required phases that are ready", async () => {
     const loop = await view();
-    // Discover and Understand are optional here; nothing can be produced without a Recipe, or measured without an adapter.
+    // Discover is optional here; nothing can be produced without a Recipe, or measured without an adapter.
     expect(loop).toMatchObject({ readiness: "incomplete", requiredCount: 5 });
     expect(loop.readyCount).toBe(loop.phases.filter((entry) => entry.required && entry.readiness === "ready").length);
   });

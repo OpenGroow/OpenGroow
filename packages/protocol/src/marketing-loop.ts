@@ -1,28 +1,29 @@
-// The Marketing Loop's fixed phase model (ADR-097), shared by Convex and the dashboard.
+// The Marketing Loop's fixed phase model (ADR-097, ADR-106), shared by Convex, The Engine, the Overview and the onboarding.
+// Six phases in order: Discover brings Sources to Plan; Plan → Create → Publish → Measure → Learn is the cycle, Learn
+// closing it on Plan through the Strategic Memory.
 
-export const LOOP_PHASES = ["discover", "understand", "learn", "plan", "produce", "distribute", "measure"] as const;
+export const LOOP_PHASES = ["discover", "plan", "create", "publish", "measure", "learn"] as const;
 export type LoopPhase = (typeof LOOP_PHASES)[number];
 
 export const LOOP_PHASE_LABELS: Record<LoopPhase, string> = {
   discover: "Discover",
-  understand: "Understand",
-  learn: "Learn",
   plan: "Plan",
-  produce: "Produce",
-  distribute: "Distribute",
+  create: "Create",
+  publish: "Publish",
   measure: "Measure",
+  learn: "Learn",
 };
 
 /** The Job type is the contract: OpenGroow maps each one to its Loop phase, nothing is declared by a Template. */
 export const JOB_TYPE_PHASES = {
   source_ingestion: "discover",
-  source_enrichment: "understand",
-  strategic_review: "learn",
+  source_enrichment: "discover",
   content_planning: "plan",
+  strategic_review: "learn",
 } as const satisfies Record<string, LoopPhase>;
 
 /** The Job types a Project runs one at a time, in loop order. `source_ingestion` is cumulative. */
-export const SINGLE_JOB_TYPES = ["source_enrichment", "strategic_review", "content_planning"] as const;
+export const SINGLE_JOB_TYPES = ["source_enrichment", "content_planning", "strategic_review"] as const;
 export type SingleJobType = (typeof SINGLE_JOB_TYPES)[number];
 
 export function isSingleJobType(type: string): type is SingleJobType {

@@ -59,6 +59,8 @@ import {
   Square,
 } from "lucide-react";
 import { JOB_IMAGES } from "@/src/components/job-images";
+import { LOOP_PHASE_LABELS } from "@opengroow/protocol/marketing-loop";
+import { runNowRefusal } from "@/src/lib/job-run-now";
 
 type Props = {
   params: Promise<{ instanceId: string }>;
@@ -111,12 +113,12 @@ const STATUS_BADGES: Record<JobStatus, { tone: StatusTone; label: string }> = {
 
 const STATUS_FILTERS = ["running", "paused", "failed"] as const;
 
-// The marketing cycle, in order: every step is always listed, with or without jobs.
-const LIFECYCLES: { id: JobLifecycle; label: string; description: string }[] = [
-  { id: "discovery", label: "Discover", description: "Discover and collect content opportunities" },
-  { id: "intelligence", label: "Understand", description: "Understand and evaluate your sources" },
-  { id: "planning", label: "Plan", description: "Turn insights into actionable content" },
-  { id: "strategy", label: "Strategy", description: "Learn from performance and improve strategy" },
+// The marketing cycle, in order: every step is always listed, with or without jobs. Source enrichment
+// (`intelligence`) is part of Discover (ADR-106).
+const LIFECYCLES: { ids: JobLifecycle[]; label: string; description: string }[] = [
+  { ids: ["discovery", "intelligence"], label: LOOP_PHASE_LABELS.discover, description: "Discover, collect and analyse content opportunities" },
+  { ids: ["planning"], label: LOOP_PHASE_LABELS.plan, description: "Turn insights into actionable content" },
+  { ids: ["strategy"], label: LOOP_PHASE_LABELS.learn, description: "Learn from performance and improve strategy" },
 ];
 
 /** One section per lifecycle step, then "Other" for the jobs whose Template declares none. */
@@ -126,8 +128,8 @@ function LifecycleSteps({ jobs, visible, instanceId }: { jobs: JobRow[]; visible
     ...LIFECYCLES.map((step, index) => ({
       ...step,
       number: String(index + 1).padStart(2, "0"),
-      rows: visible.filter((job) => job.lifecycle === step.id),
-      empty: jobs.some((job) => job.lifecycle === step.id) ? "No jobs match these filters." : "No job for this step yet.",
+      rows: visible.filter((job) => job.lifecycle && step.ids.includes(job.lifecycle)),
+      empty: jobs.some((job) => job.lifecycle && step.ids.includes(job.lifecycle)) ? "No jobs match these filters." : "No job for this step yet.",
     })),
     ...(other.length > 0 ? [{ label: "Other", description: undefined, number: undefined, rows: other, empty: "" }] : []),
   ];
@@ -384,7 +386,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button type="button" variant="accent" disabled={job.running} onClick={() => void runNow()}>
+              <Button type="button" variant="accent" disabled={runNowRefusal(job) !== null} title={runNowRefusal(job) ?? undefined} onClick={() => void runNow()}>
                 <Play />
                 Run
               </Button>

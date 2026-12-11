@@ -11,7 +11,7 @@ import { channelLabel } from "./content_plan_review.js";
 import { ownerIdsFor } from "./instance_ownership.js";
 import { publicationsIn } from "./loop_phase_delivery.js";
 import { creativeMissionReader, creativeMissionsOf, missionTypesOf } from "./loop_phase_facts.js";
-import { contentsToProduce, missedBy } from "./loop_phase_produce.js";
+import { contentsToCreate, missedBy } from "./loop_phase_create.js";
 import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { latestOf } from "./strategic_reviews.js";
@@ -89,8 +89,6 @@ async function sourceOutcomes(ctx: QueryCtx, instanceId: string, from: number) {
       discover: [
         metric("New sources", "new", counted(captured)),
         metric("Active source feeds", "feeds", counted(feeds.filter((job) => job.state === "active"))),
-      ],
-      understand: [
         { ...metric("Sources analyzed", "ready", analyzed), ...partial(ready, "analyzedAt") },
         metric("Awaiting analysis", "to analyse", counted(processing)),
         { ...metric("Failed analyses", "failed", failures), ...partial(failed, "analysisFailedAt") },
@@ -98,9 +96,9 @@ async function sourceOutcomes(ctx: QueryCtx, instanceId: string, from: number) {
     },
     discover: {
       byKind: breakdown(captured.map((source) => source.family.replace(/[_-]+/g, " "))),
+      // One occurrence is not a pattern.
+      patterns: breakdown(analyzedRows.flatMap((source) => source.marketing.contentPatterns ?? []), { atLeast: 2 }),
     },
-    // One occurrence is not a pattern.
-    understand: { patterns: breakdown(analyzedRows.flatMap((source) => source.marketing.contentPatterns ?? []), { atLeast: 2 }) },
   };
 }
 
@@ -182,7 +180,7 @@ async function approvedSince(ctx: QueryCtx, mission: Doc<"missions">, from: numb
   return approval !== null && approval.ts >= from;
 }
 
-async function produceOutcomes(ctx: QueryCtx, instanceId: string, from: number, now: number) {
+async function createOutcomes(ctx: QueryCtx, instanceId: string, from: number, now: number) {
   const typeOf = missionTypesOf(ctx, instanceId);
   const read = creativeMissionReader(ctx, instanceId, CAP, creativeMissionsOf(ctx, instanceId, typeOf));
   const [toValidate, todo, doing, approved, done, { waiting }, record] = await Promise.all([
@@ -192,11 +190,11 @@ async function produceOutcomes(ctx: QueryCtx, instanceId: string, from: number, 
     // An approval precedes the Mission's last update, so these hold every approval of the window.
     read("approved", from),
     read("done", from),
-    contentsToProduce(ctx, instanceId, now),
+    contentsToCreate(ctx, instanceId, now),
     loopRecordOf(ctx, instanceId),
   ]);
   const timezone = await projectTimezoneOf(ctx, instanceId);
-  // Produce is apart from Distribute: an approved output counts, published or not.
+  // Create is apart from Publish: an approved output counts, published or not.
   const candidates = [...approved.missions, ...done.missions];
   const inWindow = await Promise.all(candidates.map((mission) => approvedSince(ctx, mission, from)));
   const outputs = candidates.filter((_, index) => inWindow[index]);
@@ -207,7 +205,7 @@ async function produceOutcomes(ctx: QueryCtx, instanceId: string, from: number, 
       metric("In production", "in production", { value: todo.missions.length + doing.missions.length, capped: todo.capped || doing.capped }),
       metric("Approved", "approved", { value: outputs.length, capped: approved.capped || done.capped }),
     ],
-    produce: {
+    create: {
       byFormat: breakdown(formats, { limit: formats.length }),
       missed: waiting.filter(missedBy(timezone, now)).length,
     },
@@ -239,14 +237,14 @@ async function deliveryOutcomes(ctx: QueryCtx, instanceId: string, from: number,
   const measured = new Set(snapshots.filter((snapshot) => Object.keys(snapshot.metrics as object).length > 0).map((snapshot) => snapshot.publicationId));
   return {
     metrics: {
-      distribute: [
+      publish: [
         metric("Published", "published", { value: published.inWindow.length, capped: published.scanLimited }),
         metric("Scheduled", "scheduled", counted(upcoming)),
         metric("Failed", "failed", counted(failed.filter((publication) => publication.updatedAt >= from))),
       ],
       measure: [metric("Publications measured", "measured", { value: measured.size, capped: snapshots.length >= SCAN_LIMIT })],
     },
-    distribute: {
+    publish: {
       byChannel: breakdown(published.inWindow.map(({ found, platform }) => (found ? channelLabel(found.channel) : platform)), { limit: published.inWindow.length }),
       nextAt: upcoming.length > 0 ? Math.min(...upcoming.map((publication) => publication.scheduledAt!)) : undefined,
     },
@@ -254,7 +252,7 @@ async function deliveryOutcomes(ctx: QueryCtx, instanceId: string, from: number,
   };
 }
 
-/** What the seven phases produced; null for a Project the caller does not own. */
+/** What the six phases produced; null for a Project the caller does not own. */
 export const get = query({
   args: { instanceId: v.string() },
   handler: async (ctx, { instanceId }): Promise<LoopOutcomes | null> => {
@@ -264,23 +262,22 @@ export const get = query({
     const opening = await cycleReviewOf(ctx, instanceId);
     const days = analysisDaysOf(reviewJob?.config);
     const from = opening ? opening.createdAt : now - days * DAY_MS;
-    const [sources, learn, plan, produce, delivery] = await Promise.all([
+    const [sources, learn, plan, create, delivery] = await Promise.all([
       sourceOutcomes(ctx, instanceId, from),
       learnOutcomes(ctx, instanceId, opening),
       planOutcomes(ctx, instanceId, planningJob?.config, from, now),
-      produceOutcomes(ctx, instanceId, from, now),
+      createOutcomes(ctx, instanceId, from, now),
       deliveryOutcomes(ctx, instanceId, from, now),
     ]);
     return {
       window: opening ? { from } : { from, days },
-      metrics: { ...sources.metrics, learn: [], plan: plan.metrics, produce: produce.metrics, ...delivery.metrics },
+      metrics: { ...sources.metrics, plan: plan.metrics, create: create.metrics, ...delivery.metrics, learn: [] },
       discover: sources.discover,
-      understand: sources.understand,
-      learn,
       plan: plan.plan,
-      produce: produce.produce,
-      distribute: delivery.distribute,
+      create: create.create,
+      publish: delivery.publish,
       measure: delivery.measure,
+      learn,
     };
   },
 });

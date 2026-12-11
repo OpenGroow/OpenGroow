@@ -8,6 +8,7 @@ import { SINGLE_JOB_TYPE_LABELS, type LoopPhase, type SingleJobType } from "@ope
 import { STATE_LEGEND } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { PageHeader } from "@/components/opengroow/page-header";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useImageOf } from "@/src/components/marketing-loop-agents";
 import { CyclePeriod } from "@/src/components/marketing-loop-cycle";
@@ -31,22 +32,17 @@ export function MarketingLoopPage({ params }: Props) {
   return <MarketingLoopContent instanceId={decodeURIComponent(instanceId)} />;
 }
 
-/** The phase shown until the user picks one: the first that needs them. */
-function phaseToShow(phases: LoopOverview["phases"]): LoopPhase {
-  const needed =
-    phases.find((view) => view.activity === "blocked") ??
-    phases.find((view) => view.required && view.readiness !== "ready") ??
-    phases.find((view) => view.activity === "waiting");
-  return needed?.phase ?? "plan";
-}
+/** A press on a phase is the phase's own: it switches the sheet, or closes it on the open phase. Any other press outside closes it. */
+const onLoopMap = (event: Event | undefined) =>
+  event?.target instanceof Element && event.target.closest('nav[aria-label="Loop phases"] button[aria-pressed]') !== null;
 
 export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;
   const overview = useQuery(api.loop_phases.get, { instanceId }) as LoopOverview | null | undefined;
   const outcomes = useQuery(api.loop_outcomes.get, { instanceId }) as LoopOutcomes | null | undefined;
   const imageOf = useImageOf(instanceId, outcomes);
-  const [picked, setPicked] = useState<LoopPhase | null>(null);
-  const selected = picked ?? (overview ? phaseToShow(overview.phases) : "plan");
+  // The phase's panel opens on demand, in a sheet beside the map, like a content of a Content Plan.
+  const [selected, setSelected] = useState<LoopPhase | null>(null);
   const view = overview?.phases.find((phase) => phase.phase === selected);
   const paused = loop?.pausedByMigration ?? [];
   const notice =
@@ -73,18 +69,22 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
         }
         action={
           overview ? (
-            <MarketingLoopHeader period={outcomes ? <CyclePeriod window={outcomes.window} nextReviewAt={overview.nextReviewAt} /> : null} issues={loopIssues(overview)} notice={notice} onSelect={setPicked} />
+            <MarketingLoopHeader period={outcomes ? <CyclePeriod instanceId={instanceId} window={outcomes.window} nextReviewAt={overview.nextReviewAt} /> : null} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} />
           ) : null
         }
       />
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {loop && overview && outcomes && view ? (
-        <>
-          <div className="grid min-w-0 items-start gap-6 [zoom:var(--zoom,1)] @4xl:grid-cols-[minmax(0,1fr)_26rem] [@media(min-width:1700px)_and_(min-height:850px)]:[--zoom:1.2] [@media(min-width:2200px)_and_(min-height:1100px)]:[--zoom:1.45]">
-            <MarketingLoopMap overview={overview} outcomes={outcomes} selected={selected} onSelect={setPicked} />
-            <MarketingLoopPhase key={view.phase} instanceId={instanceId} view={view} overview={overview} outcomes={outcomes} singleTypes={loop.singleTypes} imageOf={imageOf} />
-          </div>
-        </>
+      {loop && overview && outcomes ? (
+        <div className="min-w-0">
+          <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} onSelect={(phase) => setSelected((open) => (open === phase ? null : phase))} />
+          <Sheet open={view !== undefined} onOpenChange={(open, details) => { if (!open && !onLoopMap(details.event)) setSelected(null); }} modal={false}>
+            {view ? (
+              <SheetContent overlay={false} showClose={false}>
+                <MarketingLoopPhase key={view.phase} instanceId={instanceId} view={view} overview={overview} outcomes={outcomes} singleTypes={loop.singleTypes} imageOf={imageOf} />
+              </SheetContent>
+            ) : null}
+          </Sheet>
+        </div>
       ) : null}
     </div>
   );

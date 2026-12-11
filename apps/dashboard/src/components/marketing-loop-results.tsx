@@ -18,8 +18,14 @@ import { UnavailableFormats } from "@/src/components/unavailable-formats";
 type Props = { instanceId: string; phase: LoopPhase; overview: LoopOverview; outcomes: LoopOutcomes };
 
 export function PhaseResults({ instanceId, phase, overview, outcomes }: Props) {
-  if (phase === "discover") return <DiscoveredByType entries={outcomes.discover.byKind} />;
-  if (phase === "understand") return <Patterns entries={outcomes.understand.patterns} />;
+  if (phase === "discover") {
+    return (
+      <>
+        <DiscoveredByType entries={outcomes.discover.byKind} />
+        <Patterns entries={outcomes.discover.patterns} />
+      </>
+    );
+  }
   if (phase === "learn") return <Learnings learn={outcomes.learn} />;
   if (phase === "plan") {
     const { targets } = outcomes.plan;
@@ -43,10 +49,10 @@ export function PhaseResults({ instanceId, phase, overview, outcomes }: Props) {
       </>
     );
   }
-  if (phase === "produce") return <ApprovedByFormat entries={outcomes.produce.byFormat} />;
-  if (phase === "distribute") {
-    const { byChannel, nextAt } = outcomes.distribute;
-    const scheduled = outcomes.metrics.distribute.find((metric) => metric.short === "scheduled");
+  if (phase === "create") return <ApprovedByFormat entries={outcomes.create.byFormat} />;
+  if (phase === "publish") {
+    const { byChannel, nextAt } = outcomes.publish;
+    const scheduled = outcomes.metrics.publish.find((metric) => metric.short === "scheduled");
     return (
       <>
         {scheduled ? (

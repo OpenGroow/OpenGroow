@@ -42,7 +42,7 @@ vi.mock("@convex/_generated/api", () => ({
 }));
 
 const singleTypes = [
-  { type: "source_enrichment", phase: "understand", chosenJobId: null, jobs: [] },
+  { type: "source_enrichment", phase: "discover", chosenJobId: null, jobs: [] },
   {
     type: "strategic_review",
     phase: "learn",
@@ -65,12 +65,11 @@ const reviewOperation = {
 };
 const phases = [
   phase("discover", { required: false, readiness: "not_configured" }),
-  phase("understand", { required: false, readiness: "not_configured" }),
-  phase("learn", { activity: "blocked", blockers: [{ message: "Strategic Review failed.", path: "jobs" }], operations: [reviewOperation] }),
   phase("plan", { activity: "waiting", waiting: [{ message: "A Content Plan is waiting for your approval.", path: "content-plans" }] }),
-  phase("produce", { activity: "running" }),
-  phase("distribute", { readiness: "incomplete", missing: [{ message: "No Publisher is connected.", path: "publishers" }] }),
+  phase("create", { activity: "running" }),
+  phase("publish", { readiness: "incomplete", missing: [{ message: "No Publisher is connected.", path: "publishers" }] }),
   phase("measure"),
+  phase("learn", { activity: "blocked", blockers: [{ message: "Strategic Review failed.", path: "jobs" }], operations: [reviewOperation] }),
 ];
 const overview = {
   projectName: "Example", readiness: "incomplete", readyCount: 4, requiredCount: 5, phases,
@@ -82,20 +81,21 @@ const figure = (label: string, short: string, value: number) => ({ label, short,
 const outcomes = {
   window: { from: Date.UTC(2030, 2, 4, 6) } as { from: number; days?: number },
   metrics: {
-    discover: [figure("New sources", "new", 12)],
-    understand: [figure("Sources analyzed", "ready", 9), figure("Awaiting analysis", "to analyse", 0)],
-    learn: [],
+    discover: [figure("New sources", "new", 12), figure("Sources analyzed", "ready", 9), figure("Awaiting analysis", "to analyse", 0)],
     plan: [figure("Awaiting approval", "to approve", 3), figure("Planned", "planned", 11), figure("Approved", "approved", 8), figure("Not approved yet", "pending", 3)],
-    produce: [figure("To validate", "to validate", 2), figure("In production", "in production", 1), figure("Approved", "approved", 3)],
-    distribute: [figure("Published", "published", 5), figure("Scheduled", "scheduled", 0), figure("Failed", "failed", 1)],
+    create: [figure("To validate", "to validate", 2), figure("In production", "in production", 1), figure("Approved", "approved", 3)],
+    publish: [figure("Published", "published", 5), figure("Scheduled", "scheduled", 0), figure("Failed", "failed", 1)],
     measure: [figure("Publications measured", "measured", 4)],
+    learn: [],
   },
-  discover: { byKind: [{ label: "social video", value: 12 }] },
-  understand: { patterns: [{ label: "handwritten note", value: 4 }, { label: "original poem", value: 2 }] },
-  learn: { reviewedAt: Date.UTC(2030, 2, 4, 6), learnings: ["Short videos performed best."] },
+  discover: {
+    byKind: [{ label: "social video", value: 12 }],
+    patterns: [{ label: "handwritten note", value: 4 }, { label: "original poem", value: 2 }],
+  },
   plan: { period: { start: "2030-03-07", end: "2030-03-14", status: "approved" }, targets: [] as unknown[] },
-  produce: { byFormat: [{ label: "video", value: 3 }], missed: 1 },
-  distribute: { byChannel: [{ label: "Example blog", value: 4 }, { label: "@example", value: 1 }] },
+  create: { byFormat: [{ label: "video", value: 3 }], missed: 1 },
+  publish: { byChannel: [{ label: "Example blog", value: 4 }, { label: "@example", value: 1 }] },
+  learn: { reviewedAt: Date.UTC(2030, 2, 4, 6), learnings: ["Short videos performed best."] },
   measure: { providers: [{ name: "Example Analytics", metrics: [{ label: "Views", value: 0, format: "number" }, { label: "Engagement rate", value: null, format: "percent" }] }] },
 };
 
@@ -140,7 +140,7 @@ describe("MarketingLoopContent", () => {
 
   const click = async (element: HTMLElement) => act(async () => element.click());
 
-  const section = (name: string) => container.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
+  const section = (name: string) => document.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
   const tiles = () => Array.from(container.querySelectorAll<HTMLButtonElement>('nav[aria-label="Loop phases"] button'));
   const show = (name: string) => click(tiles().find((tile) => tile.textContent!.startsWith(name))!);
 
@@ -155,41 +155,74 @@ describe("MarketingLoopContent", () => {
   const linkIn = (element: HTMLElement, label: string) =>
     Array.from(element.querySelectorAll("a")).find((a) => a.textContent?.trim() === label)?.getAttribute("href");
 
-  it("lays out the seven phases with what each accomplished and its state", async () => {
+  it("lays out the six phases in loop order with what each accomplished and its state", async () => {
     await render();
 
     expect(tiles().map((tile) => tile.textContent)).toEqual([
       "Discover12 newNot configured",
-      "Understand9 readyNot configured",
-      "LearnReviewed Mar 4Blocked",
       "Plan3 to approveWaiting for approval",
-      "Produce2 to validateOperationalIn progress",
-      "Distribute5 publishedIncomplete configuration",
+      "Create2 to validateOperationalIn progress",
+      "Publish5 publishedIncomplete configuration",
       "Measure4 measuredOperational",
+      "LearnReviewed Mar 4Blocked",
     ]);
-    // The cycle runs from the latest Review to the next one.
-    const cycle = container.querySelector('[role="progressbar"]')!;
-    expect(cycle.parentElement!.textContent).toBe("Mar 4Mar 11");
+    // The cycle runs from the latest Review to the next one, on the Brand Core's border.
+    expect(container.querySelector('[role="progressbar"]')!.closest("a")!.textContent).toBe("Brand CoreShared context");
+  });
+
+  it("draws the Brand Core at the centre, Discover bringing Sources to Plan and Learn feeding Plan through the Strategic Memory", async () => {
+    await render();
+    const map = container.querySelector('nav[aria-label="Loop phases"]')!;
+
+    const core = Array.from(map.querySelectorAll("a")).find((link) => link.textContent?.startsWith("Brand Core"));
+    expect(core?.getAttribute("href")).toBe("/projects/instance-1/brand");
+    expect(tiles().map((tile) => tile.textContent)).not.toContainEqual(expect.stringContaining("Brand Core"));
+    expect(Array.from(map.querySelectorAll("svg path[data-arrow]"), (arrow) => arrow.getAttribute("data-arrow"))).toEqual([
+      "discover-plan", "plan-create", "create-publish", "publish-measure", "measure-learn", "learn-plan",
+    ]);
+    // Each arrow says what it carries.
+    expect(Array.from(map.querySelectorAll("[data-carries]"), (label) => label.textContent)).toEqual([
+      "Sources", "Content Plan", "Approved content", "Publications", "Performance Snapshots", "Strategic Memory",
+    ]);
+    // One colour per phase.
+    const colours = tiles().map((tile) => tile.querySelector("svg")!.getAttribute("class")!.split(" ").find((name) => name.startsWith("text-")));
+    expect(new Set(colours).size).toBe(6);
   });
 
   it("summarises the selected phase: outcomes, what powers it and where to go, without the Job's controls", async () => {
     await render();
+    // No panel until a phase is picked: it opens in a sheet beside the map.
+    expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull();
 
-    // The first phase that needs the user is shown.
+    await show("Learn");
+    expect(section("Learn").closest('[data-slot="sheet-content"]')).not.toBeNull();
+    // No corner cross: picking the open phase again closes it.
+    expect(document.querySelector('[data-slot="sheet-content"] button[aria-label="Close"]')).toBeNull();
+    await show("Learn");
+    expect(section("Learn")).toBeNull();
+    // A press anywhere else outside the sheet closes it, even on the map around the phases.
+    await show("Learn");
+    const map = container.querySelector<HTMLElement>('nav[aria-label="Loop phases"]')!;
+    await act(async () => {
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) map.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    });
+    expect(section("Learn")).toBeNull();
+    await show("Learn");
     const learn = section("Learn");
     for (const text of ["Blocked", "Strategic Review failed.", "Key learnings", "Short videos performed best.", "Powered by", "Example Strategy"]) {
       expect(learn.textContent).toContain(text);
     }
     expect(learn.querySelector("img")?.getAttribute("src")).toBe("https://example.com/agent.png");
     expect(linkIn(learn, "Explore Strategic Memory")).toBe("/projects/instance-1/memory");
-    for (const label of ["Run now", "Edit recurrence", "View logs", "View trace"]) expect(container.textContent).not.toContain(label);
+    for (const label of ["Run now", "Edit recurrence", "View logs", "View trace"]) expect(document.body.textContent).not.toContain(label);
 
-    await show("Distribute");
-    expect(section("Distribute").textContent).toContain("No Publisher is connected.");
+    await show("Publish");
+    expect(section("Publish").textContent).toContain("No Publisher is connected.");
   });
 
   it("says the state of a phase when its dot is hovered", async () => {
     await render();
+    await show("Learn");
     const dot = section("Learn").querySelector('[data-slot="tooltip-trigger"]')!;
     await act(async () => {
       for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointermove", "mousemove"]) {
@@ -201,11 +234,13 @@ describe("MarketingLoopContent", () => {
     expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Blocked");
   });
 
-  it("shows how far the strategic cycle is", async () => {
+  it("fills the Brand Core's border as the strategic cycle goes", async () => {
     vi.setSystemTime(new Date(2030, 2, 5, 12));
     await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
 
-    expect(Number(container.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+    const ring = container.querySelector('a[href$="/brand"] [role="progressbar"]');
+    expect(ring?.getAttribute("aria-label")).toBe("Current strategic cycle");
+    expect(Number(ring!.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
     vi.useRealTimers();
   });
 
@@ -218,23 +253,27 @@ describe("MarketingLoopContent", () => {
 
     const cycle = outcomes.window;
     outcomes.window = { from: cycle.from, days: 30 };
-    await render();
-    expect(container.textContent).toContain("Last 30 days · no scheduled review yet");
+    await render({}, { nextReviewAt: null });
+    expect(container.textContent).toContain("Last 30 days · no review scheduled");
+    const schedule = [...container.querySelectorAll("a")].find((link) => link.textContent === "no review scheduled");
+    expect(schedule?.getAttribute("href")).toMatch(/\/jobs$/);
+    // A Review run by hand opens no cycle: the first scheduled one does.
+    await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
+    expect(container.textContent).toContain("Last 30 days · first cycle starts Mar 11");
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
     outcomes.window = cycle;
   });
 
   it("says when earlier analyses have no date, keeping the known count", async () => {
     await render();
-    await show("Understand");
-    expect(section("Understand").textContent).not.toContain("Partial historical data");
+    await show("Discover");
+    expect(section("Discover").textContent).not.toContain("Partial historical data");
 
-    const understand = outcomes.metrics.understand;
-    outcomes.metrics.understand = [{ ...understand[0]!, partial: true } as (typeof understand)[number], ...understand.slice(1)];
+    const discover = outcomes.metrics.discover;
+    outcomes.metrics.discover = discover.map((metric) => (metric.short === "ready" ? { ...metric, partial: true } : metric));
     await render();
-    await show("Understand");
-    for (const text of ["9Sources analyzed", "Partial historical data"]) expect(section("Understand").textContent).toContain(text);
-    outcomes.metrics.understand = understand;
+    for (const text of ["9Sources analyzed", "Partial historical data"]) expect(section("Discover").textContent).toContain(text);
+    outcomes.metrics.discover = discover;
   });
 
   it("shows what Discover found, by type", async () => {
@@ -244,25 +283,28 @@ describe("MarketingLoopContent", () => {
     for (const text of ["12New sources discovered", "Discovered by type", "social videos12"]) expect(section("Discover").textContent).toContain(text);
   });
 
-  it("draws the recurring patterns of Understand as bars against the most frequent one", async () => {
+  it("shows in Discover the analysis of the Sources and their recurring patterns as bars against the most frequent one", async () => {
     await render();
-    await show("Understand");
+    await show("Discover");
 
-    for (const text of ["9Sources analyzed", "Awaiting analysis0", "handwritten note4"]) expect(section("Understand").textContent).toContain(text);
-    expect(Array.from(section("Understand").querySelectorAll<HTMLElement>("dl [style]"), (bar) => bar.style.width)).toEqual(["100%", "50%"]);
+    const discover = section("Discover");
+    for (const text of ["9Sources analyzed", "Awaiting analysis0", "handwritten note4"]) expect(discover.textContent).toContain(text);
+    expect(discover.textContent!.indexOf("Discovered by type")).toBeLessThan(discover.textContent!.indexOf("handwritten note4"));
+    expect(Array.from(discover.querySelectorAll<HTMLElement>("dl [style]"), (bar) => bar.style.width)).toEqual(["100%", "100%", "50%"]);
   });
 
-  it("draws what Distribute published as a ring, with every value in its legend", async () => {
+  it("draws what Publish published as a ring, with every value in its legend", async () => {
     await render();
-    await show("Distribute");
+    await show("Publish");
 
-    const distribute = section("Distribute");
-    for (const text of ["5Published", "Published5", "Failed1", "Scheduled now0", "2Channels", "Example blog4", "@example1"]) expect(distribute.textContent).toContain(text);
-    expect(Array.from(distribute.querySelectorAll("circle title"), (title) => title.textContent)).toEqual(["Published: 5", "Failed: 1", "@example: 1", "Example blog: 4"]);
+    const publish = section("Publish");
+    for (const text of ["5Published", "Published5", "Failed1", "Scheduled now0", "2Channels", "Example blog4", "@example1"]) expect(publish.textContent).toContain(text);
+    expect(Array.from(publish.querySelectorAll("circle title"), (title) => title.textContent)).toEqual(["Published: 5", "Failed: 1", "@example: 1", "Example blog: 4"]);
   });
 
   it("chooses the Agent of a phase where several provide it", async () => {
     await render();
+    await show("Learn");
     const select = field<HTMLSelectElement>("strategic_review");
     expect(select.value).toBe("job-a");
     await change(select, "job-b");
@@ -276,16 +318,18 @@ describe("MarketingLoopContent", () => {
 
     await click(button("3 issues"));
     expect(document.body.textContent).toContain("Strategic Review of Other Strategy");
-    await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "DistributeNo Publisher is connected.")!);
+    await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "PublishNo Publisher is connected.")!);
 
-    expect(section("Distribute")).not.toBeNull();
+    expect(section("Publish")).not.toBeNull();
   });
 
   it("says in Learn when nothing will be planned", async () => {
     await render({}, { nextReviewAt: null, planningStopped: { message: "Nothing will be planned automatically: the Strategic Review is paused.", path: "jobs" } });
+    await show("Learn");
 
     expect(section("Learn").textContent).toContain("the Strategic Review is paused.");
-    expect(container.textContent).toContain("No review scheduled");
+    // No next Review: no cycle to fill on the Brand Core.
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
   });
 
   it("says why a format is unavailable", async () => {
@@ -298,21 +342,21 @@ describe("MarketingLoopContent", () => {
 
   it("sums up production and leaves starting and cancelling to Content Plans", async () => {
     await render();
-    await show("Produce");
+    await show("Create");
 
-    const produce = section("Produce");
-    for (const text of ["3Approved",  "Videos3", "1 missed production start"]) expect(produce.textContent).toContain(text);
+    const create = section("Create");
+    for (const text of ["3Approved",  "Videos3", "1 missed production start"]) expect(create.textContent).toContain(text);
     // What needs the user sits under the title, before the results.
-    expect(produce.textContent!.indexOf("1 missed production start")).toBeLessThan(produce.textContent!.indexOf("3Approved"));
-    expect(linkIn(produce, "1 missed production start")).toBe("/projects/instance-1/content-plans");
-    expect(linkIn(produce, "Review Missions (2)")).toBe("/projects/instance-1/missions");
+    expect(create.textContent!.indexOf("1 missed production start")).toBeLessThan(create.textContent!.indexOf("3Approved"));
+    expect(linkIn(create, "1 missed production start")).toBe("/projects/instance-1/content-plans");
+    expect(linkIn(create, "Review Missions (2)")).toBe("/projects/instance-1/missions");
     // What is in production is not counted: the phase pulses instead.
-    expect(produce.textContent).not.toContain("In production");
-    expect(produce.querySelector('[data-slot="tooltip-trigger"]')?.textContent).toBe("Operational · In progress");
-    expect(tiles().find((tile) => tile.textContent?.startsWith("Produce"))!.querySelector(".animate-pulse.border-current")).not.toBeNull();
+    expect(create.textContent).not.toContain("In production");
+    expect(create.querySelector('[data-slot="tooltip-trigger"]')?.textContent).toBe("Operational · In progress");
+    expect(tiles().find((tile) => tile.textContent?.startsWith("Create"))!.querySelector(".animate-pulse.border-current")).not.toBeNull();
     // Counted once, on the action.
-    expect(produce.textContent).not.toContain("To validate");
-    expect(produce.textContent).not.toContain("Start production");
+    expect(create.textContent).not.toContain("To validate");
+    expect(create.textContent).not.toContain("Start production");
   });
 
   it("tells a figure nothing was read for from a zero, and asks for production targets in Plan", async () => {
@@ -336,7 +380,7 @@ describe("MarketingLoopContent", () => {
     });
     await show("Measure");
 
-    expect(tiles().at(-1)!.textContent).toContain("0/2 measured");
+    expect(tiles().find((tile) => tile.textContent?.startsWith("Measure"))!.textContent).toContain("0/2 measured");
     for (const text of ["video on Example channel", "Failing", "Last measured Mar 1, 2030", "article on Example blog", "Not measurable"]) {
       expect(section("Measure").textContent).toContain(text);
     }
@@ -345,7 +389,7 @@ describe("MarketingLoopContent", () => {
   it("says when the coverage was read in part", async () => {
     await render({}, { coveragePartial: true });
     await show("Measure");
-    expect(container.textContent).toContain("Too many publications or readings to check them all");
+    expect(section("Measure").textContent).toContain("Too many publications or readings to check them all");
   });
 
   it("links to the production targets while there is no coverage to list", async () => {
