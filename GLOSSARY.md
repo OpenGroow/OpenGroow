@@ -10,7 +10,7 @@ It is the entry point: vision, contexts, a term index and the aggregates. Detail
 
 OpenGroow is a graphical, standardized layer on top of OpenClaw. It gives developers a declarative contract (Agent Template manifest, `requirements`, effects) to plug external MCP servers into the Mission/Review lifecycle without hand-coding against OpenClaw's limited skills system, and it lets any user — technical or not — create, configure, and supervise the resulting autonomous AI agents: schedule coordinated tasks, track each Mission's progress and logs, and review its output (`to_validate`, approve/reject/publish, pause).
 
-Marketing is the first domain built on this model (agents producing articles, content plans, competitive analyses…), but the model itself is domain-agnostic — a monitoring/watch agent or any other kind follows the same Agent/Mission/Review lifecycle. The execution infrastructure is fully abstracted away: the user only ever sees Projects, Agents, and Missions — never VMs, workers, or brokers.
+Marketing is the first domain built on this model (agents producing articles, content plans, competitive analyses…), but the model itself is domain-agnostic — a monitoring/watch agent or any other kind follows the same Agent/Mission/Review lifecycle. The product built on it is marketing-centred: the onboarding, the Overview and The Engine present the Marketing Loop, and a Project that does no marketing simply has phases that are not configured. The execution infrastructure is fully abstracted away: the user only ever sees Projects, Agents, and Missions — never VMs, workers, or brokers.
 
 ---
 
@@ -114,8 +114,8 @@ Definitions are in `docs/domain/`. Read the file of the domain you work on; do n
 | **Content Plan** | A proposal from one Content Planning Run, approved or rejected as a whole by the human; at most one draft per Project. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
 | **Planned Content** | One distinct content a Content Plan proposes (Recipe, brief, date, Publish targets); neither a Mission nor a Publication. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
 | **Editorial Calendar** | The Project's single read-only date-based view of its approved Planned Contents. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
-| **Marketing Loop** | The Project-level model, fixed by OpenGroow, that orders marketing work in seven **Loop phases** and coordinates existing Jobs, Missions and Publications. Its dashboard page is labelled **The Engine**. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
-| **Loop phase** | One of Discover, Understand, Learn, Plan, Produce, Distribute, Measure. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
+| **Marketing Loop** | The Project-level model, fixed by OpenGroow, that orders marketing work in six **Loop phases** around the Project's Brand Core and coordinates existing Jobs, Missions and Publications. Shown three ways: the onboarding explains it, the Overview acts on it, **The Engine** configures and monitors it. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
+| **Loop phase** | One of Discover, Plan, Create, Publish, Measure, Learn (ADR-106). | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
 | **Production Start** | The creation by OpenGroow of the Mission of an approved Planned Content, as soon as its Content Plan is approved. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
 | **Replication Score** | Retired (ADR-101): the composite score that ranked a Source to replicate; no score replaces it. | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
 | **Engagement Score** | Retired (ADR-101): say Engagement Rate (Source Performance). | [docs/domain/marketing-engine.md](docs/domain/marketing-engine.md) |
