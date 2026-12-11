@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery, query, type QueryCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { runResultV } from "./run_result.js";
@@ -162,6 +162,9 @@ export const claimNextPending = internalMutation({
       // Declared exclusive resources (e.g. the paired phone): wait behind any
       // live Run, on any Instance, that uses one of the same.
       if (await isBlockedByExclusiveResource(ctx, run)) continue;
+
+      // A Stop in flight on its Job: the Run is cancelled with it, never dispatched (jobs.finishCancellation).
+      if ("jobId" in run && run.jobId && (await ctx.db.get(run.jobId))?.cancelling) continue;
 
       // Derived before the patch: a Run with no parent (or two) must fail the
       // claim without having been moved to `dispatching`.
@@ -558,6 +561,18 @@ export const markResumed = internalMutation({
   },
 });
 
+/** Counts one more failure to apply a reconcile decision to a Run; returns the count so far. */
+export const recordApplyFailure = internalMutation({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, { runId }): Promise<number> => {
+    const run = await ctx.db.get(runId);
+    if (!run) return 0;
+    const applyFailures = (run.applyFailures ?? 0) + 1;
+    await ctx.db.patch(runId, { applyFailures });
+    return applyFailures;
+  },
+});
+
 export const markFailed = internalMutation({
   args: {
     runId: v.id("runs"),
@@ -659,40 +674,45 @@ export const markCancelled = internalMutation({
     ) {
       return;
     }
-    const now = Date.now();
-    await ctx.db.patch(args.runId, {
-      status: "cancelled",
-      completedAt: now,
-      updatedAt: now,
-    });
-    const parent = runParent(run);
-    // A cancelled Standalone Run creates nothing and is never retried.
-    if (parent.kind === "standalone") {
-      await (isSuggestionRun(run) ? failFamilySuggestionRun(ctx, run) : failRecipeGenerationRun(ctx, run));
-      return;
-    }
-    if (await enrichmentJobOf(ctx, run)) {
-      await cancelEnrichmentRun(ctx, run);
-      return;
-    }
-    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === STRATEGIC_REVIEW_JOB_TYPE) {
-      await failStrategicReviewRun(ctx, run, parent.jobId, "cancelled", false);
-      return;
-    }
-    if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === CONTENT_PLANNING_JOB_TYPE) {
-      await failContentPlanningRun(ctx, run, parent.jobId, "cancelled");
-      return;
-    }
-    await settleSourceJobRun(ctx, run, { ok: false, error: "cancelled" });
-    if (parent.kind === "mission") {
-      await ctx.db.patch(parent.missionId, {
-        status: "cancelled",
-        cancelling: false,
-        updatedAt: now,
-      });
-    }
+    await cancelRunDoc(ctx, run);
   },
 });
+
+/** Moves a Run to `cancelled` and settles its parent (a Job's or a Mission's state, a Standalone outcome). */
+export async function cancelRunDoc(ctx: MutationCtx, run: Doc<"runs">): Promise<void> {
+  const now = Date.now();
+  await ctx.db.patch(run._id, {
+    status: "cancelled",
+    completedAt: now,
+    updatedAt: now,
+  });
+  const parent = runParent(run);
+  // A cancelled Standalone Run creates nothing and is never retried.
+  if (parent.kind === "standalone") {
+    await (isSuggestionRun(run) ? failFamilySuggestionRun(ctx, run) : failRecipeGenerationRun(ctx, run));
+    return;
+  }
+  if (await enrichmentJobOf(ctx, run)) {
+    await cancelEnrichmentRun(ctx, run);
+    return;
+  }
+  if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === STRATEGIC_REVIEW_JOB_TYPE) {
+    await failStrategicReviewRun(ctx, run, parent.jobId, "cancelled", false);
+    return;
+  }
+  if (parent.kind === "job" && (await ctx.db.get(parent.jobId))?.type === CONTENT_PLANNING_JOB_TYPE) {
+    await failContentPlanningRun(ctx, run, parent.jobId, "cancelled");
+    return;
+  }
+  await settleSourceJobRun(ctx, run, { ok: false, error: "cancelled" });
+  if (parent.kind === "mission") {
+    await ctx.db.patch(parent.missionId, {
+      status: "cancelled",
+      cancelling: false,
+      updatedAt: now,
+    });
+  }
+}
 
 export const get = query({
   args: { runId: v.id("runs") },
@@ -702,6 +722,21 @@ export const get = query({
     const ownerId = await readOwnerId(ctx, run.instanceId);
     if (ownerId !== run.ownerId) return null;
     return run;
+  },
+});
+
+/** A Run's status and parent, without its result: what a list of Runs needs to follow a selected one. */
+export const getStatus = query({
+  args: { runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run) return null;
+    if ((await readOwnerId(ctx, run.instanceId)) !== run.ownerId) return null;
+    return {
+      status: run.status,
+      missionId: "missionId" in run ? run.missionId ?? undefined : undefined,
+      jobId: "jobId" in run ? run.jobId ?? undefined : undefined,
+    };
   },
 });
 

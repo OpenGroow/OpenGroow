@@ -618,7 +618,7 @@ describe("workspace_logs.listJobsForWorkspace", () => {
       workspaceKey: WORKSPACE_KEY,
     });
 
-    expect(result.map((job) => job.agentName)).toEqual([
+    expect(result.map((job) => job.label)).toEqual([
       "Social source ingestion",
       "Source enrichment",
     ]);

@@ -113,6 +113,7 @@ describe("options", () => {
     expect(await owner().query(api.content_planning_jobs.options, { instanceId: INSTANCE })).toEqual({
       formats: ["image", "video"],
       publishTargets: ["social:example", "blog:example"],
+      publishTargetsByFormat: { image: ["social:example", "blog:example"], video: ["social:example", "blog:example"] },
       unavailable: [],
     });
   });

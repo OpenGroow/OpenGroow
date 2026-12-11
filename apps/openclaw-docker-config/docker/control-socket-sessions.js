@@ -5,6 +5,10 @@ const { DatabaseSync } = require("node:sqlite");
 const { getHomeDir } = require("./control-socket-workspaces");
 
 const AGENT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+// Transcript results are stored as Convex event documents. Keep nested tool
+// payloads below Convex's value-depth limit, even when an MCP tool returns a
+// JSON document embedded in another JSON string.
+const MAX_TRANSCRIPT_VALUE_DEPTH = 8;
 // Runs are dispatched with a `sessionKey` of the form `mega-run-<convexId>`
 // (see apps/convex/missions.ts `dispatchRun`), passed to OpenClaw as
 // `--session-id`. Same safe character set as agentName, just a longer cap to
@@ -40,7 +44,15 @@ function assertSessionKey(sessionKey) {
  * real nested structure instead of an escaped JSON-in-a-string blob and
  * having to redo this unwrap itself.
  */
-function deepParseJsonStrings(value) {
+function deepParseJsonStrings(value, depth = 0) {
+  if (depth >= MAX_TRANSCRIPT_VALUE_DEPTH) {
+    if (typeof value === "string") return value;
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return "[Nested tool data omitted]";
+    }
+  }
   if (typeof value === "string") {
     const trimmed = value.trim();
     const looksLikeJson =
@@ -50,17 +62,17 @@ function deepParseJsonStrings(value) {
       return value;
     }
     try {
-      return deepParseJsonStrings(JSON.parse(trimmed));
+      return deepParseJsonStrings(JSON.parse(trimmed), depth + 1);
     } catch {
       return value;
     }
   }
   if (Array.isArray(value)) {
-    return value.map(deepParseJsonStrings);
+    return value.map((entry) => deepParseJsonStrings(entry, depth + 1));
   }
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, v]) => [key, deepParseJsonStrings(v)]),
+      Object.entries(value).map(([key, v]) => [key, deepParseJsonStrings(v, depth + 1)]),
     );
   }
   return value;

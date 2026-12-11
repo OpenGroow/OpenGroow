@@ -19,9 +19,6 @@ export type TranscriptState =
 export type JobSummary = {
   _id: Id<"jobs">;
   jobType: string;
-  agentName: string;
-  lastOutcome?: string;
-  lastRunAt?: number;
-  lastError?: string;
+  label: string;
   running?: boolean;
 };

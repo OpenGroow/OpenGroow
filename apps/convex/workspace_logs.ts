@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server.js";
-import { isJobRunning } from "./jobs.js";
+import { isJobRunning, jobLabel } from "./jobs.js";
 import { internal } from "./_generated/api.js";
 import type { Doc } from "./_generated/dataModel.js";
 import { readOwnerId } from "./instance_ownership.js";
@@ -77,14 +77,14 @@ export const listRunsForMission = query({
  * `sessionKey`. The Run's result is read on the Sources page, not here. */
 export type ClientSafeJobRun = Pick<
   Doc<"runs">,
-  "_id" | "status" | "createdAt" | "completedAt" | "errorMessage"
+  "_id" | "status" | "createdAt" | "completedAt" | "errorMessage" | "resumedFromRunId"
 > & { jobId: Doc<"jobs">["_id"] };
 
 export type ClientSafeJob = {
   _id: Doc<"jobs">["_id"];
   templateId: string;
   jobType: string;
-  agentName: string;
+  label: string;
   state: "active" | "paused";
   lastRunAt?: number;
   lastOutcome?: "succeeded" | "failed" | "skipped";
@@ -92,14 +92,6 @@ export type ClientSafeJob = {
   /** A Run is in flight: `lastOutcome` and `lastError` then describe an earlier execution. */
   running: boolean;
 };
-
-function jobLabel(type: Doc<"jobs">["type"]): string {
-  switch (type) {
-    case "source_ingestion": return "Social source ingestion";
-    case "source_enrichment": return "Source enrichment";
-    default: return type;
-  }
-}
 
 /**
  * Lists every generic Job of the Agent that owns a given Workspace with its
@@ -127,7 +119,7 @@ export const listJobsForWorkspace = query({
       _id: job._id,
       templateId: job.templateId,
       jobType: job.type,
-      agentName: jobLabel(job.type),
+      label: jobLabel(job.type),
       state: job.state,
       lastRunAt: job.lastRunAt,
       lastOutcome: job.lastOutcome,
@@ -159,6 +151,7 @@ export const listRunsForJob = query({
       createdAt: run.createdAt,
       completedAt: run.completedAt,
       errorMessage: run.errorMessage,
+      resumedFromRunId: run.resumedFromRunId,
     }));
   },
 });

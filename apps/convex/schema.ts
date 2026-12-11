@@ -222,6 +222,9 @@ const runSharedFields = {
   dispatchedAt: v.optional(v.number()),
   dispatchCommandId: v.optional(v.id("commands")),
   resultReadCommandId: v.optional(v.id("commands")),
+  // How many reconcile ticks failed to apply their decision (a mutation that threw): past a bound the Run
+  // fails instead of being retried at every tick.
+  applyFailures: v.optional(v.number()),
   // Set once a last-chance workspace read has been dispatched after the
   // salvage-read grace period elapsed on a stale not-found (see
   // ReconcileSnapshot.finalReadCommandId in mission_dispatcher/reconciliation.ts).
@@ -832,6 +835,8 @@ export default defineSchema({
     // backlog of scheduled rows. The typed runtime still records the
     // type-specific restore/coordination details.
     runNowAt: v.optional(v.number()),
+    // A Stop is in flight (jobs_node.cancelRun): no pending Run of this job is dispatched until it settles.
+    cancelling: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

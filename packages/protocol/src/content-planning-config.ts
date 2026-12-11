@@ -18,6 +18,8 @@ export type ContentPlanningConfig = { planningDays: number; productionTargets: P
 export type PlanningOptions = {
   formats: readonly string[];
   publishTargets: readonly string[];
+  /** Targets that can publish each format, based on the Publisher capability data: a subset of `publishTargets`. */
+  publishTargetsByFormat: Readonly<Record<string, readonly string[]>>;
   unavailable?: readonly { format: string; reasons: readonly string[] }[];
 };
 
@@ -81,6 +83,9 @@ export function validateContentPlanningConfig(
       if (target.publishTargets.length === 0) errors.push(`Choose at least one Publish target for "${target.contentType}".`);
       for (const key of target.publishTargets) {
         if (!options.publishTargets.includes(key)) errors.push(`Unknown Publish target "${key}" for "${target.contentType}".`);
+        else if (!options.publishTargetsByFormat[target.contentType]?.includes(key)) {
+          errors.push(`Publish target "${key}" cannot publish "${target.contentType}".`);
+        }
       }
       targets.push(target);
     }
@@ -106,9 +111,12 @@ export function usableTargets(
       ignored.push(`${target.contentType}: ${unavailableReason(options, target.contentType) ?? "no active Agent produces this format any more"}`);
       continue;
     }
-    const kept = target.publishTargets.filter((key) => options.publishTargets.includes(key));
+    const compatible = options.publishTargetsByFormat[target.contentType] ?? [];
+    const kept = target.publishTargets.filter((key) => compatible.includes(key));
     const gone = target.publishTargets.filter((key) => !options.publishTargets.includes(key));
+    const incompatible = target.publishTargets.filter((key) => options.publishTargets.includes(key) && !compatible.includes(key));
     if (gone.length > 0) ignored.push(`${target.contentType}: Publish target ${gone.join(", ")} no longer exists`);
+    if (incompatible.length > 0) ignored.push(`${target.contentType}: Publish target ${incompatible.join(", ")} cannot publish this format any more`);
     if (kept.length > 0 && target.quantity > 0) usable.push({ ...target, publishTargets: kept });
   }
   return { usable, ignored };

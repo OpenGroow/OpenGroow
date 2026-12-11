@@ -5,7 +5,9 @@ import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
 import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
+import { capabilityFor } from "@opengroow/publisher-sdk";
 import { allChannels, projectPublishers } from "./project_publishers.js";
+import { publisherMetaOf } from "./publisher_packages.js";
 import { standaloneInFlight } from "./recipe_generation_shared.js";
 import { startRun } from "./content_planning_runs.js";
 import { approvedCountsByContentType } from "./content_plan_counts.js";
@@ -55,7 +57,7 @@ export async function publishingMissionTypesOf(ctx: QueryCtx, instanceId: string
       if (!format) return [];
       const problem = producibilityProblem(agent, manifest, missionType.type);
       const { sourceRequired } = contentTypeOf(missionType, manifest!.contextProviders);
-      return [{ templateId: agent.templateId, agentName: manifest!.name, missionType: missionType.type, format, sourceRequired, problem }];
+      return [{ templateId: agent.templateId, agentName: manifest!.name, missionType: missionType.type, format, platforms: missionType.publish?.platforms, sourceRequired, problem }];
     });
   });
 }
@@ -69,23 +71,37 @@ export async function planningOptionsOf(ctx: QueryCtx, instanceId: string): Prom
   const formats = new Set<string>();
   const refused = new Map<string, string[]>();
   const [missionTypes, publishers] = await Promise.all([publishingMissionTypesOf(ctx, instanceId), projectPublishers(ctx, instanceId)]);
+  // Each Publisher's capabilities are read once, then checked for every format and producer.
+  const metas = await Promise.all(publishers.map((publisher) => publisherMetaOf(ctx, publisher.adapter)));
+  const channels = publishers.flatMap((publisher, index) => publisher.targets.map((channel) => ({ channel, capabilities: metas[index]?.capabilities })));
   for (const { format, problem } of missionTypes) {
     if (problem === null) formats.add(format);
     else refused.set(format, [...(refused.get(format) ?? []), problem.message]);
+  }
+  const publishTargetsByFormat: Record<string, string[]> = {};
+  for (const format of formats) {
+    const producers = missionTypes.filter((entry) => entry.format === format && entry.problem === null);
+    // A target is available when at least one producible Mission of this format can use it. Unmapped channels stay
+    // selectable so Projects can configure them before the Publisher supplies its platform mapping, matching the
+    // Mission publish picker.
+    publishTargetsByFormat[format] = channels
+      .filter(({ channel, capabilities }) => !channel.channelId
+        || producers.some((producer) => capabilityFor(capabilities, channel.channelService, format, producer.platforms).level !== "unsupported"))
+      .map(({ channel }) => channel.target);
   }
   const publishTargets = allChannels(publishers).map((channel) => channel.target);
   const unavailable = [...refused]
     .filter(([format]) => !formats.has(format))
     .map(([format, reasons]) => ({ format, reasons }))
     .sort((a, b) => a.format.localeCompare(b.format));
-  return { formats: [...formats].sort(), publishTargets, unavailable };
+  return { formats: [...formats].sort(), publishTargets, publishTargetsByFormat, unavailable };
 }
 
 /** The options of the Jobs page form. */
 export const options = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
-    if ((await ownerIdsFor(ctx, args.instanceId)) === null) return { formats: [], publishTargets: [], unavailable: [] };
+    if ((await ownerIdsFor(ctx, args.instanceId)) === null) return { formats: [], publishTargets: [], publishTargetsByFormat: {}, unavailable: [] };
     return await planningOptionsOf(ctx, args.instanceId);
   },
 });
@@ -145,6 +161,7 @@ function invalidStoredConfig(config: unknown): string | null {
   const checked = validateContentPlanningConfig(stored, {
     formats: targets.map((target) => target.contentType),
     publishTargets: targets.flatMap((target) => target.publishTargets),
+    publishTargetsByFormat: Object.fromEntries(targets.map((target) => [target.contentType, target.publishTargets])),
   });
   return checked.ok ? null : `The stored configuration is invalid: ${checked.errors.join(" ")}`;
 }

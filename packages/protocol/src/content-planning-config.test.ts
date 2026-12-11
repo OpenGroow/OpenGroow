@@ -7,7 +7,8 @@ import {
   validateContentPlanningConfig,
 } from "./content-planning-config";
 
-const options = { formats: ["video", "image"], publishTargets: ["social:example", "blog:example"] };
+const both = ["social:example", "blog:example"];
+const options = { formats: ["video", "image"], publishTargets: both, publishTargetsByFormat: { video: both, image: both } };
 const target = (overrides: Record<string, unknown> = {}) => ({ contentType: "video", quantity: 3, publishTargets: ["social:example"], ...overrides });
 const config = (overrides: Record<string, unknown> = {}) => ({ planningDays: 7, productionTargets: [target()], ...overrides });
 

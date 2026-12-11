@@ -3,7 +3,7 @@ import { projectTimezoneOf } from "./project_timezone.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
 import { v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
@@ -17,6 +17,7 @@ import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
 import { assertResumable, pinChosenJob } from "./marketing_loop_jobs.js";
 import { followsStrategicReview } from "./planning_cycle.js";
+import { cancelRunDoc } from "./runs.js";
 
 const DEFAULT_FREQUENCY: Frequency = { unit: "daily", hour: 6, minute: 0 };
 // A Strategic Review learns from accumulated results: every 7 days (Monday), not every day.
@@ -63,7 +64,7 @@ const IN_FLIGHT_RUN_STATUSES: ReadonlySet<Doc<"runs">["status"]> = new Set([
   "awaiting_job",
 ]);
 
-function jobLabel(type: Doc<"jobs">["type"]): string {
+export function jobLabel(type: Doc<"jobs">["type"]): string {
   switch (type) {
     case "source_ingestion": return "Social source ingestion";
     case "source_enrichment": return "Source enrichment";
@@ -341,6 +342,51 @@ export const runNow = mutation({
     if (!runner) throw new Error(`Job type ${job.type} has no executor yet`);
     await ctx.scheduler.runAfter(0, runner, {});
     return { status: "queued" as const };
+  },
+});
+
+/**
+ * Reserves a Stop of an owned Job's live Run (issue #482, as for Missions): reads the Run to kill and marks the Job
+ * `cancelling` in one transaction. While it is set, no pending Run of the Job is dispatched, so a retry created during
+ * the kill round-trip (a refused result fed back to the Agent) cannot slip past the Stop.
+ */
+export const reserveCancellation = internalMutation({
+  args: { jobId: v.id("jobs"), ownerId: v.string() },
+  handler: async (ctx, args) => {
+    const job = await ctx.db.get(args.jobId);
+    if (!job) return null;
+    if (job.ownerId !== args.ownerId) throw new Error("Forbidden");
+    const runId = inFlightRunId(job);
+    const run = runId ? await ctx.db.get(runId) : null;
+    if (!run || !("jobId" in run) || run.jobId !== job._id || !IN_FLIGHT_RUN_STATUSES.has(run.status)) return null;
+    await ctx.db.patch(job._id, { cancelling: true, updatedAt: Date.now() });
+    return { instanceId: job.instanceId, run: { _id: run._id, sessionKey: run.sessionKey } };
+  },
+});
+
+/**
+ * The runtime stopped the reserved Run: cancels it, cancels any Run of the Job created meanwhile (held `pending` by
+ * the reservation), and lifts the reservation. A Run that completed first stays completed.
+ */
+export const finishCancellation = internalMutation({
+  args: { jobId: v.id("jobs"), runId: v.id("runs") },
+  handler: async (ctx, args) => {
+    const killed = await ctx.db.get(args.runId);
+    if (killed && IN_FLIGHT_RUN_STATUSES.has(killed.status)) await cancelRunDoc(ctx, killed);
+    const job = await ctx.db.get(args.jobId);
+    if (!job) return;
+    const retryId = inFlightRunId(job);
+    const retry = retryId && retryId !== args.runId ? await ctx.db.get(retryId) : null;
+    if (retry?.status === "pending") await cancelRunDoc(ctx, retry);
+    await ctx.db.patch(job._id, { cancelling: false, updatedAt: Date.now() });
+  },
+});
+
+/** The Stop failed (the runtime did not confirm): the Job goes on, its pending Runs may be dispatched again. */
+export const releaseCancellation = internalMutation({
+  args: { jobId: v.id("jobs") },
+  handler: async (ctx, args) => {
+    if (await ctx.db.get(args.jobId)) await ctx.db.patch(args.jobId, { cancelling: false, updatedAt: Date.now() });
   },
 });
 

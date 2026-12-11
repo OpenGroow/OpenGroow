@@ -25,6 +25,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   useMutation: (ref: string) => mutations[ref],
+  useAction: () => vi.fn(),
 }));
 
 vi.mock("@convex/_generated/api", () => ({
@@ -38,6 +39,9 @@ vi.mock("@convex/_generated/api", () => ({
     },
     strategic_review_jobs: { setAnalysisDays: "strategic_review_jobs.setAnalysisDays" },
     content_planning_jobs: { setConfig: "content_planning_jobs.setConfig", options: "content_planning_jobs.options" },
+    jobs_node: { cancelRun: "jobs_node.cancelRun" },
+    publishers: { list: "publishers.list" },
+    publisher_packages: { list: "publisher_packages.list" },
   },
 }));
 
@@ -79,7 +83,11 @@ describe("InstanceJobsContent", () => {
     container.remove();
   });
 
-const planningOptions = { formats: ["image", "video"], publishTargets: ["social:example", "blog:example"] };
+const planningOptions = {
+  formats: ["image", "video"],
+  publishTargets: ["social:example", "blog:example"],
+  publishTargetsByFormat: { image: ["social:example", "blog:example"], video: ["social:example", "blog:example"] },
+};
   async function render(jobs: unknown, options: unknown = planningOptions) {
     useQueryMock.mockImplementation((ref: string) =>
       ref === "jobs.listByInstance" ? jobs : ref === "content_planning_jobs.options" ? options : [],
@@ -397,7 +405,7 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
       await check("format-video");
       await type("quantity-video", "4");
       await check("target-video-social:example");
-      await click(button("Save"));
+      await click(button("Save changes"));
       expect(mutations["content_planning_jobs.setConfig"]).toHaveBeenCalledWith({
         jobId: "job-1",
         planningDays: 14,
@@ -409,7 +417,7 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
       await render([planning({})]);
       await openForm();
       await type("planningDays", value);
-      await click(button("Save"));
+      await click(button("Save changes"));
       expect(mutations["content_planning_jobs.setConfig"]).not.toHaveBeenCalled();
       expect(document.body.textContent).toContain("The planning horizon must be a whole number of days between 1 and 60.");
     });
@@ -420,11 +428,11 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
       await check("format-video");
       await type("quantity-video", "101");
       await check("target-video-social:example");
-      await click(button("Save"));
+      await click(button("Save changes"));
       expect(document.body.textContent).toContain("it may not exceed 100");
       await type("quantity-video", "2");
       await check("target-video-social:example");
-      await click(button("Save"));
+      await click(button("Save changes"));
       expect(document.body.textContent).toContain("Choose at least one Publish target");
       expect(mutations["content_planning_jobs.setConfig"]).not.toHaveBeenCalled();
     });
@@ -442,7 +450,7 @@ const planningOptions = { formats: ["image", "video"], publishTargets: ["social:
       mutations["content_planning_jobs.setConfig"]!.mockRejectedValue(new Error("Forbidden"));
       await render([planning({})]);
       await openForm();
-      await click(button("Save"));
+      await click(button("Save changes"));
       expect(document.querySelector('[role="alert"]')).not.toBeNull();
     });
 
