@@ -6,6 +6,7 @@ import {
   Check,
   Clock,
   Copy,
+  Compass,
   Layers,
   Loader2,
   Plus,
@@ -21,7 +22,7 @@ import { DashboardRootSidebar } from "@/src/components/dashboard-root-sidebar";
 import { ProjectNameDialog } from "@/src/components/project-name-dialog";
 import { getInstancePathId } from "@/src/lib/instance-path";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AGENT_TONE_CLASSES } from "@/components/opengroow/agent-presentation";
 import { SearchField } from "@/components/opengroow/filter-bar";
@@ -31,6 +32,8 @@ import { relativeTime } from "@/src/lib/relative-time";
 
 type DashboardHomeProps = {
   focusInstanceId?: string;
+  /** Opens the New Project dialog: where the onboarding sends a user with no Project (issue #404). */
+  openCreate?: boolean;
 };
 
 type DashboardInstance = {
@@ -68,6 +71,7 @@ const CREATE_PHASE_LABELS: Record<CreatePhase, string> = {
 
 export function DashboardHome({
   focusInstanceId,
+  openCreate = false,
 }: DashboardHomeProps) {
   const allowUnauthenticatedCreate = process.env.NODE_ENV !== "production";
   const router = useRouter();
@@ -85,7 +89,7 @@ export function DashboardHome({
   const [createdJobId, setCreatedJobId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(openCreate);
   const [optimisticInstances, setOptimisticInstances] = useState<DashboardInstance[]>([]);
   const [locallyDeletedJobIds, setLocallyDeletedJobIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -261,6 +265,11 @@ export function DashboardHome({
           description="Manage your OpenGroow projects."
           action={
             <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:w-auto">
+              {/* Replays the onboarding, which returns here (issue #404). */}
+              <Link href="/welcome" className={buttonVariants({ variant: "ghost", size: "lg" })}>
+                <Compass />
+                How it works
+              </Link>
               <SearchField
                 value={query}
                 onChange={setQuery}
