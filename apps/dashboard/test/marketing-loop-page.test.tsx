@@ -166,9 +166,8 @@ describe("MarketingLoopContent", () => {
       "Measure4 measuredOperational",
       "LearnReviewed Mar 4Blocked",
     ]);
-    // The cycle runs from the latest Review to the next one.
-    const cycle = container.querySelector('[role="progressbar"]')!;
-    expect(cycle.parentElement!.textContent).toBe("Mar 4Mar 11");
+    // The cycle runs from the latest Review to the next one, on the Brand Core's border.
+    expect(container.querySelector('[role="progressbar"]')!.closest("a")!.textContent).toBe("Brand CoreShared context");
   });
 
   it("draws the Brand Core at the centre, Discover bringing Sources to Plan and Learn feeding Plan through the Strategic Memory", async () => {
@@ -235,11 +234,13 @@ describe("MarketingLoopContent", () => {
     expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Blocked");
   });
 
-  it("shows how far the strategic cycle is", async () => {
+  it("fills the Brand Core's border as the strategic cycle goes", async () => {
     vi.setSystemTime(new Date(2030, 2, 5, 12));
     await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
 
-    expect(Number(container.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+    const ring = container.querySelector('a[href$="/brand"] [role="progressbar"]');
+    expect(ring?.getAttribute("aria-label")).toBe("Current strategic cycle");
+    expect(Number(ring!.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
     vi.useRealTimers();
   });
 
@@ -327,7 +328,8 @@ describe("MarketingLoopContent", () => {
     await show("Learn");
 
     expect(section("Learn").textContent).toContain("the Strategic Review is paused.");
-    expect(container.textContent).toContain("No review scheduled");
+    // No next Review: no cycle to fill on the Brand Core.
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
   });
 
   it("says why a format is unavailable", async () => {

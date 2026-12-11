@@ -47,20 +47,30 @@ export function CyclePeriod({ instanceId, window: { from, days }, nextReviewAt }
   );
 }
 
-type Props = { reviewedAt: number | undefined; nextReviewAt: number | null };
+/** How far the current Strategic Cycle is, from 0 to 1; null outside a cycle (no scheduled Review has opened one, or none is scheduled). */
+export function cycleProgress(openedAt: number | undefined, nextReviewAt: number | null, now = Date.now()): number | null {
+  if (openedAt === undefined || nextReviewAt === null || nextReviewAt <= openedAt) return null;
+  return Math.min(Math.max((now - openedAt) / (nextReviewAt - openedAt), 0), 1);
+}
 
-export function StrategicCycle({ reviewedAt, nextReviewAt }: Props) {
-  if (nextReviewAt === null) return <p className="m-0 mt-3 text-center text-sm text-muted-foreground">No review scheduled</p>;
-  // Before the first scheduled Review there is no cycle to draw.
-  if (reviewedAt === undefined) return null;
-  const elapsed = Math.round(Math.min(Math.max((Date.now() - reviewedAt) / (nextReviewAt - reviewedAt), 0), 1) * 100);
+/**
+ * The current cycle drawn on a round node's border, clockwise from the top. Placed in the node (which must be
+ * `relative`), it sits on the middle of a 3px border.
+ */
+export function CycleRing({ progress, label }: { progress: number; label: string }) {
+  const percent = Math.round(progress * 100);
   return (
-    <div className="mx-auto mt-3 flex w-full max-w-2xl items-center gap-3 text-sm tabular-nums">
-      <span>{formatDay(reviewedAt)}</span>
-      <div role="progressbar" aria-label="Current strategic cycle" aria-valuemin={0} aria-valuemax={100} aria-valuenow={elapsed} className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-tone-blue" style={{ width: `${elapsed}%` }} />
-      </div>
-      <span>{formatDay(nextReviewAt)}</span>
-    </div>
+    <svg
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      viewBox="0 0 100 100"
+      className="pointer-events-none absolute -inset-[1.5px] -rotate-90 overflow-visible text-foreground"
+      fill="none"
+    >
+      <circle cx="50" cy="50" r="50" pathLength={100} stroke="currentColor" strokeWidth={3} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeDasharray={`${percent} 100`} />
+    </svg>
   );
 }
