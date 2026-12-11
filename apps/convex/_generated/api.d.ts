@@ -303,6 +303,7 @@ import type * as test_postiz_fixture from "../test/postiz_fixture.js";
 import type * as test_postiz_reference_src_index from "../test/postiz_reference/src/index.js";
 import type * as test_postiz_reference_src_postiz from "../test/postiz_reference/src/postiz.js";
 import type * as test_postiz_reference_src_settings from "../test/postiz_reference/src/settings.js";
+import type * as user_preferences from "../user_preferences.js";
 import type * as validators from "../validators.js";
 import type * as workspace_logs from "../workspace_logs.js";
 import type * as workspace_logs_node from "../workspace_logs_node.js";
@@ -610,6 +611,7 @@ declare const fullApi: ApiFromModules<{
   "test/postiz_reference/src/index": typeof test_postiz_reference_src_index;
   "test/postiz_reference/src/postiz": typeof test_postiz_reference_src_postiz;
   "test/postiz_reference/src/settings": typeof test_postiz_reference_src_settings;
+  user_preferences: typeof user_preferences;
   validators: typeof validators;
   workspace_logs: typeof workspace_logs;
   workspace_logs_node: typeof workspace_logs_node;

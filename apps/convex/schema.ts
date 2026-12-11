@@ -474,6 +474,15 @@ export default defineSchema({
   })
     .index("by_storage", ["storageId"])
     .index("by_created_at", ["createdAt"]),
+  // One row per user identity (`tokenIdentifier`), written once when the onboarding ends (issue #404). No row: not started.
+  userPreferences: defineTable({
+    userId: v.string(),
+    onboarding: v.object({
+      outcome: v.union(v.literal("completed"), v.literal("skipped")),
+      at: v.number(),
+    }),
+  })
+    .index("by_user_id", ["userId"]),
   brandCores: defineTable({
     instanceId: v.string(),
     audience: v.optional(v.string()),
