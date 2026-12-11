@@ -15,7 +15,7 @@ const PILLARS: Pillar[] = [
     name: "Modular",
     title: "Build your own marketing team.",
     description: "Choose the agents, recipes and integrations that fit your business. Discover new capabilities on GroowHub and expand your team as you grow.",
-    link: { label: "Explore GroowHub", href: "https://github.com/OpenGroow/groowhub" },
+    link: { label: "Explore GroowHub", href: "https://hub.opengroow.com" },
   },
   {
     icon: Target,

@@ -74,7 +74,7 @@ describe("Onboarding /welcome", () => {
     for (const pillar of ["Modular", "Specialized", "Repeatable", "Adaptive", "Human-led"]) expect(text()).toContain(pillar);
     expect(text()).toContain("Open by design");
     const links = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a[target=_blank]"));
-    expect(links.map((link) => link.href)).toEqual(["https://github.com/OpenGroow/groowhub", "https://github.com/OpenGroow/OpenGroow"]);
+    expect(links.map((link) => link.href)).toEqual(["https://hub.opengroow.com/", "https://github.com/OpenGroow/OpenGroow"]);
     expect(links.every((link) => link.rel.includes("noopener"))).toBe(true);
   });
 
