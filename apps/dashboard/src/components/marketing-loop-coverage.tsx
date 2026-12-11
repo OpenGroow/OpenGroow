@@ -8,11 +8,12 @@ import { StatusBadge } from "@/components/opengroow/status-badge";
 import { formatInstant } from "@/src/components/loop-item";
 import { SetupLink } from "@/src/components/marketing-loop-panel";
 
-// Feedback coverage (PRD marketing-loop-v1 §7): whether the results of each format and destination are measured.
+// Feedback coverage (PRD marketing-loop-v1 §7, strategic-cycles §8): whether the results of each format and destination are
+// measured, by the latest reading tried, always dated so an old success never reads as a collection still working.
 
-type Props = { instanceId: string; coverage: LoopCoverage[]; days: number; partial: boolean };
+type Props = { instanceId: string; coverage: LoopCoverage[]; partial: boolean };
 
-export function MarketingLoopCoverage({ instanceId, coverage, days, partial }: Props) {
+export function MarketingLoopCoverage({ instanceId, coverage, partial }: Props) {
   // Coverage is read target by target: without one there is nothing to list yet.
   if (coverage.length === 0 && !partial) {
     return (
@@ -28,21 +29,17 @@ export function MarketingLoopCoverage({ instanceId, coverage, days, partial }: P
   }
   return (
     <div className="grid gap-2">
-      <p className="m-0 text-sm font-semibold">
-        Feedback coverage, last {days} days
-      </p>
+      <p className="m-0 text-sm font-semibold">Feedback coverage</p>
       <ul className="m-0 grid list-none gap-1 p-0 text-sm">
-        {coverage.map(({ format, target, destination, state, lastMeasuredAt }) => (
+        {coverage.map(({ format, target, destination, state, lastAttemptAt }) => (
           <li key={`${format} ${target}`} className="flex flex-wrap items-center gap-2 break-words">
             <span>
               {format} on {destination}
             </span>
             <StatusBadge {...COVERAGE_STATUS[state]} />
-            {state === "failing" ? (
-              <>
-                <span className="text-muted-foreground">{lastMeasuredAt === undefined ? "Never measured" : `Last measured ${formatInstant(lastMeasuredAt)}`}</span>
-              </>
-            ) : null}
+            {state === "not_measurable" ? null : (
+              <span className="text-muted-foreground">{lastAttemptAt === undefined ? "Never measured" : `Latest reading ${formatInstant(lastAttemptAt)}`}</span>
+            )}
           </li>
         ))}
       </ul>

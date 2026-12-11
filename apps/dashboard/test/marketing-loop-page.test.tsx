@@ -74,7 +74,7 @@ const phases = [
 const overview = {
   projectName: "Example", readiness: "incomplete", readyCount: 4, requiredCount: 5, phases,
   nextReviewAt: Date.UTC(2030, 2, 11, 6), planningStopped: null, unavailableFormats: [], contents: [],
-  closed: false, coverage: [] as unknown[], coverageDays: 30, coveragePartial: false,
+  closed: false, coverage: [] as unknown[], coveragePartial: false,
 };
 
 const figure = (label: string, short: string, value: number) => ({ label, short, value });
@@ -371,19 +371,27 @@ describe("MarketingLoopContent", () => {
     expect(linkIn(section("Plan"), "Set production targetsWhat to produce, and how often.")).toBe("/projects/instance-1/jobs");
   });
 
-  it("says per format and destination whether results are measured, with the last good date of a failing one", async () => {
+  it("says per format and destination whether results are measured, with the date of the latest reading tried", async () => {
     await render({}, {
       coverage: [
-        { format: "video", target: "social:example", destination: "Example channel", state: "failing", lastMeasuredAt: Date.UTC(2030, 2, 1, 6) },
+        { format: "video", target: "social:example", destination: "Example channel", state: "failing", lastAttemptAt: Date.UTC(2030, 2, 1, 6) },
+        { format: "video", target: "blog:example", destination: "Example blog", state: "measured", lastAttemptAt: Date.UTC(2029, 10, 4, 6) },
+        { format: "short", target: "social:example", destination: "Example channel", state: "awaiting_data" },
         { format: "article", target: "blog:example", destination: "Example blog", state: "not_measurable" },
       ],
     });
     await show("Measure");
 
-    expect(tiles().find((tile) => tile.textContent?.startsWith("Measure"))!.textContent).toContain("0/2 measured");
-    for (const text of ["video on Example channel", "Failing", "Last measured Mar 1, 2030", "article on Example blog", "Not measurable"]) {
-      expect(section("Measure").textContent).toContain(text);
-    }
+    expect(tiles().find((tile) => tile.textContent?.startsWith("Measure"))!.textContent).toContain("1/4 measured");
+    const rows = [...section("Measure").querySelectorAll("li")].map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringMatching(/video on Example channel.*Failing.*Latest reading Mar 1, 2030/),
+      expect.stringMatching(/video on Example blog.*Measured.*Latest reading Nov 4, 2029/),
+      expect.stringMatching(/short on Example channel.*Never measured/),
+      expect.not.stringMatching(/Latest reading|Never measured/),
+    ]);
+    expect(section("Measure").textContent).toContain("Feedback coverage");
+    expect(section("Measure").textContent).not.toMatch(/last \d+ days/);
   });
 
   it("says when the coverage was read in part", async () => {

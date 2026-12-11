@@ -22,8 +22,6 @@ export type LoopOverview = {
   /** Configured, nothing blocked and every Production target and destination measured. */
   closed: boolean;
   coverage: LoopCoverage[];
-  /** The analysis period the coverage is read over. */
-  coverageDays: number;
   coveragePartial: boolean;
   nextReviewAt: number | null;
   /** Why the active Strategic Review will not lead to a plan (ADR-099). */
