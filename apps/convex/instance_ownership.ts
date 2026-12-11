@@ -6,7 +6,7 @@ import { ownerOfInstance } from "./projects.js";
 // modules (missions, schedules, …). All ownership checks validate against the
 // `instances` table so the rule for "who owns this instance" lives in one place.
 
-async function requireIdentity(ctx: QueryCtx | ActionCtx) {
+export async function requireIdentity(ctx: QueryCtx | ActionCtx) {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) {
     throw new Error("Authentication required");

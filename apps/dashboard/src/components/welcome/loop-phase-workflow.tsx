@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Compass,
   FileText,
-  Fingerprint,
   Globe,
   LayoutGrid,
   Library,
@@ -25,6 +24,7 @@ import type { ReactNode } from "react";
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/opengroow/status-badge";
+import { BRAND_CORE_ICON } from "@/components/opengroow/loop-phase-presentation";
 import { cn } from "@/lib/utils";
 
 // The workflow illustration of each Loop phase on the onboarding (issue #404). Figures are Marketing Mocks, marked
@@ -73,7 +73,7 @@ function DiscoverWorkflow() {
 }
 
 function PlanWorkflow() {
-  const inputs: Array<[LucideIcon, string]> = [[Fingerprint, "Brand Core"], [Target, "Sources"], [BookOpen, "Recipes"], [Brain, "Memory"]];
+  const inputs: Array<[LucideIcon, string]> = [[BRAND_CORE_ICON, "Brand Core"], [Target, "Sources"], [BookOpen, "Recipes"], [Brain, "Memory"]];
   return (
     <Flow>
       <div className="grid grid-cols-2 gap-1.5 sm:w-48 sm:shrink-0">

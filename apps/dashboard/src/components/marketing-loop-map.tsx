@@ -4,8 +4,7 @@ import type { CSSProperties } from "react";
 import type { LoopOutcomes, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { LOOP_PHASE_LABELS, LOOP_PHASES, type LoopPhase } from "@opengroow/protocol/marketing-loop";
 import Link from "next/link";
-import { Palette } from "lucide-react";
-import { inProgress, LOOP_PHASE_LOOK, phaseState } from "@/components/opengroow/loop-phase-presentation";
+import { BRAND_CORE_ICON, inProgress, LOOP_PHASE_LOOK, phaseState } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -179,7 +178,7 @@ function BrandCore({ instanceId }: { instanceId: string }) {
         className="flex size-28 flex-col items-center justify-center gap-1 rounded-full border border-dashed border-border bg-background/60 text-center hover:bg-muted md:size-[20cqw]"
       >
         <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-          <Palette aria-hidden="true" className="size-4 text-muted-foreground" />
+          <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground" />
           Brand Core
         </span>
         <span className="px-2 text-xs text-muted-foreground">The context of every phase</span>

@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
 import { ownerIdFor, ownerIdsFor } from "./instance_ownership.js";
+import { projectOfInstance } from "./projects.js";
 
 // The Project setup checklist of the Overview (PRD onboarding-and-marketing-loop §6). Completion is read from the
 // Brand Core and the Project's Agents every time, never stored; only the dismissal is, in `projects.settings`.
@@ -24,7 +25,7 @@ async function projectOf(ctx: QueryCtx, instanceId: string) {
     .query("instances")
     .withIndex("by_openclaw_id", (q) => q.eq("openclawId", instanceId))
     .first();
-  return instance ? await ctx.db.get(instance.projectId) : null;
+  return instance ? await projectOfInstance(ctx, instance) : null;
 }
 
 export const get = query({

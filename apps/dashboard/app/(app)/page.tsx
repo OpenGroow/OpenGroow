@@ -15,5 +15,5 @@ export default async function Home({ searchParams }: HomeProps) {
   const params = searchParams ? await searchParams : undefined;
   const openClawId = params?.openClawId;
 
-  return <DashboardHome focusInstanceId={openClawId} openCreate={params?.create === "project"} />;
+  return <DashboardHome focusInstanceId={openClawId} openCreate={params?.create === "1"} />;
 }

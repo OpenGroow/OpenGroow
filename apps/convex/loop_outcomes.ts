@@ -11,7 +11,7 @@ import { channelLabel } from "./content_plan_review.js";
 import { ownerIdsFor } from "./instance_ownership.js";
 import { publicationsIn } from "./loop_phase_delivery.js";
 import { creativeMissionReader, creativeMissionsOf, missionTypesOf } from "./loop_phase_facts.js";
-import { contentsToProduce, missedBy } from "./loop_phase_create.js";
+import { contentsToCreate, missedBy } from "./loop_phase_create.js";
 import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { latestOf } from "./strategic_reviews.js";
@@ -190,7 +190,7 @@ async function createOutcomes(ctx: QueryCtx, instanceId: string, from: number, n
     // An approval precedes the Mission's last update, so these hold every approval of the window.
     read("approved", from),
     read("done", from),
-    contentsToProduce(ctx, instanceId, now),
+    contentsToCreate(ctx, instanceId, now),
     loopRecordOf(ctx, instanceId),
   ]);
   const timezone = await projectTimezoneOf(ctx, instanceId);

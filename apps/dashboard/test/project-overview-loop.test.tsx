@@ -25,6 +25,7 @@ vi.mock("@convex/_generated/api", () => ({
     loop_phases: { get: "loop_phases.get" },
     loop_outcomes: { get: "loop_outcomes.get" },
     sources: { counts: "sources.counts" },
+    source_platforms: { forInstance: "source_platforms.forInstance" },
     jobs: { runNow: "jobs.runNow" },
   },
 }));
@@ -72,7 +73,7 @@ function configured(): Record<LoopPhase, LoopPhaseView> {
   return {
     discover: view("discover", [jobOperation("job-ingest", "Source collection")]),
     plan: view("plan", [jobOperation("job-plan", "Content Planning")]),
-    create: view("create", [automatic("creative-missions", { kind: "mission", lastAt: Date.now() - 60_000 })]),
+    create: view("create", [automatic("creative-missions", { kind: "mission", performers: ["Example Agent"], lastAt: Date.now() - 60_000 })]),
     publish: view("publish", [automatic("publishing", { performers: ["Example Publisher"] })]),
     measure: view("measure", [automatic("performance-readings", { performers: ["Example Analytics"] })]),
     learn: view("learn", [jobOperation("job-review", "Strategic Review")]),
@@ -81,11 +82,18 @@ function configured(): Record<LoopPhase, LoopPhaseView> {
 
 type Outcomes = { plan: { period?: { start: string; end: string; status: "draft" | "approved" } }; learn: { reviewedAt: number } | null };
 
-function serve(phases: Record<LoopPhase, LoopPhaseView>, { outcomes, sources = 3 }: { outcomes?: Partial<Outcomes>; sources?: number } = {}) {
+/** A Source type an Agent of the Project declares: Sources can be brought in. */
+const PLATFORM = { templateId: "example/source", sourceId: "example-post", name: "Example", shared: true };
+
+function serve(
+  phases: Record<LoopPhase, LoopPhaseView>,
+  { outcomes, sources = 3, platforms = [] }: { outcomes?: Partial<Outcomes>; sources?: number; platforms?: unknown[] } = {},
+) {
   queries = {
     "loop_phases.get": { phases: ORDER.map((phase) => phases[phase]) },
     "loop_outcomes.get": { plan: {}, learn: { reviewedAt: Date.now() - 3_600_000, learnings: [] }, ...outcomes },
     "sources.counts": { total: sources, capped: false },
+    "source_platforms.forInstance": platforms,
   };
 }
 
@@ -172,7 +180,7 @@ describe("Marketing Loop phase cards on the Overview", () => {
     const noAgent = (message: string) => [{ message, path: "agents" }];
     phases.discover = { ...phases.discover, readiness: "not_configured", required: false, operations: [{ id: "manual-sources", name: "Manual", kind: "manual", performers: [], trigger: { when: "x" }, path: "sources" }], missing: noAgent("No Agent provides Source collection.") };
     phases.plan = { ...phases.plan, readiness: "incomplete", operations: [], missing: noAgent("No Agent provides Content Planning.") };
-    phases.create = { ...phases.create, readiness: "incomplete", missing: noAgent("No active Agent can produce content to publish.") };
+    phases.create = { ...phases.create, readiness: "incomplete", operations: [automatic("creative-missions", { kind: "mission" })], missing: noAgent("No active Agent can produce content to publish.") };
     phases.publish = { ...phases.publish, readiness: "incomplete", operations: [automatic("publishing")], missing: [{ message: "No Publisher is connected.", path: "publishers" }] };
     phases.measure = { ...phases.measure, readiness: "incomplete", operations: [automatic("performance-readings")], missing: [{ message: "No Analytics Adapter is connected to a channel you publish to.", path: "publishers" }] };
     phases.learn = { ...phases.learn, readiness: "incomplete", operations: [], missing: noAgent("No Agent provides Strategic Review.") };
@@ -207,9 +215,55 @@ describe("Marketing Loop phase cards on the Overview", () => {
     expect(action("create").getAttribute("href")).toBe("/projects/project-1/recipes");
   });
 
+  it("keeps a partly configured Create in use: review, missions and running stay reachable", async () => {
+    const phases = configured();
+    const partly = { readiness: "incomplete" as const, missing: [{ message: "No active Agent can produce video.", path: "agents" }] };
+    phases.create = { ...phases.create, ...partly, activity: "waiting", waiting: [{ message: "1 deliverable is waiting for your approval.", path: "missions/mission-1" }] };
+    serve(phases);
+    await render();
+    expect(card("create").dataset.presentation).toBe("configured");
+    expect(action("create").textContent).toBe("Review content");
+
+    phases.create = { ...phases.create, ...partly, activity: "running", waiting: [] };
+    serve(phases);
+    await render();
+    expect(card("create").dataset.presentation).toBe("running");
+    expect(action("create").textContent).toBe("View missions");
+  });
+
+  it("keeps a partly configured Measure in use", async () => {
+    const phases = configured();
+    phases.measure = { ...phases.measure, readiness: "incomplete", missing: [{ message: "Channel Example is not measured.", path: "publishers" }] };
+    serve(phases);
+    await render();
+    expect(card("measure").dataset.presentation).toBe("configured");
+    expect(action("measure").textContent).toBe("View performance");
+  });
+
+  it("lets Sources be added by hand when no Source collection runs", async () => {
+    const phases = configured();
+    const manualOnly = {
+      readiness: "not_configured" as const,
+      required: false,
+      operations: [{ id: "manual-sources", name: "Manual", kind: "manual" as const, performers: [], trigger: { when: "x" }, path: "sources" }],
+      missing: [{ message: "No Agent provides Source collection.", path: "agents" }],
+    };
+    phases.discover = { ...phases.discover, ...manualOnly };
+    serve(phases, { sources: 0, platforms: [PLATFORM] });
+    await render();
+    expect(card("discover").dataset.presentation).toBe("configured");
+    expect(action("discover").textContent).toBe("Add source");
+    expect(action("discover").getAttribute("href")).toBe("/projects/project-1/sources");
+
+    serve(phases, { sources: 2 });
+    await render();
+    expect(card("discover").dataset.presentation).toBe("configured");
+    expect(action("discover").textContent).toBe("View sources");
+  });
+
   it("asks to add the first Source and to create the first Mission", async () => {
     const phases = configured();
-    phases.create = { ...phases.create, operations: [automatic("creative-missions", { kind: "mission" })] };
+    phases.create = { ...phases.create, operations: [automatic("creative-missions", { kind: "mission", performers: ["Example Agent"] })] };
     serve(phases, { sources: 0 });
     await render();
 
@@ -270,6 +324,24 @@ describe("Marketing Loop phase cards on the Overview", () => {
     await act(async () => action("plan").click());
 
     expect(runNowMock).toHaveBeenCalledWith({ jobId: "job-plan" });
+  });
+
+  it("disables Build plan with its reason while a Run of the Job is in flight", async () => {
+    const phases = configured();
+    phases.plan = {
+      ...phases.plan,
+      activity: "blocked",
+      blockers: [{ message: "The last Content Planning failed." }],
+      operations: [jobOperation("job-plan", "Content Planning", true)],
+    };
+    serve(phases);
+    await render();
+
+    expect(action("plan").textContent).toBe("Build plan");
+    expect((action("plan") as HTMLButtonElement).disabled).toBe(true);
+    expect(card("plan").textContent).toContain("This job is already running.");
+    await act(async () => action("plan").click());
+    expect(runNowMock).not.toHaveBeenCalled();
   });
 
   it("runs the first Strategic Review with the chosen Job's Run Now, and shows its refusal", async () => {
