@@ -13,13 +13,13 @@ import { LoopPhaseWorkflow } from "./loop-phase-workflow";
 // directly. From `md` up the phases sit on the drawing; below, they are a grid of chips above the panel.
 
 /** A ring node's diameter and the Discover box, in percent of the square. */
-const DRAWING = loopDrawing({ node: 20, discover: { width: 32, height: 13 } });
+const DRAWING = loopDrawing({ node: 20, discover: { width: 40, height: 13 } });
 
 const number = (phase: LoopPhase) => String(LOOP_PHASES.indexOf(phase) + 1).padStart(2, "0");
 
 function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: LoopPhase) => void }) {
   return (
-    <nav aria-label="Marketing Loop phases" className="relative grid grid-cols-3 gap-2 md:mx-auto md:block md:aspect-square md:w-full md:max-w-md">
+    <nav aria-label="Marketing Loop phases" className="relative grid grid-cols-3 gap-2 md:mx-auto md:block md:aspect-square md:w-full md:max-w-lg">
       <LoopArrows drawing={DRAWING} id="welcome-arrow" labelClassName="text-xs" />
       <div
         style={placeAt(DRAWING.centre)}
@@ -47,7 +47,7 @@ function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: Loo
               look.selected,
               "max-md:flex-row max-md:rounded-xl max-md:border-2 md:absolute md:top-(--y) md:left-(--x) md:-translate-x-1/2 md:-translate-y-1/2",
               // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
-              id === "discover" ? "md:h-[13%] md:w-[32%] md:flex-row md:gap-2 md:rounded-2xl" : "md:size-[20%]",
+              id === "discover" ? "md:h-[13%] md:w-[40%] md:flex-row md:gap-2 md:rounded-2xl" : "md:size-[20%]",
             )}
           >
             <look.icon aria-hidden="true" className={cn("size-5", look.text)} />

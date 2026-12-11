@@ -16,12 +16,22 @@ const MARGIN = 1.5;
 
 type Point = { x: number; y: number };
 type ArrowKind = "cycle" | "memory" | "sources";
-export type LoopArrow = { from: LoopPhase; to: LoopPhase; kind: ArrowKind; d: string };
+/** An arrow, with what it carries from one phase to the next: its label, line by line, and where the label sits. */
+export type LoopArrow = { from: LoopPhase; to: LoopPhase; kind: ArrowKind; d: string; label: string[]; labelAt: Point; labelAlign: "start" | "center" };
 export type LoopDrawing = {
   centre: Point;
   positions: Record<LoopPhase, Point>;
   arrows: LoopArrow[];
-  labels: { memory: Point; sources: Point };
+};
+
+/** What each arrow carries, in the glossary's words: what the phase it leaves hands to the next. */
+const CARRIES: Record<string, string[]> = {
+  "discover-plan": ["Sources"],
+  "plan-create": ["Content", "Plan"],
+  "create-publish": ["Approved", "content"],
+  "publish-measure": ["Publications"],
+  "measure-learn": ["Performance", "Snapshots"],
+  "learn-plan": ["Strategic", "Memory"],
 };
 
 const onRing = (degrees: number, radius = RADIUS): Point => {
@@ -43,17 +53,28 @@ export function loopDrawing({ node, discover }: { node: number; discover: { widt
     const start = onRing(angleOf(from) + gap);
     const end = onRing(angleOf(from) + 360 / CYCLE.length - gap);
     const d = `M ${start.x} ${start.y} A ${RADIUS} ${RADIUS} 0 0 1 ${end.x} ${end.y}`;
-    return { from, to, kind: to === "plan" ? "memory" : "cycle", d };
+    // Every label sits outside the ring, at the middle of its arc; the bottom one closer, to stay in the box.
+    const middle = angleOf(from) + 180 / CYCLE.length;
+    const bottom = middle > 45 && middle < 135;
+    const labelAt = onRing(middle, RADIUS + (bottom ? 5 : 9));
+    return { from, to, kind: to === "plan" ? "memory" : "cycle", d, label: CARRIES[`${from}-${to}`]!, labelAt, labelAlign: "center" };
   });
 
   return {
     centre: CENTRE,
     positions: { discover: { x: CENTRE.x, y: top }, ...ring },
-    arrows: [{ from: "discover", to: "plan", kind: "sources", d: `M ${CENTRE.x} ${sources.from} L ${CENTRE.x} ${sources.to}` }, ...arcs],
-    labels: {
-      memory: onRing((angleOf("learn") + angleOf("plan") + 360) / 2, RADIUS + 9),
-      sources: { x: CENTRE.x + 2.5, y: (sources.from + sources.to) / 2 },
-    },
+    arrows: [
+      {
+        from: "discover",
+        to: "plan",
+        kind: "sources",
+        d: `M ${CENTRE.x} ${sources.from} L ${CENTRE.x} ${sources.to}`,
+        label: CARRIES["discover-plan"]!,
+        labelAt: { x: CENTRE.x + 2.5, y: (sources.from + sources.to) / 2 },
+        labelAlign: "start",
+      },
+      ...arcs,
+    ],
   };
 }
 
@@ -67,7 +88,7 @@ const ARROW_TONE: Record<ArrowKind, string> = {
 };
 
 /**
- * The arrows and their two labels, drawn over the whole box from `md` up. The labels are text over the drawing, not in
+ * The arrows and what each carries, drawn over the whole box from `md` up. The labels are text over the drawing, not in
  * it, so they keep the size `labelClassName` gives them whatever the size of the box.
  */
 export function LoopArrows({ drawing, id, labelClassName }: { drawing: LoopDrawing; id: string; labelClassName?: string }) {
@@ -94,14 +115,22 @@ export function LoopArrows({ drawing, id, labelClassName }: { drawing: LoopDrawi
           </g>
         ))}
       </svg>
-      <span aria-hidden="true" style={placeAt(drawing.labels.sources)} className={cn(label, LOOP_PHASE_LOOK.discover.text)}>
-        Sources
-      </span>
-      <span aria-hidden="true" style={placeAt(drawing.labels.memory)} className={cn(label, "-translate-x-1/2 text-center leading-tight", LOOP_PHASE_LOOK.learn.text)}>
-        Strategic
-        <br />
-        Memory
-      </span>
+      {drawing.arrows.map(({ from, to, label: lines, labelAt, labelAlign }) => (
+        <span
+          key={`${from}-${to}`}
+          aria-hidden="true"
+          data-carries={`${from}-${to}`}
+          style={placeAt(labelAt)}
+          className={cn(label, labelAlign === "center" && "-translate-x-1/2 text-center", "leading-tight", LOOP_PHASE_LOOK[from].text)}
+        >
+          {lines.map((line, index) => (
+            <span key={line} className="block">
+              {index > 0 ? " " : null}
+              {line}
+            </span>
+          ))}
+        </span>
+      ))}
     </>
   );
 }
