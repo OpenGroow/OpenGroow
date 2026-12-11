@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #356: Content Planning never proposes, and the user never approves, a content that cannot be produced
 // (PRD marketing-loop-v1 §4).
@@ -96,8 +97,8 @@ async function planKeywordPost(beforeResult?: () => void) {
   const runId = ((await runNow()).runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
   await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
   beforeResult?.();
-  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", intent: "exploit", rationale: "Why" };
-  await t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "Content Plan received" }, contentPlanEnvelope: { rationale: "r", items: [item] } });
+  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", decision: "d1", rationale: "Why" };
+  await t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "Content Plan received" }, contentPlanEnvelope: { rationale: "r", decisions: [D1], items: [item] } });
   return (await t.run((ctx) => ctx.db.get(runId)))!;
 }
 const draftContent = async () => (await t.run((ctx) => ctx.db.query("plannedContents").collect()))[0]!;

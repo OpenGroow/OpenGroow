@@ -7,6 +7,7 @@ import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 import { appendContextProviders } from "../mission_dispatcher/context_providers";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #175, #416: the Strategic Cycle and targets pinned on a Content Planning Run, and its dispatch (ADR-086, ADR-108).
 
@@ -93,7 +94,7 @@ const seedPlan = (status: "draft" | "approved" | "rejected", strategicCycleId: I
   t.run(async (ctx) => {
     const jobId = (await ctx.db.query("jobs").collect()).find((job) => job.type === "content_planning")!._id;
     const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW } as never);
-    return ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", status, createdAt: NOW });
+    return ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", decisions: [D1], status, createdAt: NOW });
   });
 const cycles = () => t.run((ctx) => ctx.db.query("strategicCycles").collect());
 const planningRuns = async () => (await runs()).filter((r) => r.contentPlanning !== undefined);
@@ -214,6 +215,7 @@ describe("run.md", () => {
     targets: [{ contentType: "video", target: 5, publishTargets: ["social:example"] }],
     ignored: ["image: no longer produced"],
     start: { after: "approval" as const, earliest: "2030-03-05" },
+    reference: null, cancelled: null,
   };
   it("shows the cycle, its days, its targets and destinations, and what was ignored", () => {
     const md = buildContentPlanningRunFile(cycle);

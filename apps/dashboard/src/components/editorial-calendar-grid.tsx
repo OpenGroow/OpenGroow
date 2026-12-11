@@ -24,7 +24,7 @@ export function AgentThumb({ agent, className }: { agent: CalendarAgent; classNa
   );
 }
 
-/** A planned content inside a day cell: title on up to two lines, then its format and intent. */
+/** A planned content inside a day cell: title on up to two lines, then its format. */
 function DayChip({ item, agent, selected, onSelect }: { item: CalendarItem; agent?: CalendarAgent; selected: boolean; onSelect: (id: string) => void }) {
   const Icon = formatIcon(item.contentType);
   return (

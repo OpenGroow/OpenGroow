@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { PlatformLogo } from "@/src/components/platform-logo";
 import { formatIcon } from "@/src/components/editorial-calendar-format";
-import { formatDay, intentLabel } from "@/src/components/content-plan-types";
+import { decisionLabel, decisionTone, formatDay } from "@/src/components/content-plan-types";
 import { formatLabel, type CalendarItem, type CalendarTarget } from "@/src/components/editorial-calendar-types";
 
 /** " (Cycle #2, Mar 5, 2030 to Mar 11, 2030)" for the originating plan, as far as it is known. */
@@ -81,9 +81,14 @@ export function Details({ item, instanceId }: { item: CalendarItem; instanceId: 
             <Row icon={<Shapes aria-hidden="true" />} label="Type:">
               <Badge variant="tag" size="xs"><Icon aria-hidden="true" />{formatLabel(item.contentType)}</Badge>
             </Row>
-            <Row icon={<Target aria-hidden="true" />} label="Intent:">
-              <StatusBadge tone={item.intent === "explore" ? "info" : "neutral"} label={intentLabel(item.intent)} />
-            </Row>
+            {item.decision ? (
+              <Row icon={<Target aria-hidden="true" />} label="Decision:">
+                <span className="grid min-w-0 gap-1">
+                  <StatusBadge tone={decisionTone(item.decision.kind)} label={decisionLabel(item.decision)} />
+                  <span className="break-words text-sm">{item.decision.statement}</span>
+                </span>
+              </Row>
+            ) : null}
           </div>
           <div className="grid gap-2 border-t pt-4">
             <h4 className="m-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">Publish targets</h4>

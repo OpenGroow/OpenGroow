@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #181, #416: approving or rejecting a whole Content Plan of a Strategic Cycle, atomically (ADR-086, ADR-108).
 
@@ -72,7 +73,7 @@ async function plan(over: { target?: number } = {}) {
       jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", agentName: "planner", sessionKey: "s", status: "running", createdAt: NOW, updatedAt: NOW,
       contentPlanning: { strategicCycleId, targets: [{ contentType: "video", target, publishTargets: ["social:example"] }], ignored: [] },
     } as never);
-    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", status: "draft", createdAt: NOW });
+    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", decisions: [D1], status: "draft", createdAt: NOW });
   });
 }
 
@@ -80,7 +81,7 @@ const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {})
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: ["social:example"], title: "T", brief: "B", cycleDay: 2, plannedTime: "09:00", intent: "exploit", rationale: "W", status: "proposed", createdAt: 1, ...over,
+      publishTargets: ["social:example"], title: "T", brief: "B", cycleDay: 2, plannedTime: "09:00", decisionId: "d1", rationale: "W", status: "proposed", createdAt: 1, ...over,
     } as never),
   );
 

@@ -5,6 +5,7 @@ import schema from "../schema";
 import { installPostiz } from "./postiz_fixture";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
@@ -437,11 +438,11 @@ describe("approve and schedule", () => {
         ownerId: OWNER.subject, instanceId: INSTANCE_ID, number: 1, status: "active", createdAt: 1,
         configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
       });
-      const planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, strategicCycleId, rationale: "r", status: "approved", createdAt: 1 });
+      const planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, strategicCycleId, rationale: "r", decisions: [D1], status: "approved", createdAt: 1 });
       const recipeId = await ctx.db.insert("productionRecipes", { instanceId: INSTANCE_ID, templateId: TEMPLATE_ID, missionType: "make_image", name: "R", description: "d" });
       const plannedContentId = await ctx.db.insert("plannedContents", {
         ownerId: OWNER.subject, instanceId: INSTANCE_ID, planId, contentType: "image", missionType: "make_image", recipeId,
-        publishTargets: payload.publishTargets, title: "T", brief: "b", cycleDay: 2, plannedTime: "09:00", publishAt: Date.UTC(2030, 0, 2, 9), intent: "exploit", rationale: "w", status: "approved", createdAt: 1,
+        publishTargets: payload.publishTargets, title: "T", brief: "b", cycleDay: 2, plannedTime: "09:00", publishAt: Date.UTC(2030, 0, 2, 9), decisionId: "d1", rationale: "w", status: "approved", createdAt: 1,
       });
       await ctx.db.patch(missionId, { plannedContentId });
     });

@@ -5,6 +5,7 @@ import schema from "../../schema";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { insertInstance } from "../instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./template_registry.helpers";
+import { D1 } from "./decisions.helpers";
 
 // A Project that can produce (#358, #359): an active producing Agent, a Publisher, a Recipe and an approved plan, in
 // Paris time with contents published at 18:30.
@@ -109,7 +110,7 @@ export async function setUpProduction({ fakeTimers = false } = {}) {
       startedAt: Date.UTC(2030, 2, 4, 23), expectedEndAt: Date.UTC(2030, 2, 11, 23),
       configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "Europe/Paris" },
     });
-    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", status: "approved", createdAt: NOW });
+    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", decisions: [D1], status: "approved", createdAt: NOW });
   });
   await publisherPackage("example", "Example", true);
   recipeId = await newRecipe("make_video");
@@ -134,7 +135,7 @@ export const content = ({ plannedAt = "2030-03-06", ...over }: Partial<Doc<"plan
     return ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
       publishTargets: ["social:example"], title: "Reaction to article 1", brief: "Film a reaction.",
-      intent: "exploit", rationale: "W", createdAt: 1, cycleDay, publishAt, ...planned,
+      decisionId: "d1", rationale: "W", createdAt: 1, cycleDay, publishAt, ...planned,
     });
   });
 

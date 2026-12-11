@@ -1,8 +1,10 @@
 import { isCycleDay } from "@opengroow/protocol/strategic-cycle";
 import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
+import type { StrategicDecision } from "@opengroow/protocol/strategic-cycle";
+import { checkDecisionContents, parseDecisions } from "./strategic_decision_rules.js";
 
 // Pure rules of a Content Planning result (ADR-086, issue #176): the envelope shape, the size limits and the
-// cycle days (ADR-108). No database access; what depends on the Project is checked where the plan is persisted.
+// cycle days (ADR-108), the Strategic decisions and the one each content carries out (issue #419). No database access; what depends on the Project is checked where the plan is persisted.
 
 /** The size limits of a Content Planning result, in one place. */
 export const CONTENT_PLAN_LIMITS = {
@@ -23,11 +25,12 @@ export type PlannedItem = {
   cycleDay: number;
   /** `HH:MM` in the cycle's timezone: the Agent spreads the publications over the day. */
   plannedTime: string;
-  intent: "explore" | "exploit";
+  /** The id of the plan's decision this content carries out. */
+  decision: string;
   rationale: string;
 };
 
-export type ContentPlanEnvelope = { rationale: string; items: PlannedItem[] };
+export type ContentPlanEnvelope = { rationale: string; decisions: StrategicDecision[]; items: PlannedItem[] };
 
 const isRecord = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
 
@@ -45,6 +48,9 @@ export function parseContentPlanEnvelope(
   const L = CONTENT_PLAN_LIMITS;
   if (typeof raw.rationale !== "string" || raw.rationale.trim() === "") errors.push("The rationale must be a non-empty string.");
   else if (raw.rationale.length > L.rationaleChars) errors.push(`The rationale is over ${L.rationaleChars} characters.`);
+  const decisions = parseDecisions(raw.decisions);
+  if (!decisions.ok) errors.push(...decisions.errors);
+  const decisionIds = new Set(decisions.ok ? decisions.value.map((d) => d.id) : []);
   if (!Array.isArray(raw.items)) {
     errors.push("The items must be a list (empty allowed).");
     return { ok: false, errors };
@@ -72,7 +78,7 @@ export function parseContentPlanEnvelope(
     text("brief", L.briefChars, true);
     text("rationale", L.itemRationaleChars, true);
     if (entry.sourceId !== undefined && (typeof entry.sourceId !== "string" || entry.sourceId === "")) errors.push(`${at}: sourceId must be a non-empty string when given.`);
-    if (entry.intent !== "explore" && entry.intent !== "exploit") errors.push(`${at}: intent must be "explore" or "exploit".`);
+    if (typeof entry.decision !== "string" || (decisions.ok && !decisionIds.has(entry.decision))) errors.push(`${at}: decision must be the id of one of the plan's decisions.`);
     if (!isCycleDay(entry.cycleDay, cycle.cycleDurationDays)) {
       errors.push(`${at}: cycleDay must be a day of the cycle, from 1 to ${cycle.cycleDurationDays}.`);
     }
@@ -89,11 +95,13 @@ export function parseContentPlanEnvelope(
         brief: entry.brief as string,
         cycleDay: entry.cycleDay as number,
         plannedTime: entry.plannedTime as string,
-        intent: entry.intent as "explore" | "exploit",
+        decision: entry.decision as string,
         rationale: entry.rationale as string,
       });
     }
   });
-  if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, value: { rationale: raw.rationale as string, items } };
+  if (errors.length > 0 || !decisions.ok) return { ok: false, errors };
+  const uncovered = checkDecisionContents(decisions.value, items);
+  if (uncovered.length > 0) return { ok: false, errors: uncovered };
+  return { ok: true, value: { rationale: raw.rationale as string, decisions: decisions.value, items } };
 }

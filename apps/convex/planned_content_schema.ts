@@ -18,3 +18,13 @@ export const startErrorV = v.object({
   message: v.string(),
   fix: v.optional(v.union(...(Object.keys(START_FIXES) as StartFix[]).map((fix) => v.literal(fix)))),
 });
+
+/** A Strategic decision of a Content Plan (issue #419, PRD §11): at most 10 per plan, so kept on the plan itself. */
+export const strategicDecisionV = v.object({
+  id: v.string(),
+  kind: v.union(v.literal("maintain"), v.literal("adapt"), v.literal("explore"), v.literal("drop")),
+  statement: v.string(),
+  rationale: v.string(),
+  // References of the earlier decisions it derives from (`C4-d2`).
+  follows: v.array(v.string()),
+});

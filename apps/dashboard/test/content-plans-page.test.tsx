@@ -46,19 +46,25 @@ vi.mock("@convex/_generated/api", () => ({
 function makeContent(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     _id: "pc-1", contentType: "video", missionType: "make_video", title: "Reaction to article 1", brief: "Film a silent close-up reaction.",
-    cycleDay: 2, plannedTime: "09:00", timezone: "UTC", intent: "exploit", rationale: "Reactions led last month.", status: "proposed",
+    cycleDay: 2, plannedTime: "09:00", timezone: "UTC", decisionId: "d1", rationale: "Reactions led last month.", status: "proposed",
     publishTargets: [{ target: "social:example", uncertain: false }],
     recipe: { id: "rec-1", name: "Reel recipe" }, creativeFamily: { id: "fam-1", name: "Reaction" }, source: { id: "src-1", label: "Article 1" },
     ...overrides,
   };
 }
 
+const DECISIONS = [
+  { id: "d1", ref: "C2-d1", kind: "maintain", statement: "Keep the silent reactions", rationale: "They led the last cycle.", follows: ["C1-d1"] },
+  { id: "d2", ref: "C2-d2", kind: "explore", statement: "Test carousels", rationale: "No carousel was ever published.", follows: [] },
+  { id: "d3", ref: "C2-d3", kind: "drop", statement: "Stop long videos", rationale: "No Recipe makes them any more.", follows: ["C1-d2"] },
+];
+
 function makeDraft(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     _id: "plan-1", cycle: { id: "cycle-2", number: 2, status: "preparing", durationDays: 7 }, rationale: "## Strategy\n\nDouble down on reactions.", status: "draft", createdAt: Date.UTC(2030, 2, 4),
-    contents: [makeContent(), makeContent({ _id: "pc-2", title: "Carousel test", contentType: "carousel", intent: "explore", source: null })],
+    decisions: DECISIONS,
+    contents: [makeContent(), makeContent({ _id: "pc-2", title: "Carousel test", contentType: "carousel", decisionId: "d2", source: null })],
     quantities: [{ contentType: "video", count: 1 }, { contentType: "carousel", count: 1 }],
-    distribution: { explore: 1, exploit: 1 },
     stale: null,
     ...overrides,
   };
@@ -119,7 +125,7 @@ describe("ContentPlansContent", () => {
     return Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find((item) => item.textContent?.trim() === name);
   }
 
-  it("sums the plan up in one card: period, status, decision, counts, explore/exploit split and formats", async () => {
+  it("sums the plan up in one card: period, status, approval, counts and formats", async () => {
     await render({ draft: makeDraft() });
     const header = document.querySelector("[aria-label='Plan summary']")!;
     // A draft is planned on cycle days: they are dated when the plan is approved (ADR-108).
@@ -128,10 +134,20 @@ describe("ContentPlansContent", () => {
     expect(header.textContent).toContain("Draft");
     expect(header.textContent).toContain("Approve plan");
     expect(header.querySelector("[data-count='contents']")?.textContent).toBe("2Contents");
-    expect(header.querySelector("[data-count='explore']")?.textContent).toBe("1Explore");
-    expect(header.querySelector("[data-count='exploit']")?.textContent).toBe("1Exploit");
-    expect(header.querySelector("[role='img']")?.getAttribute("aria-label")).toBe("1 explore, 1 exploit");
+    expect(header.querySelector("[data-count='decisions']")?.textContent).toBe("3Decisions");
     expect(header.querySelector("[aria-label='Contents by format']")?.textContent).toBe("1 Carousel1 Video");
+  });
+
+  it("states the plan's strategy: each decision with its kind, statement, rationale, what it follows and its contents", async () => {
+    await render({ draft: makeDraft() });
+    const section = document.querySelector("[aria-label='Strategic decisions']")!;
+    const rows = Array.from(section.querySelectorAll("li[data-decision]"));
+    expect(rows.map((row) => row.getAttribute("data-decision"))).toEqual(["d1", "d2", "d3"]);
+    for (const expected of ["C2-d1", "Maintain", "Keep the silent reactions", "They led the last cycle.", "Follows C1-d1", "1 content"]) expect(rows[0]!.textContent).toContain(expected);
+    expect(rows[1]!.textContent).toContain("Explore");
+    expect(rows[1]!.textContent).not.toContain("Follows");
+    for (const expected of ["Drop", "Stop long videos", "Follows C1-d2"]) expect(rows[2]!.textContent).toContain(expected);
+    expect(rows[2]!.textContent).not.toContain("content");
   });
 
   it("does not count removed proposals, and uses the singular for one content", async () => {
@@ -143,13 +159,13 @@ describe("ContentPlansContent", () => {
     const contents = [
       makeContent({ _id: "late", title: "Late", cycleDay: 3, plannedTime: "08:00" }),
       makeContent({ _id: "evening", title: "Evening", plannedTime: "18:00" }),
-      makeContent({ _id: "morning", title: "Morning", plannedTime: "07:30", intent: "explore", contentType: "carousel" }),
+      makeContent({ _id: "morning", title: "Morning", plannedTime: "07:30", decisionId: "d2", contentType: "carousel" }),
     ];
     await render({ draft: makeDraft({ contents }) });
     expect(Array.from(document.querySelectorAll("li[data-content]")).map((row) => row.getAttribute("data-content"))).toEqual(["morning", "evening", "late"]);
     expect(Array.from(document.querySelectorAll("section[aria-label^='Day ']")).map((day) => day.getAttribute("aria-label"))).toEqual(["Day 2", "Day 3"]);
     const morning = document.querySelector("li[data-content='morning']")!;
-    for (const expected of ["Morning", "Carousel", "Reel recipe", "07:30", "Explore"]) expect(morning.textContent).toContain(expected);
+    for (const expected of ["Morning", "Carousel", "Reel recipe", "07:30", "Explore · C2-d2"]) expect(morning.textContent).toContain(expected);
     expect(morning.textContent).not.toContain("Why this content?");
   });
 
@@ -157,7 +173,7 @@ describe("ContentPlansContent", () => {
     await render({ draft: makeDraft() });
     expect(document.querySelector("[data-detail]")).toBeNull();
     const first = await openContent("pc-1");
-    for (const expected of ["Reaction to article 1", "Video", "Day 2 · 09:00", "Exploit", "Reel recipe", "social:example", "Article 1", "Why this content?", "Reactions led last month."]) {
+    for (const expected of ["Reaction to article 1", "Video", "Day 2 · 09:00", "Maintain · C2-d1", "Keep the silent reactions", "Reel recipe", "social:example", "Article 1", "Why this content?", "Reactions led last month."]) {
       expect(first.textContent).toContain(expected);
     }
     expect(first.closest("[data-slot='sheet-content']")).not.toBeNull();
@@ -178,10 +194,10 @@ describe("ContentPlansContent", () => {
     expect(document.querySelector("li[data-content='pc-1'] button")?.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("filters the contents by format, publish target and intent", async () => {
+  it("filters the contents by format, publish target and decision", async () => {
     const contents = [
       makeContent(),
-      makeContent({ _id: "pc-2", contentType: "carousel", intent: "explore", publishTargets: [{ target: "blog:example", uncertain: false, label: "Blog" }] }),
+      makeContent({ _id: "pc-2", contentType: "carousel", decisionId: "d2", publishTargets: [{ target: "blog:example", uncertain: false, label: "Blog" }] }),
     ];
     await render({ draft: makeDraft({ contents }) });
     const select = async (name: string, value: string) => {
@@ -200,7 +216,7 @@ describe("ContentPlansContent", () => {
     await select("Publish target", "social:example");
     expect(rows()).toEqual(["pc-1"]);
     await select("Publish target", "all");
-    await select("Intent", "explore");
+    await select("Decision", "d2");
     expect(rows()).toEqual(["pc-2"]);
     await select("Format", "video");
     expect(rows()).toEqual([]);
@@ -257,7 +273,7 @@ describe("ContentPlansContent", () => {
   it("dates the days of an approved plan from the start of its cycle", async () => {
     const row = {
       _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "active", durationDays: 7 }, periodStart: "2030-03-05", periodEnd: "2030-03-11",
-      rationale: "r", status: "approved", createdAt: Date.UTC(2030, 2, 4), counts: { total: 1, approved: 1, rejected: 0 },
+      rationale: "r", decisions: [], status: "approved", createdAt: Date.UTC(2030, 2, 4), counts: { total: 1, approved: 1, rejected: 0 },
     };
     await render({ draft: null, history: [row], detail: [makeContent({ _id: "h-1", status: "approved", plannedAt: "2030-03-06" })] });
     expect(document.querySelector("li[data-plan='p-1']")!.textContent).toContain("Cycle #1, Mar 5, 2030 to Mar 11, 2030");
@@ -270,8 +286,8 @@ describe("ContentPlansContent", () => {
     await render({
       draft: null,
       history: [
-        { _id: "p-2", cycle: { id: "cycle-3", number: 3, status: "cancelled", durationDays: 7 }, rationale: "r", status: "rejected", createdAt: Date.UTC(2030, 1, 25), counts: { total: 3, approved: 0, rejected: 3 } },
-        { _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "closed", durationDays: 7 }, periodStart: "2030-02-19", periodEnd: "2030-02-25", rationale: "r", status: "approved", createdAt: Date.UTC(2030, 1, 18), counts: { total: 4, approved: 3, rejected: 1 } },
+        { _id: "p-2", cycle: { id: "cycle-3", number: 3, status: "cancelled", durationDays: 7 }, rationale: "r", decisions: [], status: "rejected", createdAt: Date.UTC(2030, 1, 25), counts: { total: 3, approved: 0, rejected: 3 } },
+        { _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "closed", durationDays: 7 }, periodStart: "2030-02-19", periodEnd: "2030-02-25", rationale: "r", decisions: [], status: "approved", createdAt: Date.UTC(2030, 1, 18), counts: { total: 4, approved: 3, rejected: 1 } },
       ],
     });
     const entries = Array.from(document.querySelectorAll("li[data-plan]"));
@@ -283,7 +299,7 @@ describe("ContentPlansContent", () => {
     expect(text()).toContain("No approved or rejected plan yet.");
   });
   describe("history rows", () => {
-    const row = { _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "closed", durationDays: 7 }, periodStart: "2030-02-19", periodEnd: "2030-02-25", rationale: "## Past strategy\n\nWhy then.", status: "approved", createdAt: Date.UTC(2030, 1, 18), counts: { total: 2, approved: 1, rejected: 1 } };
+    const row = { _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "closed", durationDays: 7 }, periodStart: "2030-02-19", periodEnd: "2030-02-25", rationale: "## Past strategy\n\nWhy then.", decisions: DECISIONS, status: "approved", createdAt: Date.UTC(2030, 1, 18), counts: { total: 2, approved: 1, rejected: 1 } };
     const toggle = () => document.querySelector("li[data-plan='p-1'] button[aria-expanded]") as HTMLButtonElement;
     const detail = [makeContent({ _id: "h-1", title: "Kept one", status: "approved" }), makeContent({ _id: "h-2", title: "Dropped one", status: "rejected" })];
 
@@ -300,6 +316,7 @@ describe("ContentPlansContent", () => {
       expect(toggle().getAttribute("aria-expanded")).toBe("true");
       expect(useQueryMock).toHaveBeenCalledWith("content_plan_review.planDetail", { planId: "p-1" });
       expect(text()).toContain("Past strategy");
+      expect(document.querySelector("[aria-label='Strategic decisions'] li[data-decision='d1']")!.textContent).toContain("Keep the silent reactions");
       expect(text()).toContain("Kept one");
       expect(document.querySelector("li[data-content='h-2']")!.textContent).toContain("Removed");
       expect(document.querySelector("li[data-plan='p-1'] li[data-content='h-1']")!.textContent).toContain("Reel recipe");

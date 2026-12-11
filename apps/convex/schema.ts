@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
-import { productionRecordV, startErrorV } from "./planned_content_schema.js";
+import { productionRecordV, startErrorV, strategicDecisionV } from "./planned_content_schema.js";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
@@ -792,6 +792,8 @@ export default defineSchema({
     strategicCycleId: v.id("strategicCycles"),
     // Markdown.
     rationale: v.string(),
+    // The plan's strategy (issue #419): what it decides, each carried out by Planned Contents but `drop`.
+    decisions: v.array(strategicDecisionV),
     // `superseded`: replaced by Regenerate (issue #418). A rejected or superseded draft never starts production.
     status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded")),
     createdAt: v.number(),
@@ -828,7 +830,8 @@ export default defineSchema({
     // The planned publication time, resolved from the cycle day and time at approval and immutable: a later change
     // of timezone moves nothing (ADR-100, ADR-108).
     publishAt: v.optional(v.number()),
-    intent: v.union(v.literal("explore"), v.literal("exploit")),
+    // The id of the plan's decision this content carries out (issue #419).
+    decisionId: v.string(),
     rationale: v.string(),
     status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
     createdAt: v.number(),

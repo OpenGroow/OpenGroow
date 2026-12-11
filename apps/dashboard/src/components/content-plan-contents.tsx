@@ -7,7 +7,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { ContentDetail } from "@/src/components/content-plan-detail";
-import { byDay, byPublication, cycleDayColumn, cycleDayHeading, cycleDaysOf, intentLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
+import { byDay, byPublication, cycleDayColumn, cycleDayHeading, cycleDaysOf, decisionLabel, decisionTone, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 
 // The Planned Contents of one Content Plan (ADR-086). The plan is read at a glance (a compact row per content,
@@ -15,19 +15,19 @@ import { contentTypeStyle } from "@/src/components/content-type-style";
 // in place behind it. Cycle days are dated once the plan is approved (ADR-108).
 
 type View = "list" | "calendar";
-type Filters = { format: string; target: string; intent: string };
+type Filters = { format: string; target: string; decision: string };
 
 const ALL = "all";
 
 function matches(content: PlannedContentView, filters: Filters): boolean {
   return (filters.format === ALL || content.contentType === filters.format)
-    && (filters.intent === ALL || content.intent === filters.intent)
+    && (filters.decision === ALL || content.decisionId === filters.decision)
     && (filters.target === ALL || content.publishTargets.some((target) => target.target === filters.target));
 }
 
 export function PlanContents({ contents, plan, readOnly = false }: { contents: PlannedContentView[]; plan: PlanCycle; readOnly?: boolean }) {
   const [view, setView] = useState<View>("list");
-  const [filters, setFilters] = useState<Filters>({ format: ALL, target: ALL, intent: ALL });
+  const [filters, setFilters] = useState<Filters>({ format: ALL, target: ALL, decision: ALL });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const ordered = useMemo(() => byPublication(contents), [contents]);
   const visible = useMemo(() => ordered.filter((content) => matches(content, filters)), [ordered, filters]);
@@ -61,10 +61,11 @@ export function PlanContents({ contents, plan, readOnly = false }: { contents: P
             <option value={ALL}>All publish targets</option>
             {[...targets].map(([target, label]) => <option key={target} value={target}>{label}</option>)}
           </NativeSelect>
-          <NativeSelect aria-label="Intent" className="w-48" value={filters.intent} onChange={filter("intent")}>
-            <option value={ALL}>Explore and exploit</option>
-            <option value="explore">Explore</option>
-            <option value="exploit">Exploit</option>
+          <NativeSelect aria-label="Decision" className="w-48" value={filters.decision} onChange={filter("decision")}>
+            <option value={ALL}>All decisions</option>
+            {plan.decisions.filter((decision) => decision.kind !== "drop").map((decision) => (
+              <option key={decision.id} value={decision.id}>{decisionLabel(decision)}</option>
+            ))}
           </NativeSelect>
         </div>
       </div>
@@ -95,7 +96,7 @@ function DayList({ days, plan, selectedId, onSelect }: { days: Map<number, Plann
           <h4 className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{cycleDayHeading(plan, day)}</h4>
           <ul className="m-0 grid list-none gap-2 p-0">
             {contents.map((content) => (
-              <ContentRow key={content._id} content={content} selected={content._id === selectedId} onSelect={() => onSelect(content._id)} />
+              <ContentRow key={content._id} content={content} plan={plan} selected={content._id === selectedId} onSelect={() => onSelect(content._id)} />
             ))}
           </ul>
         </section>
@@ -104,7 +105,8 @@ function DayList({ days, plan, selectedId, onSelect }: { days: Map<number, Plann
   );
 }
 
-function ContentRow({ content, selected, onSelect }: { content: PlannedContentView; selected: boolean; onSelect: () => void }) {
+function ContentRow({ content, plan, selected, onSelect }: { content: PlannedContentView; plan: PlanCycle; selected: boolean; onSelect: () => void }) {
+  const decision = plan.decisions.find((entry) => entry.id === content.decisionId);
   const style = contentTypeStyle(content.contentType);
   const TypeIcon = style.icon;
   const removed = content.status === "rejected";
@@ -123,7 +125,7 @@ function ContentRow({ content, selected, onSelect }: { content: PlannedContentVi
             <span className="truncate">{content.recipe?.name ?? "Deleted Recipe"}</span>
             <span aria-hidden="true">·</span>
             <span title={content.timezone}>{content.plannedTime}</span>
-            <StatusBadge tone={content.intent === "explore" ? "info" : "neutral"} label={intentLabel(content.intent)} />
+            {decision ? <StatusBadge tone={decisionTone(decision.kind)} label={decisionLabel(decision)} /> : null}
             {removed ? <StatusBadge tone="neutral" label="Removed" /> : null}
             {cancelled ? <StatusBadge tone="neutral" label="Cancelled" /> : null}
           </span>

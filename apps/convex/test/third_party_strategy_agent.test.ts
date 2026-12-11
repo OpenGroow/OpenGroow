@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { readClawPackageFixture, readHostedClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #355 (ADR-098): a community Template declaring the strategy Job types is installed with what their Runs
 // need, chosen as the Project's Job, and its results become a Strategic Review and a Content Plan.
@@ -161,7 +162,7 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
     const recipeId = (await t.run((ctx) => ctx.db.query("productionRecipes").collect()))[0]!._id;
     await t.mutation(internal.runs.markCompleted, {
       runId, result: SUCCESS,
-      contentPlanEnvelope: { rationale: "The plan", items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", cycleDay: 1, plannedTime: "09:00", intent: "explore", rationale: "Why" }] },
+      contentPlanEnvelope: { rationale: "The plan", decisions: [D1], items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", cycleDay: 1, plannedTime: "09:00", decision: "d1", rationale: "Why" }] },
     });
     expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([expect.objectContaining({ runId, status: "draft" })]);
     expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toEqual([

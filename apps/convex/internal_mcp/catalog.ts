@@ -228,7 +228,7 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_planned_contents: {
     description:
-      "The Project's Planned Contents (editorial calendar entries) whose planned publication time falls in a range, by date, bounded. A content gets that time when its Content Plan is approved: a draft content has none and is not listed. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date (plannedAt, UTC) and instant (publishAt, epoch ms), its cycle day and local time (cycleDay, plannedTime), intent (explore or exploit), rationale and status (approved, cancelled; all by default). truncated says more matched than limit.",
+      "The Project's Planned Contents (editorial calendar entries) whose planned publication time falls in a range, by date, bounded. A content gets that time when its Content Plan is approved: a draft content has none and is not listed. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date (plannedAt, UTC) and instant (publishAt, epoch ms), its cycle day and local time (cycleDay, plannedTime), the Strategic decision it carries out (decision: its reference such as C4-d2, kind maintain, adapt, explore or drop, and statement), rationale and status (approved, cancelled; all by default). truncated says more matched than limit.",
     inputSchema: {
       type: "object",
       properties: {
