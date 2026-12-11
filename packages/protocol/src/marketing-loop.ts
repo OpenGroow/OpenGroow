@@ -1,5 +1,6 @@
 // The Marketing Loop's fixed phase model (ADR-097, ADR-106), shared by Convex, The Engine, the Overview and the onboarding.
-// Six phases in loop order; Learn closes back to Discover and also feeds Plan through the Strategic Memory.
+// Six phases in order: Discover brings Sources to Plan; Plan → Create → Publish → Measure → Learn is the cycle, Learn
+// closing it on Plan through the Strategic Memory.
 
 export const LOOP_PHASES = ["discover", "plan", "create", "publish", "measure", "learn"] as const;
 export type LoopPhase = (typeof LOOP_PHASES)[number];

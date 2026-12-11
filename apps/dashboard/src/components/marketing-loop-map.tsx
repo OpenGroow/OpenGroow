@@ -1,9 +1,9 @@
 "use client";
 
-import type { CSSProperties } from "react";
 import type { LoopOutcomes, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { LOOP_PHASE_LABELS, LOOP_PHASES, type LoopPhase } from "@opengroow/protocol/marketing-loop";
 import Link from "next/link";
+import { LoopArrows, loopDrawing, placeAt } from "@/components/opengroow/loop-drawing";
 import { BRAND_CORE_ICON, inProgress, LOOP_PHASE_LOOK, phaseState } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { Button } from "@/components/ui/button";
@@ -13,55 +13,12 @@ import type { LoopOverview } from "@/src/components/marketing-loop-header";
 import { StrategicCycle } from "@/src/components/marketing-loop-cycle";
 import { formatDay, headlineMetric, metricValue } from "@/src/components/marketing-loop-metrics";
 
-// The Marketing Loop around the Brand Core (ADR-106): six phases on a ring, in loop order, Learn closing back to
-// Discover. The Brand Core at the centre is the context of every phase, not a phase. A second arrow from Learn to Plan
-// is the Strategic Memory every Content Planning reads.
+// The Marketing Loop around the Brand Core (ADR-106), drawn by `loop-drawing`: Plan, Create, Publish, Measure and Learn
+// on a ring, Learn feeding Plan again through the Strategic Memory; Discover above the ring, bringing Sources to Plan.
+// The Brand Core at the centre is the context of every phase, not a phase.
 
-/** The ring in the units of a 100×100 box: the Brand Core is at its centre, the phases sit on it. */
-const RADIUS = 39;
-/** The degrees of the ring left free on each side of a node. */
-const NODE_GAP = 17;
-/** How far from the centre the Learn → Plan arrow leaves and reaches the ring's nodes, and how close it bends. */
-const MEMORY = { ends: 29, bend: 14, gap: 8 };
-
-/** Where each phase sits on the ring, in degrees clockwise from the right. */
-const ANGLES: Record<LoopPhase, number> = {
-  discover: 240,
-  plan: 300,
-  create: 0,
-  publish: 60,
-  measure: 120,
-  learn: 180,
-};
-
-const point = (angle: number, radius = RADIUS) => {
-  const radians = (angle * Math.PI) / 180;
-  return { x: 50 + radius * Math.cos(radians), y: 50 + radius * Math.sin(radians) };
-};
-
-const arc = (from: number, to: number) => {
-  const start = point(from + NODE_GAP);
-  const end = point((to <= from ? to + 360 : to) - NODE_GAP);
-  return `M ${start.x} ${start.y} A ${RADIUS} ${RADIUS} 0 0 1 ${end.x} ${end.y}`;
-};
-
-/** Inside the ring, bending toward the Brand Core between the two phases. */
-const memory = (from: number, to: number) => {
-  const start = point(from + MEMORY.gap, MEMORY.ends);
-  const bend = point((from + to) / 2, MEMORY.bend);
-  const end = point(to - MEMORY.gap, MEMORY.ends);
-  return `M ${start.x} ${start.y} Q ${bend.x} ${bend.y} ${end.x} ${end.y}`;
-};
-
-type Arrow = { from: LoopPhase; to: LoopPhase; d: string };
-
-const ARROWS: Arrow[] = [
-  ...LOOP_PHASES.map((from, index) => {
-    const to = LOOP_PHASES[(index + 1) % LOOP_PHASES.length]!;
-    return { from, to, d: arc(ANGLES[from], ANGLES[to]) };
-  }),
-  { from: "learn", to: "plan", d: memory(ANGLES.learn, ANGLES.plan) },
-];
+/** A ring node's diameter and the Discover box, in the units of the map's 100×100 box (and so in `cqw`). */
+const DRAWING = loopDrawing({ node: 15, discover: { width: 26, height: 13 } });
 
 const headlineOf = (phase: LoopPhase, overview: LoopOverview, outcomes: LoopOutcomes) => {
   if (phase === "learn") return outcomes.learn ? `Reviewed ${formatDay(outcomes.learn.reviewedAt)}` : "Not reviewed yet";
@@ -86,24 +43,7 @@ export function MarketingLoopMap({ instanceId, overview, outcomes, selected, onS
   return (
     <nav aria-label="Loop phases" className="min-w-0">
       <div className="@container relative mx-auto w-full max-w-2xl md:aspect-square md:max-w-[min(42rem,max(28rem,calc((100dvh-16rem)/var(--zoom,1)-4.5rem)))]">
-        <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 hidden size-full text-muted-foreground md:block">
-          <defs>
-            <marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="2.4" markerHeight="2.4" markerUnits="userSpaceOnUse" orient="auto">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-            </marker>
-          </defs>
-          {ARROWS.map(({ from, to, d }) => (
-            <path
-              key={`${from}-${to}`}
-              data-arrow={`${from}-${to}`}
-              d={d}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={0.4}
-              markerEnd="url(#loop-arrow)"
-            />
-          ))}
-        </svg>
+        <LoopArrows drawing={DRAWING} id="engine-arrow" />
 
         <BrandCore instanceId={instanceId} />
 
@@ -112,7 +52,7 @@ export function MarketingLoopMap({ instanceId, overview, outcomes, selected, onS
             <Node
               key={view.phase}
               view={view}
-              position={point(ANGLES[view.phase])}
+              position={DRAWING.positions[view.phase]}
               headline={headlineOf(view.phase, overview, outcomes)}
               running={inProgress(view, outcomes.metrics[view.phase])}
               pressed={view.phase === selected}
@@ -141,7 +81,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
   const state = phaseState(view);
   return (
     <li
-      style={{ "--x": `${position.x}%`, "--y": `${position.y}%` } as CSSProperties}
+      style={placeAt(position)}
       className="flex justify-center md:absolute md:top-(--y) md:left-(--x) md:-translate-x-1/2 md:-translate-y-1/2"
     >
       <Button
@@ -150,13 +90,18 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         size="tile"
         title={state.label}
         aria-pressed={pressed}
-        className={cn("relative size-28 md:size-[15cqw]", selected)}
+        className={cn(
+          "relative size-28",
+          // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
+          view.phase === "discover" ? "rounded-2xl md:h-[13cqw] md:w-[26cqw]" : "md:size-[15cqw]",
+          selected,
+        )}
         onClick={() => onSelect(view.phase)}
       >
         <span aria-hidden="true" className={cn("absolute top-[13%] right-[18%] size-2 rounded-full", STATUS_DOTS[state.tone])} />
         <Icon aria-hidden="true" className={cn("size-6", text)} />
         <span className="text-sm font-semibold text-foreground">{LOOP_PHASE_LABELS[view.phase]}</span>
-        <span className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">{headline}</span>
+        <span className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">{headline || LOOP_PHASE_LOOK[view.phase].role}</span>
         <span className="sr-only">{state.label}</span>
         {running ? (
           <>
@@ -172,16 +117,16 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
 /** The context of every phase, at the centre of the ring: never a phase, and never selected as one. */
 function BrandCore({ instanceId }: { instanceId: string }) {
   return (
-    <div className="mb-3 flex justify-center md:absolute md:top-1/2 md:left-1/2 md:mb-0 md:-translate-x-1/2 md:-translate-y-1/2">
+    <div style={placeAt(DRAWING.centre)} className="mb-3 flex justify-center md:absolute md:top-(--y) md:left-(--x) md:mb-0 md:-translate-x-1/2 md:-translate-y-1/2">
       <Link
         href={projectPagePath(instanceId, "brand")}
-        className="flex size-28 flex-col items-center justify-center gap-1 rounded-full border border-dashed border-border bg-background/60 text-center hover:bg-muted md:size-[17cqw]"
+        className="flex size-28 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-foreground/70 bg-card text-center hover:bg-muted md:size-[17cqw]"
       >
         <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground" />
           Brand Core
         </span>
-        <span className="px-2 text-xs text-muted-foreground">The context of every phase</span>
+        <span className="px-2 text-xs text-muted-foreground">Shared context</span>
       </Link>
     </div>
   );

@@ -1,72 +1,37 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import type { CSSProperties } from "react";
 import { LOOP_PHASES, LOOP_PHASE_LABELS, type LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { LoopArrows, loopDrawing, placeAt } from "@/components/opengroow/loop-drawing";
 import { BRAND_CORE_ICON, LOOP_PHASE_LOOK } from "@/components/opengroow/loop-phase-presentation";
 import { cn } from "@/lib/utils";
 import { LOOP_PHASE_CONTENT } from "./loop-phase-content";
 import { LoopPhaseWorkflow } from "./loop-phase-workflow";
 
-// Screen 2, the Marketing Loop (PRD §3): the six phases around the Brand Core, Learn feeding Plan again, every phase
-// reachable directly. From `md` up the phases sit on a ring; below, they are a grid of chips above the panel.
+// Screen 2, the Marketing Loop (PRD §3): the loop drawn as The Engine draws it (`loop-drawing`), every phase reachable
+// directly. From `md` up the phases sit on the drawing; below, they are a grid of chips above the panel.
 
-const SIZE = 400;
-const CENTRE = SIZE / 2;
-const RADIUS = 150;
-/** The phases start at the top and turn clockwise. */
-const angleOf = (index: number) => ((index * 60 - 90) * Math.PI) / 180;
-const pointAt = (angle: number) => [CENTRE + RADIUS * Math.cos(angle), CENTRE + RADIUS * Math.sin(angle)] as const;
-/** How far an arrow stays from a phase's centre, in radians. */
-const GAP = (19 * Math.PI) / 180;
+/** A ring node's diameter and the Discover box, in percent of the square. */
+const DRAWING = loopDrawing({ node: 20, discover: { width: 32, height: 13 } });
 
 const number = (phase: LoopPhase) => String(LOOP_PHASES.indexOf(phase) + 1).padStart(2, "0");
-
-function LoopArrows() {
-  const [learnX, learnY] = pointAt(angleOf(LOOP_PHASES.indexOf("learn")));
-  const [planX, planY] = pointAt(angleOf(LOOP_PHASES.indexOf("plan")));
-  return (
-    <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" className="absolute inset-0 hidden size-full text-muted-foreground md:block">
-      <defs>
-        <marker id="welcome-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
-        </marker>
-      </defs>
-      {LOOP_PHASES.map((phase, index) => {
-        const [x1, y1] = pointAt(angleOf(index) + GAP);
-        const [x2, y2] = pointAt(angleOf(index + 1) - GAP);
-        return <path key={phase} d={`M${x1} ${y1} A${RADIUS} ${RADIUS} 0 0 1 ${x2} ${y2}`} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd="url(#welcome-arrow)" />;
-      })}
-      {/* Learn feeds Plan again through the Strategic Memory. */}
-      <path
-        d={`M${learnX + 46} ${learnY} Q${CENTRE} ${learnY + 8} ${planX - 46} ${planY}`}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeDasharray="4 4"
-        markerEnd="url(#welcome-arrow)"
-      />
-      <text x={CENTRE} y={learnY - 6} textAnchor="middle" className="fill-muted-foreground text-xs">
-        Strategic Memory
-      </text>
-    </svg>
-  );
-}
 
 function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: LoopPhase) => void }) {
   return (
     <nav aria-label="Marketing Loop phases" className="relative grid grid-cols-3 gap-2 md:mx-auto md:block md:aspect-square md:w-full md:max-w-md">
-      <LoopArrows />
-      <div className="absolute top-1/2 left-1/2 hidden size-[28%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1 rounded-full bg-card text-center ring-1 ring-border md:flex">
-        <BRAND_CORE_ICON aria-hidden="true" className="size-6 text-primary" />
+      <LoopArrows drawing={DRAWING} id="welcome-arrow" />
+      <div
+        style={placeAt(DRAWING.centre)}
+        className="absolute top-(--y) left-(--x) hidden size-[24%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-foreground/70 bg-card text-center md:flex"
+      >
+        <BRAND_CORE_ICON aria-hidden="true" className="size-5 text-primary" />
         <span className="text-sm font-semibold text-foreground">Brand Core</span>
+        <span className="text-xs text-muted-foreground">Shared context</span>
       </div>
-      {LOOP_PHASES.map((id, index) => {
+      {LOOP_PHASES.map((id) => {
         const look = LOOP_PHASE_LOOK[id];
-        const [x, y] = pointAt(angleOf(index));
         const selected = id === phase;
-        const place = { "--x": `${(x / SIZE) * 100}%`, "--y": `${(y / SIZE) * 100}%` } as CSSProperties;
         return (
           <Button
             key={id}
@@ -77,16 +42,18 @@ function PhaseNav({ phase, onSelect }: { phase: LoopPhase; onSelect: (phase: Loo
             aria-pressed={selected}
             aria-current={selected ? "step" : undefined}
             onClick={() => onSelect(id)}
-            style={place}
+            style={placeAt(DRAWING.positions[id])}
             className={cn(
               look.selected,
-              "max-md:flex-row max-md:rounded-xl max-md:border-2 md:absolute md:top-(--y) md:left-(--x) md:size-[23%] md:-translate-x-1/2 md:-translate-y-1/2",
+              "max-md:flex-row max-md:rounded-xl max-md:border-2 md:absolute md:top-(--y) md:left-(--x) md:-translate-x-1/2 md:-translate-y-1/2",
+              // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
+              id === "discover" ? "md:h-[13%] md:w-[32%] md:flex-row md:gap-2 md:rounded-2xl" : "md:size-[20%]",
             )}
           >
             <look.icon aria-hidden="true" className={cn("size-5", look.text)} />
             <span className="grid text-base font-semibold text-foreground md:text-sm">
-              <span className="hidden font-mono text-xs text-muted-foreground md:block">{number(id)}</span>
               {LOOP_PHASE_LABELS[id]}
+              <span className="hidden text-xs font-normal text-muted-foreground md:block">{look.role}</span>
             </span>
           </Button>
         );

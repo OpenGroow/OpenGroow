@@ -298,7 +298,7 @@ The continuous model of how a Project's marketing operates, fixed by OpenGroow a
 
 ### Loop phase
 
-One of the six fixed steps of the **Marketing Loop**, in this order: Discover (Sources: ingestion and Enrichment), Plan (Content Plan), Create (Missions and their deliverables, up to the Approved output), Publish (Publications), Measure (Performance Snapshots), Learn (Strategic Review and Strategic Memory). Learn closes the loop back to Discover and also feeds Plan through the Strategic Memory. The user cannot add, remove or reorder them.
+One of the six fixed steps of the **Marketing Loop**, in this order: Discover (Sources: ingestion and Enrichment), Plan (Content Plan), Create (Missions and their deliverables, up to the Approved output), Publish (Publications), Measure (Performance Snapshots), Learn (Strategic Review and Strategic Memory). Plan to Learn form the cycle, Learn closing it on Plan through the Strategic Memory; Discover stands outside the cycle and brings external knowledge to Plan as Sources. The user cannot add, remove or reorder them.
 
 - **Brand Core is not a phase**: it is the context every phase reads, drawn at the centre of the loop.
 - **No phase gates another**: each phase's actions keep only their own prerequisites; the order explains the marketing, it does not sequence execution.

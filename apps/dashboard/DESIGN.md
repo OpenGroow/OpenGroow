@@ -139,8 +139,7 @@ A restrained operational overview, not another Missions page.
 
 - The marketing engine as a whole, not a list of Jobs: running, scheduling and troubleshooting stay on the Jobs page.
 - `PageHeader`, with a legend of the state colours under its description, the current cycle and a discreet issues indicator (only when there are issues). No settings: the Learn summary shows the Strategic Review's schedule and next date with a link to its Job; the timezone is in Project Settings > Overview.
-- The Brand Core at the centre, as the context of every phase and never a phase (it links to the Brand Core page); the six Loop phases on a ring around it, in loop order (ADR-106). Every node is a circle with its icon, name, one result and a state dot with a text label.
-- The ring reads Discover → Plan → Create → Publish → Measure → Learn, Learn closing back to Discover. A second arrow, inside the ring, goes from Learn to Plan: the Strategic Memory every Content Planning reads. No arrows cross; all arrows look the same, without a legend.
+- The drawing is shared with the onboarding (`components/opengroow/loop-drawing.tsx`, ADR-106). The Brand Core at the centre (`Shared context`, a thick light border like the nodes), as the context of every phase and never a phase (it links to the Brand Core page). Plan → Create → Publish → Measure → Learn on a ring around it, Learn closing on Plan with the label `Strategic Memory`. Discover above the ring, outside it, as a rounded box; a dashed arrow in its colour, labelled `Sources`, goes down to Plan. Every node has its icon, name, one result (else its role: Strategy, Production…) and a state dot with a text label.
 - Results cover one reporting window, the current Strategic Cycle: since the latest successful scheduled Strategic Review (a manual or failed one does not open a cycle), else the rolling analysis period. The header says it: a small ring with the day of the cycle (`2/7`), `Current cycle` and its dates. What is true now (queues, approvals, scheduled) is shown apart and never in the same ring or total. Create counts the outputs approved in the window, published or not; Discover says `Partial historical data` when the window holds analyses recorded without a date.
 - Under the diagram: the current cycle as a time bar from the Review that opened it to the next scheduled one.
 - On large screens the loop grows (CSS `zoom`, 1.2 from 1700×850, 1.45 from 2200×1100).
@@ -151,7 +150,7 @@ A restrained operational overview, not another Missions page.
 
 - Full screen, outside the Project shell and the sidebar; two screens, the Vision then the Marketing Loop (`src/components/welcome/`). Static editorial copy; it reads nothing of a Project and its only write is the outcome.
 - The Vision illustration is a Marketing Mock marked `Example`: Agent cursors (static copies of the Hub Agents' presentation images in `public/onboarding/agents/`) on research, a plan, a creation and results, under the user's approval. Its animation stops under `prefers-reduced-motion`.
-- The Loop screen takes the six phases, their labels, colours and icons from the protocol and `loop-phase-presentation.ts`: a ring around the Brand Core with the dashed Learn → Plan arrow from `md` up, a grid of chips above the panel below. Example figures carry an `Example data` badge.
+- The Loop screen takes the six phases, their labels, roles, colours and icons from the protocol and `loop-phase-presentation.ts`, and draws them as The Engine does (`loop-drawing.tsx`) from `md` up; below, a grid of chips above the panel. Example figures carry an `Example data` badge.
 
 ### Agents
 

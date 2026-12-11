@@ -171,7 +171,7 @@ describe("MarketingLoopContent", () => {
     expect(cycle.parentElement!.textContent).toBe("Mar 4Mar 11");
   });
 
-  it("draws the Brand Core at the centre, the loop closing on Discover and the Strategic Memory from Learn to Plan", async () => {
+  it("draws the Brand Core at the centre, Discover bringing Sources to Plan and Learn feeding Plan through the Strategic Memory", async () => {
     await render();
     const map = container.querySelector('nav[aria-label="Loop phases"]')!;
 
@@ -179,8 +179,9 @@ describe("MarketingLoopContent", () => {
     expect(core?.getAttribute("href")).toBe("/projects/instance-1/brand");
     expect(tiles().map((tile) => tile.textContent)).not.toContainEqual(expect.stringContaining("Brand Core"));
     expect(Array.from(map.querySelectorAll("svg path[data-arrow]"), (arrow) => arrow.getAttribute("data-arrow"))).toEqual([
-      "discover-plan", "plan-create", "create-publish", "publish-measure", "measure-learn", "learn-discover", "learn-plan",
+      "discover-plan", "plan-create", "create-publish", "publish-measure", "measure-learn", "learn-plan",
     ]);
+    expect(map.querySelector("svg")!.textContent).toBe("SourcesStrategicMemory");
     // One colour per phase.
     const colours = tiles().map((tile) => tile.querySelector("svg")!.getAttribute("class")!.split(" ").find((name) => name.startsWith("text-")));
     expect(new Set(colours).size).toBe(6);

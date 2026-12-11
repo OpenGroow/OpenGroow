@@ -6,7 +6,7 @@ import type { StatusTone } from "@/components/opengroow/status-badge"
 // The look of the six Loop phases (DESIGN.md "Marketing Loop", ADR-106). The colour identifies the phase, one each; its
 // state is the dot and its label.
 
-type Look = { icon: LucideIcon; text: string; selected: string; description: string; destination: string; explore: string; action: string }
+type Look = { icon: LucideIcon; role: string; text: string; selected: string; description: string; destination: string; explore: string; action: string }
 
 const selected = {
   orange: "aria-pressed:border-tone-orange/60 aria-pressed:bg-tone-orange/10",
@@ -28,12 +28,12 @@ const action = {
 }
 
 export const LOOP_PHASE_LOOK: Record<LoopPhase, Look> = {
-  discover: { icon: Target, text: "text-tone-orange", selected: selected.orange, destination: "sources", description: "Discover content and opportunities in your market, and turn them into actionable knowledge.", explore: "Explore sources", action: action.orange },
-  plan: { icon: CalendarDays, text: "text-tone-cyan", selected: selected.cyan, destination: "content-plans", description: "Turn strategic knowledge into an actionable content plan.", explore: "Open Content Plans", action: action.cyan },
-  create: { icon: Clapperboard, text: "text-tone-violet", selected: selected.violet, destination: "missions", description: "Bring your content strategy to life, up to the approved output.", explore: "Open Missions", action: action.violet },
-  publish: { icon: Send, text: "text-tone-blue", selected: selected.blue, destination: "analytics", description: "Deliver your approved content to your audience.", explore: "View publications", action: action.blue },
-  measure: { icon: ChartColumn, text: "text-tone-green", selected: selected.green, destination: "analytics", description: "Understand the impact of your marketing.", explore: "Explore Analytics", action: action.green },
-  learn: { icon: Brain, text: "text-status-warning", selected: selected.amber, destination: "memory", description: "Turn market intelligence and performance into strategy.", explore: "Explore Strategic Memory", action: action.amber },
+  discover: { icon: Target, role: "External knowledge", text: "text-tone-orange", selected: selected.orange, destination: "sources", description: "Discover content and opportunities in your market, and turn them into actionable knowledge.", explore: "Explore sources", action: action.orange },
+  plan: { icon: CalendarDays, role: "Strategy", text: "text-tone-cyan", selected: selected.cyan, destination: "content-plans", description: "Turn strategic knowledge into an actionable content plan.", explore: "Open Content Plans", action: action.cyan },
+  create: { icon: Clapperboard, role: "Production", text: "text-tone-violet", selected: selected.violet, destination: "missions", description: "Bring your content strategy to life, up to the approved output.", explore: "Open Missions", action: action.violet },
+  publish: { icon: Send, role: "Distribution", text: "text-tone-blue", selected: selected.blue, destination: "analytics", description: "Deliver your approved content to your audience.", explore: "View publications", action: action.blue },
+  measure: { icon: ChartColumn, role: "Performance", text: "text-tone-green", selected: selected.green, destination: "analytics", description: "Understand the impact of your marketing.", explore: "Explore Analytics", action: action.green },
+  learn: { icon: Brain, role: "Insights", text: "text-status-warning", selected: selected.amber, destination: "memory", description: "Turn market intelligence and performance into strategy.", explore: "Explore Strategic Memory", action: action.amber },
 }
 
 /** The Brand Core at the centre of the loop: the context of every phase, not a phase. */
