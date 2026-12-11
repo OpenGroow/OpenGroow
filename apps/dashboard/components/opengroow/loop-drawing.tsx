@@ -9,7 +9,7 @@ import { LOOP_PHASE_LOOK } from "@/components/opengroow/loop-phase-presentation"
 /** The phases on the ring, clockwise from the top. */
 export const CYCLE = ["plan", "create", "publish", "measure", "learn"] as const satisfies readonly LoopPhase[];
 
-const CENTRE = { x: 50, y: 62 };
+const CENTRE = { x: 50, y: 64 };
 const RADIUS = 30;
 /** How far an arrow stays from the edge of a node. */
 const MARGIN = 1.5;

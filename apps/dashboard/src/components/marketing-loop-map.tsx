@@ -18,7 +18,7 @@ import { formatDay, headlineMetric, metricValue } from "@/src/components/marketi
 // The Brand Core at the centre is the context of every phase, not a phase.
 
 /** A ring node's diameter and the Discover box, in the units of the map's 100×100 box (and so in `cqw`). */
-const DRAWING = loopDrawing({ node: 17, discover: { width: 26, height: 13 } });
+const DRAWING = loopDrawing({ node: 20, discover: { width: 30, height: 15 } });
 
 const headlineOf = (phase: LoopPhase, overview: LoopOverview, outcomes: LoopOutcomes) => {
   if (phase === "learn") return outcomes.learn ? `Reviewed ${formatDay(outcomes.learn.reviewedAt)}` : "Not reviewed yet";
@@ -93,7 +93,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         className={cn(
           "relative size-24",
           // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
-          view.phase === "discover" ? "rounded-2xl md:h-[13cqw] md:w-[26cqw]" : "md:size-[17cqw]",
+          view.phase === "discover" ? "rounded-2xl md:h-[15cqw] md:w-[30cqw]" : "md:size-[20cqw]",
           selected,
         )}
         onClick={() => onSelect(view.phase)}
@@ -120,7 +120,7 @@ function BrandCore({ instanceId }: { instanceId: string }) {
     <div style={placeAt(DRAWING.centre)} className="mb-3 flex justify-center md:absolute md:top-(--y) md:left-(--x) md:mb-0 md:-translate-x-1/2 md:-translate-y-1/2">
       <Link
         href={projectPagePath(instanceId, "brand")}
-        className="flex size-24 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-border bg-card text-center hover:bg-muted md:size-[19cqw]"
+        className="flex size-24 flex-col items-center justify-center gap-1 rounded-full border-[3px] border-border bg-card text-center hover:bg-muted md:size-[22cqw]"
       >
         <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground" />
