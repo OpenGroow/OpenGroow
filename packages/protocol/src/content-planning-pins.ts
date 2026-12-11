@@ -15,9 +15,9 @@ export function isIsoDate(value: string): boolean {
   return utcDateOf(Date.parse(`${value}T00:00:00Z`)) === value;
 }
 
-/** The Planning period of a Run started at `now`: from the day after, `planningDays` inclusive days, UTC. */
-export function planningPeriodOf(now: number, planningDays: number): { periodStart: string; periodEnd: string } {
-  return { periodStart: utcDateOf(now + DAY_MS), periodEnd: utcDateOf(now + planningDays * DAY_MS) };
+/** The Planning period of a Run started at `now`: from the day after, `days` inclusive days (the cycle duration), UTC. */
+export function planningPeriodOf(now: number, days: number): { periodStart: string; periodEnd: string } {
+  return { periodStart: utcDateOf(now + DAY_MS), periodEnd: utcDateOf(now + days * DAY_MS) };
 }
 
 /** What is still to plan for a format: `max(0, target - existing)`. */

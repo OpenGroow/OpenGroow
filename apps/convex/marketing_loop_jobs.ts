@@ -6,6 +6,7 @@ import {
   SINGLE_JOB_TYPE_LABELS,
   type SingleJobType,
 } from "@opengroow/protocol/marketing-loop";
+import { strategicConfigurationOf, type StrategicConfiguration } from "@opengroow/protocol/strategic-configuration";
 import { ConvexError } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
@@ -14,6 +15,11 @@ import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 
 export async function loopRecordOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"marketingLoops"> | null> {
   return await ctx.db.query("marketingLoops").withIndex("by_instance", (q) => q.eq("instanceId", instanceId)).unique();
+}
+
+/** The Project's strategic configuration (ADR-108): the saved one, or the defaults. */
+export async function strategicConfigurationFor(ctx: QueryCtx, instanceId: string): Promise<StrategicConfiguration> {
+  return strategicConfigurationOf((await loopRecordOf(ctx, instanceId))?.strategicConfiguration);
 }
 
 /** When a content is published: as fixed at approval, else its day and time in the Project's timezone (ADR-100). */

@@ -811,6 +811,12 @@ export default defineSchema({
       source_enrichment: v.optional(v.id("jobs")),
       source_scoring: v.optional(v.id("jobs")),
     }),
+    // The strategic configuration (ADR-108, issue #414); absent: the defaults of `strategicConfigurationOf`.
+    strategicConfiguration: v.optional(v.object({
+      cycleDurationDays: v.number(),
+      observationDays: v.number(),
+      productionTargets: v.array(v.object({ contentType: v.string(), quantity: v.number(), publishTargets: v.array(v.string()) })),
+    })),
     // The latest scheduled Review persisted; `pending` until it is planned (ADR-099).
     planningCycle: v.optional(v.object({ reviewId: v.id("strategicReviews"), recordedAt: v.number(), pending: v.boolean() })),
     // The duplicate Jobs the upgrade paused, which the page reports.

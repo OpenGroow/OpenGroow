@@ -21,6 +21,7 @@ const modules = {
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../strategic_reviews.ts": () => import("../strategic_reviews.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
 };
 
@@ -151,8 +152,8 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
     });
     expect(await t.run((ctx) => ctx.db.query("strategicReviews").collect())).toEqual([expect.objectContaining({ consolidatedMemory: "Memory" })]);
 
-    await owner().mutation(api.content_planning_jobs.setConfig, {
-      jobId: jobs.planning._id, planningDays: 7, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["blog:example"] }],
+    await owner().mutation(api.strategic_configuration.save, {
+      instanceId: PROJECT, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["blog:example"] }],
     });
     await owner().mutation(api.jobs.runNow, { jobId: jobs.planning._id });
     await t.mutation(internal.content_planning_jobs.tick, {});

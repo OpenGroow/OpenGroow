@@ -1,8 +1,7 @@
-import { productionTargetsOf } from "@opengroow/protocol/content-planning-config";
+import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import type { LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { planningOptionsOf, publishingMissionTypesOf } from "./content_planning_jobs.js";
 import { contentViews } from "./content_plan_review.js";
@@ -11,7 +10,7 @@ import { isClosed, loopCoverage, readFeedback } from "./loop_feedback.js";
 import { loopChannelsOf, measurePhase, publishPhase } from "./loop_phase_delivery.js";
 import { createPhase } from "./loop_phase_create.js";
 import { discoverPhase, learnPhase, planningStoppedBy, planPhase } from "./loop_phase_jobs.js";
-import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
+import { loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { projectPublishers } from "./project_publishers.js";
 import { projectOfInstance } from "./projects.js";
 
@@ -25,8 +24,8 @@ type MissionTypes = Awaited<ReturnType<typeof publishingMissionTypesOf>>;
  * type of a content still to produce (proposed or approved, from today), or a production target whose format only
  * Mission types needing a Source can produce.
  */
-async function sourceNeeded(ctx: QueryCtx, instanceId: string, planningConfig: unknown, types: MissionTypes, now: number): Promise<boolean> {
-  const targetNeedsOne = productionTargetsOf(planningConfig).some((target) => {
+async function sourceNeeded(ctx: QueryCtx, instanceId: string, targets: readonly ProductionTarget[], types: MissionTypes, now: number): Promise<boolean> {
+  const targetNeedsOne = targets.some((target) => {
     const ofFormat = types.filter((type) => type.problem === null && type.format === target.contentType);
     return ofFormat.length > 0 && ofFormat.every((type) => type.sourceRequired);
   });
@@ -52,22 +51,21 @@ export const get = query({
   handler: async (ctx, { instanceId }) => {
     if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
     const now = Date.now();
-    const [record, planningJob, options, types, publishers] = await Promise.all([
+    const [record, { productionTargets: targets }, options, types, publishers] = await Promise.all([
       loopRecordOf(ctx, instanceId),
-      chosenJobOf(ctx, instanceId, "content_planning"),
+      strategicConfigurationFor(ctx, instanceId),
       planningOptionsOf(ctx, instanceId),
       publishingMissionTypesOf(ctx, instanceId),
       projectPublishers(ctx, instanceId),
     ]);
     const loop = { instanceId, record };
-    const planningConfig = (planningJob as Doc<"jobs"> | null)?.config;
-    const channels = loopChannelsOf(planningConfig, publishers);
-    const needsSource = await sourceNeeded(ctx, instanceId, planningConfig, types, now);
+    const channels = loopChannelsOf(targets, publishers);
+    const needsSource = await sourceNeeded(ctx, instanceId, targets, types, now);
     const feedback = await readFeedback(ctx, { instanceId, publishers, channels, now });
     const [discover, plan, create, measure, learn] = await Promise.all([
       discoverPhase(ctx, loop, needsSource),
       planPhase(ctx, loop, options, now),
-      createPhase(ctx, { instanceId, planningConfig, options, types, now }),
+      createPhase(ctx, { instanceId, targets, options, types, now }),
       measurePhase(publishers, channels, feedback),
       learnPhase(ctx, loop),
     ]);
@@ -77,7 +75,6 @@ export const get = query({
     const required = phases.filter((phase) => phase.required);
     const readyCount = required.filter((phase) => phase.readiness === "ready").length;
     const review = learn.review;
-    const targets = productionTargetsOf(planningConfig);
     const coverage = await loopCoverage(ctx, { instanceId, targets, types, publishers, feedback });
     return {
       projectName: await projectNameOf(ctx, instanceId),

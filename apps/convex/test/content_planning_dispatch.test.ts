@@ -17,6 +17,7 @@ const modules = {
   "../project_agents.ts": () => import("../project_agents.js"),
   "../runs.ts": () => import("../runs.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
 };
@@ -69,9 +70,9 @@ const planningJob = async () => (await t.run((ctx) => ctx.db.query("jobs").colle
 const reload = (jobId: Id<"jobs">) => t.run((ctx) => ctx.db.get(jobId));
 const runs = () => t.run((ctx) => ctx.db.query("runs").collect());
 const target = (contentType: string, quantity: number, publishTargets = ["social:example"]) => ({ contentType, quantity, publishTargets });
-const configure = async (productionTargets: ReturnType<typeof target>[], planningDays = 7) => {
+const configure = async (productionTargets: ReturnType<typeof target>[], cycleDurationDays = 7) => {
   const job = await planningJob();
-  await owner().mutation(api.content_planning_jobs.setConfig, { jobId: job._id, planningDays, productionTargets });
+  await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays, observationDays: 30, productionTargets });
   return job._id;
 };
 const tickNow = async (jobId: Id<"jobs">) => {
@@ -171,18 +172,18 @@ describe("Run with pins", () => {
     expect(run.contentPlanning!.targets.map((x: { contentType: string; remaining: number }) => [x.contentType, x.remaining])).toEqual([["video", 0], ["image", 2]]);
   });
 
-  it("uses the pinned period length, and a later config edit never changes the Run", async () => {
-    const jobId = await configure([target("video", 3)], 3);
+  it("plans over the cycle duration, and a later configuration edit never changes the Run", async () => {
+    const jobId = await configure([target("video", 3)], 14);
     await tickNow(jobId);
     const run = (await runs()).find((r) => r.contentPlanning !== undefined)!;
-    expect(run.contentPlanning).toMatchObject({ periodStart: "2030-03-05", periodEnd: "2030-03-07" });
+    expect(run.contentPlanning).toMatchObject({ periodStart: "2030-03-05", periodEnd: "2030-03-18" });
     await t.run((ctx) => ctx.db.patch(run._id, { status: "completed" }));
-    await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 30, productionTargets: [target("video", 9)] });
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 30, observationDays: 30, productionTargets: [target("video", 9)] });
     const after = await t.run((ctx) => ctx.db.get(run._id));
     expect(after!.contentPlanning).toEqual(run.contentPlanning);
   });
 
-  it("ignores a vanished Publish target, reports it on the Run and leaves the stored config alone", async () => {
+  it("ignores a vanished Publish target, reports it on the Run and leaves the stored configuration alone", async () => {
     const jobId = await configure([target("video", 3, ["social:example", "blog:example"])]);
     await t.run(async (ctx) => {
       const publisher = (await ctx.db.query("publishers").collect())[0]!;
@@ -192,7 +193,7 @@ describe("Run with pins", () => {
     const run = (await runs()).find((r) => r.contentPlanning !== undefined)!;
     expect(run.contentPlanning!.targets[0]!.publishTargets).toEqual(["social:example"]);
     expect(run.contentPlanning!.ignored.join(" ")).toContain("blog:example");
-    expect((await reload(jobId))!.config).toMatchObject({ productionTargets: [target("video", 3, ["social:example", "blog:example"])] });
+    expect(await owner().query(api.strategic_configuration.get, { instanceId: INSTANCE })).toMatchObject({ productionTargets: [target("video", 3, ["social:example", "blog:example"])] });
   });
 
   it("blocks Run Now while a Run is in flight", async () => {

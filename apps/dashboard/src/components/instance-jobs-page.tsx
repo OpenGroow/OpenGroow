@@ -13,28 +13,15 @@ import { useStopRun } from "@/src/hooks/use-stop-run";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { formatCadence } from "@/src/components/instance-schedules-page";
 import { RecurrenceForm } from "@/src/components/recurrence-form";
-import { UnavailableFormats } from "./unavailable-formats";
-import { Checkbox } from "@/components/ui/checkbox";
+import { StrategicConfigurationForm, StrategicConfigurationSummary } from "./strategic-configuration-form";
 import { Input } from "@/components/ui/input";
 import { analysisDaysOf, isValidAnalysisDays, MAX_ANALYSIS_DAYS, MIN_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
-import {
-  MAX_PLANNING_DAYS,
-  MIN_PLANNING_DAYS,
-  planningDaysOf,
-  productionTargetsOf,
-  validateContentPlanningConfig,
-  type ProductionTarget,
-} from "@opengroow/protocol/content-planning-config";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";
 import { StatTile } from "@/components/opengroow/stat-tile";
 import { FilterChips, SearchField } from "@/components/opengroow/filter-bar";
 import { Card } from "@/components/ui/card";
-import { PlatformLogo, platformName } from "@/src/components/platform-logo";
-import { accountLabel } from "@/src/components/publish-channel-picker";
-import { useProjectChannels } from "@/src/hooks/use-project-channels";
-import { contentTypeStyle } from "@/src/components/content-type-style";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -381,7 +368,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                     Analyzes the last {analysisDays} {analysisDays === 1 ? "day" : "days"}
                   </p>
                 ) : null}
-                {planning ? <PlanningSummary config={job.config} /> : null}
+                {planning ? <StrategicConfigurationSummary instanceId={instanceId} /> : null}
                 <Outcome job={job} />
               </div>
             </div>
@@ -418,7 +405,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                   {planning ? (
                     <DropdownMenuItem onClick={() => setEditingTargets((open) => !open)}>
                       <Layers />
-                      Edit planning targets
+                      Edit strategic configuration
                     </DropdownMenuItem>
                   ) : null}
                   {job.workspaceKey !== undefined && job.latestRunId !== undefined ? (
@@ -441,7 +428,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
         <div className="px-6 py-5 empty:hidden">
           {editing ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
           {editingTargets && planning ? (
-            <PlanningTargetsForm job={job} instanceId={instanceId} onDone={() => setEditingTargets(false)} />
+            <StrategicConfigurationForm instanceId={instanceId} onDone={() => setEditingTargets(false)} />
           ) : null}
           {editingPeriod && analysisDays !== undefined ? (
             <AnalysisPeriodForm jobId={job._id} current={analysisDays} onDone={() => setEditingPeriod(false)} />
@@ -449,181 +436,6 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
         </div>
       </Card>
     </li>
-  );
-}
-
-function PlanningSummary({ config }: { config: unknown }) {
-  const days = planningDaysOf(config);
-  const targets = productionTargetsOf(config);
-  return (
-    <p className="m-0 text-sm text-muted-foreground">
-      Plans the next {days} {days === 1 ? "day" : "days"}
-      {targets.length === 0 ? " · No production targets" : ` · ${targets.map((t) => `${t.quantity} ${t.contentType}`).join(", ")}`}
-    </p>
-  );
-}
-
-type TargetDraft = { enabled: boolean; quantity: string; publishTargets: string[] };
-
-// The planning horizon and the production targets per format (ADR-086). The formats come from the
-// Project's active Agents and the validator is the one the server applies on save.
-function PlanningTargetsForm({ job, instanceId, onDone }: { job: JobRow; instanceId: string; onDone: () => void }) {
-  const options = useQuery(api.content_planning_jobs.options, { instanceId });
-  const projectChannels = useProjectChannels(instanceId);
-  const setConfig = useMutation(api.content_planning_jobs.setConfig);
-  const [days, setDays] = useState(String(planningDaysOf(job.config)));
-  const [drafts, setDrafts] = useState<Record<string, TargetDraft>>(() =>
-    Object.fromEntries(
-      productionTargetsOf(job.config).map((t) => [t.contentType, { enabled: true, quantity: String(t.quantity), publishTargets: t.publishTargets }]),
-    ),
-  );
-  const [errors, setErrors] = useState<string[]>([]);
-
-  if (options === undefined || projectChannels === undefined) {
-    return <p className="m-0 text-sm text-muted-foreground">Loading planning options…</p>;
-  }
-
-  const draftOf = (contentType: string): TargetDraft => drafts[contentType] ?? { enabled: false, quantity: "1", publishTargets: [] };
-  const channelByTarget = new Map((projectChannels?.channels ?? []).map((channel) => [channel.target, channel]));
-  // The server keeps, per format, only the channels whose Publisher can publish it.
-  const targetsFor = (contentType: string): readonly string[] => options.publishTargetsByFormat[contentType] ?? [];
-  const descriptions: Record<string, string> = {
-    article: "Long-form content, SEO & discovery",
-    carousel: "Multi-slide content, education & tips",
-    image: "Visuals, quotes & brand awareness",
-    video: "Short videos, reels & demos",
-  };
-  const update = (contentType: string, patch: Partial<TargetDraft>) => setDrafts((all) => ({ ...all, [contentType]: { ...draftOf(contentType), ...patch } }));
-
-  async function save(): Promise<void> {
-    if (!options) return;
-    const productionTargets: ProductionTarget[] = options.formats
-      .filter((contentType) => draftOf(contentType).enabled)
-      .map((contentType) => ({
-        contentType,
-        quantity: draftOf(contentType).quantity.trim() === "" ? NaN : Number(draftOf(contentType).quantity),
-        publishTargets: draftOf(contentType).publishTargets.filter((key) => options.publishTargetsByFormat[contentType]?.includes(key)),
-      }));
-    const planningDays = days.trim() === "" ? NaN : Number(days);
-    const checked = validateContentPlanningConfig({ planningDays, productionTargets }, options);
-    if (!checked.ok) {
-      setErrors(checked.errors);
-      return;
-    }
-    setErrors([]);
-    try {
-      await setConfig({ jobId: job._id as Id<"jobs">, ...checked.value });
-      onDone();
-    } catch (err: unknown) {
-      setErrors([extractConvexErrorMessage(err, "Failed to save the planning targets.")]);
-    }
-  }
-
-  return (
-    <div className="grid gap-3 rounded-xl border border-border bg-card p-3">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-        <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
-          Planning horizon
-          <span className="flex items-center gap-2">
-            <Input name="planningDays" type="number" min={MIN_PLANNING_DAYS} max={MAX_PLANNING_DAYS} step={1} value={days} onChange={(e) => setDays(e.target.value)} className="w-24" />
-            <span className="text-sm font-normal">days</span>
-          </span>
-        </label>
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-background px-4 py-2 text-sm">
-          <Layers className="size-4 text-primary" aria-hidden="true" />
-          <span className="font-semibold">{options.formats.reduce((sum, format) => sum + (draftOf(format).enabled ? Number(draftOf(format).quantity) || 0 : 0), 0)} contents planned</span>
-          <span aria-hidden="true" className="text-border">|</span>
-          {options.formats.filter((format) => draftOf(format).enabled).map((format) => {
-            const { icon: FormatIcon, text } = contentTypeStyle(format);
-            return <span key={format} className={`flex items-center gap-1 ${text}`}><FormatIcon className="size-4" aria-hidden="true" />{draftOf(format).quantity}</span>;
-          })}
-        </div>
-      </div>
-      {options.formats.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">No active Agent produces content to publish yet.</p>
-      ) : (
-        <ul className="m-0 grid list-none gap-3 p-0">
-          {options.formats.map((contentType) => {
-            const draft = draftOf(contentType);
-            const style = contentTypeStyle(contentType);
-            const targets = targetsFor(contentType);
-            return (
-              <li key={contentType} className="grid gap-3 rounded-2xl border border-border bg-card p-4 md:grid-cols-[minmax(12rem,1.15fr)_7rem_minmax(0,2.8fr)] md:items-center md:gap-4">
-                <div className="flex items-center gap-3">
-                  <div className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${style.tile}`}><style.icon className="size-6" aria-hidden="true" /></div>
-                  <div className="grid gap-0.5">
-                    <label className="flex items-center gap-2 text-base font-semibold">
-                      <Checkbox data-testid={`format-${contentType}`} checked={draft.enabled} onCheckedChange={(checked) => update(contentType, { enabled: checked })} />
-                      {style.label}
-                    </label>
-                    <span className="text-xs text-muted-foreground">{descriptions[contentType] ?? "Publishable content"}</span>
-                  </div>
-                </div>
-                {draft.enabled ? (
-                  <div className="grid gap-3 md:col-span-2 md:grid-cols-[7rem_minmax(0,1fr)] md:items-center md:gap-4">
-                    <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
-                      Quantity
-                      <Input
-                        name={`quantity-${contentType}`}
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={draft.quantity}
-                        onChange={(e) => update(contentType, { quantity: e.target.value })}
-                        className="w-full"
-                      />
-                    </label>
-                    <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0 md:pl-1">
-                      <legend className="mb-1 w-full text-xs font-semibold text-muted-foreground">Publish targets</legend>
-                      {targets.length === 0 ? (
-                        <span className="text-sm text-muted-foreground">Add a Publisher channel first.</span>
-                      ) : (
-                        targets.map((key) => {
-                          const channel = channelByTarget.get(key);
-                          return (
-                            <label key={key} className={`flex min-w-48 cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-left transition-colors ${draft.publishTargets.includes(key) ? "border-primary bg-primary/10" : "border-border bg-transparent hover:bg-muted"}`}>
-                              <Checkbox
-                                data-testid={`target-${contentType}-${key}`}
-                                checked={draft.publishTargets.includes(key)}
-                                onCheckedChange={(checked) =>
-                                  update(contentType, {
-                                    publishTargets: checked ? [...draft.publishTargets, key] : draft.publishTargets.filter((k) => k !== key),
-                                  })
-                                }
-                              />
-                              <PlatformLogo service={channel?.mapped ? channel.channelService : undefined} adapter={channel?.adapter} className="size-10" />
-                              <span className="grid min-w-0 flex-1 gap-0.5">
-                                <span className="truncate text-sm font-medium">{channel?.mapped && channel.channelService ? platformName(channel.channelService) : key}</span>
-                                <span className="truncate text-xs text-muted-foreground">{channel?.mapped ? accountLabel(channel) : "Not mapped"}</span>
-                              </span>
-                            </label>
-                          );
-                        })
-                      )}
-                    </fieldset>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <UnavailableFormats unavailable={options.unavailable} />
-      <div>
-        <Button type="button" onClick={() => void save()}>
-          <CircleCheck aria-hidden="true" /> Save changes
-        </Button>
-      </div>
-      {errors.length > 0 ? (
-        <div role="alert" className="grid gap-1 text-sm text-destructive">
-          {errors.map((message) => (
-            <p key={message} className="m-0">
-              {message}
-            </p>
-          ))}
-        </div>
-      ) : null}
-    </div>
   );
 }
 

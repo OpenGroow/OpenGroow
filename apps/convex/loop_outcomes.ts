@@ -1,4 +1,4 @@
-import { productionTargetsOf } from "@opengroow/protocol/content-planning-config";
+import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { LoopBreakdown, LoopMetric, LoopOutcomes, LoopProvider } from "@opengroow/protocol/loop-view";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { analysisDaysOf } from "@opengroow/protocol/strategic-review-period";
@@ -12,7 +12,7 @@ import { ownerIdsFor } from "./instance_ownership.js";
 import { publicationsIn } from "./loop_phase_delivery.js";
 import { creativeMissionReader, creativeMissionsOf, missionTypesOf } from "./loop_phase_facts.js";
 import { contentsToCreate, missedBy } from "./loop_phase_create.js";
-import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
+import { chosenJobOf, loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { latestOf } from "./strategic_reviews.js";
 
@@ -142,7 +142,7 @@ async function learnOutcomes(ctx: QueryCtx, instanceId: string, opening: Doc<"st
   return review ? { reviewedAt: review.createdAt, learnings: learningsOf(review.consolidatedMemory) } : null;
 }
 
-async function planOutcomes(ctx: QueryCtx, instanceId: string, planningConfig: unknown, from: number, now: number) {
+async function planOutcomes(ctx: QueryCtx, instanceId: string, targets: readonly ProductionTarget[], from: number, now: number) {
   const today = utcDateOf(now);
   const contents = (status: "proposed" | "approved", day: string) =>
     ctx.db
@@ -166,7 +166,7 @@ async function planOutcomes(ctx: QueryCtx, instanceId: string, planningConfig: u
     ],
     plan: {
       period: current ? { start: current.periodStart, end: current.periodEnd, status: current.status as "draft" | "approved" } : undefined,
-      targets: productionTargetsOf(planningConfig).map(({ contentType, quantity }) => ({ format: contentType, quantity })),
+      targets: targets.map(({ contentType, quantity }) => ({ format: contentType, quantity })),
     },
   };
 }
@@ -258,14 +258,14 @@ export const get = query({
   handler: async (ctx, { instanceId }): Promise<LoopOutcomes | null> => {
     if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
     const now = Date.now();
-    const [reviewJob, planningJob] = await Promise.all([chosenJobOf(ctx, instanceId, "strategic_review"), chosenJobOf(ctx, instanceId, "content_planning")]);
+    const [reviewJob, configuration] = await Promise.all([chosenJobOf(ctx, instanceId, "strategic_review"), strategicConfigurationFor(ctx, instanceId)]);
     const opening = await cycleReviewOf(ctx, instanceId);
     const days = analysisDaysOf(reviewJob?.config);
     const from = opening ? opening.createdAt : now - days * DAY_MS;
     const [sources, learn, plan, create, delivery] = await Promise.all([
       sourceOutcomes(ctx, instanceId, from),
       learnOutcomes(ctx, instanceId, opening),
-      planOutcomes(ctx, instanceId, planningJob?.config, from, now),
+      planOutcomes(ctx, instanceId, configuration.productionTargets, from, now),
       createOutcomes(ctx, instanceId, from, now),
       deliveryOutcomes(ctx, instanceId, from, now),
     ]);

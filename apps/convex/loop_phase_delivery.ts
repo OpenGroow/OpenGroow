@@ -1,4 +1,4 @@
-import { productionTargetsOf } from "@opengroow/protocol/content-planning-config";
+import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
@@ -15,8 +15,8 @@ import { publisherMetaOf } from "./publisher_packages.js";
 const PAGE = 50;
 
 /** The channels the loop publishes to: those of the production targets, else every channel of the Project. */
-export function loopChannelsOf(planningConfig: unknown, publishers: readonly ProjectPublisher[]): string[] {
-  const targeted = [...new Set(productionTargetsOf(planningConfig).flatMap((target) => target.publishTargets))];
+export function loopChannelsOf(targets: readonly ProductionTarget[], publishers: readonly ProjectPublisher[]): string[] {
+  const targeted = [...new Set(targets.flatMap((target) => target.publishTargets))];
   return targeted.length > 0 ? targeted : publishers.flatMap((publisher) => publisher.targets.map((channel) => channel.target));
 }
 

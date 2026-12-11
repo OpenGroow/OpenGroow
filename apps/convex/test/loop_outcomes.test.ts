@@ -20,6 +20,12 @@ describe("the outcomes of the loop", () => {
     expect(Object.values(result.metrics).flat().every((metric) => metric.value === 0)).toBe(true);
   });
 
+  it("shows the Production targets of the strategic configuration", async () => {
+    expect((await outcomes()).plan.targets).toEqual([{ format: "video", quantity: 3 }]);
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [] });
+    expect((await outcomes()).plan.targets).toEqual([]);
+  });
+
   it("counts the Review and what waits for an approval", async () => {
     await completeReview(await scheduledReview(), "# Memory\n\n- First Review, covering 2030-01-01 → 2030-01-31.\n- Short videos perform best. Twelve of them were read.\n- Tutorials bring clicks.");
     await startPlanning();

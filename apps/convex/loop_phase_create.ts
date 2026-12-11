@@ -1,4 +1,4 @@
-import { productionTargetsOf, type PlanningOptions } from "@opengroow/protocol/content-planning-config";
+import type { PlanningOptions, ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { START_FIXES } from "@opengroow/protocol/marketing-loop";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
@@ -19,9 +19,9 @@ const PAGE = 50;
 const SHOWN_CONTENTS = 20;
 
 /** A format of the production targets (any producible one when none is set) needs a Mission type and its Recipe. */
-async function missingToCreate(ctx: QueryCtx, instanceId: string, planningConfig: unknown, options: PlanningOptions, types: MissionTypes): Promise<LoopItem[]> {
+async function missingToCreate(ctx: QueryCtx, instanceId: string, targets: readonly ProductionTarget[], options: PlanningOptions, types: MissionTypes): Promise<LoopItem[]> {
   const producible = types.filter((type) => type.problem === null);
-  const targeted = productionTargetsOf(planningConfig).map((target) => target.contentType);
+  const targeted = targets.map((target) => target.contentType);
   const formats = targeted.length > 0 ? targeted : options.formats;
   if (formats.length === 0) return [{ message: "No active Agent can produce content to publish.", path: "agents" }];
 
@@ -66,16 +66,16 @@ export async function contentsToCreate(ctx: QueryCtx, instanceId: string, now: n
 
 export async function createPhase(
   ctx: QueryCtx,
-  { instanceId, planningConfig, options, types, now }: {
+  { instanceId, targets, options, types, now }: {
     instanceId: string;
-    planningConfig: unknown;
+    targets: readonly ProductionTarget[];
     options: PlanningOptions;
     types: MissionTypes;
     now: number;
   },
 ): Promise<{ view: LoopPhaseView; contents: Doc<"plannedContents">[]; approvedMissions: Doc<"missions">[] }> {
   const [missing, missions, { waiting: toCreate, produced }, timezone] = await Promise.all([
-    missingToCreate(ctx, instanceId, planningConfig, options, types),
+    missingToCreate(ctx, instanceId, targets, options, types),
     currentMissions(ctx, instanceId, now),
     contentsToCreate(ctx, instanceId, now),
     projectTimezoneOf(ctx, instanceId),

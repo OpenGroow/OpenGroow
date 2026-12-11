@@ -16,6 +16,7 @@ const modules = {
   "../project_agents.ts": () => import("../project_agents.js"),
   "../runs.ts": () => import("../runs.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
   "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
   "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
@@ -80,7 +81,7 @@ afterEach(() => {
 const owner = () => t.withIdentity(OWNER);
 const options = () => owner().query(api.content_planning_jobs.options, { instanceId: INSTANCE });
 const target = (contentType: string) => ({ contentType, quantity: 2, publishTargets: ["social:example"] });
-const configure = (...formats: string[]) => owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: formats.map(target) });
+const configure = (...formats: string[]) => owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: formats.map(target) });
 const recipe = (missionType: string) =>
   t.run((ctx) => ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType, name: "R", description: "d" } as never));
 async function runNow() {

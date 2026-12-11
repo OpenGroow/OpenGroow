@@ -12,7 +12,6 @@ import { frequencyV } from "./validators.js";
 import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
 import { DEFAULT_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
 import { STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
-import { defaultContentPlanningConfig } from "./content_planning_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
 import { assertResumable, pinChosenJob } from "./marketing_loop_jobs.js";
@@ -181,9 +180,7 @@ export async function syncJobsWithAgentStatus(
       templateId: agent.templateId,
       type: declaration.type,
       state: chosen ? "paused" : "active",
-      config: declaration.type === STRATEGIC_REVIEW_JOB_TYPE
-        ? { analysisDays: DEFAULT_ANALYSIS_DAYS }
-        : declaration.type === CONTENT_PLANNING_JOB_TYPE ? defaultContentPlanningConfig() : {},
+      config: declaration.type === STRATEGIC_REVIEW_JOB_TYPE ? { analysisDays: DEFAULT_ANALYSIS_DAYS } : {},
       runtime: declaration.type === "source_ingestion" ? { cursorAt: now } : {},
       unit: frequency.unit,
       ...(frequency.unit === "weekly" ? { dayOfWeek: frequency.dayOfWeek } : {}),

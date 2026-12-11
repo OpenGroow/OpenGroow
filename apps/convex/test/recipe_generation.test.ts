@@ -20,6 +20,7 @@ const modules = {
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
   "../production_recipes.ts": () => import("../production_recipes.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
   "../commands_node.ts": () => import("../commands_node.js"),
@@ -510,7 +511,7 @@ describe("the Strategy Agent's Jobs while a generation is in flight", () => {
   it("content_planning: a Run Now starts its Content Planning Run while the Recipe Agent generates", async () => {
     await t.run((ctx) => ctx.db.insert("publishers", { instanceId: INSTANCE, adapter: "example", url: "https://publisher.example.com", targets: [{ target: "social:example" }], updatedAt: NOW }));
     const jobId = await dueNow("content_planning");
-    await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["social:example"] }] });
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["social:example"] }] });
     await owner().mutation(api.jobs.runNow, { jobId });
     const { runId } = await started();
 

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { LoopCoverage, LoopItem, LoopPhaseView } from "@opengroow/protocol/loop-view";
-import type { PlanningOptions } from "@opengroow/protocol/content-planning-config";
+import type { PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 import { LOOP_PHASE_LABELS, type LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { phaseIssues } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS, type StatusTone } from "@/components/opengroow/status-badge";

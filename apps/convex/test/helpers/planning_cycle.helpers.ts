@@ -13,6 +13,7 @@ const modules = {
   "../automatic_start.ts": () => import("../../automatic_start.js"),
   "../content_plan_decision.ts": () => import("../../content_plan_decision.js"),
   "../content_planning_jobs.ts": () => import("../../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../../strategic_configuration.js"),
   "../jobs.ts": () => import("../../jobs.js"),
   "../loop_outcomes.ts": () => import("../../loop_outcomes.js"),
   "../loop_phases.ts": () => import("../../loop_phases.js"),
@@ -61,7 +62,7 @@ export async function setUpLoop(): Promise<void> {
     ctx.db.insert("publishers", { instanceId: INSTANCE, adapter: "example", url: "https://publisher.example.com", updatedAt: SETUP, targets: [{ target: "blog:example" }] } as never),
   );
   const planning = await jobOf("content_planning");
-  await owner().mutation(api.content_planning_jobs.setConfig, { jobId: planning._id, planningDays: 7, productionTargets: [{ contentType: "video", quantity: 3, publishTargets: ["blog:example"] }] });
+  await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "video", quantity: 3, publishTargets: ["blog:example"] }] });
 }
 
 export function tearDownLoop(): void {
