@@ -12,6 +12,7 @@ import { extractConvexErrorMessage, refusalMessage } from "@/src/lib/convex-erro
 import { useStopRun } from "@/src/hooks/use-stop-run";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { formatCadence } from "@/src/components/instance-schedules-page";
+import { hasRecurrence } from "@opengroow/protocol/marketing-loop";
 import { RecurrenceForm } from "@/src/components/recurrence-form";
 import { StrategicConfigurationForm, StrategicConfigurationSummary } from "./strategic-configuration-form";
 import { Input } from "@/components/ui/input";
@@ -71,8 +72,6 @@ type JobRow = Pick<
   running: boolean;
   workspaceKey?: string;
   latestRunId?: string;
-  /** The chosen Content Planning Job of an automated Project: its recurrence is not read (ADR-099). */
-  afterStrategicReview?: boolean;
   config?: unknown;
   lastSummary?: string;
 };
@@ -297,6 +296,8 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
   const [editingTargets, setEditingTargets] = useState(false);
   const { stopping, stop: stopRun } = useStopRun((jobId: Id<"jobs">) => cancelRun({ jobId }));
   const planning = job.type === "content_planning";
+  // The Strategic Review and Content Planning run when a Strategic Cycle is prepared, never on a recurrence (ADR-108).
+  const recurring = hasRecurrence(job.type);
   const analysisDays = job.type === "strategic_review" ? analysisDaysOf(job.config) : undefined;
 
   async function toggle(): Promise<void> {
@@ -348,7 +349,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                 <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <CalendarDays aria-hidden="true" className="size-4" />
-                    {formatCadence(job)} ({job.timezone})
+                    {recurring ? `${formatCadence(job)} (${job.timezone})` : "When a Strategic Cycle is prepared"}
                   </span>
                   {job.lastRunAt !== undefined ? (
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
@@ -356,10 +357,10 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                       Last run {formatDateTime(job.lastRunAt)}
                     </span>
                   ) : null}
-                  {job.state === "active" ? (
+                  {job.state === "active" && recurring ? (
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <TimerReset aria-hidden="true" className="size-4" />
-                      {job.afterStrategicReview ? "After the Strategic Review" : `Next run ${formatDateTime(job.nextRunAt)}`}
+                      Next run {formatDateTime(job.nextRunAt)}
                     </span>
                   ) : null}
                 </p>
@@ -392,10 +393,12 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                     {job.state === "active" ? <Pause /> : <Play />}
                     {job.state === "active" ? "Pause" : "Resume"}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setEditing((open) => !open)}>
-                    <CalendarDays />
-                    Edit recurrence
-                  </DropdownMenuItem>
+                  {recurring ? (
+                    <DropdownMenuItem onClick={() => setEditing((open) => !open)}>
+                      <CalendarDays />
+                      Edit recurrence
+                    </DropdownMenuItem>
+                  ) : null}
                   {analysisDays !== undefined ? (
                     <DropdownMenuItem onClick={() => setEditingPeriod((open) => !open)}>
                       <CalendarDays />
@@ -426,7 +429,7 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
           </div>
         </div>
         <div className="px-6 py-5 empty:hidden">
-          {editing ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
+          {editing && recurring ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
           {editingTargets && planning ? (
             <StrategicConfigurationForm instanceId={instanceId} onDone={() => setEditingTargets(false)} />
           ) : null}

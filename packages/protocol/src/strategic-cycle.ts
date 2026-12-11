@@ -41,6 +41,14 @@ export function isCycleDay(value: unknown, durationDays: number): value is numbe
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= durationDays;
 }
 
+/** How many local days before the active cycle ends the next one is prepared (J−2). */
+export const RENEWAL_LEAD_DAYS = 2;
+
+/** When the preparation of the next cycle starts: local midnight `RENEWAL_LEAD_DAYS` days before `expectedEndAt`. */
+export function renewalAt(expectedEndAt: number, timezone: string): number {
+  return cycleEndAt(expectedEndAt, -RENEWAL_LEAD_DAYS, timezone);
+}
+
 // ─── Strategic decisions (issue #419, PRD §11) ──────────────────────────────
 
 /** What a Content Plan decides about a line of its strategy: `explore` versus `maintain` and `adapt` is exploration and exploitation. */

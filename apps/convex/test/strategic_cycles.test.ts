@@ -157,7 +157,7 @@ describe("closing the cycle", () => {
   it("is scheduled at approval for the cycle's end", async () => {
     const cycle = await activeCycle();
     const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
-    expect(scheduled.filter((job) => job.name.includes("strategic_cycles")).map((job) => [job.scheduledTime, job.args])).toEqual([[cycle.expectedEndAt, [{ cycleId: cycle._id }]]]);
+    expect(scheduled.filter((job) => job.name.includes("strategic_cycles:close")).map((job) => [job.scheduledTime, job.args])).toEqual([[cycle.expectedEndAt, [{ cycleId: cycle._id }]]]);
   });
 
   it("has a safety net: the cycle tick closes a cycle whose end has passed", async () => {

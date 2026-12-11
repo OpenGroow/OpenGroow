@@ -112,14 +112,21 @@ describe("strategic_review Job: pins at dispatch", () => {
     expect(run.strategicReview?.baseReviewId).toBe(latest);
   });
 
-  it("runs on the Job's recurrence too, and never twice while a Run is in flight", async () => {
+  it("has no recurrence: a passed next run date starts nothing (ADR-108)", async () => {
     const jobId = await insertJob();
     await t.run((ctx) => ctx.db.patch(jobId, { nextRunAt: NOW - 1 }));
     await t.mutation(internal.strategic_review_jobs.tick, {});
-    await t.run((ctx) => ctx.db.patch(jobId, { nextRunAt: NOW - 1 }));
+    expect(await runsOf(jobId)).toHaveLength(0);
+  });
+
+  it("never starts twice while a Run is in flight", async () => {
+    const jobId = await insertJob();
+    await runNowAndTick(jobId);
+    // A claim queued while the Run is in flight (jobs.runNow itself refuses one) is consumed and starts nothing.
+    await t.run((ctx) => ctx.db.patch(jobId, { runNowAt: NOW }));
     await t.mutation(internal.strategic_review_jobs.tick, {});
     expect(await runsOf(jobId)).toHaveLength(1);
-    expect((await t.run((ctx) => ctx.db.get(jobId)))!.nextRunAt).toBeGreaterThan(NOW);
+    expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ lastOutcome: "skipped" });
   });
 
   it("creates no Mission and no Production Recipe", async () => {

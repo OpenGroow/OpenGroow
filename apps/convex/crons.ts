@@ -47,7 +47,7 @@ crons.interval(
   internal.content_planning_jobs.tick,
 );
 
-// Strategic Cycle closure is scheduled at approval; this pass is its safety net (ADR-108).
+// Strategic Cycle renewal (J−2) and closure are scheduled at approval; this pass is their safety net (ADR-108).
 crons.interval(
   "strategic-cycle-tick",
   { minutes: 1 },

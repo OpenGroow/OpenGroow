@@ -19,6 +19,8 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "production_start.start": vi.fn(),
   "planned_content_cancel.cancel": vi.fn(),
   "strategic_cycles.prepare": vi.fn(),
+  "strategic_cycles.retryReview": vi.fn(),
+  "strategic_cycles.planWithoutReview": vi.fn(),
 };
 
 vi.mock("convex/react", () => ({
@@ -39,7 +41,10 @@ vi.mock("@convex/_generated/api", () => ({
     jobs: { runNow: "jobs.runNow", setFrequency: "jobs.setFrequency" },
     production_start: { start: "production_start.start" },
     planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
-    strategic_cycles: { current: "strategic_cycles.current", prepare: "strategic_cycles.prepare" },
+    strategic_cycles: {
+      current: "strategic_cycles.current", prepare: "strategic_cycles.prepare",
+      retryReview: "strategic_cycles.retryReview", planWithoutReview: "strategic_cycles.planWithoutReview",
+    },
   },
 }));
 
@@ -61,8 +66,8 @@ const phase = (name: string, over: Record<string, unknown> = {}) => ({
 });
 const reviewOperation = {
   id: "job-a", name: "Strategic Review", kind: "job", performers: ["Example Strategy"],
-  trigger: { recurrence: { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0, timezone: "UTC" } },
-  lastAt: Date.UTC(2030, 2, 4, 6), nextAt: Date.UTC(2030, 2, 11, 6),
+  trigger: { when: "When a Strategic Cycle is prepared" },
+  lastAt: Date.UTC(2030, 2, 4, 6),
   job: { id: "job-a", templateId: "a", state: "active", running: false, error: "The Agent did not answer.", latestRunId: "run-1" },
 };
 const phases = [
@@ -154,7 +159,7 @@ describe("MarketingLoopContent", () => {
     expect(Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim())).not.toContain("Settings");
 
     await show("Learn");
-    for (const text of ["Strategic Review", "Weekly", "Every Monday at 06:00", "Next review"]) expect(section("Learn").textContent).toContain(text);
+    for (const text of ["Strategic Review", "When a Strategic Cycle is prepared", "Next review"]) expect(section("Learn").textContent).toContain(text);
     expect(linkIn(section("Learn"), "View job")).toBe("/projects/instance-1/jobs");
   });
   const linkIn = (element: HTMLElement, label: string) =>
@@ -244,6 +249,29 @@ describe("MarketingLoopContent", () => {
       expect(prepareButton()).toBeUndefined();
       await show("Plan");
     }
+    cycles = { active: { number: 3 }, next: null };
+  });
+
+  it("offers Retry review and Plan without review, and no preparation, when the Review of the preparation failed", async () => {
+    cycles = { active: { number: 3 }, next: { _id: "cycle-4", number: 4, status: "preparing", hasDraft: false, review: { status: "failed", error: "The Agent did not answer." } } };
+    await render();
+    await show("Plan");
+    expect(prepareButton()).toBeUndefined();
+    expect(section("Plan").textContent).toContain("The Strategic Review of Cycle #4 failed: The Agent did not answer.");
+    const planButton = (label: string) => Array.from(section("Plan").querySelectorAll("button")).find((b) => b.textContent?.trim() === label)!;
+    await click(planButton("Retry review"));
+    expect(mutations["strategic_cycles.retryReview"]).toHaveBeenCalledWith({ cycleId: "cycle-4" });
+    await click(planButton("Plan without review"));
+    expect(mutations["strategic_cycles.planWithoutReview"]).toHaveBeenCalledWith({ cycleId: "cycle-4" });
+    cycles = { active: { number: 3 }, next: null };
+  });
+
+  it("says the Review of the preparation is running, with nothing to start", async () => {
+    cycles = { active: { number: 3 }, next: { _id: "cycle-4", number: 4, status: "preparing", hasDraft: false, review: { status: "running" } } };
+    await render();
+    await show("Plan");
+    expect(prepareButton()).toBeUndefined();
+    expect(section("Plan").textContent).toContain("Cycle #4: the Strategic Review is running.");
     cycles = { active: { number: 3 }, next: null };
   });
 
