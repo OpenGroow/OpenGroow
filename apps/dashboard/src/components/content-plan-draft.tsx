@@ -2,7 +2,7 @@
 
 import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { useState } from "react";
-import { Check, ChevronDown, Ellipsis, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, EllipsisVertical, Sparkles, X } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -24,7 +24,7 @@ function PlanRationale({ rationale }: { rationale: string }) {
   const [open, setOpen] = useState(false);
   return (
     <section aria-label="Rationale" className="grid min-w-0 gap-1 border-t border-border pt-3">
-      <Button type="button" variant="ghost" size="sm" aria-expanded={open} className="w-full justify-start" onClick={() => setOpen(!open)}>
+      <Button type="button" variant="ghost" size="sm" aria-expanded={open} className="w-full justify-start px-0" onClick={() => setOpen(!open)}>
         <Sparkles aria-hidden="true" className="text-primary" />
         Strategic rationale
         <ChevronDown aria-hidden="true" className={`ml-auto${open ? " rotate-180" : ""}`} />
@@ -141,7 +141,7 @@ function PlanDecision({ planId }: { planId: string }) {
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Plan actions" disabled={pending} />}>
-            <Ellipsis />
+            <EllipsisVertical />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem className="text-status-error" onClick={() => void decide(reject)}>

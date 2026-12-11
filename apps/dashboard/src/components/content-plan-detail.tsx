@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, Ellipsis, FileText, Link2, Pencil, Send, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, CalendarDays, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2 } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -75,7 +75,7 @@ export function ContentDetail({ content, period, readOnly = false }: { content: 
         {editable && !editing ? (
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Content actions" className="ml-auto" />}>
-              <Ellipsis />
+              <EllipsisVertical />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => setEditing(true)}>
