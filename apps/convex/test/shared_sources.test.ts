@@ -175,31 +175,6 @@ describe("writing a Source type the Source Agent declares", () => {
   });
 });
 
-describe("a large result", () => {
-  /** How many times the Templates are resolved while the execution completes with `count` publications. */
-  async function resolvesFor(count: number): Promise<number> {
-    const t = convexTest(schema, modules);
-    await seed(t);
-    await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: WRITER, status: "active", workspaceKey: `ws-${WRITER}`, openclawAgentName: WRITER });
-    const job = await t.run(async (ctx) => (await ctx.db.query("jobs").collect()).find((row) => row.type === "source_ingestion" && row.templateId === WRITER)!);
-    await t.run((ctx) => ctx.db.patch(job._id, { nextRunAt: Date.now() - 1 }));
-    await t.mutation(internal.source_jobs.tick, {});
-    const runId = await t.run(async (ctx) => (await ctx.db.query("runs").collect()).find((run) => run.status === "pending")!._id);
-    await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
-    const registry = inMemoryRegistry([INSTANCE], [repoPackageTemplate("source"), loadFixtureTemplate(WRITER)]);
-    let resolves = 0;
-    setTemplateRegistryForTests({ ...registry, resolve: (...args) => { resolves += 1; return registry.resolve(...args); } });
-    const sources = Array.from({ length: count }, (_, index) => reel({}, `https://www.instagram.com/reel/Post${index}/`));
-    await t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "ok" }, sources });
-    expect(await allSources(t)).toHaveLength(count);
-    return resolves;
-  }
-
-  it("reads the Templates once for the whole result, so dozens of Sources stay one cheap mutation", async () => {
-    expect(await resolvesFor(30)).toBe(await resolvesFor(1));
-  });
-});
-
 describe("reading Sources", () => {
   const stored = (templateId: string, sourceId: string) => ({
     instanceId: INSTANCE, ownerId: OWNER.subject, templateId, sourceId, label: "Reel", family: "social-video",

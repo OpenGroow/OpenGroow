@@ -26,8 +26,11 @@ import { attachImages, deleteImagesOf, type PackageImageRef } from "./template_i
 
 export type PackageFile = { path: string; content: string };
 
-/** A Template as stored: its version and the package files it is rebuilt from. */
-export type TemplateSnapshot = { version: string; files: PackageFile[]; retiredManifest?: AgentManifest };
+/**
+ * A Template as stored: its version and the package files it is rebuilt from. `cacheKey` names this content (the
+ * installed row and its digest): a new version is a new row, a reinstall of the same version changes the digest.
+ */
+export type TemplateSnapshot = { version: string; cacheKey: string; files: PackageFile[]; retiredManifest?: AgentManifest };
 
 export const packageFilesV = v.array(v.object({ path: v.string(), content: v.string() }));
 
@@ -42,10 +45,13 @@ async function fileDocsOf(ctx: RegistryDbCtx, installedTemplateId: Doc<"installe
     .collect();
 }
 
-async function snapshotOf(ctx: RegistryDbCtx, doc: Doc<"installedTemplates">): Promise<TemplateSnapshot> {
+/** What names the content of an installed Template, for a cache of rebuilt Templates. */
+export const cacheKeyOf = (doc: Pick<Doc<"installedTemplates">, "_id" | "digest">) => `${doc._id}:${doc.digest}`;
+
+export async function snapshotOf(ctx: RegistryDbCtx, doc: Doc<"installedTemplates">): Promise<TemplateSnapshot> {
   const files = (await fileDocsOf(ctx, doc._id)).map(({ path, content }) => ({ path, content }));
   const manifest = doc.manifest as AgentManifest;
-  return { version: doc.version, files, ...(usesRetiredProductionContract(manifest) ? { retiredManifest: manifest } : {}) };
+  return { version: doc.version, cacheKey: cacheKeyOf(doc), files, ...(usesRetiredProductionContract(manifest) ? { retiredManifest: manifest } : {}) };
 }
 
 /** The Project's Template at an exact version, or its current one. */
@@ -55,8 +61,18 @@ export async function findSnapshot(
   templateId: string,
   version?: string,
 ): Promise<TemplateSnapshot | null> {
-  const doc =
-    version !== undefined
+  const doc = await findInstalledRow(ctx, projectId, templateId, version);
+  return doc ? await snapshotOf(ctx, doc) : null;
+}
+
+/** The installed row of the Project's Template at an exact version, or of its current one, without its files. */
+export async function findInstalledRow(
+  ctx: RegistryDbCtx,
+  projectId: ProjectId,
+  templateId: string,
+  version?: string,
+): Promise<Doc<"installedTemplates"> | null> {
+  return version !== undefined
       ? await ctx.db
           .query("installedTemplates")
           .withIndex("by_project_template_version", (q) =>
@@ -69,7 +85,6 @@ export async function findSnapshot(
             q.eq("projectId", projectId).eq("current", true).eq("templateId", templateId),
           )
           .unique();
-  return doc ? await snapshotOf(ctx, doc) : null;
 }
 
 /** The Project's current installed version of a Template, without loading its files. */
@@ -89,12 +104,16 @@ export async function findCurrentVersion(
 
 /** The current version of each Template installed in the Project. */
 export async function listCurrentSnapshots(ctx: RegistryDbCtx, projectId: ProjectId): Promise<TemplateSnapshot[]> {
+  return await Promise.all((await listCurrentRows(ctx, projectId)).map((d) => snapshotOf(ctx, d)));
+}
+
+/** The current installed row of each Template of the Project, without its files. */
+export async function listCurrentRows(ctx: RegistryDbCtx, projectId: ProjectId): Promise<Doc<"installedTemplates">[]> {
   // One current row per installed Template: bounded by the Project's installs.
-  const docs = await ctx.db
+  return await ctx.db
     .query("installedTemplates")
     .withIndex("by_project_current_template", (q) => q.eq("projectId", projectId).eq("current", true))
     .collect();
-  return await Promise.all(docs.map((d) => snapshotOf(ctx, d)));
 }
 
 /** Version and origin of each Template installed in the Project (current version), without loading files. */

@@ -1,6 +1,6 @@
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
-import { publishDeclarationFor, type AgentTemplate } from "@opengroow/agent-templates";
+import { publishDeclarationFor } from "@opengroow/agent-templates";
 import { countByContentType } from "./content_plan_counts.js";
 import { assertRecipeCompatible } from "./mission_recipe.js";
 import { contentTypeOf } from "./planning_reads.js";
@@ -50,9 +50,7 @@ type RecipeCheck =
 
 /**
  * Checks items against the Project; each returns what the Core fills in, or the reasons it is refused. Within one
- * mutation the Template, the Recipe checks, the Sources and the channel capabilities are read once and shared by
- * every item: a plan of dozens of items stays one cheap transaction (resolving a Template reads and parses its whole
- * package).
+ * mutation the Recipe checks, the Sources and the channel capabilities are read once and shared by every item.
  */
 export function itemResolver(
   ctx: MutationCtx,
@@ -65,27 +63,24 @@ export function itemResolver(
     if (!value) cache.set(key, (value = load()));
     return value;
   };
-  const templates = new Map<string, Promise<AgentTemplate | undefined>>();
   const recipeChecks = new Map<string, Promise<RecipeCheck>>();
   const sources = new Map<string, Promise<boolean>>();
   const capabilities = new Map<string, Promise<Awaited<ReturnType<typeof capabilityOfTarget>>>>();
-  const templateOf = (templateId: string) => memo(templates, templateId, () => getTemplateRegistry(ctx).resolve(run.instanceId, templateId));
 
   const checkRecipe = (recipeIdText: string, missionType: string): Promise<RecipeCheck> => memo(recipeChecks, `${recipeIdText}\u0000${missionType}`, async () => {
     const recipeId = ctx.db.normalizeId("productionRecipes", recipeIdText);
     const recipe = recipeId ? await ctx.db.get(recipeId) : null;
     if (!recipe || recipe.instanceId !== run.instanceId) return { ok: false, error: "recipeId does not name a Recipe of this Project." };
     if (recipe.missionType !== missionType) return { ok: false, error: `the Recipe is written for Mission type "${recipe.missionType}", not "${missionType}".` };
-    const preloaded = { template: await templateOf(recipe.templateId) };
-    const problem = await projectProducibilityProblem(ctx, run.instanceId, recipe.templateId, missionType, preloaded);
+    const problem = await projectProducibilityProblem(ctx, run.instanceId, recipe.templateId, missionType);
     if (problem) return { ok: false, error: problem.message };
     // The one Recipe Compatibility rule of Mission creation: same Project, Template and Mission type, and the type is creative.
     try {
-      await assertRecipeCompatible(ctx, { instanceId: run.instanceId, templateId: recipe.templateId, type: missionType, pinnedVersion: undefined, recipeId: recipe._id }, preloaded);
+      await assertRecipeCompatible(ctx, { instanceId: run.instanceId, templateId: recipe.templateId, type: missionType, pinnedVersion: undefined, recipeId: recipe._id });
     } catch (error) {
       return { ok: false, error: `${error instanceof Error ? error.message : "the Recipe is not compatible"}.` };
     }
-    const manifest = preloaded.template?.manifest;
+    const manifest = (await getTemplateRegistry(ctx).resolve(run.instanceId, recipe.templateId))?.manifest;
     const manifestType = manifest?.missionTypes?.find((entry) => entry.type === missionType);
     // Both are declared: the Mission type is producible.
     const declaration = publishDeclarationFor(manifest, missionType)!;

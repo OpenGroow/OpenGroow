@@ -5,11 +5,14 @@ import type { ActionCtx } from "./_generated/server.js";
 import { env } from "./env.js";
 import { applyMcpUrlOverrides, type McpUrlOverrides } from "./mcp_url_override.js";
 import type { RunParent } from "./run_parent.js";
+import type { Doc } from "./_generated/dataModel.js";
 import {
+  cacheKeyOf,
   findCurrentVersion,
-  findSnapshot,
-  listCurrentSnapshots,
+  findInstalledRow,
+  listCurrentRows,
   listMcpUrlOverrides,
+  snapshotOf,
   toClawFiles,
   type RegistryDbCtx,
   type TemplateSnapshot,
@@ -20,25 +23,37 @@ let override: TemplateRegistry | undefined;
 /** What registry reads need: a database (queries, mutations) or the ability to run a query (actions). */
 export type RegistryCtx = RegistryDbCtx | Pick<ActionCtx, "runQuery">;
 
+/** An installed Template found by the reader: what names its content, and how to load its files. */
+type FoundSnapshot = { cacheKey: string; load: () => Promise<TemplateSnapshot> };
+
 /** Reads the Project's installed Templates from wherever the caller can reach them. */
 type SnapshotReader = {
-  find(projectId: ProjectId, templateId: string, version?: string): Promise<TemplateSnapshot | null>;
-  listCurrent(projectId: ProjectId): Promise<TemplateSnapshot[]>;
+  find(projectId: ProjectId, templateId: string, version?: string): Promise<FoundSnapshot | null>;
+  listCurrent(projectId: ProjectId): Promise<FoundSnapshot[]>;
   mcpUrlOverrides(projectId: ProjectId, templateId: string): Promise<McpUrlOverrides>;
 };
 
+const loaded = (snapshot: TemplateSnapshot): FoundSnapshot => ({ cacheKey: snapshot.cacheKey, load: async () => snapshot });
+
 function snapshotReader(ctx: RegistryCtx): SnapshotReader {
   if ("db" in ctx) {
+    // The row is read first: its files are loaded only when the Template is not in the cache.
+    const found = (row: Doc<"installedTemplates">): FoundSnapshot => ({ cacheKey: cacheKeyOf(row), load: () => snapshotOf(ctx, row) });
     return {
-      find: (projectId, templateId, version) => findSnapshot(ctx, projectId, templateId, version),
-      listCurrent: (projectId) => listCurrentSnapshots(ctx, projectId),
+      find: async (projectId, templateId, version) => {
+        const row = await findInstalledRow(ctx, projectId, templateId, version);
+        return row ? found(row) : null;
+      },
+      listCurrent: async (projectId) => (await listCurrentRows(ctx, projectId)).map(found),
       mcpUrlOverrides: (projectId, templateId) => listMcpUrlOverrides(ctx, projectId, templateId),
     };
   }
   return {
-    find: (projectId, templateId, version) =>
-      ctx.runQuery(internal.project_templates.resolveSnapshot, { projectId, templateId, version }),
-    listCurrent: (projectId) => ctx.runQuery(internal.project_templates.listSnapshots, { projectId }),
+    find: async (projectId, templateId, version) => {
+      const snapshot = await ctx.runQuery(internal.project_templates.resolveSnapshot, { projectId, templateId, version });
+      return snapshot ? loaded(snapshot) : null;
+    },
+    listCurrent: async (projectId) => (await ctx.runQuery(internal.project_templates.listSnapshots, { projectId })).map(loaded),
     mcpUrlOverrides: (projectId, templateId) =>
       ctx.runQuery(internal.template_mcp_overrides.forTemplate, { projectId, templateId }),
   };
@@ -78,17 +93,34 @@ function templateOf(snapshot: TemplateSnapshot): AgentTemplate {
 }
 
 /**
+ * Rebuilt Templates by content (`cacheKey`). Rebuilding reads every package file and parses the package: a loop that
+ * resolves a Template per item exceeded a mutation's time limit. A key names immutable content, so an entry never goes
+ * stale; the oldest ones are dropped past the bound. The Templates returned are shared: callers never mutate them.
+ */
+const rebuilt = new Map<string, AgentTemplate>();
+const MAX_REBUILT = 32;
+
+async function templateOfFound(found: FoundSnapshot): Promise<AgentTemplate> {
+  const cached = rebuilt.get(found.cacheKey);
+  if (cached) return cached;
+  const template = templateOf(await found.load());
+  rebuilt.set(found.cacheKey, template);
+  if (rebuilt.size > MAX_REBUILT) rebuilt.delete(rebuilt.keys().next().value!);
+  return template;
+}
+
+/**
  * The Project's own registry: Templates exist only as installed packages
  * (#674). A Template the Project has not installed does not resolve.
  */
 function projectRegistry(reader: SnapshotReader): TemplateRegistry {
   return {
     async resolve(projectId, templateId, version) {
-      const snapshot = await reader.find(projectId, templateId, version);
-      return snapshot ? templateOf(snapshot) : undefined;
+      const found = await reader.find(projectId, templateId, version);
+      return found ? await templateOfFound(found) : undefined;
     },
     async list(projectId, options) {
-      const installed = (await reader.listCurrent(projectId)).map(templateOf);
+      const installed = await Promise.all((await reader.listCurrent(projectId)).map(templateOfFound));
       return installed.filter((template) => isTemplateVisible(template.manifest, options));
     },
   };

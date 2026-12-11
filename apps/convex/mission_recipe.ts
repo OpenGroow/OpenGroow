@@ -1,5 +1,4 @@
 import { v } from "convex/values";
-import type { AgentTemplate } from "@opengroow/agent-templates";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { isRecipeTarget } from "./production_recipe_rules.js";
@@ -40,15 +39,13 @@ type MissionRecipeArgs = {
 export async function assertRecipeCompatible(
   ctx: QueryCtx,
   args: MissionRecipeArgs & { recipeId: Id<"productionRecipes">; version?: number | undefined },
-  /** The Template at `pinnedVersion`, already resolved by the caller (a loop over many items resolves it once). */
-  preloaded?: { template: AgentTemplate | undefined },
 ): Promise<Doc<"productionRecipes">> {
   const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
   if (!recipe) throw new Error("Production Recipe not found");
   if (recipe.templateId !== args.templateId || recipe.missionType !== args.type) {
     throw new Error(`This Production Recipe is not written for Mission type "${args.type}" of ${args.templateId}`);
   }
-  const template = preloaded ? preloaded.template : await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId, args.pinnedVersion);
+  const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId, args.pinnedVersion);
   if (!template || !isRecipeTarget(template.manifest, args.type)) {
     throw new Error(
       `Mission type "${args.type}" is not creative in the Template version this Mission is pinned to${args.pinnedVersion ? ` (${args.pinnedVersion})` : ""}: it takes no Production Recipe`,
