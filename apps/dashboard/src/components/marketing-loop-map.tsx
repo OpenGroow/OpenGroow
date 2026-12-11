@@ -18,7 +18,7 @@ import { formatDay, headlineMetric, metricValue } from "@/src/components/marketi
 // The Brand Core at the centre is the context of every phase, not a phase.
 
 /** A ring node's diameter and the Discover box, in the units of the map's 100×100 box (and so in `cqw`). */
-const DRAWING = loopDrawing({ node: 20, discover: { width: 30, height: 15 } });
+const DRAWING = loopDrawing({ node: 20, discover: { width: 23, height: 15 } });
 
 const headlineOf = (phase: LoopPhase, overview: LoopOverview, outcomes: LoopOutcomes) => {
   if (phase === "learn") return outcomes.learn ? `Reviewed ${formatDay(outcomes.learn.reviewedAt)}` : "Not reviewed yet";
@@ -93,7 +93,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         className={cn(
           "relative size-24",
           // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
-          view.phase === "discover" ? "rounded-2xl md:h-[15cqw] md:w-[30cqw]" : "md:size-[20cqw]",
+          view.phase === "discover" ? "rounded-2xl md:h-[15cqw] md:w-[23cqw]" : "md:size-[20cqw]",
           "loop-node hover:loop-node-lit aria-pressed:loop-node-lit",
           tone,
         )}
