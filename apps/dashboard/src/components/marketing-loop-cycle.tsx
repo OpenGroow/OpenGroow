@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import type { LoopOutcomes } from "@opengroow/protocol/loop-view";
+import { projectPagePath } from "@/src/lib/project-paths";
 import { formatDay } from "@/src/components/marketing-loop-metrics";
 
 // The current Strategic Cycle: from the scheduled Strategic Review that opened it to the next one.
@@ -9,8 +11,17 @@ import { formatDay } from "@/src/components/marketing-loop-metrics";
 const daysBetween = (from: number, to: number) => Math.round((new Date(to).setHours(0, 0, 0, 0) - new Date(from).setHours(0, 0, 0, 0)) / 86_400_000);
 
 /** The reporting window as the page header shows it: for a cycle with an end, the day it is at, in a ring. */
-export function CyclePeriod({ window: { from, days }, nextReviewAt }: { window: LoopOutcomes["window"]; nextReviewAt: number | null }) {
-  if (days !== undefined) return <p className="m-0 text-sm text-muted-foreground">Last {days} days · no scheduled review yet</p>;
+export function CyclePeriod({ instanceId, window: { from, days }, nextReviewAt }: { instanceId: string; window: LoopOutcomes["window"]; nextReviewAt: number | null }) {
+  // The Strategic Review is a Job: its recurrence is set on the Jobs page.
+  if (days !== undefined)
+    return (
+      <p className="m-0 text-sm text-muted-foreground">
+        Last {days} days ·{" "}
+        <Link href={projectPagePath(instanceId, "jobs")} className="underline-offset-4 hover:text-foreground hover:underline">
+          no scheduled review yet
+        </Link>
+      </p>
+    );
   const length = nextReviewAt === null ? 0 : daysBetween(from, nextReviewAt);
   // The first day is day 1; an overdue Review leaves the cycle on its last day.
   const day = Math.min(daysBetween(from, Date.now()) + 1, length);

@@ -69,7 +69,7 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
         }
         action={
           overview ? (
-            <MarketingLoopHeader period={outcomes ? <CyclePeriod window={outcomes.window} nextReviewAt={overview.nextReviewAt} /> : null} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} />
+            <MarketingLoopHeader period={outcomes ? <CyclePeriod instanceId={instanceId} window={outcomes.window} nextReviewAt={overview.nextReviewAt} /> : null} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} />
           ) : null
         }
       />

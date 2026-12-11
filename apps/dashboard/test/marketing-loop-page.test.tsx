@@ -254,6 +254,8 @@ describe("MarketingLoopContent", () => {
     outcomes.window = { from: cycle.from, days: 30 };
     await render();
     expect(container.textContent).toContain("Last 30 days · no scheduled review yet");
+    const schedule = [...container.querySelectorAll("a")].find((link) => link.textContent === "no scheduled review yet");
+    expect(schedule?.getAttribute("href")).toMatch(/\/jobs$/);
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
     outcomes.window = cycle;
   });
