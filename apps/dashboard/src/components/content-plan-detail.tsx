@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, Compass, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -13,7 +13,7 @@ import { StatusBadge } from "@/components/opengroow/status-badge";
 import { CancelContent } from "@/src/components/content-plan-cancel";
 import { ContentEditForm } from "@/src/components/content-plan-edit";
 import { ContentProduction } from "@/src/components/content-plan-start";
-import { formatDay, intentLabel, whenLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
+import { decisionLabel, decisionTone, formatDay, whenLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { PlatformLogo } from "@/src/components/platform-logo";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
@@ -62,6 +62,7 @@ export function ContentDetail({
   const remove = useMutation(api.content_plan_edit.remove);
   const removed = content.status === "rejected";
   const cancelled = content.status === "cancelled";
+  const decision = plan.decisions.find((entry) => entry.id === content.decisionId);
   const editable = !readOnly && !removed && content.status === "proposed";
   const cancellable = content.status === "approved" && !content.production;
   const style = contentTypeStyle(content.contentType);
@@ -112,7 +113,7 @@ export function ContentDetail({
       <div className="grid gap-2">
         <SheetTitle className="break-words">{content.title}</SheetTitle>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <StatusBadge tone={content.intent === "explore" ? "info" : "neutral"} label={intentLabel(content.intent)} />
+          {decision ? <StatusBadge tone={decisionTone(decision.kind)} label={decisionLabel(decision)} /> : null}
           <span className="inline-flex items-center gap-1.5" title={content.timezone}>
             <CalendarDays aria-hidden="true" className="size-4" />
             {whenLabel(content)}
@@ -156,6 +157,11 @@ export function ContentDetail({
               </Fact>
             ) : null}
           </dl>
+          {decision ? (
+            <Section icon={<Compass aria-hidden="true" />} title="Strategic decision">
+              <p className="m-0 break-words text-sm text-muted-foreground">{decision.statement}</p>
+            </Section>
+          ) : null}
           <Section icon={<Sparkles aria-hidden="true" />} title="Why this content?">
             <p className="m-0 break-words text-sm text-muted-foreground">{content.rationale}</p>
           </Section>

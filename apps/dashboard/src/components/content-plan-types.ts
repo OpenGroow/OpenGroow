@@ -1,6 +1,7 @@
 // Views of the Content Plan review queries (ADR-086, ADR-108), shared by the Content Plans page components. A plan
 // belongs to a Strategic Cycle: its contents are planned on cycle days, dated only once the plan is approved.
 import type { StartFix } from "@opengroow/protocol/marketing-loop";
+import { decisionKindLabel, type StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
 
 export type PublishTargetView = { target: string; uncertain: boolean; unavailable?: boolean; unsupported?: boolean; reason?: string; service?: string; adapter?: string; label?: string };
 
@@ -18,7 +19,8 @@ export type PlannedContentView = {
   /** `HH:MM` of that day, in `timezone`. */
   plannedTime: string;
   timezone: string;
-  intent: "explore" | "exploit";
+  /** The id of the plan's Strategic decision it carries out (issue #419). */
+  decisionId: string;
   rationale: string;
   status: string;
   /** The planned publication time, fixed at approval (ADR-100, ADR-108). */
@@ -34,9 +36,13 @@ export type PlannedContentView = {
   source: { id: string; label: string } | null;
 };
 
-/** The Strategic Cycle of a plan, and its first and last local days once the plan is approved. */
+/** A Strategic decision of a plan; `ref` (`C4-d2`) is how later plans follow it. */
+export type DecisionView = { id: string; ref: string; kind: StrategicDecisionKind; statement: string; rationale: string; follows: string[] };
+
+/** The Strategic Cycle of a plan, its first and last local days once the plan is approved, and its decisions. */
 export type PlanCycle = {
   cycle: { id: string; number: number; status: string; durationDays: number } | null;
+  decisions: DecisionView[];
   periodStart?: string;
   periodEnd?: string;
 };
@@ -48,7 +54,6 @@ export type DraftPlanView = PlanCycle & {
   createdAt: number;
   contents: PlannedContentView[];
   quantities: Array<{ contentType: string; count: number }>;
-  distribution: { explore: number; exploit: number };
 };
 
 export type PlanHistoryView = PlanCycle & {
@@ -59,7 +64,10 @@ export type PlanHistoryView = PlanCycle & {
   counts: { total: number; approved: number; rejected: number };
 };
 
-export const intentLabel = (intent: "explore" | "exploit") => (intent === "explore" ? "Explore" : "Exploit");
+/** "Maintain · C4-d2". */
+export const decisionLabel = (decision: Pick<DecisionView, "kind" | "ref">) => `${decisionKindLabel(decision.kind)} · ${decision.ref}`;
+/** Exploration reads apart from exploitation (`maintain`, `adapt`) and `drop`. */
+export const decisionTone = (kind: StrategicDecisionKind): "info" | "neutral" => (kind === "explore" ? "info" : "neutral");
 /** A `YYYY-MM-DD` day as a Date at noon UTC, so no timezone moves it to another day. */
 const dateOf = (day: string) => new Date(`${day}T12:00:00Z`);
 export const formatDay = (day: string) => dateOf(day).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });

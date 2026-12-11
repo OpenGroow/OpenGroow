@@ -5,6 +5,7 @@ import schema from "../../schema";
 import type { Id } from "../../_generated/dataModel";
 import { insertInstance } from "../instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./template_registry.helpers";
+import { D1 } from "./decisions.helpers";
 
 // A Project with both loop Jobs (weekly, Monday 06:00 UTC) and a video target (issue #360).
 
@@ -118,7 +119,19 @@ export async function startPlanning(): Promise<void> {
   await t.mutation(internal.content_planning_jobs.tick, {});
 }
 
-/** The running planning Run returns one video; returns the draft Content Plan. */
+/** The references of the decisions of the latest approved plan, which a new plan must follow (issue #419). */
+async function latestApprovedDecisionRefs(): Promise<string[]> {
+  return await t.run(async (ctx) => {
+    let latest: { number: number; ids: string[] } | null = null;
+    for (const plan of await ctx.db.query("contentPlans").collect()) {
+      const cycle = plan.status === "approved" ? await ctx.db.get(plan.strategicCycleId) : null;
+      if (cycle && cycle.status !== "cancelled" && (!latest || cycle.number > latest.number)) latest = { number: cycle.number, ids: plan.decisions.map((d: { id: string }) => d.id) };
+    }
+    return latest ? latest.ids.map((id) => `C${latest!.number}-${id}`) : [];
+  });
+}
+
+/** The running planning Run returns one video, following the latest approved plan; returns the draft Content Plan. */
 export async function draftPlan(items: Array<{ cycleDay: unknown; plannedTime?: string }> = [{ cycleDay: 7 }]) {
   const runId = await runningRun("content_planning");
   const recipeId = await t.run((ctx) =>
@@ -126,7 +139,8 @@ export async function draftPlan(items: Array<{ cycleDay: unknown; plannedTime?: 
   );
   const envelope = {
     rationale: "plan",
-    items: items.map(({ cycleDay, plannedTime = "09:00" }) => ({ missionType: "make_video", recipeId, title: "T", brief: "b", cycleDay, plannedTime, intent: "exploit", rationale: "w" })),
+    decisions: items.length > 0 ? [{ ...D1, follows: await latestApprovedDecisionRefs() }] : [],
+    items: items.map(({ cycleDay, plannedTime = "09:00" }) => ({ missionType: "make_video", recipeId, title: "T", brief: "b", cycleDay, plannedTime, decision: "d1", rationale: "w" })),
   };
   await t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, contentPlanEnvelope: envelope });
   return (await t.run((ctx) => ctx.db.query("contentPlans").collect())).find((plan) => plan.runId === runId)!;

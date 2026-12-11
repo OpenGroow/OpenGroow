@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #179: the dashboard reads of Content Plans (current draft with its contents, then the history).
 
@@ -78,7 +79,7 @@ async function plan(fields: { status?: "draft" | "approved" | "rejected"; create
     });
     return await ctx.db.insert("contentPlans", {
       ownerId: OWNER.subject, instanceId, runId, strategicCycleId,
-      rationale: "## Why\n\nBecause.", status, createdAt: fields.createdAt ?? now,
+      rationale: "## Why\n\nBecause.", decisions: [D1], status, createdAt: fields.createdAt ?? now,
     });
   });
 }
@@ -87,7 +88,7 @@ const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {})
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId, sourceId,
-      publishTargets: ["social:example"], title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", intent: "exploit",
+      publishTargets: ["social:example"], title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", decisionId: "d1",
       rationale: "Why", status: "proposed", createdAt: 1, ...over,
     } as never),
   );
@@ -102,7 +103,7 @@ describe("content_plan_review.current", () => {
   it("returns the draft with its contents, Recipe and Source resolved", async () => {
     const planId = await plan();
     await content(planId, { cycleDay: 4, title: "Later" });
-    await content(planId, { cycleDay: 2, plannedTime: "18:00", title: "Sooner", intent: "explore" });
+    await content(planId, { cycleDay: 2, plannedTime: "18:00", title: "Sooner", decisionId: "d1" });
     const draft = (await owner().query(api.content_plan_review.current, { instanceId: INSTANCE }))!;
     expect(draft).toMatchObject({ cycle: { number: 1, status: "preparing", durationDays: 7 }, rationale: "## Why\n\nBecause.", status: "draft" });
     // Its cycle starts at approval: a draft has no dates, its contents a cycle day and a local time.
@@ -112,12 +113,13 @@ describe("content_plan_review.current", () => {
     expect(draft).not.toHaveProperty("ownerId");
     expect(draft.contents.map((c) => c.title)).toEqual(["Sooner", "Later"]);
     expect(draft.contents[0]).toMatchObject({
-      contentType: "video", intent: "explore", brief: "A brief", rationale: "Why",
+      contentType: "video", decisionId: "d1", brief: "A brief", rationale: "Why",
       recipe: { id: recipeId, name: "Reel recipe" }, source: { id: sourceId, label: "Article 1" },
     });
     expect(draft.contents[0]).not.toHaveProperty("ownerId");
     expect(draft.quantities).toEqual([{ contentType: "video", count: 2 }]);
-    expect(draft.distribution).toEqual({ explore: 1, exploit: 1 });
+    // Its strategy, each decision with the reference later plans follow it by (issue #419).
+    expect(draft.decisions).toEqual([{ ...D1, ref: "C1-d1" }]);
   });
 
   it("recomputes Publisher compatibility: a channel the capabilities do not state is flagged uncertain", async () => {

@@ -6,6 +6,7 @@ import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, inMemoryRegistry, installTemplateRegistry } from "./helpers/template_registry.helpers";
 import { setTemplateRegistryForTests } from "../template_registry";
 import { insertCustomRecipe, insertStartingRecipe, startingPinOf } from "./helpers/starting_recipe.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 let restoreRegistry: () => void;
 
@@ -123,14 +124,14 @@ describe("production_recipes", () => {
       const ids = await t.run(async (db) => {
         const runId = await db.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/strategy", agentName: "strategy", sessionKey: "p", status: "completed", createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe: await startingPinOf(db, recipeId) } } as never);
         const strategicCycleId = await db.db.insert("strategicCycles", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, number: 1, status: "active", createdAt: 1, configuration: { cycleDurationDays: 30, observationDays: 30, productionTargets: [], timezone: "UTC" } });
-        const plan = (status: "draft" | "approved") => db.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, strategicCycleId, rationale: "r", status, createdAt: 1 });
+        const plan = (status: "draft" | "approved") => db.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, strategicCycleId, rationale: "r", decisions: [D1], status, createdAt: 1 });
         const draft = await plan("draft");
         const approved = await plan("approved");
         // An approved content's planned publication time is `days` from now (an hour later); a draft one has none.
         const content = (planId: typeof draft, status: "proposed" | "approved" | "rejected", days: number, title: string) =>
           db.db.insert("plannedContents", {
             ownerId: OWNER.subject, instanceId: INSTANCE_ID, planId, contentType: "video", missionType: "create_letter_video", recipeId, publishTargets: [], title, brief: "b",
-            cycleDay: 1, plannedTime: "09:00", ...(status === "approved" ? { publishAt: Date.now() + days * DAY + 3_600_000 } : {}), intent: "explore", rationale: "r", status, createdAt: 1,
+            cycleDay: 1, plannedTime: "09:00", ...(status === "approved" ? { publishAt: Date.now() + days * DAY + 3_600_000 } : {}), decisionId: "d1", rationale: "r", status, createdAt: 1,
           });
         const missionId = await db.db.insert("missions", {
           ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: TARGET.templateId, type: TARGET.missionType, payload: {}, status: "doing", createdAt: 1, updatedAt: 1,

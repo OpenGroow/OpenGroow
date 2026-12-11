@@ -12,6 +12,7 @@
  */
 
 import { SOCIAL_ENGAGEMENT_PLATFORMS, singleLine, type ContextProviderName } from "@opengroow/agent-templates";
+import { renderEarlierDecisions, type EarlierPlanInfo } from "./strategic_decisions_context.js";
 
 // ─── Active agents provider ─────────────────────────────────────────────────
 
@@ -335,6 +336,10 @@ export type StrategicCyclePlanInfo = {
   targets: { contentType: string; target: number; publishTargets: string[] }[];
   ignored: string[];
   start: StrategicCycleStart;
+  /** The reference plan, whose non-drop decisions the new plan takes a position on (issue #419). */
+  reference: EarlierPlanInfo | null;
+  /** The latest cancelled plan after the reference: context only. */
+  cancelled: EarlierPlanInfo | null;
 } | null;
 
 function startLine(info: NonNullable<StrategicCyclePlanInfo>): string {
@@ -370,6 +375,7 @@ export function renderStrategicCyclePlanSection(info: StrategicCyclePlanInfo): s
   if (info.ignored.length > 0) {
     lines.push("Ignored (no longer available):", "", ...info.ignored.map((reason) => `- ${singleLine(reason)}`), "");
   }
+  lines.push(...renderEarlierDecisions(info.reference ?? null, info.cancelled ?? null));
   return lines.join("\n");
 }
 

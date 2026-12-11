@@ -8,6 +8,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { PlanContents } from "@/src/components/content-plan-contents";
+import { PlanDecisions } from "@/src/components/content-plan-decisions";
 import { periodLabel, type PlanHistoryView, type PlannedContentView } from "@/src/components/content-plan-types";
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
 
@@ -48,6 +49,7 @@ export function HistoryPlan({ plan }: { plan: PlanHistoryView }) {
             </h3>
             <WorkspaceMarkdown content={plan.rationale} />
           </section>
+          <PlanDecisions decisions={plan.decisions} contents={contents ?? undefined} />
           {contents === undefined ? (
             <p className="m-0 text-sm text-muted-foreground">Loading…</p>
           ) : contents === null ? null : (

@@ -4,6 +4,7 @@ import { api } from "../_generated/api";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #357 (ADR-100): cancelling an approved Planned Content whose production has not started.
 
@@ -42,7 +43,7 @@ beforeEach(async () => {
       startedAt: Date.UTC(2030, 2, 5), expectedEndAt: Date.UTC(2030, 2, 12),
       configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
     });
-    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", status: "approved", createdAt: NOW });
+    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", decisions: [D1], status: "approved", createdAt: NOW });
     missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", type: "make_video", payload: {}, status: "doing", createdAt: NOW, updatedAt: NOW } as never);
   });
 });
@@ -56,7 +57,7 @@ const content = (over: Partial<Doc<"plannedContents">> = {}) =>
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: [], title: "T", brief: "B", cycleDay: 2, plannedTime: "09:00", publishAt: Date.UTC(2030, 2, 6, 9), intent: "exploit", rationale: "W", status: "approved", createdAt: 1, ...over,
+      publishTargets: [], title: "T", brief: "B", cycleDay: 2, plannedTime: "09:00", publishAt: Date.UTC(2030, 2, 6, 9), decisionId: "d1", rationale: "W", status: "approved", createdAt: 1, ...over,
     }),
   );
 

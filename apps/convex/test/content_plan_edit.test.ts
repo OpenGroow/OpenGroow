@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #180: editing a draft Content Plan (title, brief, date, Recipe, Publish targets) and removing proposals.
 
@@ -79,7 +80,7 @@ async function plan(fields: { status?: "draft" | "approved" | "rejected" } = {})
     } as never);
     return await ctx.db.insert("contentPlans", {
       ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId,
-      rationale: "Because.", status: fields.status ?? "draft", createdAt: now,
+      rationale: "Because.", decisions: [D1], status: fields.status ?? "draft", createdAt: now,
     });
   });
 }
@@ -88,7 +89,7 @@ const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {})
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId, sourceId,
-      publishTargets: ["social:example", "blog:example"], title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", intent: "exploit",
+      publishTargets: ["social:example", "blog:example"], title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", decisionId: "d1",
       rationale: "Why", status: "proposed", createdAt: 1, ...over,
     } as never),
   );
@@ -98,7 +99,7 @@ describe("content_plan_edit.update", () => {
   it("edits the title, brief and cycle day, and leaves the rest untouched", async () => {
     const id = await content(await plan());
     await owner().mutation(api.content_plan_edit.update, { contentId: id, title: "New title", brief: "New brief", cycleDay: 5 });
-    expect(await row(id)).toMatchObject({ title: "New title", brief: "New brief", cycleDay: 5, recipeId, publishTargets: ["social:example", "blog:example"], intent: "exploit" });
+    expect(await row(id)).toMatchObject({ title: "New title", brief: "New brief", cycleDay: 5, recipeId, publishTargets: ["social:example", "blog:example"], decisionId: "d1" });
   });
 
   it("edits the time, written HH:MM", async () => {
@@ -186,13 +187,12 @@ describe("content_plan_edit.remove", () => {
   it("rejects the proposal, keeps it, and excludes it from the draft counts", async () => {
     const planId = await plan();
     const id = await content(planId);
-    await content(planId, { intent: "explore" });
+    await content(planId, { decisionId: "d1" });
     await owner().mutation(api.content_plan_edit.remove, { contentId: id });
     expect((await row(id))!.status).toBe("rejected");
     const draft = (await owner().query(api.content_plan_review.current, { instanceId: INSTANCE }))!;
     expect(draft.contents.map((c) => c.status).sort()).toEqual(["proposed", "rejected"]);
     expect(draft.quantities).toEqual([{ contentType: "video", count: 1 }]);
-    expect(draft.distribution).toEqual({ explore: 1, exploit: 0 });
   });
 
   it("is refused outside a draft and for another owner", async () => {

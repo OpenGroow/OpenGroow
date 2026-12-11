@@ -1,5 +1,6 @@
 import { SOURCE_PROVIDER } from "@opengroow/agent-templates";
 import { isIsoDate, utcDateOf } from "@opengroow/protocol/content-planning-pins";
+import { decisionRef } from "@opengroow/protocol/strategic-cycle";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { getTemplateRegistry } from "./template_registry.js";
@@ -141,10 +142,25 @@ export async function listPlannedContents(ctx: Pick<QueryCtx, "db">, instanceId:
   );
   const all = perStatus.flat().sort((a, b) => (a.publishAt ?? 0) - (b.publishAt ?? 0) || a._creationTime - b._creationTime);
   const page = all.slice(0, limit);
+  // The decision each content carries out (issue #419), read once per plan.
+  const decisionsOf = new Map<string, Promise<Map<string, { ref: string; kind: string; statement: string }>>>();
+  const decisionOf = async (p: Doc<"plannedContents">) => {
+    let decisions = decisionsOf.get(p.planId);
+    if (!decisions) {
+      decisions = (async () => {
+        const plan = await ctx.db.get(p.planId);
+        const cycle = plan ? await ctx.db.get(plan.strategicCycleId) : null;
+        return new Map((plan?.decisions ?? []).map((d) => [d.id, { ref: cycle ? decisionRef(cycle.number, d.id) : d.id, kind: d.kind, statement: d.statement }]));
+      })();
+      decisionsOf.set(p.planId, decisions);
+    }
+    return (await decisions).get(p.decisionId) ?? null;
+  };
+  const decisions = await Promise.all(page.map(decisionOf));
   return {
     from,
     to,
-    plannedContents: page.map((p) => ({
+    plannedContents: page.map((p, index) => ({
       plannedContentId: p._id as string,
       planId: p.planId as string,
       contentType: p.contentType,
@@ -158,7 +174,7 @@ export async function listPlannedContents(ctx: Pick<QueryCtx, "db">, instanceId:
       publishAt: p.publishAt,
       cycleDay: p.cycleDay,
       plannedTime: p.plannedTime,
-      intent: p.intent,
+      decision: decisions[index],
       rationale: p.rationale,
       status: p.status,
       createdAt: p.createdAt,

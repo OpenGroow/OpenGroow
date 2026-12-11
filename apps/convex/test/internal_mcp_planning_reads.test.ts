@@ -6,6 +6,7 @@ import { generateAgentToken } from "../internal_mcp/agent_token";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import type { Id } from "../_generated/dataModel";
 import { api } from "../_generated/api";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #178: the Internal MCP's read tools for Content Planning, over HTTP.
 
@@ -115,10 +116,10 @@ const cycle = (projectId: string) =>
 async function planned(projectId: string, recipeId: Id<"productionRecipes">, plannedAt: string, o: { status?: string; title?: string } = {}) {
   const strategicCycleId = await cycle(projectId);
   return t.run(async (ctx) => {
-    const planId = await ctx.db.insert("contentPlans", { ownerId: "owner", instanceId: projectId, runId: (await ctx.db.query("runs").first())!._id, strategicCycleId, rationale: "r", status: "approved", createdAt: 1 } as never);
+    const planId = await ctx.db.insert("contentPlans", { ownerId: "owner", instanceId: projectId, runId: (await ctx.db.query("runs").first())!._id, strategicCycleId, rationale: "r", decisions: [D1], status: "approved", createdAt: 1 } as never);
     const status = o.status ?? "approved";
     const dated = status === "approved" || status === "cancelled" ? { publishAt: Date.parse(`${plannedAt}T09:00:00Z`) } : {};
-    return ctx.db.insert("plannedContents", { ownerId: "owner", instanceId: projectId, planId, contentType: "image", missionType: "make_image", recipeId, publishTargets: ["t1"], title: o.title ?? "T", brief: "b", cycleDay: 5, plannedTime: "09:00", ...dated, intent: "explore", rationale: "r", status: status as never, createdAt: 1 } as never);
+    return ctx.db.insert("plannedContents", { ownerId: "owner", instanceId: projectId, planId, contentType: "image", missionType: "make_image", recipeId, publishTargets: ["t1"], title: o.title ?? "T", brief: "b", cycleDay: 5, plannedTime: "09:00", ...dated, decisionId: "d1", rationale: "r", status: status as never, createdAt: 1 } as never);
   });
 }
 
@@ -298,7 +299,7 @@ describe("list_planned_contents", () => {
     expect(out.plannedContents[0]).toEqual({
       plannedContentId: early, planId: expect.any(String), contentType: "image", missionType: "make_image", recipeId: r, publishTargets: ["t1"],
       title: "early", brief: "b", plannedAt: "2026-12-05", publishAt: Date.UTC(2026, 11, 5, 9), cycleDay: 5, plannedTime: "09:00",
-      intent: "explore", rationale: "r", status: "approved", createdAt: 1,
+      decision: { ref: expect.stringMatching(/^C\d+-d1$/), kind: "maintain", statement: "Keep what works" }, rationale: "r", status: "approved", createdAt: 1,
     });
     expect(late).toBeTruthy();
     expect(out.truncated).toBe(false);
