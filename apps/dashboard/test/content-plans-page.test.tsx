@@ -148,18 +148,28 @@ describe("ContentPlansContent", () => {
     expect(morning.textContent).not.toContain("Why this content?");
   });
 
-  it("shows the first content in the detail panel, and another one once its row is selected", async () => {
+  it("opens a content in a sheet when its row is selected, and another one in its place", async () => {
     await render({ draft: makeDraft() });
-    const first = document.querySelector("[data-detail='pc-1']")!;
+    expect(document.querySelector("[data-detail]")).toBeNull();
+    const first = await openContent("pc-1");
     for (const expected of ["Reaction to article 1", "Video", "Mar 6, 2030 · 09:00", "Exploit", "Reel recipe", "social:example", "Article 1", "Why this content?", "Reactions led last month."]) {
       expect(first.textContent).toContain(expected);
     }
+    expect(first.closest("[data-slot='sheet-content']")).not.toBeNull();
     expect(first.querySelector("[aria-label='Full production brief']")?.textContent).toBe("Film a silent close-up reaction.");
     const second = await openContent("pc-2");
     expect(document.querySelector("[data-detail='pc-1']")).toBeNull();
     expect(second.textContent).toContain("Carousel test");
     expect(second.textContent).not.toContain("Source");
     expect(document.querySelector("li[data-content='pc-2'] button")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("closes the sheet from its close button", async () => {
+    await render({ draft: makeDraft() });
+    await openContent("pc-1");
+    await click(document.querySelector("[data-slot='sheet-content'] [aria-label='Close']")!);
+    expect(document.querySelector("[data-detail='pc-1']")).toBeNull();
+    expect(document.querySelector("li[data-content='pc-1'] button")?.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("filters the contents by format, publish target and intent", async () => {
@@ -176,9 +186,10 @@ describe("ContentPlansContent", () => {
       });
     };
     const rows = () => Array.from(document.querySelectorAll("li[data-content]")).map((row) => row.getAttribute("data-content"));
+    await openContent("pc-1");
     await select("Format", "carousel");
     expect(rows()).toEqual(["pc-2"]);
-    expect(document.querySelector("[data-detail='pc-2']")).not.toBeNull();
+    expect(document.querySelector("[data-detail='pc-1']")).toBeNull();
     await select("Format", "all");
     await select("Publish target", "social:example");
     expect(rows()).toEqual(["pc-1"]);
@@ -219,6 +230,7 @@ describe("ContentPlansContent", () => {
   it("flags a publish target whose compatibility is uncertain, and only that one", async () => {
     const contents = [makeContent({ publishTargets: [{ target: "social:example", uncertain: true, reason: "Not confirmed for video" }, { target: "blog:example", uncertain: false }] })];
     await render({ draft: makeDraft({ contents }) });
+    await openContent("pc-1");
     expect(document.querySelector("li[data-target='social:example']")?.textContent).toContain("Compatibility uncertain");
     expect(document.querySelector("li[data-target='social:example']")?.textContent).toContain("Not confirmed for video");
     expect(document.querySelector("li[data-target='blog:example']")?.textContent).not.toContain("uncertain");
@@ -230,6 +242,7 @@ describe("ContentPlansContent", () => {
       { target: "gone:example", uncertain: false, unavailable: true },
     ] })];
     await render({ draft: makeDraft({ contents }) });
+    await openContent("pc-1");
     expect(document.querySelector("li[data-target='instagram:account_1']")?.textContent).toContain("@account_1");
     expect(document.querySelector("li[data-target='instagram:account_1']")?.textContent).not.toContain("instagram:");
     expect(document.querySelector("li[data-target='gone:example']")?.textContent).toContain("gone:example");
@@ -283,8 +296,8 @@ describe("ContentPlansContent", () => {
       expect(text()).toContain("Kept one");
       expect(document.querySelector("li[data-content='h-2']")!.textContent).toContain("Removed");
       expect(document.querySelector("li[data-plan='p-1'] li[data-content='h-1']")!.textContent).toContain("Reel recipe");
-      expect(document.querySelector("li[data-plan='p-1'] [data-detail='h-1']")).not.toBeNull();
-      expect(document.querySelector("li[data-plan='p-1'] [aria-label='Content actions']")).toBeNull();
+      const opened = await openContent("h-1");
+      expect(opened.querySelector("[aria-label='Content actions']")).toBeNull();
     });
 
     describe("cancelling a content (ADR-100)", () => {
@@ -436,7 +449,7 @@ describe("ContentPlansContent", () => {
     }
     const field = <T extends Element>(name: string) => card().querySelector<T>(`[aria-label='${name}']`)!;
     const withTargets = () => makeDraft({ contents: [makeContent({ publishTargets: [{ target: "social:example", uncertain: false }, { target: "blog:example", uncertain: false }] })] });
-    const edit = async () => click((await menuItem(card(), "Edit"))!);
+    const edit = async () => click((await menuItem(await openContent("pc-1"), "Edit"))!);
 
     it("opens a form from the actions menu, prefilled with the current values, and sends only what changed", async () => {
       await render({ draft: withTargets() });
@@ -486,9 +499,10 @@ describe("ContentPlansContent", () => {
 
     it("removes a proposal from the actions menu, and shows a removed one without actions", async () => {
       await render({ draft: withTargets() });
-      await click((await menuItem(card(), "Remove"))!);
+      await click((await menuItem(await openContent("pc-1"), "Remove"))!);
       expect(mutations.remove).toHaveBeenCalledWith({ contentId: "pc-1" });
       await render({ draft: makeDraft({ contents: [makeContent({ status: "rejected" })] }) });
+      await openContent("pc-1");
       expect(card().textContent).toContain("Removed");
       expect(card().querySelector("[aria-label='Content actions']")).toBeNull();
     });

@@ -4,13 +4,15 @@ import { useMemo, useState } from "react";
 import { CalendarDays, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { ContentDetail } from "@/src/components/content-plan-detail";
 import { byDay, byPublication, dayColumn, dayHeading, daysOf, intentLabel, type PlannedContentView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 
 // The Planned Contents of one Content Plan (ADR-086). The plan is read at a glance (a compact row per content,
-// grouped by day, or the period as a calendar); one content at a time is read in full in the detail panel.
+// grouped by day, or the period as a calendar); a content opens in full in a sheet on the right, the plan staying in
+// place behind it.
 
 type Period = { periodStart: string; periodEnd: string };
 type View = "list" | "calendar";
@@ -31,7 +33,8 @@ export function PlanContents({ contents, period, readOnly = false }: { contents:
   const ordered = useMemo(() => byPublication(contents), [contents]);
   const visible = useMemo(() => ordered.filter((content) => matches(content, filters)), [ordered, filters]);
   const days = useMemo(() => byDay(visible), [visible]);
-  const selected = visible.find((content) => content._id === selectedId) ?? visible[0];
+  // The content opened in the sheet; it closes when a filter hides it.
+  const selected = visible.find((content) => content._id === selectedId);
 
   const formats = [...new Set(ordered.map((content) => content.contentType))];
   const targets = new Map(ordered.flatMap((content) => content.publishTargets.map((target) => [target.target, target.label ?? target.target] as const)));
@@ -69,20 +72,17 @@ export function PlanContents({ contents, period, readOnly = false }: { contents:
       {visible.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">No content matches these filters.</p>
       ) : view === "calendar" ? (
-        <div className="grid min-w-0 gap-4">
-          <PlanCalendar days={days} period={period} selectedId={selected?._id} onSelect={setSelectedId} />
-          {selected ? <ContentDetail key={selected._id} content={selected} period={period} readOnly={readOnly} /> : null}
-        </div>
+        <PlanCalendar days={days} period={period} selectedId={selected?._id} onSelect={setSelectedId} />
       ) : (
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          <DayList days={days} selectedId={selected?._id} onSelect={setSelectedId} />
-          {selected ? (
-            <div className="min-w-0 lg:sticky lg:top-24">
-              <ContentDetail key={selected._id} content={selected} period={period} readOnly={readOnly} />
-            </div>
-          ) : null}
-        </div>
+        <DayList days={days} selectedId={selected?._id} onSelect={setSelectedId} />
       )}
+      <Sheet open={selected !== undefined} onOpenChange={(open) => { if (!open) setSelectedId(null); }} modal={false}>
+        {selected ? (
+          <SheetContent overlay={false}>
+            <ContentDetail key={selected._id} content={selected} period={period} readOnly={readOnly} />
+          </SheetContent>
+        ) : null}
+      </Sheet>
     </div>
   );
 }

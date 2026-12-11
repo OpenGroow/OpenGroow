@@ -7,7 +7,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { CancelContent } from "@/src/components/content-plan-cancel";
@@ -18,7 +18,7 @@ import { contentTypeStyle } from "@/src/components/content-type-style";
 import { PlatformLogo } from "@/src/components/platform-logo";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 
-// One Planned Content of a Content Plan in full (ADR-086): what is produced, where it is published, why, and its brief.
+// One Planned Content of a Content Plan in full (ADR-086), as the body of the content sheet: what is produced, where it is published, why, and its brief.
 // A draft proposal is edited or removed from its actions menu; an approved one shows its production (ADR-100).
 
 function Section({ icon, title, children }: { icon?: ReactNode; title: string; children: ReactNode }) {
@@ -66,8 +66,8 @@ export function ContentDetail({ content, period, readOnly = false }: { content: 
   };
 
   return (
-    <Card aria-label={`Content: ${content.title}`} data-detail={content._id} className={`grid min-w-0 gap-4 p-4 sm:p-5${removed || cancelled ? " opacity-70" : ""}`}>
-      <div className="flex items-center gap-2">
+    <div aria-label={`Content: ${content.title}`} data-detail={content._id} className={`grid min-w-0 content-start gap-4 p-5 sm:p-6${removed || cancelled ? " opacity-70" : ""}`}>
+      <div className="flex items-center gap-2 pr-8">
         <span aria-hidden="true" className={`flex size-8 items-center justify-center rounded-md ${style.tile}`}>
           <TypeIcon className="size-4" />
         </span>
@@ -91,7 +91,7 @@ export function ContentDetail({ content, period, readOnly = false }: { content: 
         ) : null}
       </div>
       <div className="grid gap-2">
-        <h3 className="m-0 break-words text-lg font-semibold">{content.title}</h3>
+        <SheetTitle className="break-words">{content.title}</SheetTitle>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <StatusBadge tone={content.intent === "explore" ? "info" : "neutral"} label={intentLabel(content.intent)} />
           <span className="inline-flex items-center gap-1.5" title={content.timezone}>
@@ -149,6 +149,6 @@ export function ContentDetail({ content, period, readOnly = false }: { content: 
       )}
       {content.status === "approved" ? <ContentProduction content={content} /> : null}
       {cancellable ? <CancelContent contentId={content._id} title={content.title} /> : null}
-    </Card>
+    </div>
   );
 }
