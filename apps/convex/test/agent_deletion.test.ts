@@ -55,7 +55,13 @@ async function seedTemplate(t: T, templateId: string, opts: { missions?: number;
         ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId, type: "create_article", payload: {}, status: "done",
         createdAt: now, updatedAt: now,
       });
-      await ctx.db.insert("publications", { missionId, instanceId: INSTANCE_ID, target: "instagram:me", status: "pending", createdAt: now, updatedAt: now });
+      const publicationId = await ctx.db.insert("publications", { missionId, instanceId: INSTANCE_ID, target: "instagram:me", status: "published", createdAt: now, updatedAt: now });
+      await ctx.db.insert("publicationAnalytics", {
+        publicationId, postSeries: 0, instanceId: INSTANCE_ID, adapter: "postiz", publisherAdapter: "postiz",
+        publishedAt: now, delays: [0], taken: 1, state: "complete", nextAt: now, done: true, updatedAt: now,
+      });
+      await ctx.db.insert("performanceSnapshots", { publicationId, postSeries: 0, instanceId: INSTANCE_ID, delayMs: 0, takenAt: now, metrics: { views: 1 }, source: "adapter" });
+      await ctx.db.insert("pageThumbnails", { publicationId, url: null, fetchedAt: now });
       for (let r = 0; r < (opts.runsPerMission ?? 1); r++) {
         const runId = await ctx.db.insert("runs", {
           missionId, ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId, agentName: "seo", sessionKey: `s-${m}-${r}`,
@@ -69,7 +75,7 @@ async function seedTemplate(t: T, templateId: string, opts: { missions?: number;
 
 const TABLES = [
   "projectAgents", "installedTemplates", "templateFiles", "templateMcpUrlOverrides", "schedules", "jobs",
-  "missions", "publications", "runs", "runReconcileEvents",
+  "missions", "publications", "publicationAnalytics", "performanceSnapshots", "pageThumbnails", "runs", "runReconcileEvents",
 ] as const;
 
 async function counts(t: T) {

@@ -66,7 +66,7 @@ export const analyticsTables = {
     .index("by_done_and_next", ["done", "nextAt"])
     .index("by_instance", ["instanceId"]),
 
-  // Append-only: a row is never patched or deleted. A series is per (Publication, postSeries).
+  // Append-only: a row is never patched, and deleted only with its Publication. A series is per (Publication, postSeries).
   performanceSnapshots: defineTable({
     publicationId: v.id("publications"),
     postSeries: v.number(),
