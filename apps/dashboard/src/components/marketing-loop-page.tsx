@@ -32,9 +32,9 @@ export function MarketingLoopPage({ params }: Props) {
   return <MarketingLoopContent instanceId={decodeURIComponent(instanceId)} />;
 }
 
-/** A press on the map is the map's own: picking a phase switches the sheet, picking the open one closes it. */
+/** A press on a phase is the phase's own: it switches the sheet, or closes it on the open phase. Any other press outside closes it. */
 const onLoopMap = (event: Event | undefined) =>
-  event?.target instanceof Element && event.target.closest('nav[aria-label="Loop phases"]') !== null;
+  event?.target instanceof Element && event.target.closest('nav[aria-label="Loop phases"] button[aria-pressed]') !== null;
 
 export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;

@@ -199,6 +199,13 @@ describe("MarketingLoopContent", () => {
     expect(document.querySelector('[data-slot="sheet-content"] button[aria-label="Close"]')).toBeNull();
     await show("Learn");
     expect(section("Learn")).toBeNull();
+    // A press anywhere else outside the sheet closes it, even on the map around the phases.
+    await show("Learn");
+    const map = container.querySelector<HTMLElement>('nav[aria-label="Loop phases"]')!;
+    await act(async () => {
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) map.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    });
+    expect(section("Learn")).toBeNull();
     await show("Learn");
     const learn = section("Learn");
     for (const text of ["Blocked", "Strategic Review failed.", "Key learnings", "Short videos performed best.", "Powered by", "Example Strategy"]) {
