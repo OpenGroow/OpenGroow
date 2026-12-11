@@ -11,6 +11,7 @@ import { currentTemplateVersion, getTemplateRegistry } from "./template_registry
 import { recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg } from "./mission_recipe.js";
 import { normalizeMissionBrief } from "./mission_brief.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
+import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion.js";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
 // `create` (initial run) and `rejectMission` (revision run with feedback) so the
@@ -553,6 +554,9 @@ export const markDone = internalMutation({
   },
 });
 
+/** More Publications than a Mission has targets: one per target. */
+const PUBLICATION_LIMIT = 100;
+
 export const deleteMission = mutation({
   args: {
     missionId: v.id("missions"),
@@ -582,6 +586,14 @@ export const deleteMission = mutation({
     if (mission.status === "doing" || liveRun !== null) {
       throw new Error("Cannot delete a mission while its run is in flight on the Project");
     }
+    // A Mission has one Publication per target it publishes to: a handful.
+    const publications = await ctx.db
+      .query("publications")
+      .withIndex("by_mission", (q) => q.eq("missionId", args.missionId))
+      .take(PUBLICATION_LIMIT);
+    if (publications.some((publication) => PUBLICATION_IN_FLIGHT.has(publication.status))) {
+      throw new Error("Cannot delete a mission while one of its Publications is being sent or is scheduled at the service");
+    }
 
     // Cascade: delete all Runs for this mission before deleting the mission
     // itself. Use batched deletion per Convex guidelines — .collect() is
@@ -598,6 +610,9 @@ export const deleteMission = mutation({
         await ctx.db.delete(row._id);
       }
     }
+
+    // Its Publications go with it, with their readings, Snapshots and thumbnails: nothing measures a post whose Mission is gone.
+    for (const publication of publications) await deletePublication(ctx, publication._id);
 
     await ctx.db.delete(args.missionId);
   },

@@ -112,16 +112,16 @@ describe("the Feedback coverage of a format and destination", () => {
     expect(await measureView()).toMatchObject({ activity: null });
   });
 
-  it("is failing on a post the service does not know, until another Publication is read", async () => {
-    const lost = await publish();
+  it("is not failing on a post the service no longer knows: it was deleted there", async () => {
+    const gone = await publish();
     after(DAY);
-    await read(lost, { kind: "post_unknown", reason: "Post not found" });
-    expect(await state()).toBe("failing");
+    await read(gone, { kind: "post_unknown", reason: "Post not found" });
+    expect(await state()).toBe("awaiting_data");
 
     const next = await publish();
     after(DAY);
-    await read(next, taken());
-    expect(await state()).toBe("measured");
+    await read(next, failed);
+    expect(await state()).toBe("failing");
   });
 
   it("is failing on no data only more than 24 hours after the reading was due", async () => {

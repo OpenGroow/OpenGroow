@@ -39,9 +39,10 @@ function pick(entries: readonly Coverage[], order: readonly CoverageState[]): Co
 /** The last try of a schedule that brought nothing. Rows from before `lastMiss` are dated by their last change. */
 function missOf(row: Doc<"publicationAnalytics">, now: number) {
   // A row with no delay was never tried: a post published before it was measured, older than every delay.
-  const stored = row.state === "failed" || row.state === "post_unknown" || (row.state === "no_data" && row.delays.length > 0);
+  const stored = row.state === "failed" || (row.state === "no_data" && row.delays.length > 0);
   const miss = row.lastMiss ?? (stored ? { at: row.updatedAt, kind: row.state } : undefined);
-  if (!miss) return undefined;
+  // A post the service no longer knows was deleted there: it is gone, not a reading that fails.
+  if (!miss || miss.kind === "post_unknown") return undefined;
   const dueAt = row.publishedAt + (row.delays[row.taken] ?? row.delays.at(-1) ?? 0);
   const failing = miss.kind !== "no_data" || now > dueAt + NO_DATA_GRACE_MS;
   return { at: miss.at, failing, reason: miss.kind === row.state ? row.reason : undefined };
