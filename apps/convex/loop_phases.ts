@@ -87,7 +87,6 @@ export const get = query({
       phases,
       closed: isClosed(required, targets, coverage, feedback),
       coverage,
-      coverageDays: feedback.days,
       coveragePartial: feedback.partial,
       nextReviewAt: review && review.problems.length === 0 ? review.job.nextRunAt : null,
       planningStopped: await planningStoppedBy(ctx, loop, review, now),
