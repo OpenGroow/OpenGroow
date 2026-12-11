@@ -102,7 +102,7 @@ No field is mapped to the brief, the Recipe or the Source by guesswork, and no m
 **Feedback coverage**, per (publishing Mission type, destination), over the `analysisDays` window of the chosen Strategic Review Job (30 days if none). Evaluated per linked Analytics Adapter, in this order:
 
 1. `Not measurable`: the Mission type declares no `analytics`, or the channel has no linked and connected adapter.
-2. `Failing`: the most recently tried reading is `failed`, or `no_data` more than 24 h after it was due. A `post_unknown` reading does not count: the post was deleted at the service, it is gone, not failing to be read. This wins over earlier measures; the date of the last good one is shown. The next successful reading clears it.
+2. `Failing`: the most recently tried reading is `failed`. A `no_data` reading does not count, however late: the service answered, it has nothing (Search Console has no rows for a page Google never showed). A `post_unknown` reading does not count: the post was deleted at the service, it is gone, not failing to be read. This wins over earlier measures; the date of the last good one is shown. The next successful reading clears it.
 3. `Measured`: a Snapshot taken in the window holds at least one declared Metric. Zero is a measure.
 4. `Awaiting data`: otherwise.
 

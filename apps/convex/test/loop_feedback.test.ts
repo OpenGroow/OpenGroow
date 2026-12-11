@@ -124,13 +124,13 @@ describe("the Feedback coverage of a format and destination", () => {
     expect(await state()).toBe("failing");
   });
 
-  it("is failing on no data only more than 24 hours after the reading was due", async () => {
+  it("awaits data on an empty answer, however late, and a failed reading after it fails", async () => {
     const publication = await publish();
     after(DAY);
     await read(publication, { kind: "no_data" });
-    after(DAY);
+    after(30 * DAY);
     expect(await state()).toBe("awaiting_data");
-    after(HOUR);
+    await read(publication, failed);
     expect(await state()).toBe("failing");
   });
 
