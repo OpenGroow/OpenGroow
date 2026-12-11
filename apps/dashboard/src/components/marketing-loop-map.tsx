@@ -77,7 +77,7 @@ type Props = {
   instanceId: string;
   overview: LoopOverview;
   outcomes: LoopOutcomes;
-  selected: LoopPhase;
+  selected: LoopPhase | null;
   onSelect: (phase: LoopPhase) => void;
 };
 
@@ -150,7 +150,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         size="tile"
         title={state.label}
         aria-pressed={pressed}
-        className={cn("relative size-28 md:size-[18cqw]", selected)}
+        className={cn("relative size-28 md:size-[15cqw]", selected)}
         onClick={() => onSelect(view.phase)}
       >
         <span aria-hidden="true" className={cn("absolute top-[13%] right-[18%] size-2 rounded-full", STATUS_DOTS[state.tone])} />
@@ -175,7 +175,7 @@ function BrandCore({ instanceId }: { instanceId: string }) {
     <div className="mb-3 flex justify-center md:absolute md:top-1/2 md:left-1/2 md:mb-0 md:-translate-x-1/2 md:-translate-y-1/2">
       <Link
         href={projectPagePath(instanceId, "brand")}
-        className="flex size-28 flex-col items-center justify-center gap-1 rounded-full border border-dashed border-border bg-background/60 text-center hover:bg-muted md:size-[20cqw]"
+        className="flex size-28 flex-col items-center justify-center gap-1 rounded-full border border-dashed border-border bg-background/60 text-center hover:bg-muted md:size-[17cqw]"
       >
         <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <BRAND_CORE_ICON aria-hidden="true" className="size-4 text-muted-foreground" />

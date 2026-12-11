@@ -5,7 +5,7 @@ import type { LoopMetric, LoopOutcomes, LoopPhaseView } from "@opengroow/protoco
 import { LOOP_PHASE_LABELS, NO_PRODUCTION_TARGET } from "@opengroow/protocol/marketing-loop";
 import { inProgress, LOOP_PHASE_LOOK, phaseIssues, phaseState, uniqueByMessage } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
-import { Card } from "@/components/ui/card";
+import { SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { MarketingLoopAgents, type ImageOf } from "@/src/components/marketing-loop-agents";
@@ -30,7 +30,7 @@ type Props = {
 };
 
 /**
- * The summary of the selected Loop phase: what needs the user under its title, then what it produced, then what powers
+ * The summary of the selected Loop phase, in a sheet on the right: what needs the user under its title, then what it produced, then what powers
  * it. A failure never hides the results.
  */
 export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singleTypes, imageOf }: Props) {
@@ -60,11 +60,11 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
   ];
   return (
     <section aria-label={label} className="min-w-0">
-      <Card className="gap-7 px-5 py-7 @4xl:max-h-[calc((100dvh-18.5rem)/var(--zoom,1))] @4xl:overflow-y-auto">
+      <div className="grid gap-7 px-5 py-7">
         <div className="grid gap-2">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 pr-8">
             <Icon aria-hidden="true" className={cn("size-6 shrink-0", text)} />
-            <h2 className="m-0 flex-1 text-2xl font-semibold">{label}</h2>
+            <SheetTitle render={<h2 />} className="flex-1 text-2xl">{label}</SheetTitle>
             <Tooltip>
               <TooltipTrigger delay={100} render={<span tabIndex={0} />} className="flex shrink-0 cursor-default rounded-full p-1.5">
                 <span aria-hidden="true" className={cn("size-2.5 rounded-full", STATUS_DOTS[state.tone], running && "animate-pulse motion-reduce:animate-none")} />
@@ -100,7 +100,7 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
 
         <MarketingLoopAgents view={view} imageOf={imageOf} singleTypes={singleTypes} />
         <PhaseAction instanceId={instanceId} path={destination} label={actionLabel} className={action} />
-      </Card>
+      </div>
     </section>
   );
 }

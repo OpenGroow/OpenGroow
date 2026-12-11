@@ -140,7 +140,7 @@ describe("MarketingLoopContent", () => {
 
   const click = async (element: HTMLElement) => act(async () => element.click());
 
-  const section = (name: string) => container.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
+  const section = (name: string) => document.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
   const tiles = () => Array.from(container.querySelectorAll<HTMLButtonElement>('nav[aria-label="Loop phases"] button'));
   const show = (name: string) => click(tiles().find((tile) => tile.textContent!.startsWith(name))!);
 
@@ -188,15 +188,18 @@ describe("MarketingLoopContent", () => {
 
   it("summarises the selected phase: outcomes, what powers it and where to go, without the Job's controls", async () => {
     await render();
+    // No panel until a phase is picked: it opens in a sheet beside the map.
+    expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull();
 
-    // The first phase that needs the user is shown.
+    await show("Learn");
+    expect(section("Learn").closest('[data-slot="sheet-content"]')).not.toBeNull();
     const learn = section("Learn");
     for (const text of ["Blocked", "Strategic Review failed.", "Key learnings", "Short videos performed best.", "Powered by", "Example Strategy"]) {
       expect(learn.textContent).toContain(text);
     }
     expect(learn.querySelector("img")?.getAttribute("src")).toBe("https://example.com/agent.png");
     expect(linkIn(learn, "Explore Strategic Memory")).toBe("/projects/instance-1/memory");
-    for (const label of ["Run now", "Edit recurrence", "View logs", "View trace"]) expect(container.textContent).not.toContain(label);
+    for (const label of ["Run now", "Edit recurrence", "View logs", "View trace"]) expect(document.body.textContent).not.toContain(label);
 
     await show("Publish");
     expect(section("Publish").textContent).toContain("No Publisher is connected.");
@@ -204,6 +207,7 @@ describe("MarketingLoopContent", () => {
 
   it("says the state of a phase when its dot is hovered", async () => {
     await render();
+    await show("Learn");
     const dot = section("Learn").querySelector('[data-slot="tooltip-trigger"]')!;
     await act(async () => {
       for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointermove", "mousemove"]) {
@@ -279,6 +283,7 @@ describe("MarketingLoopContent", () => {
 
   it("chooses the Agent of a phase where several provide it", async () => {
     await render();
+    await show("Learn");
     const select = field<HTMLSelectElement>("strategic_review");
     expect(select.value).toBe("job-a");
     await change(select, "job-b");
@@ -299,6 +304,7 @@ describe("MarketingLoopContent", () => {
 
   it("says in Learn when nothing will be planned", async () => {
     await render({}, { nextReviewAt: null, planningStopped: { message: "Nothing will be planned automatically: the Strategic Review is paused.", path: "jobs" } });
+    await show("Learn");
 
     expect(section("Learn").textContent).toContain("the Strategic Review is paused.");
     expect(container.textContent).toContain("No review scheduled");
@@ -361,7 +367,7 @@ describe("MarketingLoopContent", () => {
   it("says when the coverage was read in part", async () => {
     await render({}, { coveragePartial: true });
     await show("Measure");
-    expect(container.textContent).toContain("Too many publications or readings to check them all");
+    expect(section("Measure").textContent).toContain("Too many publications or readings to check them all");
   });
 
   it("links to the production targets while there is no coverage to list", async () => {
