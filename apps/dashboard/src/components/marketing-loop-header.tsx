@@ -24,7 +24,7 @@ export type LoopOverview = {
   coverage: LoopCoverage[];
   coveragePartial: boolean;
   nextReviewAt: number | null;
-  /** Why the active Strategic Review will not lead to a plan (ADR-099). */
+  /** Why nothing will be planned automatically: the Review of the preparation failed (ADR-108). */
   planningStopped: LoopItem | null;
   unavailableFormats: NonNullable<PlanningOptions["unavailable"]>;
   /** Approved contents not produced yet. */

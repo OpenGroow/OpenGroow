@@ -73,13 +73,14 @@ export const approve = mutation({
     if (overs.length > 0) return refuse("over_quota", overs.join(" "));
 
     const now = Date.now();
-    const { status, startedAt, expectedEndAt } = await approvalBoundaries(ctx, cycle, now);
+    const { status, startedAt, expectedEndAt, renewalAt } = await approvalBoundaries(ctx, cycle, now);
     const { timezone } = cycle.configuration;
     for (const content of retained) {
       await ctx.db.patch(content._id, { status: "approved", publishAt: cycleDayInstant(startedAt, content.cycleDay, content.plannedTime, timezone) });
     }
     await ctx.db.patch(plan._id, { status: "approved", approvedAt: now });
-    await ctx.db.patch(cycle._id, { status, approvedAt: now, startedAt, expectedEndAt });
+    await ctx.db.patch(cycle._id, { status, approvedAt: now, startedAt, expectedEndAt, renewalAt });
+    await ctx.scheduler.runAt(renewalAt, internal.strategic_cycles.renew, { cycleId: cycle._id });
     await ctx.scheduler.runAt(expectedEndAt, internal.strategic_cycles.close, { cycleId: cycle._id });
     // Production starts at approval (ADR-100), also for a scheduled cycle; the record is what the passes that retry a
     // refused start read.

@@ -99,13 +99,12 @@ const cycles = () => t.run((ctx) => ctx.db.query("strategicCycles").collect());
 const planningRuns = async () => (await runs()).filter((r) => r.contentPlanning !== undefined);
 
 describe("pre-dispatch skips", () => {
-  it("skips while the preparing cycle has a draft: no Run, summary set, next run advanced", async () => {
+  it("skips while the preparing cycle has a draft: no Run, summary set, Run Now consumed", async () => {
     const jobId = await configure([target("video", 3)]);
     await seedPlan("draft", await seedCycle("preparing"));
     const job = await tickNow(jobId);
     expect(job).toMatchObject({ lastOutcome: "skipped", state: "active" });
     expect(job.lastSummary).toMatch(/draft/i);
-    expect(job.nextRunAt).toBeGreaterThan(NOW + 6 * DAY);
     expect(job.runNowAt).toBeUndefined();
     expect(await planningRuns()).toHaveLength(0);
   });
@@ -148,7 +147,6 @@ describe("Run with pins", () => {
     });
     expect(job.latestRunId).toBe(run!._id);
     expect(job.runtime).toMatchObject({ inFlightRunId: run!._id });
-    expect(job.nextRunAt).toBeGreaterThan(NOW + 6 * DAY);
     expect(job.runNowAt).toBeUndefined();
   });
 

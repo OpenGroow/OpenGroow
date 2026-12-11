@@ -181,8 +181,8 @@ const runSharedFields = {
       periodStart: v.number(),
       periodEnd: v.number(),
       baseReviewId: v.optional(v.id("strategicReviews")),
-      // Set when the Job's recurrence started the Run, not a Run Now (ADR-099).
-      byRecurrence: v.optional(v.boolean()),
+      // The Strategic Cycle whose preparation runs this Review (ADR-108); absent for a standalone Review.
+      strategicCycleId: v.optional(v.id("strategicCycles")),
     }),
   ),
   // Content Planning Runs only (ADR-086, ADR-108): everything the plan depends on, pinned by Convex when the Run
@@ -735,6 +735,8 @@ export default defineSchema({
       publicationIds: v.array(v.id("publications")),
     }),
     memoryChanged: v.boolean(),
+    // The Strategic Cycle whose preparation this Review ran for (ADR-108); absent for a standalone Review.
+    strategicCycleId: v.optional(v.id("strategicCycles")),
     createdAt: v.number(),
   })
     // "Latest Review of a Project" and the history, newest first.
@@ -762,11 +764,25 @@ export default defineSchema({
     startedAt: v.optional(v.number()),
     expectedEndAt: v.optional(v.number()),
     endedAt: v.optional(v.number()),
+    // The Strategic Review of its preparation (issue #417): `skipped` when no active Review is chosen. A failed one
+    // stops the automatic planning until "Retry review" (counted in `retries`) or "Plan without review".
+    review: v.optional(v.object({
+      status: v.union(v.literal("running"), v.literal("succeeded"), v.literal("failed"), v.literal("skipped")),
+      error: v.optional(v.string()),
+      retries: v.optional(v.number()),
+    })),
+    // Set when the user chose "Plan without review" after the Review failed.
+    plannedWithoutReviewAt: v.optional(v.number()),
+    // When the preparation of the next cycle starts by itself (J−2 local of its end); cleared once it started, by
+    // itself or by hand, so it happens once.
+    renewalAt: v.optional(v.number()),
   })
     .index("by_instance_number", ["instanceId", "number"])
     .index("by_instance_status", ["instanceId", "status"])
     // The safety net of closure: active cycles whose end has passed.
-    .index("by_status_expectedEndAt", ["status", "expectedEndAt"]),
+    .index("by_status_expectedEndAt", ["status", "expectedEndAt"])
+    // The safety net of renewal: active cycles whose next preparation is due.
+    .index("by_status_renewalAt", ["status", "renewalAt"]),
   // A Content Plan (ADR-086, ADR-108): proposed by a Content Planning Run for one Strategic Cycle, reviewed as a whole.
   contentPlans: defineTable({
     ownerId: v.string(),
@@ -838,15 +854,11 @@ export default defineSchema({
       observationDays: v.number(),
       productionTargets: v.array(v.object({ contentType: v.string(), quantity: v.number(), publishTargets: v.array(v.string()) })),
     })),
-    // The latest scheduled Review persisted; `pending` until it is planned (ADR-099).
-    planningCycle: v.optional(v.object({ reviewId: v.id("strategicReviews"), recordedAt: v.number(), pending: v.boolean() })),
     // The duplicate Jobs the upgrade paused, which the page reports.
     migrationPausedJobIds: v.optional(v.array(v.id("jobs"))),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_instance", ["instanceId"])
-    // The Reviews still waiting for their Content Planning (ADR-099).
-    .index("by_pending_planning", ["planningCycle.pending"]),
+  }).index("by_instance", ["instanceId"]),
   jobs: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),

@@ -40,3 +40,11 @@ export function cycleDayInstant(startedAt: number, cycleDay: number, time: strin
 export function isCycleDay(value: unknown, durationDays: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= durationDays;
 }
+
+/** How many local days before the active cycle ends the next one is prepared (J−2). */
+export const RENEWAL_LEAD_DAYS = 2;
+
+/** When the preparation of the next cycle starts: local midnight `RENEWAL_LEAD_DAYS` days before `expectedEndAt`. */
+export function renewalAt(expectedEndAt: number, timezone: string): number {
+  return cycleEndAt(expectedEndAt, -RENEWAL_LEAD_DAYS, timezone);
+}

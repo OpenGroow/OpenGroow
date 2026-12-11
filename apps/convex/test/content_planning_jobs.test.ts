@@ -78,10 +78,8 @@ const owner = () => t.withIdentity(OWNER);
 const video = (overrides: Record<string, unknown> = {}) => ({ contentType: "video", quantity: 3, publishTargets: ["social:example"], ...overrides });
 
 describe("provisioning", () => {
-  it("creates the Job active, weekly on Monday 06:00 UTC, with no configuration of its own", async () => {
-    const job = await planningJob();
-    expect(job).toMatchObject({ state: "active", unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0, timezone: "UTC", config: {} });
-    expect(job.nextRunAt).toBeGreaterThan(NOW + 6 * DAY);
+  it("creates the Job active, with no configuration of its own", async () => {
+    expect(await planningJob()).toMatchObject({ state: "active", config: {} });
   });
 
   it("is idempotent when the Agent is activated again", async () => {
@@ -131,7 +129,6 @@ describe("Run Now", () => {
     const job = await runNowAndTick();
     expect(job).toMatchObject({ lastOutcome: "skipped", lastSummary: "no production targets configured", state: "active" });
     expect(job.runNowAt).toBeUndefined();
-    expect(job.nextRunAt).toBeGreaterThan(NOW + 6 * DAY);
     expect(await runCount()).toBe(0);
   });
 

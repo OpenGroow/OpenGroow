@@ -8,7 +8,7 @@ import { ownerIdsFor } from "./instance_ownership.js";
 import { isClosed, loopCoverage, readFeedback } from "./loop_feedback.js";
 import { loopChannelsOf, measurePhase, publishPhase } from "./loop_phase_delivery.js";
 import { createPhase } from "./loop_phase_create.js";
-import { discoverPhase, learnPhase, planningStoppedBy, planPhase } from "./loop_phase_jobs.js";
+import { discoverPhase, learnPhase, nextReviewAtOf, planningStoppedBy, planPhase } from "./loop_phase_jobs.js";
 import { loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { projectPublishers } from "./project_publishers.js";
 import { projectOfInstance } from "./projects.js";
@@ -64,7 +64,7 @@ export const get = query({
     const feedback = await readFeedback(ctx, { instanceId, publishers, channels, now });
     const [discover, plan, create, measure, learn] = await Promise.all([
       discoverPhase(ctx, loop, needsSource),
-      planPhase(ctx, loop, options, now),
+      planPhase(ctx, loop, options),
       createPhase(ctx, { instanceId, targets, options, types, now }),
       measurePhase(publishers, channels, feedback),
       learnPhase(ctx, loop),
@@ -85,8 +85,8 @@ export const get = query({
       closed: isClosed(required, targets, coverage, feedback),
       coverage,
       coveragePartial: feedback.partial,
-      nextReviewAt: review && review.problems.length === 0 ? review.job.nextRunAt : null,
-      planningStopped: await planningStoppedBy(ctx, loop, review, now),
+      nextReviewAt: await nextReviewAtOf(ctx, instanceId, review),
+      planningStopped: await planningStoppedBy(ctx, instanceId),
       unavailableFormats: options.unavailable ?? [],
       contents: await contentViews(ctx, create.contents, publishers),
     };

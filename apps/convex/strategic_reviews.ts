@@ -90,6 +90,7 @@ const persistArgs = {
   baseReviewId: v.optional(v.id("strategicReviews")),
   periodStart: v.number(),
   periodEnd: v.number(),
+  strategicCycleId: v.optional(v.id("strategicCycles")),
   envelope: v.any(),
 };
 export type PersistArgs = ObjectType<typeof persistArgs>;
@@ -149,6 +150,7 @@ export async function persistStrategicReview(ctx: MutationCtx, args: PersistArgs
       publicationIds: refs.publicationIds as Id<"publications">[],
     },
     memoryChanged,
+    ...(args.strategicCycleId ? { strategicCycleId: args.strategicCycleId } : {}),
     createdAt: Date.now(),
   });
   return { ok: true, reviewId, created: true, memoryChanged };

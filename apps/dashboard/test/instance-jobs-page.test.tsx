@@ -120,10 +120,12 @@ const defaultConfiguration = { cycleDurationDays: 7, observationDays: 30, produc
     });
   }
 
-  it("says a planning Job that follows the Strategic Review has no next date (ADR-099)", async () => {
-    await render([makeJob({ type: "content_planning", label: "Content planning", afterStrategicReview: true })]);
-    expect(container.textContent).toContain("After the Strategic Review");
-    expect(container.textContent).not.toContain("Next run Jun");
+  it.each(["strategic_review", "content_planning"])("shows %s without a recurrence: no next date, nothing to edit (ADR-108)", async (type) => {
+    await render([makeJob({ type, label: "Strategy" })]);
+    expect(container.textContent).toContain("When a Strategic Cycle is prepared");
+    expect(container.textContent).not.toMatch(/Next run [A-Z]/);
+    await openMenu();
+    expect(document.body.textContent).not.toContain("Edit recurrence");
   });
 
   it("shows loading then empty states", async () => {
@@ -472,10 +474,11 @@ const defaultConfiguration = { cycleDurationDays: 7, observationDays: 30, produc
       expect(document.querySelector('[role="alert"]')).not.toBeNull();
     });
 
-    it("keeps the recurrence controls and offers nothing of the kind to other jobs", async () => {
+    it("offers the configuration without a recurrence, and nothing of the kind to other jobs", async () => {
       await render([planning()]);
       await openMenu();
-      expect(document.body.textContent).toContain("Edit recurrence");
+      expect(document.body.textContent).toContain("Edit strategic configuration");
+      expect(document.body.textContent).not.toContain("Edit recurrence");
       await render([makeJob()]);
       await openMenu();
       expect(document.body.textContent).not.toContain("Edit strategic configuration");

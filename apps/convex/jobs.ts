@@ -13,14 +13,13 @@ import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
 import { DEFAULT_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
 import { STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
-import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
+import { hasRecurrence, isSingleJobType } from "@opengroow/protocol/marketing-loop";
 import { assertResumable, pinChosenJob } from "./marketing_loop_jobs.js";
-import { followsStrategicReview } from "./planning_cycle.js";
 import { cancelRunDoc } from "./runs.js";
 
+// The recurrence a new Job starts with. The Strategic Review and Content Planning have none (ADR-108): their row keeps
+// these fields, which their ticks never read.
 const DEFAULT_FREQUENCY: Frequency = { unit: "daily", hour: 6, minute: 0 };
-// A Strategic Review learns from accumulated results: every 7 days (Monday), not every day.
-const STRATEGIC_REVIEW_DEFAULT_FREQUENCY: Frequency = { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0 };
 
 const JOB_DISPLAY_ORDER: Record<string, number> = {
   source_ingestion: 0,
@@ -171,8 +170,7 @@ export async function syncJobsWithAgentStatus(
       continue;
     }
 
-    // Strategic Review and Content Planning learn from or plan against accumulated results: weekly, not daily.
-    const frequency = declaration.type === STRATEGIC_REVIEW_JOB_TYPE || declaration.type === CONTENT_PLANNING_JOB_TYPE ? STRATEGIC_REVIEW_DEFAULT_FREQUENCY : DEFAULT_FREQUENCY;
+    const frequency = DEFAULT_FREQUENCY;
     const timezone = await projectTimezoneOf(ctx, agent.instanceId);
     await ctx.db.insert("jobs", {
       ownerId,
@@ -183,7 +181,6 @@ export async function syncJobsWithAgentStatus(
       config: declaration.type === STRATEGIC_REVIEW_JOB_TYPE ? { analysisDays: DEFAULT_ANALYSIS_DAYS } : {},
       runtime: declaration.type === "source_ingestion" ? { cursorAt: now } : {},
       unit: frequency.unit,
-      ...(frequency.unit === "weekly" ? { dayOfWeek: frequency.dayOfWeek } : {}),
       hour: frequency.hour,
       minute: frequency.minute,
       timezone,
@@ -243,8 +240,6 @@ export const listByInstance = query({
           minute: job.minute,
           timezone: job.timezone,
           nextRunAt: job.nextRunAt,
-          // ADR-099: the recurrence of this Job is not read, so there is no next date to show.
-          afterStrategicReview: job.type === CONTENT_PLANNING_JOB_TYPE && (await followsStrategicReview(ctx, job)),
           createdAt: job.createdAt,
           lastRunAt: job.lastRunAt,
           lastOutcome: job.lastOutcome,
@@ -269,6 +264,7 @@ export const setFrequency = mutation({
   args: { jobId: v.id("jobs"), frequency: frequencyV, timezone: v.string() },
   handler: async (ctx, args) => {
     const job = await loadOwnedJob(ctx, args.jobId);
+    if (!hasRecurrence(job.type)) throw new Error(`${jobLabel(job.type)} has no recurrence: it runs when a Strategic Cycle is prepared.`);
     const frequency = args.frequency as Frequency;
     assertValidFrequency(frequency);
     const now = Date.now();

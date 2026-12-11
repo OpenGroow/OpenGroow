@@ -144,7 +144,7 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
       await owner().mutation(api.jobs.resume, { jobId: job._id });
     }
 
-    vi.setSystemTime((await t.run((ctx) => ctx.db.get(jobs.review._id)))!.nextRunAt!);
+    await owner().mutation(api.jobs.runNow, { jobId: jobs.review._id });
     await t.mutation(internal.strategic_review_jobs.tick, {});
     await t.mutation(internal.runs.markCompleted, {
       runId: await runningRunOf(jobs.review._id), result: SUCCESS,

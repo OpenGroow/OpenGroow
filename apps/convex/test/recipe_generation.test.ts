@@ -523,8 +523,8 @@ describe("the Strategy Agent's Jobs while a generation is in flight", () => {
     expect(await getRun(runId)).toMatchObject({ status: "running" });
   });
 
-  it("a due Strategic Review starts between two tries of a generation", async () => {
-    await dueNow("strategic_review");
+  it("a queued Strategic Review starts between two tries of a generation", async () => {
+    await owner().mutation(api.jobs.runNow, { jobId: await dueNow("strategic_review") });
     const { runId } = await started();
     await fail(runId, "unreadable", true);
     await tick("strategic_review");
