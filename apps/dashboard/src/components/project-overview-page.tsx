@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { NoProviderNotice } from "@/src/components/no-provider-notice";
+import { ProjectSetupChecklist } from "@/src/components/project-setup-checklist";
 import { relativeTime } from "@/src/lib/relative-time";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -206,6 +207,7 @@ export function ProjectOverviewPage({ projectId }: { projectId: string }) {
         }
       />
       <NoProviderNotice projectId={projectId} />
+      <ProjectSetupChecklist projectId={projectId} />
     </>
   );
 
