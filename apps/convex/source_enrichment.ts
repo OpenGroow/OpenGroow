@@ -68,19 +68,25 @@ export async function resolveSource(
 /**
  * The declaration an Agent writes a Source under, or why it may not. The
  * guarantee (#529): an Agent only writes the types its own Template names, in
- * `sources` or, for the Source Agent's types, in `sharedSources`.
+ * `sources` or, for the Source Agent's types, in `sharedSources`. The writer's
+ * Template and the Source Agent's are read once, on the first call, and shared by
+ * every Source of a result: resolving a Template reads and parses its whole
+ * package, so a result of dozens of Sources stays one cheap mutation.
  */
-export async function resolveWritableSource(
+export function writableSourceResolver(
   ctx: RegistryCtx,
   projectId: string,
   templateId: string,
-  sourceId: string,
-): Promise<ResolvedSource | { error: string }> {
-  const template = await getTemplateRegistry(ctx).resolve(projectId, templateId);
-  const own = template?.manifest.sources?.some((s) => s.type === sourceId);
-  const borrows = template?.manifest.sharedSources?.some((s) => s.type === sourceId);
-  if (!own && !borrows) return { error: `Template "${templateId}" does not declare Source "${sourceId}"` };
-  return resolved(template, await sharedSourcesOf(ctx, projectId), sourceId) ?? { error: undeclaredSharedSource(sourceId) };
+): (sourceId: string) => Promise<ResolvedSource | { error: string }> {
+  let writer: Promise<AgentTemplate | undefined> | undefined;
+  let shared: Promise<SourceDeclaration[]> | undefined;
+  return async (sourceId) => {
+    const template = await (writer ??= getTemplateRegistry(ctx).resolve(projectId, templateId));
+    const own = template?.manifest.sources?.some((s) => s.type === sourceId);
+    const borrows = template?.manifest.sharedSources?.some((s) => s.type === sourceId);
+    if (!own && !borrows) return { error: `Template "${templateId}" does not declare Source "${sourceId}"` };
+    return resolved(template, await (shared ??= sharedSourcesOf(ctx, projectId)), sourceId) ?? { error: undeclaredSharedSource(sourceId) };
+  };
 }
 
 /**

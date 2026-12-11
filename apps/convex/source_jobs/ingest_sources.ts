@@ -2,7 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
 import type { RunResult } from "../run_result.js";
 import { validateSourceWrite } from "../source_schema.js";
-import { isSharedSource, resolveWritableSource } from "../source_enrichment.js";
+import { isSharedSource, writableSourceResolver } from "../source_enrichment.js";
 import { completeSource, insertSource } from "../sources.js";
 import { originKeyOf } from "../source_origin.js";
 import type { SourceJobOutcome } from "../source_jobs.js";
@@ -47,6 +47,7 @@ export async function ingestSources(
   const accepted: string[] = [];
   const ids = new Map<number, Id<"sources">>();
   const taken = sources.slice(0, MAX_SOURCES_PER_RESULT);
+  const resolveWritable = writableSourceResolver(ctx, run.instanceId, run.templateId);
 
   for (const [index, entry] of taken.entries()) {
     const rawOrigin = (entry as { common?: { origin?: unknown } } | null)?.common?.origin;
@@ -67,7 +68,7 @@ export async function ingestSources(
       fail([`sourceId: Template "${run.templateId}" does not declare Source "${String(sourceId)}"`]);
       continue;
     }
-    const resolved = await resolveWritableSource(ctx, run.instanceId, run.templateId, sourceId);
+    const resolved = await resolveWritable(sourceId);
     if ("error" in resolved) {
       fail([`sourceId: ${resolved.error}`]);
       continue;

@@ -4,7 +4,7 @@ import type { Doc } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx } from "./_generated/server.js";
 import { isIsoDate, utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { NO_PINS_MESSAGE, pinsOf, resolveItem } from "./content_plans.js";
+import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
 import { projectProducibilityProblem } from "./producible_content.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
@@ -40,7 +40,7 @@ export const update = mutation({
     const L = CONTENT_PLAN_LIMITS;
     const patch: Partial<Doc<"plannedContents">> = {};
 
-    // A content that cannot be produced is only removed (issue #356). A new Recipe is checked by `resolveItem` below.
+    // A content that cannot be produced is only removed (issue #356). A new Recipe is checked by `itemResolver` below.
     const current = args.recipeId === undefined ? await ctx.db.get(content.recipeId) : null;
     if (current) {
       const problem = await projectProducibilityProblem(ctx, content.instanceId, current.templateId, content.missionType);
@@ -71,10 +71,10 @@ export const update = mutation({
       // The very rules of persistence and approval: Recipe, Agent, Source requirement, pinned Content Type, Publisher compatibility.
       const carried = await pinsOf(ctx, plan);
       if (!carried) throw new Error(NO_PINS_MESSAGE);
-      const outcome = await resolveItem(
-        ctx, carried.run, carried.pins,
+      const resolve = itemResolver(ctx, carried.run, carried.pins, await projectPublishers(ctx, content.instanceId));
+      const outcome = await resolve(
         { missionType: content.missionType, recipeId: args.recipeId, ...(content.sourceId ? { sourceId: content.sourceId } : {}) },
-        "The Recipe", await projectPublishers(ctx, content.instanceId),
+        "The Recipe",
       );
       if (!outcome.ok) throw new Error(outcome.errors.join(" "));
       if (outcome.value.contentType !== content.contentType) throw new Error(`The Recipe produces Content Type "${outcome.value.contentType}", not "${content.contentType}".`);

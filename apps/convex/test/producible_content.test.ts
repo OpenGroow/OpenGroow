@@ -94,7 +94,7 @@ async function planKeywordPost(beforeResult?: () => void) {
   const runId = ((await runNow()).runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
   await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
   beforeResult?.();
-  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", plannedAt: "2030-03-06", intent: "exploit", rationale: "Why" };
+  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why" };
   await t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "Content Plan received" }, contentPlanEnvelope: { rationale: "r", items: [item] } });
   return (await t.run((ctx) => ctx.db.get(runId)))!;
 }

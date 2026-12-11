@@ -5,7 +5,7 @@ import { CONTENT_PLAN_LIMITS, parseContentPlanEnvelope } from "../content_plan_r
 
 const PERIOD = { periodStart: "2030-03-05", periodEnd: "2030-03-11" };
 const item = (over: Record<string, unknown> = {}) => ({
-  missionType: "make_video", recipeId: "recipe-1", title: "A title", brief: "A brief", plannedAt: "2030-03-06", intent: "exploit", rationale: "Why", ...over,
+  missionType: "make_video", recipeId: "recipe-1", title: "A title", brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why", ...over,
 });
 const envelope = (over: Record<string, unknown> = {}) => ({ rationale: "Plan", items: [item()], ...over });
 
@@ -33,6 +33,13 @@ describe("parseContentPlanEnvelope", () => {
     expect(errors[1]).toMatch(/items\[2\].*intent/);
     expect(errors[2]).toMatch(/items\[3\].*2030-03-05.*2030-03-11/);
     expect(errors[3]).toMatch(/items\[4\].*plannedAt/);
+  });
+
+  it("refuses an item without a time: no content silently falls on a fallback time", () => {
+    const { plannedTime: _left, ...untimed } = item();
+    expect(parseContentPlanEnvelope(envelope({ items: [untimed] }), PERIOD)).toMatchObject({
+      ok: false, errors: [expect.stringMatching(/items\[0\]: plannedTime is required/)],
+    });
   });
 
   it("takes the time the Agent chose, and refuses one not written HH:MM", () => {

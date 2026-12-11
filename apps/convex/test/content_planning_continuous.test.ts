@@ -107,7 +107,7 @@ const pinsOf = async (runId: Id<"runs">) => (await t.run((ctx) => ctx.db.get(run
 /** The Agent returns a plan of videos on the given dates; returns the draft plan. */
 async function draft(runId: Id<"runs">, dates: string[]) {
   const recipeId = await recipe();
-  const items = dates.map((plannedAt, i) => ({ missionType: "make_video", recipeId, title: `T${plannedAt}-${i}`, brief: "b", plannedAt, intent: "exploit", rationale: "w" }));
+  const items = dates.map((plannedAt, i) => ({ missionType: "make_video", recipeId, title: `T${plannedAt}-${i}`, brief: "b", plannedAt, plannedTime: "09:00", intent: "exploit", rationale: "w" }));
   await t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, contentPlanEnvelope: { rationale: "plan", items } });
   return (await plans()).find((plan) => plan.runId === runId)!;
 }
@@ -197,7 +197,7 @@ describe("two consecutive Runs", () => {
     await approve((await draft(first.runId!, ["2030-03-06", "2030-03-07"]))._id);
     const second = await pass();
     const recipeId = await recipe();
-    const items = [1, 2].map((i) => ({ missionType: "make_video", recipeId, title: `X${i}`, brief: "b", plannedAt: "2030-03-08", intent: "exploit", rationale: "w" }));
+    const items = [1, 2].map((i) => ({ missionType: "make_video", recipeId, title: `X${i}`, brief: "b", plannedAt: "2030-03-08", plannedTime: "09:00", intent: "exploit", rationale: "w" }));
     await t.mutation(internal.runs.markCompleted, { runId: second.runId!, result: SUCCESS, contentPlanEnvelope: { rationale: "r", items } });
     expect((await plans()).filter((p) => p.runId === second.runId)).toHaveLength(0);
     expect((await runs()).filter((r) => r.resumedFromRunId === second.runId)).toHaveLength(1);

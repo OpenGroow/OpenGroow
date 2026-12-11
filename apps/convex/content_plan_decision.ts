@@ -5,7 +5,7 @@ import { internal } from "./_generated/api.js";
 import { mutation, type MutationCtx } from "./_generated/server.js";
 import { approvedCountsByContentType, countByContentType } from "./content_plan_counts.js";
 import { contentsOf } from "./content_plan_review.js";
-import { NO_PINS_MESSAGE, pinsOf, resolveItem } from "./content_plans.js";
+import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { ensureLoopRecord, publicationAtOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
@@ -56,8 +56,9 @@ export const approve = mutation({
 
     const publishers = await projectPublishers(ctx, plan.instanceId);
     const errors: string[] = [];
+    const resolve = itemResolver(ctx, run, pins, publishers);
     for (const [index, content] of retained.entries()) {
-      const outcome = await resolveItem(ctx, run, pins, { missionType: content.missionType, recipeId: content.recipeId, ...(content.sourceId ? { sourceId: content.sourceId } : {}) }, `"${content.title}" (#${index + 1})`, publishers);
+      const outcome = await resolve({ missionType: content.missionType, recipeId: content.recipeId, ...(content.sourceId ? { sourceId: content.sourceId } : {}) }, `"${content.title}" (#${index + 1})`);
       if (!outcome.ok) errors.push(...outcome.errors);
       // The destinations of the content itself (possibly narrowed by an edit): none may be left without an available channel.
       if (!content.publishTargets.some((target) => channelOf(publishers, target))) {

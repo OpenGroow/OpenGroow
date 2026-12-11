@@ -122,7 +122,7 @@ export async function draftPlan() {
     ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType: "make_video", name: "R", description: "d" } as never),
   );
   const plannedAt = (await t.run((ctx) => ctx.db.get(runId)))!.contentPlanning!.periodEnd;
-  const item = { missionType: "make_video", recipeId, title: "T", brief: "b", plannedAt, intent: "exploit", rationale: "w" };
+  const item = { missionType: "make_video", recipeId, title: "T", brief: "b", plannedAt, plannedTime: "09:00", intent: "exploit", rationale: "w" };
   await t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, contentPlanEnvelope: { rationale: "plan", items: [item] } });
   return (await t.run((ctx) => ctx.db.query("contentPlans").collect())).find((plan) => plan.runId === runId)!;
 }
