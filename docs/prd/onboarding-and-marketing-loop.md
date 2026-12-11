@@ -1,6 +1,6 @@
 # PRD — Onboarding and the operational Marketing Loop
 
-**Status:** Reviewed (functional and architectural review closed 2026-12-11); the Vision illustration awaits a visual prototype. Decisions: ADR-097 as amended by ADR-106. Terms: `GLOSSARY.md`, `docs/domain/marketing-engine.md`.
+**Status:** Reviewed (functional and architectural review closed 2026-12-11); the Vision illustration awaits a visual prototype. Decisions: ADR-097 as amended by ADR-106. Terms: `GLOSSARY.md`, `docs/domain/marketing-engine.md`. The derived current cycle, `analysisDays` and the planning recurrence are replaced by Strategic Cycles (PRD `strategic-cycles`, ADR-108).
 
 ## Goal
 

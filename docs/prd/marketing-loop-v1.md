@@ -1,6 +1,6 @@
 # PRD — Marketing Loop V1
 
-**Status:** Approved and implemented in this repository; the Template fixes in the Hub repositories (#363) and the end-to-end validation on two Projects (#364) are not covered by that. Decisions: ADR-097 to ADR-100. Terms: `docs/domain/marketing-engine.md`.
+**Status:** Approved and implemented in this repository; the Template fixes in the Hub repositories (#363) and the end-to-end validation on two Projects (#364) are not covered by that. Decisions: ADR-097 to ADR-100. Terms: `docs/domain/marketing-engine.md`. The derived current cycle, `analysisDays` and the planning recurrence are replaced by Strategic Cycles (PRD `strategic-cycles`, ADR-108).
 
 ## Goal
 
