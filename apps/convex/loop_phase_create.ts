@@ -9,7 +9,8 @@ import { creativeMissionReader, CURRENT_MS, phaseView } from "./loop_phase_facts
 import { publicationAtOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 
-// The Produce phase (ADR-100): Production Start, the creative Missions and the approval of their deliverables.
+// The Create phase (ADR-100, ADR-106): Production Start, the creative Missions and the approval of their deliverables.
+// It ends on the Approved output, where Publish starts.
 
 type MissionTypes = Awaited<ReturnType<typeof publishingMissionTypesOf>>;
 type Status = Doc<"missions">["status"];
@@ -63,7 +64,7 @@ export async function contentsToProduce(ctx: QueryCtx, instanceId: string, now: 
   return { waiting: rows.filter((content) => !content.production), produced: rows.filter((content) => content.production) };
 }
 
-export async function producePhase(
+export async function createPhase(
   ctx: QueryCtx,
   { instanceId, planningConfig, options, types, now }: {
     instanceId: string;
@@ -116,7 +117,7 @@ export async function producePhase(
   const rank = (content: Doc<"plannedContents">) => (missed(content) ? 1 : content.startError ? 0 : 2);
   const contents = [...toProduce].sort((a, b) => rank(a) - rank(b) || a.plannedAt.localeCompare(b.plannedAt)).slice(0, SHOWN_CONTENTS);
   return {
-    view: phaseView({ phase: "produce", operations, missing, blockers, waiting, running: missions.running.length > 0 }),
+    view: phaseView({ phase: "create", operations, missing, blockers, waiting, running: missions.running.length > 0 }),
     contents,
     approvedMissions: missions.approved,
   };

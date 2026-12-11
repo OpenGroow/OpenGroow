@@ -1,10 +1,10 @@
-import { Brain, CalendarDays, ChartColumn, Clapperboard, Layers, Send, Target, type LucideIcon } from "lucide-react"
+import { Brain, CalendarDays, ChartColumn, Clapperboard, Send, Target, type LucideIcon } from "lucide-react"
 import type { LoopItem, LoopMetric, LoopPhaseView } from "@opengroow/protocol/loop-view"
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop"
 import type { StatusTone } from "@/components/opengroow/status-badge"
 
-// The look of the seven Loop phases (DESIGN.md "Marketing Loop"). The colour identifies the phase; its state is the
-// dot and its label.
+// The look of the six Loop phases (DESIGN.md "Marketing Loop", ADR-106). The colour identifies the phase, one each; its
+// state is the dot and its label.
 
 type Look = { icon: LucideIcon; text: string; selected: string; description: string; destination: string; explore: string; action: string }
 
@@ -28,13 +28,12 @@ const action = {
 }
 
 export const LOOP_PHASE_LOOK: Record<LoopPhase, Look> = {
-  discover: { icon: Target, text: "text-tone-orange", selected: selected.orange, destination: "sources", description: "Discover content and opportunities in your market.", explore: "Explore sources", action: action.orange },
-  understand: { icon: Layers, text: "text-tone-blue", selected: selected.blue, destination: "sources", description: "Turn raw sources into actionable knowledge.", explore: "Explore sources", action: action.blue },
-  learn: { icon: Brain, text: "text-status-warning", selected: selected.amber, destination: "memory", description: "Turn market intelligence and performance into strategy.", explore: "Explore Strategic Memory", action: action.amber },
+  discover: { icon: Target, text: "text-tone-orange", selected: selected.orange, destination: "sources", description: "Discover content and opportunities in your market, and turn them into actionable knowledge.", explore: "Explore sources", action: action.orange },
   plan: { icon: CalendarDays, text: "text-tone-cyan", selected: selected.cyan, destination: "content-plans", description: "Turn strategic knowledge into an actionable content plan.", explore: "Open Content Plans", action: action.cyan },
-  produce: { icon: Clapperboard, text: "text-tone-violet", selected: selected.violet, destination: "missions", description: "Bring your content strategy to life.", explore: "Open Missions", action: action.violet },
-  distribute: { icon: Send, text: "text-tone-blue", selected: selected.blue, destination: "analytics", description: "Deliver your content to your audience.", explore: "View publications", action: action.blue },
+  create: { icon: Clapperboard, text: "text-tone-violet", selected: selected.violet, destination: "missions", description: "Bring your content strategy to life, up to the approved output.", explore: "Open Missions", action: action.violet },
+  publish: { icon: Send, text: "text-tone-blue", selected: selected.blue, destination: "analytics", description: "Deliver your approved content to your audience.", explore: "View publications", action: action.blue },
   measure: { icon: ChartColumn, text: "text-tone-green", selected: selected.green, destination: "analytics", description: "Understand the impact of your marketing.", explore: "Explore Analytics", action: action.green },
+  learn: { icon: Brain, text: "text-status-warning", selected: selected.amber, destination: "memory", description: "Turn market intelligence and performance into strategy.", explore: "Explore Strategic Memory", action: action.amber },
 }
 
 /** What each colour of a phase's dot means. */
@@ -52,14 +51,14 @@ export function phaseState({ phase, readiness, activity, waiting }: Pick<LoopPha
   if (readiness === "not_configured") return { label: "Not configured", tone: "neutral" }
   if (readiness === "incomplete") return { label: "Incomplete configuration", tone: "warning" }
   // Only what has a page to act on is waiting for the user.
-  if (waiting.some((item) => item.path)) return { label: phase === "distribute" ? "Waiting to be published" : "Waiting for approval", tone: "info" }
+  if (waiting.some((item) => item.path)) return { label: phase === "publish" ? "Waiting to be published" : "Waiting for approval", tone: "info" }
   return { label: "Operational", tone: "active" }
 }
 
 /** Whether something is being done in the phase right now, which its bubble and dot show by pulsing. */
 export function inProgress({ activity, phase }: Pick<LoopPhaseView, "activity" | "phase">, metrics: ReadonlyArray<Pick<LoopMetric, "short" | "value">>): boolean {
   // A blocked phase can still be producing: its Missions count, not only its activity.
-  return activity === "running" || (phase === "produce" && metrics.some((metric) => metric.short === "in production" && metric.value > 0))
+  return activity === "running" || (phase === "create" && metrics.some((metric) => metric.short === "in production" && metric.value > 0))
 }
 
 /** What stops or limits a phase: its failures, then what a required one lacks. Waiting is not an issue. */

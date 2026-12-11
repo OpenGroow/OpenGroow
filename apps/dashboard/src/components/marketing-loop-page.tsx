@@ -81,7 +81,7 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
       {loop && overview && outcomes && view ? (
         <>
           <div className="grid min-w-0 items-start gap-6 [zoom:var(--zoom,1)] @4xl:grid-cols-[minmax(0,1fr)_26rem] [@media(min-width:1700px)_and_(min-height:850px)]:[--zoom:1.2] [@media(min-width:2200px)_and_(min-height:1100px)]:[--zoom:1.45]">
-            <MarketingLoopMap overview={overview} outcomes={outcomes} selected={selected} onSelect={setPicked} />
+            <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} onSelect={setPicked} />
             <MarketingLoopPhase key={view.phase} instanceId={instanceId} view={view} overview={overview} outcomes={outcomes} singleTypes={loop.singleTypes} imageOf={imageOf} />
           </div>
         </>
