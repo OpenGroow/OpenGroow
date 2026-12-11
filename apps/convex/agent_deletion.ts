@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { GenericId } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server.js";
 import type { TableNames } from "./_generated/dataModel.js";
+import { deletePublication } from "./publication_deletion.js";
 import { imageDocsOf } from "./template_image_store.js";
 
 /** Documents deleted per call: each mutation stays well under Convex's write and read limits. */
@@ -15,7 +16,8 @@ const LIVE_RUN_STATUSES = ["pending", "dispatching", "running", "awaiting_job"] 
  * to the Agent of `templateId` in the Project, children before parents, and
  * says whether anything is left. The caller loops until `done`.
  *
- * Order: Runs (with their reconcile events), Publications and Missions,
+ * Order: Runs (with their reconcile events), Publications (with their readings,
+ * Snapshots and thumbnails) and Missions,
  * Schedules, Jobs, installed Template versions (with their files), MCP URL
  * overrides, then the Agent row. Sources are kept: they are append-only and
  * outlive the Missions that produced them (ADR-051), like `deleteMission`.
@@ -62,8 +64,13 @@ export const purgeBatch = internalMutation({
       .withIndex("by_instance_template", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId))
       .take(budget);
     for (const mission of missions) {
-      if (!(await removeChildren(ctx, "publications", "by_mission", "missionId", mission._id, () => budget, remove))) {
-        return { done: false };
+      const publications = await ctx.db
+        .query("publications")
+        .withIndex("by_mission", (q) => q.eq("missionId", mission._id))
+        .take(Math.max(budget, 0) + 1);
+      for (const publication of publications) {
+        if (budget <= 0) return { done: false };
+        budget -= await deletePublication(ctx, publication._id);
       }
       if (budget <= 0) return { done: false };
       await remove(mission._id);
@@ -117,14 +124,14 @@ export const purgeBatch = internalMutation({
 /** Deletes the children of one parent within the remaining budget; true when none is left. */
 async function removeChildren(
   ctx: MutationCtx,
-  table: "runReconcileEvents" | "publications" | "templateFiles",
+  table: "runReconcileEvents" | "templateFiles",
   index: string,
   field: string,
   parentId: GenericId<TableNames>,
   budget: () => number,
   remove: (id: GenericId<TableNames>) => Promise<void>,
 ): Promise<boolean> {
-  // The three (table, index, field) pairs are fixed above; the query builder cannot type them generically.
+  // The (table, index, field) pairs are fixed above; the query builder cannot type them generically.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const query = (ctx.db.query(table) as any).withIndex(index, (q: any) => q.eq(field, parentId));
   const children: Array<{ _id: GenericId<TableNames> }> = await query.take(Math.max(budget(), 0) + 1);

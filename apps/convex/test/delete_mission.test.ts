@@ -100,6 +100,31 @@ async function seedRuns(
   });
 }
 
+type PublicationStatus = "pending" | "submitting" | "uncertain" | "scheduled" | "published" | "failed";
+
+/** A Publication of the Mission with one reading row, one Snapshot and its page thumbnail. */
+async function seedPublication(t: ReturnType<typeof convexTest>, missionId: Awaited<ReturnType<typeof seedMission>>, status: PublicationStatus = "published") {
+  const now = Date.now();
+  return t.run(async (ctx) => {
+    const publicationId = await ctx.db.insert("publications", { missionId, instanceId: INSTANCE_ID, target: "postiz:channel-1", status, createdAt: now, updatedAt: now });
+    await ctx.db.insert("publicationAnalytics", {
+      publicationId, postSeries: 0, instanceId: INSTANCE_ID, adapter: "postiz", publisherAdapter: "postiz",
+      publishedAt: now, delays: [0], taken: 1, state: "complete", nextAt: now, done: true, updatedAt: now,
+    });
+    await ctx.db.insert("performanceSnapshots", { publicationId, postSeries: 0, instanceId: INSTANCE_ID, delayMs: 0, takenAt: now, metrics: { views: 3 }, source: "adapter" });
+    await ctx.db.insert("pageThumbnails", { publicationId, url: null, fetchedAt: now });
+    return publicationId;
+  });
+}
+
+const leftOf = (t: ReturnType<typeof convexTest>) =>
+  t.run(async (ctx) => ({
+    publications: (await ctx.db.query("publications").collect()).map((row) => row._id),
+    readings: (await ctx.db.query("publicationAnalytics").collect()).map((row) => row.publicationId),
+    snapshots: (await ctx.db.query("performanceSnapshots").collect()).map((row) => row.publicationId),
+    thumbnails: (await ctx.db.query("pageThumbnails").collect()).map((row) => row.publicationId),
+  }));
+
 describe("missions.deleteMission", () => {
   it("throws when not authenticated", async () => {
     const t = convexTest(schema, modules);
@@ -312,5 +337,30 @@ describe("missions.deleteMission", () => {
       const command = await ctx.db.get(commandId!);
       expect(command).not.toBeNull();
     });
+  });
+  it("deletes its Publications with their readings, Snapshots and thumbnail, and only its own", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const missionId = await seedMission(t, "done");
+    const other = await seedMission(t, "done");
+    await seedPublication(t, missionId);
+    await seedPublication(t, missionId, "failed");
+    const kept = await seedPublication(t, other);
+
+    await t.withIdentity(OWNER).mutation(api.missions.deleteMission, { missionId });
+
+    expect(await leftOf(t)).toEqual({ publications: [kept], readings: [kept], snapshots: [kept], thumbnails: [kept] });
+  });
+
+  it.each(["submitting", "uncertain", "scheduled"] as const)("refuses while one of its Publications is %s at the service", async (status) => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const missionId = await seedMission(t, "done");
+    const publicationId = await seedPublication(t, missionId, status);
+
+    await expect(t.withIdentity(OWNER).mutation(api.missions.deleteMission, { missionId })).rejects.toThrow(/Publication/);
+
+    expect((await leftOf(t)).publications).toEqual([publicationId]);
+    expect(await t.run((ctx) => ctx.db.get(missionId))).not.toBeNull();
   });
 });

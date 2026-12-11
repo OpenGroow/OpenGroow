@@ -15,8 +15,6 @@ export { readFeedback, type Feedback } from "./loop_feedback_reads.js";
 
 // Feedback coverage and the closed loop (ADR-097, PRD marketing-loop-v1 §7, issue #362): derived on read, never stored.
 
-const NO_DATA_GRACE_MS = 24 * 3_600_000;
-
 type Coverage = { state: CoverageState; lastMeasuredAt?: number; reason?: string };
 
 /** The adapters of a channel, from the one that decides the pair to the one that does not. */
@@ -37,14 +35,14 @@ function pick(entries: readonly Coverage[], order: readonly CoverageState[]): Co
 }
 
 /** The last try of a schedule that brought nothing. Rows from before `lastMiss` are dated by their last change. */
-function missOf(row: Doc<"publicationAnalytics">, now: number) {
+function missOf(row: Doc<"publicationAnalytics">) {
   // A row with no delay was never tried: a post published before it was measured, older than every delay.
-  const stored = row.state === "failed" || row.state === "post_unknown" || (row.state === "no_data" && row.delays.length > 0);
+  const stored = row.state === "failed" || (row.state === "no_data" && row.delays.length > 0);
   const miss = row.lastMiss ?? (stored ? { at: row.updatedAt, kind: row.state } : undefined);
-  if (!miss) return undefined;
-  const dueAt = row.publishedAt + (row.delays[row.taken] ?? row.delays.at(-1) ?? 0);
-  const failing = miss.kind !== "no_data" || now > dueAt + NO_DATA_GRACE_MS;
-  return { at: miss.at, failing, reason: miss.kind === row.state ? row.reason : undefined };
+  // A post the service no longer knows was deleted there: it is gone, not a reading that fails.
+  if (!miss || miss.kind === "post_unknown") return undefined;
+  // An empty answer is the service answering: a page Google never showed in its results has no rows, however late.
+  return { at: miss.at, failing: miss.kind === "failed", reason: miss.kind === row.state ? row.reason : undefined };
 }
 
 function adapterCoverage(feedback: Feedback, publications: readonly FeedbackPublication[], adapter: AnalyticsAdapterMeta, firstLink?: string): Coverage {
@@ -54,7 +52,7 @@ function adapterCoverage(feedback: Feedback, publications: readonly FeedbackPubl
   ));
   // The most recently tried reading; at the same instant, a failing one counts.
   const miss = publications
-    .flatMap((publication) => publication.rows.filter(reads).flatMap((row) => missOf(row, feedback.now) ?? []))
+    .flatMap((publication) => publication.rows.filter(reads).flatMap((row) => missOf(row) ?? []))
     .sort((a, b) => b.at - a.at || Number(b.failing) - Number(a.failing))[0];
   if (miss?.failing && (good === undefined || miss.at >= good)) return { state: "failing", lastMeasuredAt: good, reason: miss.reason };
   return { state: good !== undefined && good >= feedback.from ? "measured" : "awaiting_data", lastMeasuredAt: good };
