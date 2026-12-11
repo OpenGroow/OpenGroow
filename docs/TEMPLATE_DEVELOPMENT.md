@@ -226,18 +226,25 @@ Each Run reads `jobs/<job>/run.md`, which carries what OpenGroow pinned when the
 
 ### `content_planning` result (ADR-086, ADR-108)
 
-Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its number, its duration in days, the Project's timezone, the Observation period, when day 1 falls if the plan is approved now and, per Content Type, the target for the whole cycle and the Publish targets. When the user rejected or regenerated earlier drafts of the same cycle with a note, a **User notes** section lists those notes (at most the 10 latest): they concern this cycle only.
+Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its number, its duration in days, the Project's timezone, the Observation period, when day 1 falls if the plan is approved now and, per Content Type, the target for the whole cycle and the Publish targets. It also gives the earlier decisions: the reference plan (the latest approved plan of a non-cancelled cycle) with each decision's reference (`C4-d2`), its contents and its execution so far (Planned, Created, Published), and the latest cancelled plan after it, as context only. When the user rejected or regenerated earlier drafts of the same cycle with a note, a **User notes** section lists those notes (at most the 10 latest): they concern this cycle only.
 
 ```json
-{ "rationale": "<Markdown>", "items": [{ "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "cycleDay": 1, "plannedTime": "HH:MM", "intent": "explore", "rationale": "<why this item>" }] }
+{
+  "rationale": "<Markdown>",
+  "decisions": [{ "id": "d1", "kind": "maintain", "statement": "<what the plan wants to achieve>", "rationale": "<why, from which evidence>", "follows": ["C4-d2"] }],
+  "items": [{ "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "cycleDay": 1, "plannedTime": "HH:MM", "decision": "d1", "rationale": "<why this item>" }]
+}
 ```
 
+- `decisions` (issue #419): at most 10, each with a unique `id` (letters, digits, `_` or `-`, at most 32 characters), a `kind` (`maintain`, `adapt`, `explore` or `drop`), a `statement` (500 characters) and a `rationale` (2 000). `follows` (at most 10) lists the earlier decisions it derives from by reference; each must name a decision of an approved Content Plan of the Project.
+- Every item names in `decision` the decision it carries out. A `drop` decision has no item; any other kind at least one.
+- Continuity, checked for presence only: every non-`drop` decision of the reference plan is listed in the `follows` of at least one new `maintain`, `adapt` or `drop` decision. One decision may follow several; a decision already dropped needs nothing more; a cancelled plan is never a reference. A missing position is refused with the reason, and the Run is retried.
 - `recipeId` is a Production Recipe of that `missionType`, whose Agent is active (`list_production_recipes`). Choose one compatible with every Publish target of its Content Type; OpenGroow fills the targets itself.
 - `sourceId` is required when the Mission type needs a Source (`sourceRequired`, ids from `list_sources`).
 - `cycleDay` (1 to the cycle's duration) and `plannedTime` (required) say when the content is published: a local calendar day of the cycle and a time in the Project's timezone given by `run.md`, never a date. The cycle starts at the local midnight after approval (or at the end of the active cycle), and approval turns each day and time into the publication date. The Agent chooses both, from the channel, its audience, what was measured and what is worth testing; the user can change them before approving.
-- `intent` is `explore` or `exploit`, and no Content Type gets more items than its target for the cycle (a ceiling: fewer is fine).
+- No Content Type gets more items than its target for the cycle (a ceiling: fewer is fine).
 - Limits: `rationale` 8 000 characters, `title` 200, `brief` 4 000, item `rationale` 1 000, 100 items.
-- `items: []` is valid and creates no Content Plan.
+- `items: []` is valid and creates no Content Plan (its decisions are then all `drop`, or none on a first plan).
 
 ## Source platform: logo, dedupe key and thumbnail (ADR-077)
 

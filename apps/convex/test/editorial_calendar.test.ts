@@ -4,6 +4,7 @@ import { api } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #182: the Editorial Calendar read: approved Planned Contents of every plan of the Project, by date range.
 
@@ -51,7 +52,7 @@ async function plan(periodStart: string, periodEnd: string, instanceId = INSTANC
       startedAt: Date.parse(`${periodStart}T00:00:00Z`), expectedEndAt: Date.parse(`${periodEnd}T00:00:00Z`) + 86_400_000,
       configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
     });
-    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId, runId, strategicCycleId, rationale: "r", status: "approved", createdAt: now });
+    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId, runId, strategicCycleId, rationale: "r", decisions: [D1], status: "approved", createdAt: now });
   });
 }
 
@@ -60,7 +61,7 @@ const content = (planId: Id<"contentPlans">, { plannedAt = "2030-03-06", ...over
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: ["social:example"], title: "A title", brief: "A brief", cycleDay: 1, plannedTime: "09:00", publishAt: Date.parse(`${plannedAt}T09:00:00Z`), intent: "exploit",
+      publishTargets: ["social:example"], title: "A title", brief: "A brief", cycleDay: 1, plannedTime: "09:00", publishAt: Date.parse(`${plannedAt}T09:00:00Z`), decisionId: "d1",
       rationale: "Why", status: "approved", createdAt: 1, ...over,
     } as never),
   );
@@ -116,7 +117,7 @@ describe("editorial_calendar.range", () => {
       for (let i = 0; i < 501; i++) {
         await ctx.db.insert("plannedContents", {
           ownerId: OWNER.subject, instanceId: INSTANCE, planId: a, contentType: "video", missionType: "make_video", recipeId,
-          publishTargets: ["social:example"], title: `T${i}`, brief: "B", cycleDay: 1, plannedTime: "09:00", publishAt: Date.UTC(2030, 2, 6, 9), intent: "exploit", rationale: "W", status: "approved", createdAt: 1,
+          publishTargets: ["social:example"], title: `T${i}`, brief: "B", cycleDay: 1, plannedTime: "09:00", publishAt: Date.UTC(2030, 2, 6, 9), decisionId: "d1", rationale: "W", status: "approved", createdAt: 1,
         } as never);
       }
     });

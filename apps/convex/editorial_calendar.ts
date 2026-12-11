@@ -38,8 +38,8 @@ export const range = query({
     const plans = new Map(await Promise.all(planIds.map(async (id, i) => {
       const plan = planDocs[i];
       if (!plan || plan.instanceId !== args.instanceId) return [id, null] as const;
-      const { cycle, periodStart, periodEnd } = await planView(ctx, plan);
-      return [id, { cycleNumber: cycle?.number ?? null, periodStart: periodStart ?? null, periodEnd: periodEnd ?? null }] as const;
+      const { cycle, periodStart, periodEnd, decisions } = await planView(ctx, plan);
+      return [id, { cycleNumber: cycle?.number ?? null, periodStart: periodStart ?? null, periodEnd: periodEnd ?? null, decisions }] as const;
     })));
     // The Agent producing a content is its Recipe's Template.
     const templates = new Map(recipeIds.map((id, i) => {
@@ -47,13 +47,18 @@ export const range = query({
       return [id, recipe && recipe.instanceId === args.instanceId ? recipe.templateId : undefined] as const;
     }));
     const items = rows.map((row) => {
-      const { _id, planId, title, brief, plannedAt, intent, rationale, publishTargets } = row;
+      const { _id, planId, title, brief, plannedAt, rationale, publishTargets } = row;
+      const plan = plans.get(planId) ?? null;
+      // The decision the content carries out (issue #419).
+      const found = plan?.decisions.find((d) => d.id === row.decisionId);
+      const decision = found ? { ref: found.ref, kind: found.kind, statement: found.statement } : null;
       // `targets`: each publish target resolved for display (same label rule as the Content Plans page).
       const targets = publishTargets.map((target) => {
         const found = channelOf(publishers, target);
         return found ? { target, label: channelLabel(found.channel), service: found.channel.channelService, adapter: found.publisher.adapter } : { target, label: target };
       });
-      return { _id, planId, contentType: row.contentType, title, brief, plannedAt, intent, rationale, publishTargets, targets, plan: plans.get(planId) ?? null, templateId: templates.get(row.recipeId) };
+      const planInfo = plan && { cycleNumber: plan.cycleNumber, periodStart: plan.periodStart, periodEnd: plan.periodEnd };
+      return { _id, planId, contentType: row.contentType, title, brief, plannedAt, decision, rationale, publishTargets, targets, plan: planInfo, templateId: templates.get(row.recipeId) };
     });
     // `truncated`: the range holds more contents than are returned, so the calendar must say it shows only part of it.
     return { items, truncated };

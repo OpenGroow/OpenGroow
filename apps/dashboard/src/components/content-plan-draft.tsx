@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { PlanContents } from "@/src/components/content-plan-contents";
+import { PlanDecisions } from "@/src/components/content-plan-decisions";
 import { periodLabel, planTitle, type DraftPlanView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
@@ -53,7 +54,6 @@ function Figure({ name, value, label, tone }: { name: string; value: number; lab
 
 export function DraftPlan({ draft }: { draft: DraftPlanView }) {
   const kept = draft.contents.filter((content) => content.status !== "rejected");
-  const { explore, exploit } = draft.distribution;
   const byFormat = [...draft.quantities].sort((a, b) => a.contentType.localeCompare(b.contentType));
   return (
     <div className="grid min-w-0 gap-4">
@@ -66,15 +66,8 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
         {draft.stale !== null ? <StaleDraft planId={draft._id} cycleNumber={draft.cycle?.number} reason={draft.stale} /> : null}
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <Figure name="contents" value={kept.length} label={plural(kept.length, "Content")} tone="text-foreground" />
-          <Figure name="explore" value={explore} label="Explore" tone="text-tone-blue" />
-          <Figure name="exploit" value={exploit} label="Exploit" tone="text-status-success" />
+          <Figure name="decisions" value={draft.decisions.length} label={plural(draft.decisions.length, "Decision")} tone="text-foreground" />
         </div>
-        {kept.length > 0 ? (
-          <div role="img" aria-label={`${explore} explore, ${exploit} exploit`} className="flex h-1.5 overflow-hidden rounded-full bg-muted">
-            <span className="bg-tone-blue" style={{ width: `${(explore / kept.length) * 100}%` }} />
-            <span className="bg-status-success" style={{ width: `${(exploit / kept.length) * 100}%` }} />
-          </div>
-        ) : null}
         {byFormat.length > 0 ? (
           <ul aria-label="Contents by format" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm">
             {byFormat.map(({ contentType: format, count }) => {
@@ -90,6 +83,7 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
           </ul>
         ) : null}
         <PlanRationale rationale={draft.rationale} />
+        <PlanDecisions decisions={draft.decisions} contents={draft.contents} />
       </Card>
       <section aria-label="Planned contents" className="grid min-w-0 gap-3">
         <h3 className="m-0 text-lg font-semibold">

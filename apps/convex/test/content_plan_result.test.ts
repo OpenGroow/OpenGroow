@@ -8,6 +8,7 @@ import { inMemoryRegistry, installTemplateRegistry, loadFixtureTemplate } from "
 import { setTemplateRegistryForTests } from "../template_registry";
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 import { decideReconciliation, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #176: what a content_planning Run returns becomes one draft Content Plan with its proposed Planned
 // Contents of the cycle the Run prepares, or fails the Run with a reason per faulty item (ADR-086, ADR-108).
@@ -105,7 +106,7 @@ async function startRun(targets = [{ contentType: "video", quantity: 2, publishT
 }
 
 const item = async (over: Record<string, unknown> = {}) => ({
-  missionType: "make_video", recipeId: await recipe(), title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", intent: "exploit", rationale: "Why", ...over,
+  missionType: "make_video", recipeId: await recipe(), title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", decision: "d1", rationale: "Why", ...over,
 });
 const complete = (runId: Id<"runs">, contentPlanEnvelope: unknown) => t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, contentPlanEnvelope });
 const plans = () => t.run((ctx) => ctx.db.query("contentPlans").collect());
@@ -126,7 +127,7 @@ describe("destinations", () => {
       const publisher = (await ctx.db.query("publishers").collect())[0]!;
       await ctx.db.patch(publisher._id, { targets: [{ target: "blog:example" }] } as never);
     });
-    await complete(runId, { rationale: "r", items: [await item()] });
+    await complete(runId, { rationale: "r", decisions: [D1], items: [await item()] });
     expect(await plans()).toHaveLength(0);
     expect(await contents()).toHaveLength(0);
     expect((await getRun(runId))!.errorMessage).toMatch(/no Publish target/);
@@ -137,15 +138,15 @@ describe("a valid result", () => {
   it("creates one draft plan with proposed contents, fills publish targets and Content Type, and settles the Job", async () => {
     const runId = await startRun();
     const run = await getRun(runId);
-    const envelope = { rationale: "The plan", items: [await item(), await item({ title: "Second", cycleDay: 7, plannedTime: "09:00", intent: "explore", publishTargets: ["evil:x"] })] };
+    const envelope = { rationale: "The plan", decisions: [D1], items: [await item(), await item({ title: "Second", cycleDay: 7, plannedTime: "09:00", decision: "d1", publishTargets: ["evil:x"] })] };
     const before = await tableCounts();
     await complete(runId, envelope);
     const [plan] = await plans();
     expect(plan).toMatchObject({ runId, instanceId: INSTANCE, ownerId: OWNER.subject, status: "draft", rationale: "The plan", strategicCycleId: run!.contentPlanning!.strategicCycleId });
     const rows = await contents();
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ planId: plan!._id, contentType: "video", missionType: "make_video", status: "proposed", publishTargets: ["social:example"], title: "A title", intent: "exploit" });
-    expect(rows[1]).toMatchObject({ publishTargets: ["social:example"], intent: "explore", cycleDay: 7 });
+    expect(rows[0]).toMatchObject({ planId: plan!._id, contentType: "video", missionType: "make_video", status: "proposed", publishTargets: ["social:example"], title: "A title", decisionId: "d1" });
+    expect(rows[1]).toMatchObject({ publishTargets: ["social:example"], decisionId: "d1", cycleDay: 7 });
     expect(await getRun(runId)).toMatchObject({ status: "completed" });
     const job = await getJob();
     expect(job).toMatchObject({ lastOutcome: "succeeded" });
@@ -156,7 +157,7 @@ describe("a valid result", () => {
 
   it("persisting the same Run twice creates nothing twice", async () => {
     const runId = await startRun();
-    const envelope = { rationale: "The plan", items: [await item()] };
+    const envelope = { rationale: "The plan", decisions: [D1], items: [await item()] };
     await complete(runId, envelope);
     expect(await complete(runId, envelope)).toEqual({ applied: false });
     expect(await plans()).toHaveLength(1);
@@ -165,13 +166,13 @@ describe("a valid result", () => {
 
   it("accepts a Publish target whose compatibility is uncertain", async () => {
     const runId = await startRun();
-    await complete(runId, { rationale: "r", items: [await item()] });
+    await complete(runId, { rationale: "r", decisions: [D1], items: [await item()] });
     expect(await getRun(runId)).toMatchObject({ status: "completed" });
   });
 
   it("requires nothing of a Source when the Mission type does not need one, and accepts one of the Project", async () => {
     const runId = await startRun([{ contentType: "carousel", quantity: 1, publishTargets: ["blog:example"] }]);
-    await complete(runId, { rationale: "r", items: [await item({ missionType: "make_carousel", recipeId: await recipe("make_carousel"), sourceId: await source() })] });
+    await complete(runId, { rationale: "r", decisions: [D1], items: [await item({ missionType: "make_carousel", recipeId: await recipe("make_carousel"), sourceId: await source() })] });
     expect(await contents()).toMatchObject([{ contentType: "carousel", sourceId: expect.any(String) }]);
   });
 });
@@ -179,11 +180,11 @@ describe("a valid result", () => {
 describe("an empty result", () => {
   it("completes the Run with the rationale in lastSummary and creates no plan; repeating changes nothing", async () => {
     const runId = await startRun();
-    await complete(runId, { rationale: "Nothing worth planning this week", items: [] });
+    await complete(runId, { rationale: "Nothing worth planning this week", decisions: [], items: [] });
     expect(await getRun(runId)).toMatchObject({ status: "completed" });
     expect(await getJob()).toMatchObject({ lastOutcome: "succeeded", lastSummary: "Nothing worth planning this week" });
     expect((await getJob())!.runtime).not.toHaveProperty("inFlightRunId");
-    expect(await complete(runId, { rationale: "other", items: [] })).toEqual({ applied: false });
+    expect(await complete(runId, { rationale: "other", decisions: [], items: [] })).toEqual({ applied: false });
     expect(await getJob()).toMatchObject({ lastSummary: "Nothing worth planning this week" });
     expect(await plans()).toHaveLength(0);
     expect(await contents()).toHaveLength(0);
@@ -196,9 +197,9 @@ describe("a draft already exists", () => {
     await t.run(async (ctx) => {
       const other = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW } as never);
       const strategicCycleId = (await ctx.db.query("strategicCycles").first())!._id;
-      await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId: other, strategicCycleId, rationale: "r", status: "draft", createdAt: NOW });
+      await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId: other, strategicCycleId, rationale: "r", decisions: [D1], status: "draft", createdAt: NOW });
     });
-    await complete(runId, { rationale: "r", items: [await item()] });
+    await complete(runId, { rationale: "r", decisions: [D1], items: [await item()] });
     expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("draft_exists") });
     expect(await plans()).toHaveLength(1);
     expect(await contents()).toHaveLength(0);
@@ -213,7 +214,7 @@ describe("a draft already exists", () => {
       const { _id, _creationTime, ...rest } = run;
       return ctx.db.insert("runs", { ...rest, sessionKey: "second" });
     });
-    const envelope = { rationale: "r", items: [await item()] };
+    const envelope = { rationale: "r", decisions: [D1], items: [await item()] };
     await Promise.all([complete(first, envelope), complete(second, envelope).catch(() => undefined)]);
     expect(await plans()).toHaveLength(1);
   });
@@ -234,7 +235,7 @@ describe("an invalid result", () => {
   };
 
   it("rejects a malformed result, naming each faulty item", async () => {
-    await fails({ rationale: "r", items: [await item(), await item({ title: "" }), await item({ cycleDay: 8 })] }, /items\[1\].*items\[2\]/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item(), await item({ title: "" }), await item({ cycleDay: 8 })] }, /items\[1\].*items\[2\]/);
   });
   it("rejects a result with no envelope", async () => {
     const runId = await startRun();
@@ -243,54 +244,54 @@ describe("an invalid result", () => {
     expect(await plans()).toHaveLength(0);
   });
   it("rejects a Recipe of another Project", async () => {
-    await fails({ rationale: "r", items: [await item({ recipeId: await recipe("make_video", OTHER_INSTANCE) })] }, /items\[0\].*Recipe of this Project/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ recipeId: await recipe("make_video", OTHER_INSTANCE) })] }, /items\[0\].*Recipe of this Project/);
   });
   it("rejects an unknown Recipe", async () => {
-    await fails({ rationale: "r", items: [await item({ recipeId: "nope" })] }, /items\[0\].*Recipe of this Project/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ recipeId: "nope" })] }, /items\[0\].*Recipe of this Project/);
   });
   it("rejects a deleted Recipe", async () => {
     const deleted = await recipe();
     await t.run((ctx) => ctx.db.delete(deleted));
-    await fails({ rationale: "r", items: [await item({ recipeId: deleted })] }, /items\[0\].*Recipe of this Project/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ recipeId: deleted })] }, /items\[0\].*Recipe of this Project/);
   });
   it("rejects a Recipe written for another Mission type", async () => {
-    await fails({ rationale: "r", items: [await item({ missionType: "make_post" })] }, /Mission type "make_video"/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ missionType: "make_post" })] }, /Mission type "make_video"/);
   });
   it("rejects a Mission type that is operational, even with a Recipe stored for it", async () => {
-    await fails({ rationale: "r", items: [await item({ missionType: "research", recipeId: await recipe("research") })] }, /items\[0\].*not creative/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ missionType: "research", recipeId: await recipe("research") })] }, /items\[0\].*not creative/);
   });
   it("rejects a creative Mission type that declares no publishing: it has no Content Type", async () => {
-    await fails({ rationale: "r", items: [await item({ missionType: "make_note", recipeId: await recipe("make_note") })] }, /items\[0\].*no Content Type/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ missionType: "make_note", recipeId: await recipe("make_note") })] }, /items\[0\].*no Content Type/);
   });
   it("accepts a Bundled Recipe, which is compatible like a Custom one", async () => {
     const runId = await startRun();
     const bundled = await t.run((ctx) => ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType: "make_video", name: "B", description: "d", bundledId: "freeform" } as never));
-    await complete(runId, { rationale: "r", items: [await item({ recipeId: bundled })] });
+    await complete(runId, { rationale: "r", decisions: [D1], items: [await item({ recipeId: bundled })] });
     expect(await contents()).toMatchObject([{ recipeId: bundled, missionType: "make_video" }]);
   });
   it("rejects a Mission type whose Agent is not active", async () => {
     const runId = await startRun();
     await t.mutation(internal.project_agents.upsert, { instanceId: INSTANCE, templateId: PRODUCER, status: "inactive", workspaceKey: `ws-${PRODUCER}`, openclawAgentName: PRODUCER });
-    await complete(runId, { rationale: "r", items: [await item()] });
+    await complete(runId, { rationale: "r", decisions: [D1], items: [await item()] });
     expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("no active Agent") });
     expect(await plans()).toHaveLength(0);
   });
   it("rejects a Content Type with no pinned target", async () => {
-    await fails({ rationale: "r", items: [await item({ missionType: "make_post", recipeId: await recipe("make_post") })] }, /Content Type "image" has no Production target/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ missionType: "make_post", recipeId: await recipe("make_post") })] }, /Content Type "image" has no Production target/);
   });
   it("rejects more contents of a Content Type than the cycle's target", async () => {
-    await fails({ rationale: "r", items: [await item(), await item(), await item()] }, /3 contents proposed but the cycle's target is 2/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item(), await item(), await item()] }, /3 contents proposed but the cycle's target is 2/);
   });
   it("rejects a missing Source where the Mission type needs one, and a Source of another Project", async () => {
     const targets = [{ contentType: "carousel", quantity: 2, publishTargets: ["blog:example"] }];
-    await fails({ rationale: "r", items: [await item({ missionType: "make_carousel", recipeId: await recipe("make_carousel") })] }, /needs a Source/, targets);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ missionType: "make_carousel", recipeId: await recipe("make_carousel") })] }, /needs a Source/, targets);
   });
   it("rejects a Source of another Project", async () => {
     const targets = [{ contentType: "carousel", quantity: 2, publishTargets: ["blog:example"] }];
-    await fails({ rationale: "r", items: [await item({ missionType: "make_carousel", recipeId: await recipe("make_carousel"), sourceId: await source(OTHER_INSTANCE) })] }, /Source of this Project/, targets);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ missionType: "make_carousel", recipeId: await recipe("make_carousel"), sourceId: await source(OTHER_INSTANCE) })] }, /Source of this Project/, targets);
   });
   it("rejects a pinned Publish target the Mission type cannot publish to (unsupported)", async () => {
-    await fails({ rationale: "r", items: [await item({ missionType: "make_tiktok", recipeId: await recipe("make_tiktok") })] }, /items\[0\].*social:example/);
+    await fails({ rationale: "r", decisions: [D1], items: [await item({ missionType: "make_tiktok", recipeId: await recipe("make_tiktok") })] }, /items\[0\].*social:example/);
   });
 });
 
@@ -303,7 +304,7 @@ describe("retries", () => {
     await t.run((ctx) => ctx.db.patch(id, { status: "running" }));
     return id;
   };
-  const bad = async (over: Record<string, unknown>) => ({ rationale: "r", items: [await item(), await item(over)] });
+  const bad = async (over: Record<string, unknown>) => ({ rationale: "r", decisions: [D1], items: [await item(), await item(over)] });
 
   it("retries an invalid result with the same pins and the reasons of each faulty item, even if the Job config changed", async () => {
     const first = await startRun();
@@ -343,7 +344,7 @@ describe("retries", () => {
     const first = await startRun();
     await complete(first, await bad({ title: "" }));
     const second = await inFlight();
-    await complete(second, { rationale: "r", items: [await item()] });
+    await complete(second, { rationale: "r", decisions: [D1], items: [await item()] });
     expect(await getRun(second)).toMatchObject({ status: "completed" });
     expect(await getJob()).toMatchObject({ lastOutcome: "succeeded" });
     expect(await plans()).toHaveLength(1);
@@ -362,9 +363,9 @@ describe("retries", () => {
     await t.run(async (ctx) => {
       const other = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW } as never);
       const strategicCycleId = (await ctx.db.query("strategicCycles").first())!._id;
-      await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId: other, strategicCycleId, rationale: "r", status: "draft", createdAt: NOW });
+      await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId: other, strategicCycleId, rationale: "r", decisions: [D1], status: "draft", createdAt: NOW });
     });
-    await complete(runId, { rationale: "r", items: [await item()] });
+    await complete(runId, { rationale: "r", decisions: [D1], items: [await item()] });
     expect(await runsOfJob()).toHaveLength(2);
     expect(await getJob()).toMatchObject({ lastOutcome: "failed", lastError: expect.stringContaining("draft_exists") });
   });
@@ -403,7 +404,7 @@ describe("reconciliation", () => {
   const ctx = { parent: { kind: "job", jobId: "j1" as Id<"jobs"> } as never, contentPlanning: true, runId: "run1" as Id<"runs">, missionType: "", retryableFailureCount: 0 };
 
   it("hands the result file's envelope over as it is, to be validated at persistence", () => {
-    const body = { rationale: "r", items: [{ anything: 1 }] };
+    const body = { rationale: "r", decisions: [D1], items: [{ anything: 1 }] };
     expect(decideReconciliation(snapshot(JSON.stringify(body)), ctx)).toEqual({ type: "persistContentPlan", envelope: body });
   });
   it("an unparsable file fails the Run", () => {
@@ -416,7 +417,7 @@ describe("a Stop racing a retry (issue #482)", () => {
     const first = await startRun();
     expect(await t.mutation(internal.jobs.reserveCancellation, { jobId, ownerId: OWNER.subject })).toMatchObject({ run: { _id: first } });
     // The runtime answers late: the Agent's invalid result lands first and the Core creates a retry.
-    await complete(first, { rationale: "r", items: [await item({ title: "" })] });
+    await complete(first, { rationale: "r", decisions: [D1], items: [await item({ title: "" })] });
     const retryId = ((await getJob())!.runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
     expect(retryId).not.toBe(first);
     expect(await t.mutation(internal.runs.claimNextPending, {})).toBeNull();

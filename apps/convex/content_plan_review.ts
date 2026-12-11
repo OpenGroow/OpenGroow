@@ -4,7 +4,7 @@ import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { localDateOf } from "@opengroow/protocol/strategic-cycle";
+import { decisionRef, localDateOf } from "@opengroow/protocol/strategic-cycle";
 import { plannedClockOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { countByContentType } from "./content_plan_counts.js";
@@ -14,13 +14,14 @@ import { staleReasonOf } from "./strategic_cycle_records.js";
 
 // Dashboard reads of Content Plans (ADR-086, issue #179): the current draft with its Planned Contents, then the
 // history. Owner-scoped and read-only; the mutations of review (edit, approve, reject) are added next to these.
-// Nothing derived is stored: Publisher compatibility and the intent distribution are computed here.
+// Nothing derived is stored: Publisher compatibility and the references of the plan's decisions are computed here.
 
 const HISTORY_LIMIT = 50;
 
 /**
  * A plan with its Strategic Cycle (ADR-108): the cycle's number and duration, and once approved its first and last
- * local days (`periodStart`, `periodEnd`). A draft has no dates: its cycle starts at approval.
+ * local days (`periodStart`, `periodEnd`). A draft has no dates: its cycle starts at approval. Its Strategic decisions
+ * carry the reference later plans follow them by (`C4-d2`, issue #419).
  */
 export async function planView(ctx: QueryCtx, plan: Doc<"contentPlans">) {
   const { _id, rationale, status, createdAt, approvedAt, rejectedAt } = plan;
@@ -28,6 +29,7 @@ export async function planView(ctx: QueryCtx, plan: Doc<"contentPlans">) {
   const dated = cycle?.startedAt !== undefined && cycle.expectedEndAt !== undefined && status === "approved";
   return {
     _id, rationale, status, createdAt, approvedAt, rejectedAt,
+    decisions: plan.decisions.map((d) => ({ ...d, ref: cycle ? decisionRef(cycle.number, d.id) : d.id })),
     cycle: cycle ? { id: cycle._id, number: cycle.number, status: cycle.status, durationDays: cycle.configuration.cycleDurationDays } : null,
     ...(dated ? { periodStart: localDateOf(cycle.startedAt!, cycle.configuration.timezone), periodEnd: localDateOf(cycle.expectedEndAt! - 1, cycle.configuration.timezone) } : {}),
   };
@@ -116,7 +118,7 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, instanceId, missionType, title, brief, intent, rationale, status, production, startError } = content;
+  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError } = content;
   return {
     // A started content whose Mission is gone can be started again by hand (ADR-100).
     missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
@@ -126,13 +128,13 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
     cycleDay: content.cycleDay,
     ...plannedClockOf(content, await timezoneOf(instanceId)),
     timezone: await timezoneOf(instanceId),
-    _id, contentType: content.contentType, missionType, title, brief, intent, rationale, status, production, publishTargets,
+    _id, contentType: content.contentType, missionType, title, brief, decisionId, rationale, status, production, publishTargets,
     recipe: recipe ? { id: recipe._id, name: recipe.name } : null,
     source: source ? { id: source._id, label: source.label } : null,
   };
 }
 
-/** The Project's draft Content Plan with its contents (by date), quantities by Content Type and intent distribution, or null. */
+/** The Project's draft Content Plan with its decisions, its contents (by date) and quantities by Content Type, or null. */
 export const current = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
@@ -152,7 +154,6 @@ export const current = query({
       stale: cycle ? await staleReasonOf(ctx, cycle) : null,
       contents,
       quantities: [...byContentType].map(([contentType, count]) => ({ contentType, count })),
-      distribution: { explore: live.filter((row) => row.intent === "explore").length, exploit: live.filter((row) => row.intent === "exploit").length },
     };
   },
 });

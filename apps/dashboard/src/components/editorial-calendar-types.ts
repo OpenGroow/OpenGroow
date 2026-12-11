@@ -1,4 +1,5 @@
 // Shared types and date helpers of the Editorial Calendar page (ADR-086).
+import type { StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
 
 export type CalendarTarget = { target: string; label: string; service?: string; adapter?: string };
 
@@ -9,7 +10,8 @@ export type CalendarItem = {
   title: string;
   brief: string;
   plannedAt: string;
-  intent: "explore" | "exploit";
+  /** The Strategic decision of its plan it carries out (issue #419). */
+  decision: { ref: string; kind: StrategicDecisionKind; statement: string } | null;
   rationale: string;
   publishTargets: string[];
   targets?: CalendarTarget[];

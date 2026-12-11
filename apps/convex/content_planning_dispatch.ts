@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { CONTEXT_PROVIDER_RENDERERS, type StrategicCyclePlanInfo, type StrategicCycleStart, type StrategicCycleUserNote } from "./mission_dispatcher/context_providers.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins } from "./content_planning_shared.js";
 import { activeCycleOf } from "./strategic_cycle_records.js";
+import { earlierPlanInfo, earlierPlansOf } from "./strategic_decision_history.js";
 
 // What dispatching a Content Planning Run needs (ADR-086, ADR-108): the text the Agent reads and the inputs loaded
 // from the Run, which pins the Strategic Cycle it prepares and the targets.
@@ -48,12 +49,18 @@ async function userNotesOf(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promi
     .map((plan) => ({ draft: plan.status === "rejected" ? "rejected" : "regenerated", note: plan.userNote! }));
 }
 
-/** The `strategic-cycle-plan` context of a Run: its pins, its cycle's Configuration snapshot and the User notes. */
+/** The `strategic-cycle-plan` context of a Run: its pins, its cycle's Configuration snapshot, the User notes and the earlier decisions. */
 async function cyclePlanOf(ctx: QueryCtx, pins: ContentPlanningPins): Promise<NonNullable<StrategicCyclePlanInfo> | null> {
   const cycle = await ctx.db.get(pins.strategicCycleId);
   if (!cycle) return null;
   const { cycleDurationDays, observationDays, timezone } = cycle.configuration;
-  return { cycleNumber: cycle.number, cycleDurationDays, observationDays, timezone, targets: pins.targets, ignored: pins.ignored, start: await startOf(ctx, cycle), userNotes: await userNotesOf(ctx, cycle._id) };
+  const { reference, cancelled } = await earlierPlansOf(ctx, cycle);
+  return {
+    cycleNumber: cycle.number, cycleDurationDays, observationDays, timezone, targets: pins.targets, ignored: pins.ignored, start: await startOf(ctx, cycle),
+    userNotes: await userNotesOf(ctx, cycle._id),
+    reference: reference && (await earlierPlanInfo(ctx, reference)),
+    cancelled: cancelled && (await earlierPlanInfo(ctx, cancelled)),
+  };
 }
 
 export const isContentPlanningRun = internalQuery({

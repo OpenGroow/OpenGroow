@@ -9,6 +9,8 @@ import { parseContentPlanEnvelope, type PlannedItem } from "./content_plan_rules
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { draftOfCycle } from "./strategic_cycle_records.js";
+import { earlierPlansOf, existingDecisionRefs } from "./strategic_decision_history.js";
+import { checkContinuity } from "./strategic_decision_rules.js";
 
 // Persistence of Content Plans (ADR-086, issue #176). One atomic mutation context: the result of a Content Planning
 // Run is validated as a whole against the Project, its Strategic Cycle and the pins taken at dispatch, then written as one `draft` plan
@@ -145,7 +147,12 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
   }
   const parsed = parseContentPlanEnvelope(envelope, cycle.configuration);
   if (!parsed.ok) return invalid(parsed.errors);
-  const { rationale, items } = parsed.value;
+  const { rationale, decisions, items } = parsed.value;
+  // Continuity with the reference plan (issue #419): refused with its reasons, so a retry can fix them.
+  const { reference } = await earlierPlansOf(ctx, cycle);
+  const known = await existingDecisionRefs(ctx, run.instanceId, decisions.flatMap((d) => d.follows));
+  const discontinuities = checkContinuity(decisions, reference && { cycleNumber: reference.cycle.number, decisions: reference.plan.decisions }, (ref) => known.has(ref));
+  if (discontinuities.length > 0) return invalid(discontinuities);
   if (items.length === 0) return { ok: true, planId: null, created: false, count: 0, uncertain: [], rationale };
 
   if (await draftOfCycle(ctx, cycle._id)) {
@@ -175,7 +182,7 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
   const now = Date.now();
   const planId = await ctx.db.insert("contentPlans", {
     ownerId: run.ownerId, instanceId: run.instanceId, runId: run._id, strategicCycleId: cycle._id,
-    rationale, status: "draft", createdAt: now,
+    rationale, decisions, status: "draft", createdAt: now,
   });
   for (const [index, item] of items.entries()) {
     await ctx.db.insert("plannedContents", {
@@ -184,7 +191,7 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
       ...(item.sourceId !== undefined ? { sourceId: ctx.db.normalizeId("sources", item.sourceId)! } : {}),
       publishTargets: resolved[index]!.publishTargets, title: item.title, brief: item.brief,
       cycleDay: item.cycleDay, plannedTime: item.plannedTime,
-      intent: item.intent, rationale: item.rationale, status: "proposed", createdAt: now,
+      decisionId: item.decision, rationale: item.rationale, status: "proposed", createdAt: now,
     });
   }
   return { ok: true, planId, created: true, count: items.length, uncertain };

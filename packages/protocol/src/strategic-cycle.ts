@@ -40,3 +40,31 @@ export function cycleDayInstant(startedAt: number, cycleDay: number, time: strin
 export function isCycleDay(value: unknown, durationDays: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= durationDays;
 }
+
+// ─── Strategic decisions (issue #419, PRD §11) ──────────────────────────────
+
+/** What a Content Plan decides about a line of its strategy: `explore` versus `maintain` and `adapt` is exploration and exploitation. */
+export const STRATEGIC_DECISION_KINDS = ["maintain", "adapt", "explore", "drop"] as const;
+export type StrategicDecisionKind = (typeof STRATEGIC_DECISION_KINDS)[number];
+
+/** A Strategic decision of a Content Plan; `follows` lists the earlier decisions it derives from, by reference. */
+export type StrategicDecision = { id: string; kind: StrategicDecisionKind; statement: string; rationale: string; follows: string[] };
+
+/** The reference of a decision across plans, as the Agent reads and writes it: `C4-d2`, decision `d2` of Cycle #4. */
+export function decisionRef(cycleNumber: number, id: string): string {
+  return `C${cycleNumber}-${id}`;
+}
+
+/** The cycle number and decision id of a reference, or null when it is not one. */
+export function parseDecisionRef(ref: unknown): { cycleNumber: number; id: string } | null {
+  if (typeof ref !== "string") return null;
+  const match = /^C([1-9]\d{0,5})-(.+)$/.exec(ref);
+  return match && isDecisionId(match[2]) ? { cycleNumber: Number(match[1]), id: match[2]! } : null;
+}
+
+/** A decision id: short, letters, digits, `_` or `-`, chosen by the Agent and unique within its plan. */
+export function isDecisionId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(value);
+}
+
+export const decisionKindLabel = (kind: StrategicDecisionKind): string => ({ maintain: "Maintain", adapt: "Adapt", explore: "Explore", drop: "Drop" })[kind];
