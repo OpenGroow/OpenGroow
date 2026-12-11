@@ -78,8 +78,8 @@ export function PlanContents({ contents, period, readOnly = false }: { contents:
       )}
       <Sheet open={selected !== undefined} onOpenChange={(open) => { if (!open) setSelectedId(null); }} modal={false}>
         {selected ? (
-          <SheetContent overlay={false}>
-            <ContentDetail key={selected._id} content={selected} period={period} readOnly={readOnly} />
+          <SheetContent overlay={false} showClose={false}>
+            <ContentDetail key={selected._id} content={selected} period={period} readOnly={readOnly} onClose={() => setSelectedId(null)} />
           </SheetContent>
         ) : null}
       </Sheet>
