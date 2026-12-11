@@ -81,11 +81,14 @@ export function loopDrawing({ node, discover }: { node: number; discover: { widt
 /** Where a node sits, as the CSS variables its `md:` placement reads. */
 export const placeAt = ({ x, y }: Point) => ({ "--x": `${x}%`, "--y": `${y}%` }) as React.CSSProperties;
 
-/** Arrows stay quieter than the nodes and the labels they lead to. */
+/**
+ * Arrows stay quieter than the nodes and the labels they lead to: a solid colour mixed with the background, never a
+ * transparent one, so the arrowhead does not show where it overlaps its line.
+ */
 const ARROW_TONE: Record<ArrowKind, string> = {
-  cycle: "text-muted-foreground/50",
-  memory: "text-muted-foreground/50",
-  sources: "text-tone-orange/60",
+  cycle: "text-[color-mix(in_srgb,var(--color-muted-foreground)_50%,var(--color-background))]",
+  memory: "text-[color-mix(in_srgb,var(--color-muted-foreground)_50%,var(--color-background))]",
+  sources: "text-[color-mix(in_srgb,var(--color-tone-orange)_60%,var(--color-background))]",
 };
 
 /**
