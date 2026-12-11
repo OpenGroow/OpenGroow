@@ -73,7 +73,11 @@ async function seed(t: Harness) {
     const review = await job(ctx, "strategic_review");
     const enrichmentRun = await run(ctx, enrichment, "completed");
     const enrichmentEvent = await event(ctx, enrichmentRun);
-    await ctx.db.insert("contentPlans", { ownerId: OWNER, instanceId: INSTANCE, runId: enrichmentRun, periodStart: "2030-03-04", periodEnd: "2030-03-10", rationale: "Plan", status: "draft", createdAt: NOW });
+    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+      ownerId: OWNER, instanceId: INSTANCE, number: 1, status: "preparing", createdAt: NOW,
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+    });
+    await ctx.db.insert("contentPlans", { ownerId: OWNER, instanceId: INSTANCE, runId: enrichmentRun, strategicCycleId, rationale: "Plan", status: "draft", createdAt: NOW });
 
     const loopId = await ctx.db.insert("marketingLoops", {
       instanceId: INSTANCE,

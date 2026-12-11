@@ -1,6 +1,5 @@
 "use client";
 
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -12,26 +11,26 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 
-// The edit form of one proposal of a draft Content Plan (ADR-086): title, brief, date inside the period and not in
-// the past, time, another Recipe of the same Mission type, fewer Publish targets. The server revalidates every edit;
+// The edit form of one proposal of a draft Content Plan (ADR-086): title, brief, day of the cycle (ADR-108), time,
+// another Recipe of the same Mission type, fewer Publish targets. The server revalidates every edit;
 // its refusal is shown as is.
 
 export type EditableContent = {
   _id: string;
   title: string;
   brief: string;
-  plannedAt: string;
+  cycleDay: number;
   plannedTime: string;
   recipe: { id: string; name: string } | null;
   publishTargets: Array<{ target: string }>;
 };
 
-type Changes = { title?: string; brief?: string; plannedAt?: string; plannedTime?: string; recipeId?: Id<"productionRecipes">; publishTargets?: string[] };
+type Changes = { title?: string; brief?: string; cycleDay?: number; plannedTime?: string; recipeId?: Id<"productionRecipes">; publishTargets?: string[] };
 
 const messageOf = (caught: unknown) => extractConvexErrorMessage(caught, "The change was refused.");
 
 /** The edit form of one proposal, opened from its actions menu; it closes once the server accepts the changes. */
-export function ContentEditForm({ content, period, onClose }: { content: EditableContent; period: { periodStart: string; periodEnd: string }; onClose: () => void }) {
+export function ContentEditForm({ content, durationDays, onClose }: { content: EditableContent; durationDays: number; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const update = useMutation(api.content_plan_edit.update);
   const contentId = content._id as Id<"plannedContents">;
@@ -39,7 +38,7 @@ export function ContentEditForm({ content, period, onClose }: { content: Editabl
   return (
     <EditForm
       content={content}
-      period={period}
+      durationDays={durationDays}
       alert={alert}
       onCancel={onClose}
       onSave={async (changes) => {
@@ -56,9 +55,9 @@ export function ContentEditForm({ content, period, onClose }: { content: Editabl
   );
 }
 
-function EditForm({ content, period, alert, onCancel, onSave }: {
+function EditForm({ content, durationDays, alert, onCancel, onSave }: {
   content: EditableContent;
-  period: { periodStart: string; periodEnd: string };
+  durationDays: number;
   alert: React.ReactNode;
   onCancel: () => void;
   onSave: (changes: Changes) => Promise<void>;
@@ -67,17 +66,16 @@ function EditForm({ content, period, alert, onCancel, onSave }: {
   const recipes = useQuery(api.content_plan_edit.recipeOptions, { contentId }) as Array<{ id: string; name: string }> | undefined;
   const [title, setTitle] = useState(content.title);
   const [brief, setBrief] = useState(content.brief);
-  const [plannedAt, setPlannedAt] = useState(content.plannedAt);
+  const [cycleDay, setCycleDay] = useState(String(content.cycleDay));
   const [plannedTime, setPlannedTime] = useState(content.plannedTime);
   const [recipeId, setRecipeId] = useState(content.recipe?.id ?? "");
   const [kept, setKept] = useState(() => content.publishTargets.map((entry) => entry.target));
-  const today = utcDateOf(Date.now());
 
   const save = () => {
     const changes: Changes = {};
     if (title !== content.title) changes.title = title;
     if (brief !== content.brief) changes.brief = brief;
-    if (plannedAt !== content.plannedAt) changes.plannedAt = plannedAt;
+    if (Number(cycleDay) !== content.cycleDay) changes.cycleDay = Number(cycleDay);
     if (plannedTime !== content.plannedTime) changes.plannedTime = plannedTime;
     if (recipeId !== (content.recipe?.id ?? "")) changes.recipeId = recipeId as Id<"productionRecipes">;
     if (kept.length !== content.publishTargets.length) changes.publishTargets = kept;
@@ -89,8 +87,8 @@ function EditForm({ content, period, alert, onCancel, onSave }: {
       <Input aria-label="Title" value={title} onChange={(event) => setTitle(event.target.value)} />
       <Textarea aria-label="Brief" value={brief} onChange={(event) => setBrief(event.target.value)} />
       <Input
-        aria-label="Date" type="date" value={plannedAt} min={today > period.periodStart ? today : period.periodStart} max={period.periodEnd}
-        onChange={(event) => setPlannedAt(event.target.value)}
+        aria-label="Day of the cycle" type="number" step={1} value={cycleDay} min={1} max={durationDays}
+        onChange={(event) => setCycleDay(event.target.value)}
       />
       <Input aria-label="Time" type="time" value={plannedTime} onChange={(event) => setPlannedTime(event.target.value)} />
       <NativeSelect aria-label="Recipe" value={recipeId} onChange={(event) => setRecipeId(event.target.value)}>

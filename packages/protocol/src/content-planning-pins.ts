@@ -1,8 +1,5 @@
-// What OpenGroow pins on a Content Planning Run (ADR-086): the Planning period
-// and the remaining quantity per format. Pure, so the dispatcher, the Run
-// persistence and the dashboard all count the same way.
-
-const DAY_MS = 86_400_000;
+// UTC calendar dates written `YYYY-MM-DD`. Pure, so Convex and the dashboard read dates the same way. The days of a
+// Strategic Cycle are local calendar days: see `strategic-cycle.ts` (ADR-108).
 
 /** `YYYY-MM-DD` of an instant, in UTC. */
 export function utcDateOf(at: number): string {
@@ -13,14 +10,4 @@ export function utcDateOf(at: number): string {
 export function isIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   return utcDateOf(Date.parse(`${value}T00:00:00Z`)) === value;
-}
-
-/** The Planning period of a Run started at `now`: from the day after, `days` inclusive days (the cycle duration), UTC. */
-export function planningPeriodOf(now: number, days: number): { periodStart: string; periodEnd: string } {
-  return { periodStart: utcDateOf(now + DAY_MS), periodEnd: utcDateOf(now + days * DAY_MS) };
-}
-
-/** What is still to plan for a format: `max(0, target - existing)`. */
-export function remainingOf(target: number, existing: number): number {
-  return Math.max(0, target - existing);
 }

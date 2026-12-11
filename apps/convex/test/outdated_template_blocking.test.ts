@@ -224,7 +224,13 @@ describe("Jobs and Recipe Generation", () => {
     });
 
     it("Content Planning inserts no Run and fails the Job with the reason", async () => {
-      const pins = { periodStart: "2030-03-04", periodEnd: "2030-03-10", targets: [], ignored: [] };
+      const strategicCycleId = await t.run((ctx) =>
+        ctx.db.insert("strategicCycles", {
+          ownerId: "owner", instanceId: "instance", number: 1, status: "preparing", createdAt: NOW,
+          configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+        }),
+      );
+      const pins = { strategicCycleId, targets: [], ignored: [] };
       const { jobId, run } = await jobWithRunInFlight("content_planning", { contentPlanning: pins });
       await t.run((ctx) => failContentPlanningRun(ctx, run, jobId, "invalid_result: bad", ["bad"]));
       await expectEndedWithoutRun(jobId);

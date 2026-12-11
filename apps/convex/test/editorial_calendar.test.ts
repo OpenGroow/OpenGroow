@@ -45,15 +45,22 @@ async function plan(periodStart: string, periodEnd: string, instanceId = INSTANC
       jobId, ownerId: OWNER.subject, instanceId, templateId: "tpl", agentName: "planner", sessionKey: `s-${Math.random()}`,
       status: "running", createdAt: now, updatedAt: now,
     });
-    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId, runId, periodStart, periodEnd, rationale: "r", status: "approved", createdAt: now });
+    // The plan's cycle runs from `periodStart` to `periodEnd` (UTC, the Project's timezone).
+    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+      ownerId: OWNER.subject, instanceId, number: 1, status: "active", createdAt: now, approvedAt: now,
+      startedAt: Date.parse(`${periodStart}T00:00:00Z`), expectedEndAt: Date.parse(`${periodEnd}T00:00:00Z`) + 86_400_000,
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+    });
+    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId, runId, strategicCycleId, rationale: "r", status: "approved", createdAt: now });
   });
 }
 
-const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {}) =>
+/** An approved content whose planned publication time is 09:00 UTC on `plannedAt`. */
+const content = (planId: Id<"contentPlans">, { plannedAt = "2030-03-06", ...over }: Record<string, unknown> = {}) =>
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: ["social:example"], title: "A title", brief: "A brief", plannedAt: "2030-03-06", intent: "exploit",
+      publishTargets: ["social:example"], title: "A title", brief: "A brief", cycleDay: 1, plannedTime: "09:00", publishAt: Date.parse(`${plannedAt}T09:00:00Z`), intent: "exploit",
       rationale: "Why", status: "approved", createdAt: 1, ...over,
     } as never),
   );
@@ -71,7 +78,7 @@ describe("editorial_calendar.range", () => {
     const days = await owner().query(api.editorial_calendar.range, range);
     expect(days.truncated).toBe(false);
     expect(days.items.map((c) => c.title)).toEqual(["Sooner", "Later"]);
-    expect(days.items[0]).toMatchObject({ planId: b, plan: { periodStart: "2030-03-11", periodEnd: "2030-03-17" }, contentType: "video", publishTargets: ["social:example"], brief: "A brief" });
+    expect(days.items[0]).toMatchObject({ planId: b, plan: { cycleNumber: 1, periodStart: "2030-03-11", periodEnd: "2030-03-17" }, contentType: "video", publishTargets: ["social:example"], brief: "A brief" });
     expect(days.items[0]).not.toHaveProperty("ownerId");
   });
 
@@ -109,7 +116,7 @@ describe("editorial_calendar.range", () => {
       for (let i = 0; i < 501; i++) {
         await ctx.db.insert("plannedContents", {
           ownerId: OWNER.subject, instanceId: INSTANCE, planId: a, contentType: "video", missionType: "make_video", recipeId,
-          publishTargets: ["social:example"], title: `T${i}`, brief: "B", plannedAt: "2030-03-06", intent: "exploit", rationale: "W", status: "approved", createdAt: 1,
+          publishTargets: ["social:example"], title: `T${i}`, brief: "B", cycleDay: 1, plannedTime: "09:00", publishAt: Date.UTC(2030, 2, 6, 9), intent: "exploit", rationale: "W", status: "approved", createdAt: 1,
         } as never);
       }
     });

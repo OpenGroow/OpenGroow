@@ -112,16 +112,14 @@ describe("saving", () => {
 });
 
 describe("Content Planning", () => {
-  it("plans over exactly the cycle duration, with the Marketing Loop's targets", async () => {
+  it("prepares a cycle of the configured duration, with the Marketing Loop's targets", async () => {
     await save({ cycleDurationDays: 14 });
     const job = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((entry) => entry.type === "content_planning")!;
     await owner().mutation(api.jobs.runNow, { jobId: job._id });
     await t.mutation(internal.content_planning_jobs.tick, {});
     const run = (await t.run((ctx) => ctx.db.query("runs").collect())).find((entry) => entry.contentPlanning !== undefined)!;
-    expect(run.contentPlanning).toMatchObject({
-      periodStart: "2030-03-05",
-      periodEnd: "2030-03-18",
-      targets: [{ contentType: "video", target: 3, remaining: 3, publishTargets: ["social:example"] }],
-    });
+    expect(run.contentPlanning).toMatchObject({ targets: [{ contentType: "video", target: 3, publishTargets: ["social:example"] }] });
+    const cycle = await t.run((ctx) => ctx.db.get(run.contentPlanning!.strategicCycleId));
+    expect(cycle!.configuration.cycleDurationDays).toBe(14);
   });
 });

@@ -116,33 +116,37 @@ describe("production_recipes", () => {
 
   describe("deletion with Planned Contents", () => {
     const DAY = 86_400_000;
-    const day = (offset: number) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
 
     async function withPlans() {
       const ctx = await setup();
       const { t, recipeId } = ctx;
       const ids = await t.run(async (db) => {
         const runId = await db.db.insert("runs", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: "@example/strategy", agentName: "strategy", sessionKey: "p", status: "completed", createdAt: 1, updatedAt: 1, recipeGeneration: { sourceIds: [], tryCount: 1, startingRecipe: await startingPinOf(db, recipeId) } } as never);
-        const plan = (status: "draft" | "approved") => db.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, periodStart: day(-10), periodEnd: day(10), rationale: "r", status, createdAt: 1 });
+        const strategicCycleId = await db.db.insert("strategicCycles", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, number: 1, status: "active", createdAt: 1, configuration: { cycleDurationDays: 30, observationDays: 30, productionTargets: [], timezone: "UTC" } });
+        const plan = (status: "draft" | "approved") => db.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, strategicCycleId, rationale: "r", status, createdAt: 1 });
         const draft = await plan("draft");
         const approved = await plan("approved");
-        const content = (planId: typeof draft, status: "proposed" | "approved" | "rejected", plannedAt: string, title: string) =>
-          db.db.insert("plannedContents", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, planId, contentType: "video", missionType: "create_letter_video", recipeId, publishTargets: [], title, brief: "b", plannedAt, intent: "explore", rationale: "r", status, createdAt: 1 });
+        // An approved content's planned publication time is `days` from now (an hour later); a draft one has none.
+        const content = (planId: typeof draft, status: "proposed" | "approved" | "rejected", days: number, title: string) =>
+          db.db.insert("plannedContents", {
+            ownerId: OWNER.subject, instanceId: INSTANCE_ID, planId, contentType: "video", missionType: "create_letter_video", recipeId, publishTargets: [], title, brief: "b",
+            cycleDay: 1, plannedTime: "09:00", ...(status === "approved" ? { publishAt: Date.now() + days * DAY + 3_600_000 } : {}), intent: "explore", rationale: "r", status, createdAt: 1,
+          });
         const missionId = await db.db.insert("missions", {
           ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId: TARGET.templateId, type: TARGET.missionType, payload: {}, status: "doing", createdAt: 1, updatedAt: 1,
           recipeSnapshot: { recipeId, recipeName: "Recipe A", version: 1, instructions: "Keep it calm.", constraints: ["No dialogue"] },
         } as never);
         // Started: it has a production record, even if its date is still to come (ADR-100).
         const started = async (planId: typeof draft, title: string) => {
-          const id = await content(planId, "approved", day(2), title);
+          const id = await content(planId, "approved", 2, title);
           await db.db.patch(id, { production: { startedAt: 1, missionId, trigger: "manual" } });
           return id;
         };
         return {
-          proposed: await content(draft, "proposed", day(3), "Proposed"),
-          removedProposal: await content(draft, "rejected", day(3), "Removed proposal"),
-          upcoming: await content(approved, "approved", day(0), "Upcoming"),
-          past: await content(approved, "approved", day(-1), "Past"),
+          proposed: await content(draft, "proposed", 3, "Proposed"),
+          removedProposal: await content(draft, "rejected", 3, "Removed proposal"),
+          upcoming: await content(approved, "approved", 0, "Upcoming"),
+          past: await content(approved, "approved", -1, "Past"),
           started: await started(approved, "Started"),
           missionId,
         };

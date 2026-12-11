@@ -5,7 +5,6 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-templates";
 import { outdatedTemplateMessage } from "./template_runnable.js";
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_recipe_rules.js";
 import { getTemplateRegistry } from "./template_registry.js";
@@ -295,10 +294,10 @@ const idArgs = { instanceId: v.string(), recipeId: v.id("productionRecipes") };
  */
 export async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
   const [proposed, approved] = await Promise.all([
-    ctx.db.query("plannedContents").withIndex("by_recipe_status_plannedAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
+    ctx.db.query("plannedContents").withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
     ctx.db
       .query("plannedContents")
-      .withIndex("by_recipe_status_plannedAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved").gte("plannedAt", utcDateOf(Date.now())))
+      .withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved").gte("publishAt", Date.now()))
       .collect(),
   ]);
   return [...proposed, ...approved.filter((content) => !content.production)];

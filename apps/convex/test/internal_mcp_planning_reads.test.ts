@@ -104,18 +104,31 @@ async function source(projectId: string, label: string, o: { status?: string; ca
     } as never),
   );
 }
+const cycle = (projectId: string) =>
+  t.run((ctx) =>
+    ctx.db.insert("strategicCycles", {
+      ownerId: "owner", instanceId: projectId, number: 1, status: "active", createdAt: 1,
+      configuration: { cycleDurationDays: 30, observationDays: 30, productionTargets: [], timezone: "UTC" },
+    }),
+  );
+/** A Planned Content; once approved (or cancelled after approval) its planned publication time is 09:00 UTC on `plannedAt`. */
 async function planned(projectId: string, recipeId: Id<"productionRecipes">, plannedAt: string, o: { status?: string; title?: string } = {}) {
+  const strategicCycleId = await cycle(projectId);
   return t.run(async (ctx) => {
-    const planId = await ctx.db.insert("contentPlans", { ownerId: "owner", instanceId: projectId, runId: (await ctx.db.query("runs").first())!._id, periodStart: "2026-12-01", periodEnd: "2026-12-31", rationale: "r", status: "approved", createdAt: 1 } as never);
-    return ctx.db.insert("plannedContents", { ownerId: "owner", instanceId: projectId, planId, contentType: "image", missionType: "make_image", recipeId, publishTargets: ["t1"], title: o.title ?? "T", brief: "b", plannedAt, intent: "explore", rationale: "r", status: (o.status ?? "approved") as never, createdAt: 1 } as never);
+    const planId = await ctx.db.insert("contentPlans", { ownerId: "owner", instanceId: projectId, runId: (await ctx.db.query("runs").first())!._id, strategicCycleId, rationale: "r", status: "approved", createdAt: 1 } as never);
+    const status = o.status ?? "approved";
+    const dated = status === "approved" || status === "cancelled" ? { publishAt: Date.parse(`${plannedAt}T09:00:00Z`) } : {};
+    return ctx.db.insert("plannedContents", { ownerId: "owner", instanceId: projectId, planId, contentType: "image", missionType: "make_image", recipeId, publishTargets: ["t1"], title: o.title ?? "T", brief: "b", cycleDay: 5, plannedTime: "09:00", ...dated, intent: "explore", rationale: "r", status: status as never, createdAt: 1 } as never);
   });
 }
 
 describe("during a Content Planning Run, the planning reads hold only what can be produced (issue #356)", () => {
   async function planning(token: Promise<string> | string) {
+    const projectId = (await t.run((ctx) => ctx.db.query("runs").first()))!.instanceId;
+    const strategicCycleId = await cycle(projectId);
     await t.run(async (ctx) => {
       const run = (await ctx.db.query("runs").first())!;
-      await ctx.db.patch(run._id, { contentPlanning: { periodStart: "2026-12-01", periodEnd: "2026-12-31", targets: [], ignored: [] } } as never);
+      await ctx.db.patch(run._id, { contentPlanning: { strategicCycleId, targets: [], ignored: [] } } as never);
     });
     return token;
   }
@@ -284,25 +297,26 @@ describe("list_planned_contents", () => {
     expect(out.plannedContents.map((p: { title: string }) => p.title)).toEqual(["early", "late"]);
     expect(out.plannedContents[0]).toEqual({
       plannedContentId: early, planId: expect.any(String), contentType: "image", missionType: "make_image", recipeId: r, publishTargets: ["t1"],
-      title: "early", brief: "b", plannedAt: "2026-12-05", intent: "explore", rationale: "r", status: "approved", createdAt: 1,
+      title: "early", brief: "b", plannedAt: "2026-12-05", publishAt: Date.UTC(2026, 11, 5, 9), cycleDay: 5, plannedTime: "09:00",
+      intent: "explore", rationale: "r", status: "approved", createdAt: 1,
     });
     expect(late).toBeTruthy();
     expect(out.truncated).toBe(false);
   });
 
-  it("filters by status", async () => {
+  it("filters by status, and leaves out a draft content: it has no date before its cycle is approved", async () => {
     const token = await seedProject(PROJECT_A);
     const r = await recipe(PROJECT_A, await family(PROJECT_A, "F"), "R", "make_image");
     await planned(PROJECT_A, r, "2026-12-05", { status: "proposed", title: "p" });
     await planned(PROJECT_A, r, "2026-12-06", { status: "approved", title: "a" });
     const range = { from: "2026-12-01", to: "2026-12-31" };
-    expect((await call(token, "list_planned_contents", range)).plannedContents).toHaveLength(2);
-    expect((await call(token, "list_planned_contents", { ...range, status: "proposed" })).plannedContents.map((p: { title: string }) => p.title)).toEqual(["p"]);
+    expect((await call(token, "list_planned_contents", range)).plannedContents.map((p: { title: string }) => p.title)).toEqual(["a"]);
+    expect((await call(token, "list_planned_contents", { ...range, status: "proposed" })).plannedContents).toEqual([]);
     await expect(call(token, "list_planned_contents", { ...range, status: "x" })).rejects.toThrow(/status/);
 
     // A cancelled content (ADR-100) is listed as such, and can be asked for.
     await planned(PROJECT_A, r, "2026-12-07", { status: "cancelled", title: "c" });
-    expect((await call(token, "list_planned_contents", range)).plannedContents.map((p: { status: string }) => p.status)).toEqual(["proposed", "approved", "cancelled"]);
+    expect((await call(token, "list_planned_contents", range)).plannedContents.map((p: { status: string }) => p.status)).toEqual(["approved", "cancelled"]);
     expect((await call(token, "list_planned_contents", { ...range, status: "cancelled" })).plannedContents.map((p: { title: string }) => p.title)).toEqual(["c"]);
   });
 

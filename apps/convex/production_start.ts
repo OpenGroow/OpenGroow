@@ -4,7 +4,6 @@ import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server.js";
 import { requireOwnedRow } from "./instance_ownership.js";
-import { publicationAtOf } from "./marketing_loop_jobs.js";
 import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
 import { insertMissionAndDispatch } from "./missions.js";
 import { startErrorV } from "./planned_content_schema.js";
@@ -50,8 +49,8 @@ async function fixedOn<T>(fix: NonNullable<StartError["fix"]>, check: () => Prom
 
 /** The publication date, unless it has passed or a destination cannot schedule: publishing is then manual. */
 async function publishAtOf(ctx: MutationCtx, content: Doc<"plannedContents">): Promise<number | undefined> {
-  const publishAt = publicationAtOf(content, await projectTimezoneOf(ctx, content.instanceId));
-  if (publishAt <= Date.now()) return undefined;
+  const publishAt = content.publishAt;
+  if (publishAt === undefined || publishAt <= Date.now()) return undefined;
   const publishers = await projectPublishers(ctx, content.instanceId);
   return (await unschedulablePublisher(ctx, publishers, content.publishTargets)) ? undefined : publishAt;
 }

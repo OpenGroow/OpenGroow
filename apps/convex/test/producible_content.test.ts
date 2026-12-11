@@ -21,6 +21,7 @@ const modules = {
   "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
   "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
 };
 
 const INSTANCE = "instance-producible";
@@ -95,7 +96,7 @@ async function planKeywordPost(beforeResult?: () => void) {
   const runId = ((await runNow()).runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
   await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
   beforeResult?.();
-  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why" };
+  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", intent: "exploit", rationale: "Why" };
   await t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "Content Plan received" }, contentPlanEnvelope: { rationale: "r", items: [item] } });
   return (await t.run((ctx) => ctx.db.get(runId)))!;
 }
@@ -156,7 +157,7 @@ describe("a Mission type that cannot be produced", () => {
     expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([]);
   });
 
-  it.each([{ title: "Another" }, { brief: "Another" }, { plannedAt: "2030-03-07" }])("is refused on a draft edit %j", async (change) => {
+  it.each([{ title: "Another" }, { brief: "Another" }, { cycleDay: 3 }])("is refused on a draft edit %j", async (change) => {
     await planKeywordPost();
     serve(missionTypes());
     const content = await draftContent();

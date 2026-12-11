@@ -110,7 +110,16 @@ export type LoopOutcomes = {
   metrics: Record<LoopPhase, LoopMetric[]>;
   /** What was collected, by kind, and the content patterns several analysed Sources share. */
   discover: { byKind: LoopBreakdown; patterns: LoopBreakdown };
-  plan: { period?: { start: string; end: string; status: "draft" | "approved" }; targets: Array<{ format: string; quantity: number }> };
+  /**
+   * The plan of the next or current Strategic Cycle (ADR-108): a draft has no dates yet; an approved one gives the
+   * cycle's first and last local days.
+   */
+  plan: {
+    period?: { cycleNumber: number; status: "draft" | "approved"; start?: string; end?: string };
+    /** The number of the Project's latest Strategic Cycle; absent before its first one. */
+    latestCycleNumber?: number;
+    targets: Array<{ format: string; quantity: number }>;
+  };
   create: { byFormat: LoopBreakdown; missed: number };
   publish: { byChannel: LoopBreakdown; nextAt?: number };
   measure: { providers: LoopProvider[] };

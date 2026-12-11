@@ -192,7 +192,7 @@ mcpServers:
       tools: [get_strategic_memory, get_analytics_summary, list_publications, list_production_recipes, list_sources]
 contextProviders:        # at Template level, not on a Mission type
   - strategic-review-period
-  - content-planning-targets
+  - strategic-cycle-plan
 jobTypes:
   - type: strategic_review
     agentsMd: jobs/strategic-review.md
@@ -205,7 +205,7 @@ Installation, an offered update and `template:validate` refuse a package that mi
 | Job type | Required Internal MCP tools | Required context provider |
 | --- | --- | --- |
 | `strategic_review` | `get_strategic_memory`, `get_analytics_summary`, `list_publications`, `list_production_recipes` | `strategic-review-period` |
-| `content_planning` | `get_strategic_memory`, `list_production_recipes`, `list_sources` | `content-planning-targets` |
+| `content_planning` | `get_strategic_memory`, `list_production_recipes`, `list_sources` | `strategic-cycle-plan` |
 
 You may declare other Internal MCP tools (`get_brand_core`, `list_mission_types` and `list_planned_contents` help both Jobs), but no other MCP server (ADR-080). Both `agentsMd` files are listed in `workspace.files` of `CLAW.md`, at `jobs/strategic-review.md` and `jobs/content-planning.md`.
 
@@ -224,18 +224,18 @@ Each Run reads `jobs/<job>/run.md`, which carries what OpenGroow pinned when the
 - `references` lists ids of this Project's Production Recipes and Publications, at most 200 of each. An id the previous memory already referenced stays accepted after its entity is deleted.
 - A Review based on a memory that another Review has replaced meanwhile is refused and not retried.
 
-### `content_planning` result (ADR-086)
+### `content_planning` result (ADR-086, ADR-108)
 
-`run.md` gives the Planning period and, per Content Type, the quantity still to plan and the Publish targets.
+Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its number, its duration in days, the Project's timezone, the Observation period, when day 1 falls if the plan is approved now and, per Content Type, the target for the whole cycle and the Publish targets.
 
 ```json
-{ "rationale": "<Markdown>", "items": [{ "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "plannedAt": "YYYY-MM-DD", "plannedTime": "HH:MM", "intent": "explore", "rationale": "<why this item>" }] }
+{ "rationale": "<Markdown>", "items": [{ "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "cycleDay": 1, "plannedTime": "HH:MM", "intent": "explore", "rationale": "<why this item>" }] }
 ```
 
 - `recipeId` is a Production Recipe of that `missionType`, whose Agent is active (`list_production_recipes`). Choose one compatible with every Publish target of its Content Type; OpenGroow fills the targets itself.
 - `sourceId` is required when the Mission type needs a Source (`sourceRequired`, ids from `list_sources`).
-- `plannedAt` and `plannedTime` say when the content is published, in the Project's timezone given by `run.md`. The Agent chooses both, from the channel, its audience, what was measured and what is worth testing; the user can change them before approving. A missing `plannedTime` means 09:00.
-- `plannedAt` is inside the Planning period, `intent` is `explore` or `exploit`, and no Content Type gets more items than its remaining quantity.
+- `cycleDay` (1 to the cycle's duration) and `plannedTime` (required) say when the content is published: a local calendar day of the cycle and a time in the Project's timezone given by `run.md`, never a date. The cycle starts at the local midnight after approval (or at the end of the active cycle), and approval turns each day and time into the publication date. The Agent chooses both, from the channel, its audience, what was measured and what is worth testing; the user can change them before approving.
+- `intent` is `explore` or `exploit`, and no Content Type gets more items than its target for the cycle (a ceiling: fewer is fine).
 - Limits: `rationale` 8 000 characters, `title` 200, `brief` 4 000, item `rationale` 1 000, 100 items.
 - `items: []` is valid and creates no Content Plan.
 

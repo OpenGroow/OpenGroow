@@ -134,11 +134,12 @@ export async function listPlannedContents(ctx: Pick<QueryCtx, "db">, instanceId:
     statuses.map((status) =>
       ctx.db
         .query("plannedContents")
-        .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("plannedAt", from).lte("plannedAt", to))
+        // Only a content approved with its cycle has a planned publication time (ADR-108); a draft one is not dated.
+        .withIndex("by_instance_status_publishAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("publishAt", fromMs).lt("publishAt", toMs + DAY_MS))
         .take(limit + 1),
     ),
   );
-  const all = perStatus.flat().sort((a, b) => a.plannedAt.localeCompare(b.plannedAt) || a._creationTime - b._creationTime);
+  const all = perStatus.flat().sort((a, b) => (a.publishAt ?? 0) - (b.publishAt ?? 0) || a._creationTime - b._creationTime);
   const page = all.slice(0, limit);
   return {
     from,
@@ -153,8 +154,10 @@ export async function listPlannedContents(ctx: Pick<QueryCtx, "db">, instanceId:
       publishTargets: p.publishTargets,
       title: p.title,
       brief: p.brief,
-      plannedAt: p.plannedAt,
-      ...(p.plannedTime ? { plannedTime: p.plannedTime } : {}),
+      plannedAt: utcDateOf(p.publishAt!),
+      publishAt: p.publishAt,
+      cycleDay: p.cycleDay,
+      plannedTime: p.plannedTime,
       intent: p.intent,
       rationale: p.rationale,
       status: p.status,

@@ -10,25 +10,24 @@ import { allChannels, projectPublishers } from "./project_publishers.js";
 import { publisherMetaOf } from "./publisher_packages.js";
 import { standaloneInFlight } from "./recipe_generation_shared.js";
 import { startRun } from "./content_planning_runs.js";
-import { approvedCountsByContentType } from "./content_plan_counts.js";
 import { producibilityProblem } from "./producible_content.js";
 import { contentTypeOf } from "./planning_reads.js";
 import { chosenJobOf, jobsOfType, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { consumePlanningTrigger, followsStrategicReview, takePendingTrigger } from "./planning_cycle.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
-import { planningPeriodOf, remainingOf } from "@opengroow/protocol/content-planning-pins";
+import { draftOfCycle, nextIterationOf, openPreparation } from "./strategic_cycle_records.js";
 import { usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 
 // The `content_planning` Job type (ADR-086, issue #174). A Job of the Strategy
-// Agent, not a Mission: its own recurrence and Run Now, no Mission. This module
-// owns the options the Project offers a Production target and the pass that
-// decides whether a Run can start at all. Its Planning period is the cycle
-// duration and its targets those of the strategic configuration (issue #414).
+// Agent, not a Mission: no Mission. This module owns the options the Project
+// offers a Production target and the pass that decides whether a Run can start
+// at all. Every Run plans the Project's next Strategic Cycle (ADR-108): the pass
+// opens its preparation when there is none, and pins the cycle and its targets.
 // Skips happen before dispatch and create no Run.
 
 export const NO_TARGETS_SUMMARY = "no production targets configured";
 export const DRAFT_EXISTS_SUMMARY = "a draft Content Plan is waiting for review";
-export const TARGETS_MET_SUMMARY = "targets already met";
+export const CYCLE_SCHEDULED_SUMMARY = "the next Strategic Cycle is already approved";
 
 const IN_FLIGHT = new Set(["pending", "dispatching", "running", "awaiting_job"]);
 
@@ -115,31 +114,21 @@ function skipSummary(base: string, ignored: readonly string[]): string {
   return ignored.length > 0 ? `${base} (ignored: ${ignored.join("; ")})` : base;
 }
 
-async function hasRunInFlight(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
+export async function hasRunInFlight(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
   const runId = runtimeOf(job).inFlightRunId;
   const run = typeof runId === "string" ? await ctx.db.get(runId as Id<"runs">) : null;
   return run !== null && IN_FLIGHT.has(run.status);
 }
 
-/** The Planning period and, per usable format, the target, the approved contents already in the period and the remainder. */
-async function pinsFor(
-  ctx: MutationCtx,
-  job: Doc<"jobs">,
-  cycleDurationDays: number,
+/** What a Run of a cycle is pinned with: the cycle, and per usable Content Type its target for the cycle. */
+function pinsFor(
+  cycleId: Id<"strategicCycles">,
   usable: readonly { contentType: string; quantity: number; publishTargets: string[] }[],
   ignored: readonly string[],
-  now: number,
-): Promise<ContentPlanningPins> {
-  const { periodStart, periodEnd } = planningPeriodOf(now, cycleDurationDays);
-  // Approved Planned Contents of the period, from any plan; Missions and Publications outside plans never count.
-  const approved = await approvedCountsByContentType(ctx, job.instanceId, periodStart, periodEnd);
+): ContentPlanningPins {
   return {
-    periodStart,
-    periodEnd,
-    targets: usable.map((entry) => {
-      const existing = approved.get(entry.contentType) ?? 0;
-      return { contentType: entry.contentType, target: entry.quantity, existing, remaining: remainingOf(entry.quantity, existing), publishTargets: entry.publishTargets };
-    }),
+    strategicCycleId: cycleId,
+    targets: usable.map((entry) => ({ contentType: entry.contentType, target: entry.quantity, publishTargets: entry.publishTargets })),
     ignored: [...ignored],
   };
 }
@@ -166,8 +155,14 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     await ctx.db.patch(job._id, { ...settled, lastRunAt: now, lastOutcome: "failed", lastError: "The Agent is not active." });
     return;
   }
-  const configuration = await strategicConfigurationFor(ctx, job.instanceId);
-  const { usable, ignored } = usableTargets(configuration.productionTargets, await planningOptionsOf(ctx, job.instanceId));
+  const next = await nextIterationOf(ctx, job.instanceId);
+  if (next?.status === "scheduled") {
+    await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: CYCLE_SCHEDULED_SUMMARY, lastError: undefined });
+    return;
+  }
+  // The preparing cycle plans with its Configuration snapshot; a new preparation takes the configuration as it is.
+  const productionTargets = next?.configuration.productionTargets ?? (await strategicConfigurationFor(ctx, job.instanceId)).productionTargets;
+  const { usable, ignored } = usableTargets(productionTargets, await planningOptionsOf(ctx, job.instanceId));
   if (usable.length === 0) {
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(NO_TARGETS_SUMMARY, ignored), lastError: undefined });
     return;
@@ -176,16 +171,12 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: "a Content Planning Run is already in progress", lastError: undefined });
     return;
   }
-  if (await draftExists(ctx, job.instanceId)) {
+  if (next && (await draftOfCycle(ctx, next._id))) {
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(DRAFT_EXISTS_SUMMARY, ignored), lastError: undefined });
     return;
   }
-  const pins = await pinsFor(ctx, job, configuration.cycleDurationDays, usable, ignored, now);
-  if (pins.targets.every((entry) => entry.remaining === 0)) {
-    await ctx.db.patch(job._id, { ...settled, lastOutcome: "succeeded", lastSummary: skipSummary(TARGETS_MET_SUMMARY, ignored), lastError: undefined });
-    return;
-  }
-  await startRun(ctx, job, pins, settled, now);
+  const cycle = next ?? (await openPreparation(ctx, job.instanceId, job.ownerId, now));
+  await startRun(ctx, job, pinsFor(cycle._id, usable, ignored), settled, now);
 }
 
 /** What makes a pending trigger wait: the pass is not made and nothing is written (ADR-099). */

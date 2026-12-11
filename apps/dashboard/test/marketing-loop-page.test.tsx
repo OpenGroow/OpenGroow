@@ -18,6 +18,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "jobs.setFrequency": vi.fn(),
   "production_start.start": vi.fn(),
   "planned_content_cancel.cancel": vi.fn(),
+  "strategic_cycles.prepare": vi.fn(),
 };
 
 vi.mock("convex/react", () => ({
@@ -38,6 +39,7 @@ vi.mock("@convex/_generated/api", () => ({
     jobs: { runNow: "jobs.runNow", setFrequency: "jobs.setFrequency" },
     production_start: { start: "production_start.start" },
     planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
+    strategic_cycles: { current: "strategic_cycles.current", prepare: "strategic_cycles.prepare" },
   },
 }));
 
@@ -92,7 +94,7 @@ const outcomes = {
     byKind: [{ label: "social video", value: 12 }],
     patterns: [{ label: "handwritten note", value: 4 }, { label: "original poem", value: 2 }],
   },
-  plan: { period: { start: "2030-03-07", end: "2030-03-14", status: "approved" }, targets: [] as unknown[] },
+  plan: { period: { cycleNumber: 3, start: "2030-03-07", end: "2030-03-14", status: "approved" }, latestCycleNumber: 3, targets: [] as unknown[] },
   create: { byFormat: [{ label: "video", value: 3 }], missed: 1 },
   publish: { byChannel: [{ label: "Example blog", value: 4 }, { label: "@example", value: 1 }] },
   learn: { reviewedAt: Date.UTC(2030, 2, 4, 6), learnings: ["Short videos performed best."] },
@@ -116,8 +118,11 @@ describe("MarketingLoopContent", () => {
     container.remove();
   });
 
+  let cycles: unknown = { active: { number: 3 }, next: null };
+
   async function render(overrides: Record<string, unknown> = {}, loop: Record<string, unknown> = {}) {
     useQueryMock.mockImplementation((ref: string) => {
+      if (ref === "strategic_cycles.current") return cycles;
       if (ref === "loop_outcomes.get") return outcomes;
       if (ref === "template_images.agentImages") return { a: "https://example.com/agent.png" };
       if (ref === "project_templates.listForProject") return [{ id: "a", name: "Example Strategy" }];
@@ -218,6 +223,28 @@ describe("MarketingLoopContent", () => {
 
     await show("Publish");
     expect(section("Publish").textContent).toContain("No Publisher is connected.");
+  });
+
+  const prepareButton = () => Array.from(section("Plan").querySelectorAll("button")).find((b) => b.textContent?.trim() === "Prepare next cycle");
+
+  it("prepares the next Strategic Cycle from the Plan panel while none is being prepared", async () => {
+    cycles = { active: { number: 3 }, next: null };
+    await render();
+    await show("Plan");
+    expect(section("Plan").textContent).toContain("Current content plan · Cycle #3");
+    await click(prepareButton()!);
+    expect(mutations["strategic_cycles.prepare"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
+  });
+
+  it("offers no preparation while the next cycle has a draft or is scheduled", async () => {
+    for (const next of [{ number: 4, status: "preparing", hasDraft: true }, { number: 4, status: "scheduled", hasDraft: false }]) {
+      cycles = { active: { number: 3 }, next };
+      await render();
+      await show("Plan");
+      expect(prepareButton()).toBeUndefined();
+      await show("Plan");
+    }
+    cycles = { active: { number: 3 }, next: null };
   });
 
   it("says the state of a phase when its dot is hovered", async () => {
@@ -367,7 +394,7 @@ describe("MarketingLoopContent", () => {
     expect(section("Measure").textContent).toContain("—Example AnalyticsEngagement rate");
 
     await show("Plan");
-    for (const text of ["Current content plan · Mar 7 – Mar 14", "11Planned", "Approved8", "To approve3"]) expect(section("Plan").textContent).toContain(text);
+    for (const text of ["Current content plan · Cycle #3 · Mar 7 – Mar 14", "11Planned", "Approved8", "To approve3"]) expect(section("Plan").textContent).toContain(text);
     expect(linkIn(section("Plan"), "Set production targetsWhat to produce, and how often.")).toBe("/projects/instance-1/jobs");
   });
 

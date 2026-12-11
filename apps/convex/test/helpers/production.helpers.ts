@@ -17,6 +17,7 @@ const modules = {
   "../../analytics_thumbnails.ts": () => import("../../analytics_thumbnails.js"),
   "../../analytics_thumbnails_node.ts": () => import("../../analytics_thumbnails_node.js"),
   "../../automatic_start.ts": () => import("../../automatic_start.js"),
+  "../../strategic_cycles.ts": () => import("../../strategic_cycles.js"),
   "../../loop_phases.ts": () => import("../../loop_phases.js"),
   "../../marketing_loop.ts": () => import("../../marketing_loop.js"),
   "../../project_timezone.ts": () => import("../../project_timezone.js"),
@@ -102,7 +103,13 @@ export async function setUpProduction({ fakeTimers = false } = {}) {
       unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: NOW, createdAt: NOW, updatedAt: NOW,
     });
     const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "producer", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW });
-    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, periodStart: "2030-03-05", periodEnd: "2030-03-11", rationale: "r", status: "approved", createdAt: NOW });
+    // Cycle #1 runs from 2030-03-05 to 2030-03-11 in Paris.
+    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+      ownerId: OWNER.subject, instanceId: INSTANCE, number: 1, status: "active", createdAt: NOW, approvedAt: NOW,
+      startedAt: Date.UTC(2030, 2, 4, 23), expectedEndAt: Date.UTC(2030, 2, 11, 23),
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "Europe/Paris" },
+    });
+    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", status: "approved", createdAt: NOW });
   });
   await publisherPackage("example", "Example", true);
   recipeId = await newRecipe("make_video");
@@ -115,15 +122,19 @@ export function tearDownProduction() {
 
 export const owner = () => t.withIdentity(OWNER);
 
-/** As the approval leaves it, `publishAt` included; `{ publishAt: undefined }` is one approved before ADR-100. */
-export const content = (over: Partial<Doc<"plannedContents">> = {}) =>
+/**
+ * As the approval leaves it, `publishAt` included: `plannedAt` (a Paris date, 2030-03-05 being day 1 of the cycle)
+ * and `plannedTime` give its planned publication time. `{ publishAt: undefined }` is one that has none.
+ */
+export const content = ({ plannedAt = "2030-03-06", ...over }: Partial<Doc<"plannedContents">> & { plannedAt?: string } = {}) =>
   t.run((ctx) => {
-    const planned = { plannedAt: "2030-03-06", plannedTime: "18:30" as string | undefined, status: "approved" as Doc<"plannedContents">["status"], ...over };
-    const publishAt = planned.status === "approved" ? publicationInstant(planned.plannedAt, planned.plannedTime ?? "09:00", "Europe/Paris") : undefined;
+    const planned = { plannedTime: "18:30", status: "approved" as Doc<"plannedContents">["status"], ...over };
+    const publishAt = planned.status === "approved" ? publicationInstant(plannedAt, planned.plannedTime, "Europe/Paris") : undefined;
+    const cycleDay = 1 + Math.round((Date.parse(`${plannedAt}T00:00:00Z`) - Date.UTC(2030, 2, 5)) / 86_400_000);
     return ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
       publishTargets: ["social:example"], title: "Reaction to article 1", brief: "Film a reaction.",
-      intent: "exploit", rationale: "W", createdAt: 1, publishAt, ...planned,
+      intent: "exploit", rationale: "W", createdAt: 1, cycleDay, publishAt, ...planned,
     });
   });
 

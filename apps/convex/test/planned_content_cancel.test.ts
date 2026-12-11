@@ -3,7 +3,6 @@ import { convexTest } from "convex-test";
 import { api } from "../_generated/api";
 import schema from "../schema";
 import type { Doc, Id } from "../_generated/dataModel";
-import { approvedCountsByContentType } from "../content_plan_counts";
 import { insertInstance } from "./instance_fixture";
 
 // Issue #357 (ADR-100): cancelling an approved Planned Content whose production has not started.
@@ -38,7 +37,12 @@ beforeEach(async () => {
       unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: NOW, createdAt: NOW, updatedAt: NOW,
     });
     const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", agentName: "planner", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW });
-    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, periodStart: "2030-03-05", periodEnd: "2030-03-11", rationale: "r", status: "approved", createdAt: NOW });
+    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+      ownerId: OWNER.subject, instanceId: INSTANCE, number: 1, status: "active", createdAt: NOW, approvedAt: NOW,
+      startedAt: Date.UTC(2030, 2, 5), expectedEndAt: Date.UTC(2030, 2, 12),
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+    });
+    planId = await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", status: "approved", createdAt: NOW });
     missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", type: "make_video", payload: {}, status: "doing", createdAt: NOW, updatedAt: NOW } as never);
   });
 });
@@ -52,24 +56,21 @@ const content = (over: Partial<Doc<"plannedContents">> = {}) =>
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: [], title: "T", brief: "B", plannedAt: "2030-03-06", intent: "exploit", rationale: "W", status: "approved", createdAt: 1, ...over,
+      publishTargets: [], title: "T", brief: "B", cycleDay: 2, plannedTime: "09:00", publishAt: Date.UTC(2030, 2, 6, 9), intent: "exploit", rationale: "W", status: "approved", createdAt: 1, ...over,
     }),
   );
 
 const detail = async () => (await owner().query(api.content_plan_review.planDetail, { planId }))!;
 const upcoming = async () => (await owner().query(api.editorial_calendar.range, { instanceId: INSTANCE, from: "2030-03-01", to: "2030-03-31" })).items;
-const counted = () => t.run(async (ctx) => (await approvedCountsByContentType(ctx, INSTANCE, "2030-03-05", "2030-03-11")).get("video") ?? 0);
 
 describe("planned_content_cancel.cancel", () => {
-  it("cancels an approved content: shown as cancelled in the plan, gone from the calendar and the quota", async () => {
+  it("cancels an approved content: shown as cancelled in the plan, gone from the calendar", async () => {
     const contentId = await content();
-    expect(await counted()).toBe(1);
 
     await owner().mutation(api.planned_content_cancel.cancel, { contentId });
 
     expect(await detail()).toMatchObject([{ _id: contentId, status: "cancelled" }]);
     expect(await upcoming()).toEqual([]);
-    expect(await counted()).toBe(0);
     expect(await t.run((ctx) => ctx.db.get(contentId))).toMatchObject({ cancelledAt: NOW });
   });
 
@@ -92,7 +93,7 @@ describe("planned_content_cancel.cancel", () => {
   it("is refused for a stranger", async () => {
     const contentId = await content();
     await expect(t.withIdentity(STRANGER).mutation(api.planned_content_cancel.cancel, { contentId })).rejects.toThrow(/Forbidden/);
-    expect(await counted()).toBe(1);
+    expect(await detail()).toMatchObject([{ status: "approved" }]);
   });
 });
 

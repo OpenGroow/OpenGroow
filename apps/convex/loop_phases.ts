@@ -1,5 +1,4 @@
 import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import type { LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
@@ -33,7 +32,8 @@ async function sourceNeeded(ctx: QueryCtx, instanceId: string, targets: readonly
   for (const status of ["proposed", "approved"] as const) {
     const contents = await ctx.db
       .query("plannedContents")
-      .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("plannedAt", utcDateOf(now)))
+      // A draft content has no date yet; an approved one counts until its planned publication time.
+      .withIndex("by_instance_status_publishAt", (q) => (status === "approved" ? q.eq("instanceId", instanceId).eq("status", status).gte("publishAt", now) : q.eq("instanceId", instanceId).eq("status", status)))
       .take(200);
     if (contents.some((content) => !content.production && types.some((type) => type.sourceRequired && type.missionType === content.missionType))) return true;
   }
