@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -75,7 +76,9 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
   const [rawPayloadMode, setRawPayloadMode] = useState(false);
   const [autoPublish, setAutoPublish] = useState(false);
   const [brief, setBrief] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
+  // `?create=1` opens Create Mission at once, as the Overview's Create mission does.
+  const searchParams = useSearchParams();
+  const [createOpen, setCreateOpen] = useState(() => searchParams?.get("create") === "1");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
   const [selecting, setSelecting] = useState(false);
