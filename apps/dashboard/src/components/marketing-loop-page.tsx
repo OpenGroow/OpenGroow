@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useImageOf } from "@/src/components/marketing-loop-agents";
 import { CycleHeader, cycleProgress, type EngineCycles } from "@/src/components/marketing-loop-cycle";
 import { EngineControls } from "@/src/components/engine-controls";
-import { EngineNextAction } from "@/src/components/engine-next-action";
+import { EngineNextAction, OPEN_CONFIGURATION } from "@/src/components/engine-next-action";
 import { loopIssues, MarketingLoopHeader, type LoopOverview } from "@/src/components/marketing-loop-header";
 import type { SingleTypeView } from "@/src/components/marketing-loop-jobs";
 import { MarketingLoopMap } from "@/src/components/marketing-loop-map";
@@ -152,8 +152,13 @@ function ConfigurationMenu({ instanceId }: { instanceId: string }) {
   useEffect(() => {
     const openOnHash = () => { if (window.location.hash === "#engine-controls") setOpen(true); };
     openOnHash();
+    const show = () => setOpen(true);
     window.addEventListener("hashchange", openOnHash);
-    return () => window.removeEventListener("hashchange", openOnHash);
+    window.addEventListener(OPEN_CONFIGURATION, show);
+    return () => {
+      window.removeEventListener("hashchange", openOnHash);
+      window.removeEventListener(OPEN_CONFIGURATION, show);
+    };
   }, []);
   return (
     <>

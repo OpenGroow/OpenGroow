@@ -95,6 +95,18 @@ describe("EngineNextAction", () => {
     expect(Array.from(required.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual(["#engine-controls", "/projects/instance-1/agents"]);
   });
 
+  it("Complete setup asks the page to open its Configuration, since a same-page hash raises no hashchange", async () => {
+    await render({
+      requirements: { blocking: [{ message: "No production target is set.", path: "engine" }], recommended: [] },
+      nextAction: { kind: "complete_setup", label: "Complete setup" },
+    });
+    const opened = vi.fn();
+    window.addEventListener("engine:open-configuration", opened);
+    await act(async () => link("Complete setup")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+    window.removeEventListener("engine:open-configuration", opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
   it("Generate your first content plan: prepares the first cycle", async () => {
     await render({ requirements: empty, nextAction: { kind: "first_plan", label: "Generate your first content plan" } });
     await click(button("Generate your first content plan"));

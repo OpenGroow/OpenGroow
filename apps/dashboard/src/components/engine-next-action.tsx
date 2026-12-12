@@ -25,6 +25,10 @@ type NextAction =
   | { kind: "review_plan" | "regenerate_draft"; label: string; planId: string };
 type Control = { requirements: Requirements; nextAction: NextAction | null; firstCycle?: boolean } | null | undefined;
 
+/** Asks The Engine page to open its Configuration: a link to a hash of the same page raises no `hashchange` in Next. */
+export const OPEN_CONFIGURATION = "engine:open-configuration";
+const openConfiguration = (href: string) => (href.startsWith("#") ? () => window.dispatchEvent(new Event(OPEN_CONFIGURATION)) : undefined);
+
 /** Where an item is fixed: the controls of The Engine (this page, or from the Overview), or another page of the Project. */
 const hrefOf = (instanceId: string, path: string | undefined, from: "engine" | "overview") =>
   path === undefined || path === "engine" ? (from === "engine" ? "#engine-controls" : `${projectPagePath(instanceId, "marketing-loop")}#engine-controls`) : projectPagePath(instanceId, path);
@@ -37,7 +41,7 @@ function Items({ instanceId, label, items, from, heading }: { instanceId: string
       <ul className="m-0 grid list-none gap-1 p-0 text-lg">
         {items.map((item) => (
           <li key={item.message}>
-            <Link href={hrefOf(instanceId, item.path, from)} className="underline-offset-4 hover:underline">
+            <Link href={hrefOf(instanceId, item.path, from)} onClick={openConfiguration(hrefOf(instanceId, item.path, from))} className="underline-offset-4 hover:underline">
               {item.message}
             </Link>
           </li>
@@ -56,7 +60,7 @@ type Renderer = (props: { action: NextAction; instanceId: string; from: "engine"
 type Run = (name: string, call: () => Promise<unknown>, fallback: string) => Promise<void>;
 
 const link = (href: string, label: string) => (
-  <Link href={href} className={buttonVariants({ variant: "accent" })}>
+  <Link href={href} onClick={openConfiguration(href)} className={buttonVariants({ variant: "accent" })}>
     {label}
     <ArrowRight aria-hidden="true" />
   </Link>
