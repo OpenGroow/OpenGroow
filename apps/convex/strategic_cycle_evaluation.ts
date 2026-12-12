@@ -26,8 +26,9 @@ export async function markCycleChanged(ctx: Pick<MutationCtx, "db">, cycleId: Id
   const cycle = await ctx.db.get(cycleId);
   if (!cycle || (cycle.status !== "active" && cycle.status !== "closed")) return;
   const due = Math.max(cycle.evaluationDueAt ?? at, at);
-  if (due === cycle.evaluationDueAt && cycle.evaluationRound === roundOf(cycle)) return;
-  await ctx.db.patch(cycleId, { evaluationDueAt: due, evaluationRound: roundOf(cycle) });
+  const round = roundOf(cycle);
+  if (due === cycle.evaluationDueAt && cycle.evaluationRound === round) return;
+  await ctx.db.patch(cycleId, { evaluationDueAt: due, evaluationRound: round });
 }
 
 /** `markCycleChanged` for the cycle a Mission belongs to; nothing for a Mission outside any cycle. */
@@ -66,11 +67,6 @@ export async function clearMarker(ctx: Pick<MutationCtx, "db">, cycleId: Id<"str
   await ctx.db.patch(cycleId, { evaluationDueAt: undefined, evaluationRound: undefined });
 }
 
-/** A cycle still immature is due again later: its marker moves up to `due`, out of the range of the Run. */
-export async function postponeMarker(ctx: Pick<MutationCtx, "db">, cycleId: Id<"strategicCycles">, due: number): Promise<void> {
-  await ctx.db.patch(cycleId, { evaluationDueAt: due });
-}
-
 /** The marked cycles of one round whose due has come as of `asOf`, oldest first. */
 export async function dueCycles(ctx: Pick<QueryCtx, "db">, instanceId: string, round: 0 | 1, asOf: number, limit: number): Promise<Doc<"strategicCycles">[]> {
   return await ctx.db
@@ -89,6 +85,7 @@ export async function recordEvaluations(ctx: Pick<MutationCtx, "db">, input: { r
     if (!cycle) continue;
     const evaluations = [...(cycle.evaluations ?? []), { reviewId: input.reviewId, digest, asOf: input.asOf }];
     const settled = cycle.evaluationDueAt === undefined || cycle.evaluationDueAt <= input.asOf;
-    await ctx.db.patch(cycleId, { evaluations, ...(settled ? { evaluationDueAt: undefined, evaluationRound: undefined } : { evaluationRound: 1 }) });
+    await ctx.db.patch(cycleId, { evaluations, evaluationRound: 1 });
+    if (settled) await clearMarker(ctx, cycleId);
   }
 }

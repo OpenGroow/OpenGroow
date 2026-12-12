@@ -4,7 +4,6 @@ import type { QueryCtx } from "./_generated/server.js";
 import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
-import { SCANNED_CYCLES } from "./strategic_cycle_report.js";
 import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
 
 // The earlier Strategic decisions a preparation builds on (issue #419, PRD §11): the reference plan, the latest
@@ -13,6 +12,8 @@ import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservatio
 
 /** How many earlier cycles are looked through for the reference plan: cancellations are rare. */
 const LOOKBACK_CYCLES = 20;
+/** How many earlier cycles are read to find the evaluated ones. */
+const SCANNED_CYCLES = 36;
 /** A plan holds at most this many contents. */
 const MAX_PLAN_CONTENTS = CONTENT_PLAN_LIMITS.items;
 

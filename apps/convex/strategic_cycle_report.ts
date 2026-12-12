@@ -1,8 +1,8 @@
-import { ageMs, OBSERVATION_TOLERANCE_MS } from "@opengroow/protocol/observation";
+import { observationSettlesAt } from "@opengroow/protocol/observation";
 import { parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
 import type { Doc } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { clearMarker, dueCycles, MAX_EVALUATED_CYCLES, MAX_EXAMINED_CYCLES, postponeMarker } from "./strategic_cycle_evaluation.js";
+import { clearMarker, dueCycles, MAX_EVALUATED_CYCLES, MAX_EXAMINED_CYCLES } from "./strategic_cycle_evaluation.js";
 import { evaluationDigest, MAX_COMPARISON_CYCLES, MAX_PROVISIONAL_CYCLES, sameSeries, type ReportCandidate } from "./strategic_cycle_report_rules.js";
 import type { ReportCycle } from "./strategic_cycle_report_schema.js";
 import { cycleObservationDetails } from "./strategic_cycle_observations.js";
@@ -13,7 +13,7 @@ import { approvedPlanOf, earlierPlanInfo } from "./strategic_decision_history.js
 // nothing is stored but the Review's own findings and the technical metadata of the cycles.
 
 /** How many of the Project's newest cycles are scanned to find the comparison and provisional cycles. */
-export const SCANNED_CYCLES = 36;
+const SCANNED_CYCLES = 36;
 
 async function readCycle(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: number): Promise<ReportCandidate | null> {
   const plan = await approvedPlanOf(ctx, cycle);
@@ -47,7 +47,7 @@ async function readCycle(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: num
  */
 async function nextDueOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: number): Promise<number> {
   const { publications } = await cycleObservationDetails(ctx, cycle, asOf);
-  const pending = publications.filter((p) => p.mature.state === "pending").map((p) => p.publishedAt + ageMs(cycle.configuration.observationDays) + OBSERVATION_TOLERANCE_MS + 1);
+  const pending = publications.filter((p) => p.mature.state === "pending").map((p) => observationSettlesAt({ publishedAt: p.publishedAt, ageDays: cycle.configuration.observationDays, supported: true }));
   return Math.max(asOf + 1, cycle.expectedEndAt ?? 0, ...pending);
 }
 
@@ -72,7 +72,7 @@ export async function buildCycleReport(ctx: MutationCtx, instanceId: string, asO
       examined += 1;
       const found = cycle.status === "active" || cycle.status === "closed" ? await read(cycle) : null;
       if (!found) await clearMarker(ctx, cycle._id);
-      else if (!found.mature) await postponeMarker(ctx, cycle._id, await nextDueOf(ctx, cycle, asOf));
+      else if (!found.mature) await ctx.db.patch(cycle._id, { evaluationDueAt: await nextDueOf(ctx, cycle, asOf) });
       else if (lastEvaluation(cycle)?.digest === found.digest) await clearMarker(ctx, cycle._id);
       else evaluated.push({ cycle, candidate: found });
     }
@@ -92,9 +92,8 @@ export async function buildCycleReport(ctx: MutationCtx, instanceId: string, asO
     const compares = newest !== undefined && last !== undefined && cycle.number < newest.number && comparison.length < MAX_COMPARISON_CYCLES;
     const mayBeProvisional = provisional.length < MAX_PROVISIONAL_CYCLES;
     if (!compares && !mayBeProvisional) continue;
-    const found = await read(cycle);
-    if (!found) continue;
-    const candidate = found;
+    const candidate = await read(cycle);
+    if (!candidate) continue;
     if (candidate.mature && compares && last.digest === candidate.digest && sameSeries(candidate, newest)) {
       const finding = (await ctx.db.get(last.reviewId))?.cycleFindings.find((f) => f.cycleId === cycle._id);
       if (finding) comparison.push({ ...candidate, basis: "comparison", evaluation: { markdown: finding.markdown, decisionAssessments: finding.decisionAssessments } });

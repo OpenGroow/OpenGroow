@@ -178,7 +178,7 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
       additionalProperties: false,
     },
     run: async (ctx, scope, args) => {
-      const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args, scope.asOf), { asOf: scope.asOf });
+      const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args, scope.asOf), { asOf: scope.asOf, usage: args.usage === true });
       const contentTypeOfRecipe = missionTypeContentTypes(ctx, scope.instanceId);
       const listed = (await contentPlanningRunning(ctx, scope.instanceId, scope.templateId))
         ? await producibleOnly(ctx, scope.instanceId, catalog.recipes)

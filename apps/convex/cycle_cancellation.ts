@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
 import { cancelRunDoc } from "./runs.js";
+import { clearMarker } from "./strategic_cycle_evaluation.js";
 import { activateScheduledIfDue, type StrategicCycle } from "./strategic_cycle_records.js";
 
 // Strategic Cycle cancellation (ADR-108, PRD strategic-cycles §4, issue #422): the only business interruption of a
@@ -65,7 +66,8 @@ export async function cancelCycle(
     throw new ConvexError(`Cycle #${cycle.number} is ${cycle.status === "preparing" ? "still being prepared" : cycle.status}: only an active or scheduled cycle can be cancelled.`);
   }
   const wasActive = cycle.status === "active";
-  await ctx.db.patch(cycle._id, { status: "cancelled", cancelledAt: now, renewalAt: undefined, evaluationDueAt: undefined, evaluationRound: undefined, ...(note ? { cancelNote: note } : {}) });
+  await clearMarker(ctx, cycle._id);
+  await ctx.db.patch(cycle._id, { status: "cancelled", cancelledAt: now, renewalAt: undefined, ...(note ? { cancelNote: note } : {}) });
 
   const plan = await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycle._id).eq("status", "approved")).first();
   if (plan) {
