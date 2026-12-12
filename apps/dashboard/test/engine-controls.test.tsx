@@ -94,7 +94,9 @@ describe("EngineControls", () => {
   }
   /** An action of the Job's "more actions" menu: open the menu of its Job, then take the item. */
   async function menuItem(job: string, label: string) {
-    await click(button(`More actions for ${job}`));
+    const trigger = button(`More actions for ${job}`);
+    if (!trigger) return undefined;
+    await click(trigger);
     return Array.from(document.querySelectorAll('[role="menuitem"]')).find((item) => item.getAttribute("aria-label") === label);
   }
   const check = (id: string) => click(document.querySelector(`[data-testid="${id}"]`)!);
@@ -140,7 +142,7 @@ describe("EngineControls", () => {
     it.each(["strategic_review", "content_planning"])("shows %s without recurrence, and keeps no recurrence to edit (ADR-108)", async (type) => {
       await render([job({ type, label: "Strategy" })]);
       expect(text()).toContain("On cycle preparation");
-      expect(button("More actions for Strategy")).toBeUndefined();
+      expect(await menuItem("Strategy", "Edit recurrence of Strategy")).toBeUndefined();
     });
 
     it("runs the Strategic Review standalone, and never Content Planning, whose Run Now is Prepare next cycle or Regenerate draft", async () => {
