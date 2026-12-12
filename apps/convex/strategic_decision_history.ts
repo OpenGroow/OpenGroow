@@ -1,6 +1,7 @@
 import { decisionRef, parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
+import { executedPlanOf } from "./cycle_cancellation.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
 
@@ -15,9 +16,8 @@ const MAX_PLAN_CONTENTS = CONTENT_PLAN_LIMITS.items;
 
 export type PlanOfCycle = { cycle: Doc<"strategicCycles">; plan: Doc<"contentPlans"> };
 
-async function approvedPlanOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
-  return await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycle._id).eq("status", "approved")).first();
-}
+/** The plan the cycle was approved with: still `approved`, or `cancelled` with its cycle (its decisions stay the Project's). */
+const approvedPlanOf = (ctx: QueryCtx, cycle: Doc<"strategicCycles">) => executedPlanOf(ctx, cycle._id);
 
 /** The reference plan of the preparation of `cycle`, and the latest cancelled plan after it, if any. */
 export async function earlierPlansOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">): Promise<{ reference: PlanOfCycle | null; cancelled: PlanOfCycle | null }> {
@@ -75,6 +75,7 @@ export async function earlierPlanInfo(ctx: QueryCtx, { cycle, plan }: PlanOfCycl
   return {
     cycleNumber: cycle.number,
     cycleStatus: cycle.status,
+    ...(cycle.cancelNote ? { cancelNote: cycle.cancelNote } : {}),
     decisions: plan.decisions.map((d) => {
       const own = rows.map((row, index) => ({ row, state: states[index]! })).filter(({ row }) => row.decisionId === d.id);
       return {

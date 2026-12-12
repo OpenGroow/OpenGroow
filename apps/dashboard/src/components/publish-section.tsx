@@ -43,7 +43,7 @@ export type PublishProjection = {
   locked?: string;
   publications: Array<{
     target: string;
-    status: "pending" | "submitting" | "uncertain" | "scheduled" | "published" | "failed";
+    status: "pending" | "submitting" | "uncertain" | "scheduled" | "published" | "failed" | "cancelled";
     externalId?: string;
     externalUrl?: string;
     scheduledAt?: number;

@@ -747,6 +747,23 @@ export const cancelMission = action({
 });
 
 /**
+ * Tells the runtime to kill the sessions of the Runs a Strategic Cycle cancellation stopped (issue #422). Best effort:
+ * the Runs are already `cancelled` in OpenGroow, so a session that outlives its kill can no longer record anything.
+ */
+export const stopSessions = internalAction({
+  args: { sessions: v.array(v.object({ instanceId: v.string(), sessionKey: v.string() })) },
+  handler: async (ctx, { sessions }): Promise<void> => {
+    for (const { instanceId, sessionKey } of sessions) {
+      try {
+        await enqueueInteractiveCommand(ctx, { instanceId, type: RUNTIME_OPENCLAW_EXEC_CANCEL, payload: { sessionId: sessionKey } });
+      } catch (error) {
+        console.error(`Could not ask the runtime to stop session ${sessionKey}:`, error);
+      }
+    }
+  },
+});
+
+/**
  * Automatic approve → publish chain (issue #329), scheduled from
  * `runs.markCompleted` (zero-delay, `ctx.scheduler.runAfter(0, ...)`) when a
  * Run ends `needs_human_review` on a Mission with `autoPublish === true`.

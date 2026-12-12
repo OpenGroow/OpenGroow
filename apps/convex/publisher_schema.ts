@@ -12,6 +12,9 @@ export const publicationStatusV = v.union(
   v.literal("scheduled"),
   v.literal("published"),
   v.literal("failed"),
+  // Never sent: its Mission was stopped with a cancelled Strategic Cycle (ADR-108). A post already scheduled at a
+  // Publisher is not cancelled: it is the user's to delete there.
+  v.literal("cancelled"),
 );
 export type PublicationStatus = Infer<typeof publicationStatusV>;
 

@@ -19,6 +19,7 @@ const STATUS: Record<string, { label: string; tone: "active" | "info" | "progres
   uncertain: { label: "Uncertain (will be checked before any new attempt)", tone: "warning" },
   failed: { label: "Failed", tone: "error" },
   pending: { label: "Pending", tone: "neutral" },
+  cancelled: { label: "Cancelled with its cycle", tone: "neutral" },
 };
 
 /** The account the post goes to: `@profile`, else `@` + what follows the colon of the target, else the channel name. */
