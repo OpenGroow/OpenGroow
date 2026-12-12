@@ -108,6 +108,11 @@ describe("InstanceSchedulesContent", () => {
     };
   }
 
+  it("says Schedules run outside Strategic Cycles", async () => {
+    await render([]);
+    expect(document.body.textContent).toContain("outside Strategic Cycles");
+  });
+
   it("lists a schedule with its type and readable daily cadence", async () => {
     useQueryMock.mockImplementation((key: string) => {
       if (key === "schedules.listByInstance") return [makeSchedule()];
