@@ -33,6 +33,11 @@ export type EarlierObservations = {
 
 export type EarlierPlanInfo = { /** What the analytics tools take as `cycleId`. */ cycleId: string; cycleNumber: number; cycleStatus: string; decisions: EarlierDecisionInfo[]; observations?: EarlierObservations };
 
+/** An evaluated cycle: its decisions and what the latest Review that evaluated it concluded (ADR-108, issue #429). */
+export type EvaluatedPlanInfo = EarlierPlanInfo & {
+  evaluation: { markdown: string; assessments: { decisionId: string; verdict: string; justification: string }[] };
+};
+
 /** The most contents listed per decision. */
 export const CONTENTS_PER_DECISION = 8;
 
@@ -74,6 +79,33 @@ function decisionLines(d: EarlierDecisionInfo): string[] {
   }
   lines.push("");
   return lines;
+}
+
+/** What the Reviews concluded about the latest evaluated cycles: findings, and a verdict per decision that is not a drop. */
+export function renderEvaluatedCycles(evaluated: readonly EvaluatedPlanInfo[]): string[] {
+  if (evaluated.length === 0) return [];
+  return [
+    "## Evaluated cycles",
+    "",
+    "What the Strategic Reviews concluded about the latest evaluated cycles, newest first: their findings and one assessment per decision that is not a drop. `supported` and `contradicted` rest on mature observations and say the data agrees or not with the decision, not that it caused the result; `inconclusive` means too little or mixed evidence; `not_executed` means the contents were not published, which says nothing about the strategy. Use them to decide what to maintain, adapt, explore or drop.",
+    "",
+    ...evaluated.flatMap((plan) => [
+      `### Cycle #${plan.cycleNumber}`,
+      "",
+      clip(plan.evaluation.markdown, 2_000),
+      "",
+      ...plan.decisions
+        .filter((d) => d.kind !== "drop")
+        .flatMap((d) => {
+          const assessment = plan.evaluation.assessments.find((a) => d.ref.endsWith(`-${a.decisionId}`));
+          return [
+            `- ${d.ref} · ${decisionKindLabel(d.kind)}: ${singleLine(clip(d.statement, 300))}`,
+            ...(assessment ? [`  - Assessment: ${assessment.verdict}: ${singleLine(clip(assessment.justification, 500))}`] : []),
+          ];
+        }),
+      "",
+    ]),
+  ];
 }
 
 /** The earlier decisions section: what the new plan must take a position on, and what is context only. */

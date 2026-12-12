@@ -1,6 +1,7 @@
 import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import type { EarlierEvaluation } from "./strategic_cycle_report_rules.js";
 import { reportCycleV } from "./strategic_cycle_report_schema.js";
 import { REFERENCE_KEYS, normalizeMemory, parseEnvelope, type ReferenceKey } from "./strategic_review_rules.js";
 
@@ -21,6 +22,21 @@ const REFERENCE_TABLES = { recipeIds: "productionRecipes", publicationIds: "publ
 /** The latest persisted Review of a Project, the current Strategic Memory. */
 export async function latestOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"strategicReviews"> | null> {
   return await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId)).order("desc").first();
+}
+
+/** How many of the latest Reviews are read for the evaluations they hold. */
+const LOOKBACK_REVIEWS = 40;
+
+/** The latest evaluation of each cycle: the findings of the newest Review that evaluated it. Earlier ones stay in their Reviews. */
+export async function latestEvaluations(ctx: QueryCtx, instanceId: string): Promise<Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>> {
+  const reviews = await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId)).order("desc").take(LOOKBACK_REVIEWS);
+  const found = new Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>();
+  for (const review of reviews) {
+    for (const finding of review.cycleFindings) {
+      if (!found.has(finding.cycleId)) found.set(finding.cycleId, { digest: finding.digest, markdown: finding.markdown, decisionAssessments: finding.decisionAssessments, reviewId: review._id, createdAt: review.createdAt });
+    }
+  }
+  return found;
 }
 
 /** One Review of a Project; null when it does not exist or belongs to another Project. */

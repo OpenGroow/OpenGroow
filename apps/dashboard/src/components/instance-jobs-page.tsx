@@ -15,7 +15,6 @@ import { formatCadence } from "@/src/components/instance-schedules-page";
 import { hasRecurrence } from "@opengroow/protocol/marketing-loop";
 import { RecurrenceForm } from "@/src/components/recurrence-form";
 import { StrategicConfigurationForm, StrategicConfigurationSummary } from "./strategic-configuration-form";
-import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";

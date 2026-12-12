@@ -13,7 +13,7 @@
 
 import { SOCIAL_ENGAGEMENT_PLATFORMS, singleLine, type ContextProviderName } from "@opengroow/agent-templates";
 import { renderStrategicCycleReport, type StrategicCycleReportInfo } from "./strategic_cycle_report_context.js";
-import { renderEarlierDecisions, type EarlierPlanInfo } from "./strategic_decisions_context.js";
+import { renderEarlierDecisions, renderEvaluatedCycles, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./strategic_decisions_context.js";
 
 // ─── Active agents provider ─────────────────────────────────────────────────
 
@@ -320,6 +320,8 @@ export type StrategicCyclePlanInfo = {
   cancelled: EarlierPlanInfo | null;
   /** Up to 2 cycles before the reference, newest first, for context (issue #428). */
   recent?: EarlierPlanInfo[];
+  /** Up to 3 latest evaluated cycles with their findings and assessments (issue #429). */
+  evaluated?: EvaluatedPlanInfo[];
   /** The User notes left on the earlier drafts of this preparation, oldest first (issue #418). */
   userNotes?: StrategicCycleUserNote[];
 } | null;
@@ -374,6 +376,7 @@ export function renderStrategicCyclePlanSection(info: StrategicCyclePlanInfo): s
   }
   lines.push(...userNotesLines(info.userNotes));
   lines.push(...renderEarlierDecisions(info.reference ?? null, info.cancelled ?? null, info.recent ?? []));
+  lines.push(...renderEvaluatedCycles(info.evaluated ?? []));
   return lines.join("\n");
 }
 

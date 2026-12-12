@@ -1,9 +1,10 @@
 import { parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
-import { evaluationDigest, selectCycleReport, type EarlierEvaluation, type ReportCandidate } from "./strategic_cycle_report_rules.js";
+import { evaluationDigest, selectCycleReport, type ReportCandidate } from "./strategic_cycle_report_rules.js";
 import type { ReportCycle } from "./strategic_cycle_report_schema.js";
 import { approvedPlanOf, earlierPlanInfo } from "./strategic_decision_history.js";
+import { latestEvaluations } from "./strategic_reviews.js";
 
 // The Cycle Report a Strategic Review Run is pinned to (ADR-108, PRD strategic-cycles §8): read once when the Run
 // starts, as of that instant, and carried on the Run. Derived from the cycles, their plans and their observations;
@@ -11,21 +12,6 @@ import { approvedPlanOf, earlierPlanInfo } from "./strategic_decision_history.js
 
 /** How many of the Project's latest cycles are read: each costs its observations, and older ones are history. */
 const LOOKBACK_CYCLES = 12;
-/** How many of the latest Reviews are read for the evaluations they hold. */
-const LOOKBACK_REVIEWS = 40;
-
-/** The latest evaluation of each cycle: the findings of the newest Review that evaluated it. Earlier ones stay in their Reviews. */
-export async function latestEvaluations(ctx: Pick<QueryCtx, "db">, instanceId: string): Promise<Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>> {
-  const reviews = await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId)).order("desc").take(LOOKBACK_REVIEWS);
-  const found = new Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>();
-  for (const review of reviews) {
-    for (const finding of review.cycleFindings) {
-      if (!found.has(finding.cycleId)) found.set(finding.cycleId, { digest: finding.digest, markdown: finding.markdown, decisionAssessments: finding.decisionAssessments, reviewId: review._id, createdAt: review.createdAt });
-    }
-  }
-  return found;
-}
-
 async function candidateOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: number): Promise<ReportCandidate | null> {
   const plan = await approvedPlanOf(ctx, cycle);
   if (!plan) return null;

@@ -322,4 +322,54 @@ describe("the planning context", () => {
     expect(md).not.toContain("C1-d1");
     expect(md.indexOf("C4-d4")).toBeLessThan(md.indexOf("## Recent cycles"));
   });
+
+  /** A Review that evaluated `cycleId`, with an assessment for each of its decisions. */
+  async function evaluate(cycleId: Id<"strategicCycles">, createdAt: number, markdown: string, assessments: { decisionId: string; verdict: "supported" | "contradicted" | "inconclusive" | "not_executed"; justification: string }[]) {
+    await t.run(async (ctx) => {
+      const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: `s${createdAt}`, status: "completed", createdAt, updatedAt: createdAt } as never);
+      await ctx.db.insert("strategicReviews", {
+        ownerId: OWNER.subject, instanceId: INSTANCE, runId, report: "r", consolidatedMemory: "m", references: { recipeIds: [], publicationIds: [] }, memoryChanged: false, createdAt,
+        cycleInputs: [{ cycleId, basis: "evaluated", digest: "x" }], cycleFindings: [{ cycleId, digest: "x", markdown, decisionAssessments: assessments }],
+      });
+    });
+  }
+
+  it("carries the latest findings and assessments of up to 3 evaluated cycles", async () => {
+    const ids = [];
+    for (const number of [1, 2, 3, 4, 5]) ids.push(await seedApprovedCycle(number, "closed", [decision(`d${number}`), decision(`x${number}`, "drop")], 14));
+    for (const [index, id] of ids.entries()) {
+      const number = index + 1;
+      await evaluate(id, number * 10, `Findings of cycle ${number}`, [{ decisionId: `d${number}`, verdict: "supported", justification: `Views at day 14 of cycle ${number}` }]);
+    }
+    // A later evaluation of cycle 4 replaces the earlier one in the context.
+    await evaluate(ids[3]!, 100, "Second findings of cycle 4", [{ decisionId: "d4", verdict: "contradicted", justification: "Views fell once measured" }]);
+    const md = await runFile(await startRun());
+    expect(md).toMatch(/## Evaluated cycles/);
+    // Cycles 5, 4 and 3: the three latest; the cycles 1 and 2 are left out.
+    expect(md).toContain("Findings of cycle 5");
+    expect(md).toContain("Second findings of cycle 4");
+    expect(md).not.toContain("Findings of cycle 4\n");
+    expect(md).toContain("Findings of cycle 3");
+    expect(md).not.toContain("Findings of cycle 2");
+    expect(md).toMatch(/C4-d4[^\n]*\n[\s\S]*contradicted[\s\S]*Views fell once measured/);
+    expect(md).toContain("supported");
+    // A drop has no assessment.
+    expect(md).not.toMatch(/Assessment: [a-z_]+[^\n]*\n[^\n]*C5-x5/);
+  });
+
+  it("gives no evaluated section when no cycle was evaluated, and never a cancelled cycle's findings", async () => {
+    const closed = await seedApprovedCycle(1, "closed", [decision("d1")], 14);
+    const cancelled = await seedApprovedCycle(2, "cancelled", [decision("d2")], 14);
+    expect(await runFile(await startRun())).not.toMatch(/## Evaluated cycles/);
+    await evaluate(cancelled, 10, "Findings of the cancelled cycle", [{ decisionId: "d2", verdict: "supported", justification: "j" }]);
+    await evaluate(closed, 20, "Findings of cycle 1", [{ decisionId: "d1", verdict: "inconclusive", justification: "Too few readings" }]);
+    await t.run(async (ctx) => {
+      for (const run of await ctx.db.query("runs").collect()) if (run.status === "pending" || run.status === "running") await ctx.db.patch(run._id, { status: "cancelled" });
+      await ctx.db.patch(jobId, { runtime: {} });
+    });
+    const md = await runFile(await startRun());
+    expect(md).toContain("Findings of cycle 1");
+    expect(md).toContain("Too few readings");
+    expect(md).not.toContain("Findings of the cancelled cycle");
+  });
 });

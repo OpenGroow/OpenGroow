@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
 import { ADAPTER, DAY, FIRST_START, seedCycle, type SeedContent } from "./helpers/cycle_report.helpers";
@@ -63,7 +63,7 @@ const jobId = () =>
   );
 
 /** Starts a Review Run now (Run Now, then the tick), marks it running and returns it. */
-async function startReview() {
+async function startReview(): Promise<Doc<"runs">> {
   const id = await jobId();
   await t.withIdentity(OWNER).mutation(api.jobs.runNow, { jobId: id });
   await t.mutation(internal.strategic_review_jobs.tick, {});
@@ -73,7 +73,7 @@ async function startReview() {
   return (await t.run((ctx) => ctx.db.get(runId)))!;
 }
 
-const reportOf = (run: { strategicReview?: { cycleReport: { cycleId: Id<"strategicCycles">; number: number; basis: string }[] } }) =>
+const reportOf = (run: Doc<"runs">) =>
   (run.strategicReview?.cycleReport ?? []).map((c) => [c.number, c.basis]);
 
 const complete = (runId: Id<"runs">, envelope: unknown) => t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, strategicReviewEnvelope: envelope });

@@ -18,7 +18,6 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "jobs.resume": vi.fn(),
   "jobs.runNow": vi.fn(),
   "jobs.setFrequency": vi.fn(),
-  "strategic_review_jobs.setAnalysisDays": vi.fn(),
   "strategic_configuration.save": vi.fn(),
 };
 
@@ -37,7 +36,6 @@ vi.mock("@convex/_generated/api", () => ({
       runNow: "jobs.runNow",
       setFrequency: "jobs.setFrequency",
     },
-    strategic_review_jobs: { setAnalysisDays: "strategic_review_jobs.setAnalysisDays" },
     content_planning_jobs: { options: "content_planning_jobs.options" },
     strategic_configuration: { get: "strategic_configuration.get", save: "strategic_configuration.save" },
     jobs_node: { cancelRun: "jobs_node.cancelRun" },
@@ -311,68 +309,16 @@ const defaultConfiguration = { cycleDurationDays: 7, observationDays: 30, produc
     expect(document.body.textContent).not.toContain("View logs");
   });
 
-  describe("Strategic review analysis period", () => {
-    const review = (config?: unknown) =>
-      makeJob({ type: "strategic_review", label: "Strategic review", agentName: "Strategy", config });
-
-    async function openPeriodForm() {
-      await openMenu();
-      await click(
-        Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Edit analysis period"),
-      );
-    }
-    async function setDays(value: string) {
-      const el = document.querySelector('[name="analysisDays"]') as HTMLInputElement;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-    }
-
-    it("shows the period, 30 days by default, next to the schedule", async () => {
-      await render([review({})]);
-      expect(document.body.textContent).toContain("Analyzes the last 30 days");
-    });
-
-    it("shows the configured period", async () => {
-      await render([review({ analysisDays: 90 })]);
-      expect(document.body.textContent).toContain("Analyzes the last 90 days");
-    });
-
-    it("offers no period for other job types", async () => {
-      await render([makeJob()]);
+  describe("Strategic review has no analysis period (ADR-108)", () => {
+    it("shows no period and offers none: a Review evaluates cycles, not a window", async () => {
+      await render([makeJob({ type: "strategic_review", label: "Strategic review", agentName: "Strategy", config: {} })]);
       expect(document.body.textContent).not.toContain("Analyzes the last");
       await openMenu();
-      expect(document.body.textContent).not.toContain("Edit analysis period");
-    });
-
-    it("saves a new period without touching the schedule", async () => {
-      await render([review({ analysisDays: 90 })]);
-      await openPeriodForm();
-      expect((document.querySelector('[name="analysisDays"]') as HTMLInputElement).value).toBe("90");
-      await setDays("14");
-      await click(button("Save"));
-      expect(mutations["strategic_review_jobs.setAnalysisDays"]).toHaveBeenCalledWith({ jobId: "job-1", analysisDays: 14 });
-      expect(mutations["jobs.setFrequency"]).not.toHaveBeenCalled();
-    });
-
-    it.each(["0", "366", "1.5", ""])("refuses %j with a clear message", async (value) => {
-      await render([review()]);
-      await openPeriodForm();
-      await setDays(value);
-      await click(button("Save"));
-      expect(mutations["strategic_review_jobs.setAnalysisDays"]).not.toHaveBeenCalled();
-      expect(document.body.textContent).toContain("Enter a whole number of days between 1 and 365.");
-    });
-
-    it("shows a server refusal", async () => {
-      mutations["strategic_review_jobs.setAnalysisDays"]!.mockRejectedValue(new Error("Forbidden"));
-      await render([review()]);
-      await openPeriodForm();
-      await click(button("Save"));
-      expect(document.querySelector('[role="alert"]')).not.toBeNull();
+      expect(document.body.textContent).not.toContain("analysis period");
+      expect(document.querySelector('[name="analysisDays"]')).toBeNull();
     });
   });
+
   describe("Strategic configuration (on the Content planning Job, issue #414)", () => {
     const planning = (overrides: Record<string, unknown> = {}) =>
       makeJob({ type: "content_planning", label: "Content planning", agentName: "Strategy", config: {}, ...overrides });

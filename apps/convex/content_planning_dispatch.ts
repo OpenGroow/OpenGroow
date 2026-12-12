@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { CONTEXT_PROVIDER_RENDERERS, type StrategicCyclePlanInfo, type StrategicCycleStart, type StrategicCycleUserNote } from "./mission_dispatcher/context_providers.js";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins } from "./content_planning_shared.js";
 import { activeCycleOf } from "./strategic_cycle_records.js";
-import { earlierPlanInfo, earlierPlansOf } from "./strategic_decision_history.js";
+import { earlierPlanInfo, earlierPlansOf, evaluatedPlansOf } from "./strategic_decision_history.js";
 
 // What dispatching a Content Planning Run needs (ADR-086, ADR-108): the text the Agent reads and the inputs loaded
 // from the Run, which pins the Strategic Cycle it prepares and the targets.
@@ -62,6 +62,7 @@ async function cyclePlanOf(ctx: QueryCtx, pins: ContentPlanningPins, asOf: numbe
     reference: reference && (await earlierPlanInfo(ctx, reference, { asOf })),
     cancelled: cancelled && (await earlierPlanInfo(ctx, cancelled)),
     recent: await Promise.all(recent.map((plan) => earlierPlanInfo(ctx, plan, { asOf }))),
+    evaluated: await evaluatedPlansOf(ctx, cycle, asOf),
   };
 }
 
