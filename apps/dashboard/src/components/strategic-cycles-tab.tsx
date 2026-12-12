@@ -78,7 +78,7 @@ export function StrategicCyclesTab({ instanceId, selectedId, onSelect }: { insta
   const [compared, setCompared] = React.useState<string[]>([]);
   const toggle = (cycleId: string) => setCompared((ids) => (ids.includes(cycleId) ? ids.filter((id) => id !== cycleId) : [...ids, cycleId]));
   return (
-    <section aria-label="Strategic Cycles" className="grid min-w-0 gap-3">
+    <section aria-label="Strategic Cycles" className="-mt-5 grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant={view === "history" ? "default" : "outline"} onClick={() => setView("history")}>
           History
