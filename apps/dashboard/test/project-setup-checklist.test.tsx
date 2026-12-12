@@ -24,6 +24,7 @@ vi.mock("@convex/_generated/api", () => ({
     sources: { counts: "sources.counts" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
     jobs: { runNow: "jobs.runNow" },
+    engine_control: { get: "engine_control.get" },
     project_setup_checklist: {
       get: "project_setup_checklist.get",
       dismiss: "project_setup_checklist.dismiss",
