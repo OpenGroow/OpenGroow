@@ -1,7 +1,6 @@
 import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { LoopBreakdown, LoopMetric, LoopOutcomes, LoopProvider } from "@opengroow/protocol/loop-view";
 import { localDateOf } from "@opengroow/protocol/strategic-cycle";
-import { analysisDaysOf } from "@opengroow/protocol/strategic-review-period";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
@@ -24,6 +23,8 @@ import { latestOf } from "./strategic_reviews.js";
 // scheduled) is counted apart, whatever its age.
 
 const DAY_MS = 24 * 3_600_000;
+/** The reporting window before the Project has a cycle review to open it: a fixed one, no parameter. */
+const REPORTING_DAYS = 30;
 const CAP = 1000;
 const LEARNINGS = 3;
 const LEARNING_LENGTH = 180;
@@ -266,9 +267,9 @@ export const get = query({
   handler: async (ctx, { instanceId }): Promise<LoopOutcomes | null> => {
     if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
     const now = Date.now();
-    const [reviewJob, configuration] = await Promise.all([chosenJobOf(ctx, instanceId, "strategic_review"), strategicConfigurationFor(ctx, instanceId)]);
+    const configuration = await strategicConfigurationFor(ctx, instanceId);
     const opening = await cycleReviewOf(ctx, instanceId);
-    const days = analysisDaysOf(reviewJob?.config);
+    const days = REPORTING_DAYS;
     const from = opening ? opening.createdAt : now - days * DAY_MS;
     const [sources, learn, plan, create, delivery] = await Promise.all([
       sourceOutcomes(ctx, instanceId, from),

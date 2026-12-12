@@ -28,6 +28,7 @@ import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import { sourceMarketingV, sourceStatusV } from "./source_schema.js";
 import { sourcePerformanceV } from "./source_performance.js";
 import { sourceJobOutcomeV, sourceJobStateV } from "./validators.js";
+import { cycleFindingV, cycleInputV, reportCycleV } from "./strategic_cycle_report_schema.js";
 
 // Job/provisioning metadata produced by the remote control-plane
 // InstanceProvisioner (docs/CONTROL_PLANE.md). `jobId` remains the table's
@@ -172,14 +173,13 @@ const runSharedFields = {
   ),
   // Historical v3 dispatch counter on stored Runs. Retain the original execution record on upgrade.
   dispatchAttempts: v.optional(v.number()),
-  // Strategic Review Runs only (ADR-085, issue #166): the analysis period and
-  // the base Review pinned by Convex when the Run starts, never taken from the
-  // Agent. Written once at creation (a retried Run copies them), so every
-  // dispatch of the Run, and its result handler, read the same values.
+  // Strategic Review Runs only (ADR-085, ADR-108): the instant the Run started, the Cycle Report as of that instant
+  // and the base Review, pinned by Convex when the Run starts, never taken from the Agent. Written once at creation
+  // (a retried Run copies them), so every dispatch of the Run, its tools and its result handler read the same values.
   strategicReview: v.optional(
     v.object({
-      periodStart: v.number(),
-      periodEnd: v.number(),
+      asOf: v.number(),
+      cycleReport: v.array(reportCycleV),
       baseReviewId: v.optional(v.id("strategicReviews")),
       // The Strategic Cycle whose preparation runs this Review (ADR-108); absent for a standalone Review.
       strategicCycleId: v.optional(v.id("strategicCycles")),
@@ -728,8 +728,6 @@ export default defineSchema({
     runId: v.id("runs"),
     // The latest Review when the Run was dispatched (none for the first one).
     baseReviewId: v.optional(v.id("strategicReviews")),
-    periodStart: v.number(),
-    periodEnd: v.number(),
     // Markdown.
     report: v.string(),
     consolidatedMemory: v.string(),
@@ -742,6 +740,10 @@ export default defineSchema({
     memoryChanged: v.boolean(),
     // The Strategic Cycle whose preparation this Review ran for (ADR-108); absent for a standalone Review.
     strategicCycleId: v.optional(v.id("strategicCycles")),
+    // The cycles its Cycle Report gave it, with the digest of their data (ADR-108): what a later Run compares to know
+    // which cycles changed since. Findings are its conclusions per evaluated cycle; there is no evaluation entity.
+    cycleInputs: v.array(cycleInputV),
+    cycleFindings: v.array(cycleFindingV),
     createdAt: v.number(),
   })
     // "Latest Review of a Project" and the history, newest first.

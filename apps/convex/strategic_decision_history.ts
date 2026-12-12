@@ -16,7 +16,7 @@ const MAX_PLAN_CONTENTS = CONTENT_PLAN_LIMITS.items;
 
 export type PlanOfCycle = { cycle: Doc<"strategicCycles">; plan: Doc<"contentPlans"> };
 
-async function approvedPlanOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
+export async function approvedPlanOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
   return await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycle._id).eq("status", "approved")).first();
 }
 

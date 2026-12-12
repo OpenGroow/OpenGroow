@@ -118,7 +118,28 @@ export const list = query({
   },
 });
 
-/** One cycle: its plan and, for each decision of the plan, the funnel of the contents that carry it out. */
+/** How many of the latest Reviews are read for the evaluations of a cycle. */
+const REVIEWS_READ = 40;
+
+/**
+ * What the Reviews concluded about a cycle (ADR-108, issue #429): the findings of the latest Review that evaluated
+ * it, and links to the earlier ones, which are kept. No evaluation entity: derived from the immutable Reviews.
+ */
+async function evaluationOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">) {
+  const reviews = await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", cycle.instanceId)).order("desc").take(REVIEWS_READ);
+  const evaluating = reviews.flatMap((review) => {
+    const finding = review.cycleFindings.find((f) => f.cycleId === cycle._id);
+    return finding ? [{ review, finding }] : [];
+  });
+  const [latest, ...earlier] = evaluating;
+  if (!latest) return null;
+  return {
+    latest: { reviewId: latest.review._id, createdAt: latest.review.createdAt, markdown: latest.finding.markdown, assessments: latest.finding.decisionAssessments },
+    earlier: earlier.map(({ review }) => ({ reviewId: review._id, createdAt: review.createdAt })),
+  };
+}
+
+/** One cycle: its plan and, for each decision of the plan, the funnel of the contents that carry it out, and its evaluation. */
 export const detail = query({
   args: { cycleId: v.id("strategicCycles") },
   handler: async (ctx, { cycleId }) => {
@@ -126,7 +147,8 @@ export const detail = query({
     if (!cycle || (await ownerIdsFor(ctx, cycle.instanceId)) === null) return null;
     const plan = await planOfRecord(ctx, cycle._id);
     const totals = emptyFunnel();
-    if (!plan) return { cycle: cycleSummary(cycle), plan: null, decisions: [], totals };
+    const evaluation = await evaluationOf(ctx, cycle);
+    if (!plan) return { cycle: cycleSummary(cycle), plan: null, decisions: [], totals, evaluation };
     const rows = await rowsOf(ctx, cycle, plan, Date.now());
     const decisions = plan.decisions.map((decision) => {
       const funnel = emptyFunnel();
@@ -135,8 +157,9 @@ export const detail = query({
         count(funnel, row);
         count(totals, row);
       }
-      return { id: decision.id, kind: decision.kind as StrategicDecisionKind, statement: decision.statement, funnel, contents };
+      const assessment = evaluation?.latest.assessments.find((a) => a.decisionId === decision.id) ?? null;
+      return { id: decision.id, kind: decision.kind as StrategicDecisionKind, statement: decision.statement, funnel, contents, assessment };
     });
-    return { cycle: cycleSummary(cycle), plan: { _id: plan._id, status: plan.status as string }, decisions, totals };
+    return { cycle: cycleSummary(cycle), plan: { _id: plan._id, status: plan.status as string }, decisions, totals, evaluation };
   },
 });

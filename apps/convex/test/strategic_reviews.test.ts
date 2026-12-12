@@ -15,7 +15,7 @@ const modules = {
 const INSTANCE_ID = "instance-sr";
 const OTHER_INSTANCE_ID = "instance-sr-other";
 const OWNER_ID = "owner-sr";
-const PERIOD = { periodStart: 1_000, periodEnd: 2_000 };
+const PINS = { cycleReport: [] };
 
 type T = ReturnType<typeof convexTest>;
 let t: T;
@@ -49,11 +49,11 @@ const newPublication = (instanceId = INSTANCE_ID) =>
 
 type Envelope = unknown;
 const ok = (extra: Partial<{ report: string; consolidatedMemory: string; references: unknown }> = {}): Envelope => ({
-  report: "Report", consolidatedMemory: "Memory", references: { recipeIds: [], publicationIds: [] }, ...extra,
+  report: "Report", consolidatedMemory: "Memory", references: { recipeIds: [], publicationIds: [] }, cycleFindings: [], ...extra,
 });
 
 async function persist(runId: Id<"runs">, envelope: Envelope, baseReviewId?: Id<"strategicReviews">, instanceId = INSTANCE_ID) {
-  return await t.mutation(internal.strategic_reviews.persist, { instanceId, runId, ...(baseReviewId ? { baseReviewId } : {}), ...PERIOD, envelope });
+  return await t.mutation(internal.strategic_reviews.persist, { instanceId, runId, ...(baseReviewId ? { baseReviewId } : {}), ...PINS, envelope });
 }
 const count = () => t.run(async (ctx) => (await ctx.db.query("strategicReviews").collect()).length);
 const latest = (instanceId = INSTANCE_ID) => t.query(internal.strategic_reviews.latestByInstance, { instanceId });
@@ -70,7 +70,7 @@ describe("strategic_reviews.persist", () => {
     expect(result.created).toBe(true);
     const review = await latest();
     expect(review).toMatchObject({
-      _id: result.reviewId, instanceId: INSTANCE_ID, ownerId: OWNER_ID, runId: run, ...PERIOD,
+      _id: result.reviewId, instanceId: INSTANCE_ID, ownerId: OWNER_ID, runId: run, cycleInputs: [], cycleFindings: [],
       report: "Report", consolidatedMemory: "Memory", memoryChanged: true,
       references: { recipeIds: [], publicationIds: [] },
     });

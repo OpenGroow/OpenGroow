@@ -12,6 +12,7 @@
  */
 
 import { SOCIAL_ENGAGEMENT_PLATFORMS, singleLine, type ContextProviderName } from "@opengroow/agent-templates";
+import { renderStrategicCycleReport, type StrategicCycleReportInfo } from "./strategic_cycle_report_context.js";
 import { renderEarlierDecisions, type EarlierPlanInfo } from "./strategic_decisions_context.js";
 
 // ─── Active agents provider ─────────────────────────────────────────────────
@@ -289,36 +290,13 @@ export function renderMissionBriefSection(brief: string | undefined): string | n
   return ["# Mission Brief", "", "The user's brief for this Mission:", "", fence, brief, fence, ""].join("\n");
 }
 
-// ─── Strategic Review period provider (ADR-085, issue #166) ────────────────
+// ─── Strategic Cycle report provider (ADR-108, issue #429) ─────────────────
 
-/** The period OpenGroow pinned on a Strategic Review Run (epoch ms). */
-export type StrategicReviewPeriodInfo = { periodStart: number; periodEnd: number; timezone?: string } | null;
-
-/**
- * Pure renderer for the strategic-review-period provider: tells the Agent the
- * window OpenGroow resolved and to pass it as `from`/`to` to every analytics
- * call, so all the calls of one Run read the same data.
- */
-export function renderStrategicReviewPeriodSection(info: StrategicReviewPeriodInfo): string | null {
-  if (!info) return null;
-  return [
-    "# Analysis period",
-    "",
-    `From: ${new Date(info.periodStart).toISOString()} (\`from\` = ${info.periodStart})`,
-    `To: ${new Date(info.periodEnd).toISOString()} (\`to\` = ${info.periodEnd})`,
-    "",
-    "OpenGroow fixed this period when the Run started. Pass it unchanged as `from` and `to` (epoch milliseconds) to every analytics call (never `days`), so that every call of this Run reads the same window. Do not choose another period.",
-    "",
-    `Publication timing is part of strategy: \`publishedAt\` (epoch milliseconds) of each Publication, read in the Project's timezone, ${info.timezone ?? "UTC"}, says when it went out. When the measurements support it, keep in the memory which days and times work per channel, and what is worth testing; claim nothing they do not show.`,
-    "",
-  ].join("\n");
-}
-
-function renderStrategicReviewPeriodFromUnknown(data: unknown): string | null {
+function renderStrategicCycleReportFromUnknown(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
-  const { periodStart, periodEnd, timezone } = data as Record<string, unknown>;
-  if (typeof periodStart !== "number" || typeof periodEnd !== "number") return null;
-  return renderStrategicReviewPeriodSection({ periodStart, periodEnd, ...(typeof timezone === "string" ? { timezone } : {}) });
+  const { asOf, cycles, timezone } = data as Record<string, unknown>;
+  if (typeof asOf !== "number" || !Array.isArray(cycles)) return null;
+  return renderStrategicCycleReport({ asOf, cycles: cycles as StrategicCycleReportInfo["cycles"], ...(typeof timezone === "string" ? { timezone } : {}) });
 }
 
 // ─── Strategic Cycle plan provider (ADR-108, issue #416) ────────────────────
@@ -433,7 +411,7 @@ export const CONTEXT_PROVIDER_RENDERERS: Record<Exclude<ContextProviderName, typ
   "active-agents": renderActiveAgentsFromUnknown,
   "observation-production-source": renderCarouselPlanningSourceFromUnknown,
   "platform-account": renderPlatformAccountFromUnknown,
-  "strategic-review-period": renderStrategicReviewPeriodFromUnknown,
+  "strategic-cycle-report": renderStrategicCycleReportFromUnknown,
   "strategic-cycle-plan": renderStrategicCyclePlanFromUnknown,
 };
 

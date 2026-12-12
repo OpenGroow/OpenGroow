@@ -46,7 +46,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const insertJob = (config: unknown = { analysisDays: 30 }) =>
+const insertJob = (config: unknown = {}) =>
   t.run((ctx) => ctx.db.insert("jobs", {
     ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: "strategic_review", state: "active", config, runtime: {},
     unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: NOW + DAY, createdAt: NOW, updatedAt: NOW,
@@ -63,7 +63,7 @@ const insertReview = (createdAt: number) =>
       status: "completed", createdAt, updatedAt: createdAt,
     });
     return await ctx.db.insert("strategicReviews", {
-      ownerId: OWNER.subject, instanceId: INSTANCE, runId, periodStart: 1, periodEnd: 2, report: "r", consolidatedMemory: "m",
+      ownerId: OWNER.subject, instanceId: INSTANCE, runId, cycleInputs: [], cycleFindings: [], report: "r", consolidatedMemory: "m",
       references: { familyIds: [], recipeIds: [], publicationIds: [] }, memoryChanged: true, createdAt,
     });
   });
@@ -75,32 +75,14 @@ const runNowAndTick = async (jobId: Id<"jobs">) => {
   await t.mutation(internal.strategic_review_jobs.tick, {});
 };
 
-describe("strategic_review Job: analysisDays", () => {
-  it("defaults to 30 days when the config has none", async () => {
-    const jobId = await insertJob({});
-    await runNowAndTick(jobId);
-    const [run] = await runsOf(jobId);
-    expect(run.strategicReview).toMatchObject({ periodStart: NOW - 30 * DAY, periodEnd: NOW });
-  });
-
-  it("accepts an integer from 1 to 365 on write and rejects anything else", async () => {
-    const jobId = await insertJob();
-    const set = (analysisDays: number) => t.withIdentity(OWNER).mutation(api.strategic_review_jobs.setAnalysisDays, { jobId, analysisDays });
-    await set(1);
-    await set(365);
-    for (const bad of [0, 366, 1.5, -3, Number.NaN]) await expect(set(bad)).rejects.toThrow(/analysisDays/);
-    expect((await t.run((ctx) => ctx.db.get(jobId)))?.config).toEqual({ analysisDays: 365 });
-  });
-});
-
 describe("strategic_review Job: pins at dispatch", () => {
-  it("Run Now resolves the period from analysisDays (end = dispatch time) and pins no base before any Review", async () => {
-    const jobId = await insertJob({ analysisDays: 7 });
+  it("Run Now pins the instant it starts and an empty Cycle Report, and no base before any Review", async () => {
+    const jobId = await insertJob();
     await runNowAndTick(jobId);
     const runs = await runsOf(jobId);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ status: "pending", templateId: TEMPLATE, agentName: "strategy" });
-    expect(runs[0].strategicReview).toEqual({ periodStart: NOW - 7 * DAY, periodEnd: NOW });
+    expect(runs[0].strategicReview).toEqual({ asOf: NOW, cycleReport: [] });
   });
 
   it("pins the Project's latest Review as the base", async () => {
@@ -150,11 +132,11 @@ describe("strategic_review Job: pins at dispatch", () => {
   });
 
   it("a retried Run keeps the original pins, and the dispatch reads them from the Run", async () => {
-    const jobId = await insertJob({ analysisDays: 10 });
+    const jobId = await insertJob();
     const base = await insertReview(NOW - DAY);
     await runNowAndTick(jobId);
     const [first] = await runsOf(jobId);
-    const pins = { periodStart: NOW - 10 * DAY, periodEnd: NOW, baseReviewId: base };
+    const pins = { asOf: NOW, cycleReport: [], baseReviewId: base };
     expect(first.strategicReview).toEqual(pins);
 
     // Time moves on and a newer Review lands: the retry must not re-pin.
@@ -173,22 +155,17 @@ describe("strategic_review Job: pins at dispatch", () => {
 });
 
 describe("strategic_review Job: context", () => {
-  const pins = { periodStart: Date.UTC(2026, 9, 1), periodEnd: Date.UTC(2026, 9, 31, 12) };
-
-  it("gives the period and the instruction to pass it as from/to to every analytics call", () => {
-    const md = buildStrategicReviewRunFile(pins);
-    expect(md).toContain("2026-10-01T00:00:00.000Z");
+  it("is a context provider named strategic-cycle-report, absent without data", () => {
+    const md = appendContextProviders("base", ["strategic-cycle-report"], { "strategic-cycle-report": { asOf: Date.UTC(2026, 9, 31, 12), cycles: [] } });
     expect(md).toContain("2026-10-31T12:00:00.000Z");
-    expect(md).toContain(String(pins.periodStart));
-    expect(md).toContain(String(pins.periodEnd));
-    expect(md).toMatch(/every analytics call/i);
-    expect(md).toMatch(/`from`.*`to`/s);
+    expect(md).toMatch(/No cycle needs an evaluation/);
+    expect(appendContextProviders("base", ["strategic-cycle-report"], { "strategic-cycle-report": null })).toBe("base");
   });
 
-  it("is a context provider named strategic-review-period", () => {
-    const md = appendContextProviders("base", ["strategic-review-period"], { "strategic-review-period": pins });
-    expect(md).toContain("2026-10-01T00:00:00.000Z");
-    expect(appendContextProviders("base", ["strategic-review-period"], { "strategic-review-period": null })).toBe("base");
+  it("gives no free period: the run file never asks for from, to or days", () => {
+    const md = buildStrategicReviewRunFile({ asOf: NOW, cycleReport: [] });
+    expect(md).toMatch(/There is no free period/);
+    expect(md).not.toMatch(/`from`|`days`/);
   });
 });
 
@@ -201,7 +178,7 @@ describe("strategic_review Job: Jobs page", () => {
     }));
     const jobs = await t.withIdentity(OWNER).query(api.jobs.listByInstance, { instanceId: INSTANCE });
     expect(jobs.map((j: { type: string }) => j.type)).toEqual(["source_ingestion", "strategic_review"]);
-    expect(jobs[1]).toMatchObject({ _id: jobId, label: "Strategic review", config: { analysisDays: 30 } });
+    expect(jobs[1]).toMatchObject({ _id: jobId, label: "Strategic review" });
     await expect(runNow(jobId)).resolves.toEqual({ status: "queued" });
   });
 });

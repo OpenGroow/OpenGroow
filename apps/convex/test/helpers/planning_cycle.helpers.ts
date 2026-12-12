@@ -124,7 +124,7 @@ export async function manualReview(at: number): Promise<Id<"runs">> {
 }
 
 export const completeReview = (runId: Id<"runs">, consolidatedMemory = "Memory") =>
-  t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, strategicReviewEnvelope: { report: "Report", consolidatedMemory, references: {} } });
+  t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, strategicReviewEnvelope: { report: "Report", consolidatedMemory, references: {}, cycleFindings: [] } });
 
 /** The planning tick, a minute later. */
 export async function startPlanning(): Promise<void> {

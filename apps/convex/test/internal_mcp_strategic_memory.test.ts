@@ -53,7 +53,7 @@ async function addReview(t: ReturnType<typeof convexTest>, projectId: string, ru
   return await t.run(async (ctx) =>
     ctx.db.insert("strategicReviews", {
       ownerId: "owner", instanceId: projectId, runId,
-      periodStart: 1_000, periodEnd: 2_000, report: "SECRET REPORT BODY", consolidatedMemory: o.memory,
+      cycleInputs: [], cycleFindings: [], report: "SECRET REPORT BODY", consolidatedMemory: o.memory,
       references: { recipeIds: [], publicationIds: [] }, memoryChanged: true, createdAt: o.createdAt,
     }),
   );
@@ -97,8 +97,6 @@ describe("get_strategic_memory", () => {
     expect(out).toEqual({
       exists: true,
       reviewId: latest,
-      periodStart: 1_000,
-      periodEnd: 2_000,
       memory: "# Current memory",
       references: { recipeIds: [], publicationIds: [] },
       createdAt: 200,

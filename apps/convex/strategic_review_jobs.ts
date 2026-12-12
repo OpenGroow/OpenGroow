@@ -1,14 +1,13 @@
 import { v } from "convex/values";
 import { projectTimezoneOf } from "./project_timezone.js";
-import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { standaloneInFlight } from "./recipe_generation_shared.js";
-import { requireOwnedRow } from "./instance_ownership.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import { newRunBlock } from "./template_runnable.js";
 import { PREPARES_CYCLE, reviewFailed, reviewSucceeded } from "./strategic_cycle_preparation.js";
 import { latestOf, persistStrategicReview } from "./strategic_reviews.js";
-import { analysisDaysOf, isValidAnalysisDays, MAX_ANALYSIS_DAYS, MIN_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
+import { buildCycleReport } from "./strategic_cycle_report.js";
 import type { RunResult } from "./run_result.js";
 import { CONTEXT_PROVIDER_RENDERERS } from "./mission_dispatcher/context_providers.js";
 
@@ -17,16 +16,15 @@ import { CONTEXT_PROVIDER_RENDERERS } from "./mission_dispatcher/context_provide
 // no recurrence (ADR-108, issue #417): a Run starts from the preparation of a
 // Strategic Cycle, which it is pinned to and continues, or from a Run Now,
 // standalone, which only updates the Strategic Memory. When a Run starts, Convex
-// pins on the Run (`run.strategicReview`) the analysis period resolved from
-// `analysisDays` and the Project's latest Strategic Review as its base; neither
-// comes from the Agent. Its result is validated and persisted by
+// pins on the Run (`run.strategicReview`) the instant it started, the Cycle Report
+// as of that instant and the Project's latest Strategic Review as its base; none of
+// them comes from the Agent. Its result is validated and persisted by
 // `settleStrategicReviewRun`.
 
 export const STRATEGIC_REVIEW_JOB_TYPE = "strategic_review" as const;
 /** Tries of one execution (the first plus its retries after an invalid result). */
 export const MAX_STRATEGIC_REVIEW_TRIES = 3;
 
-const DAY_MS = 86_400_000;
 const IN_FLIGHT = new Set(["pending", "dispatching", "running", "awaiting_job"]);
 
 export type StrategicReviewPins = NonNullable<Doc<"runs">["strategicReview"]>;
@@ -45,37 +43,17 @@ function runtimeOf(job: Doc<"jobs">): StrategicReviewRuntime {
   return job.runtime && typeof job.runtime === "object" && !Array.isArray(job.runtime) ? (job.runtime as StrategicReviewRuntime) : {};
 }
 
-/** The text a Strategic Review Run reads: the pinned period and how to use it (context provider). */
-export function buildStrategicReviewRunFile(pins: { periodStart: number; periodEnd: number; timezone?: string }): string {
-  const section = CONTEXT_PROVIDER_RENDERERS["strategic-review-period"](pins);
+/** The text a Strategic Review Run reads: the Cycle Report pinned when it started and how to use it (context provider). */
+export function buildStrategicReviewRunFile(pins: Pick<StrategicReviewPins, "asOf" | "cycleReport"> & { timezone?: string }): string {
+  const section = CONTEXT_PROVIDER_RENDERERS["strategic-cycle-report"]({ asOf: pins.asOf, cycles: pins.cycleReport, timezone: pins.timezone });
   return [
     "# Strategic Review",
     "",
-    "This session is a Strategic Review Job, not a Mission: analyze the performance of the period below and return the result described in your Job instructions (jobs/strategic-review.md). Nothing here creates a Mission.",
+    "This session is a Strategic Review Job, not a Mission: evaluate the cycles of the Cycle Report below and return the result described in your Job instructions (jobs/strategic-review.md). Nothing here creates a Mission.",
     "",
     section ?? "",
   ].join("\n");
 }
-
-async function loadOwnedJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Doc<"jobs">> {
-  const job = await ctx.db.get(jobId);
-  if (!job || job.type !== STRATEGIC_REVIEW_JOB_TYPE) throw new Error("Forbidden");
-  await requireOwnedRow(ctx, job);
-  return job;
-}
-
-/** Sets how many days back a Run analyzes. The frequency is the Job's own recurrence, independent of it. */
-export const setAnalysisDays = mutation({
-  args: { jobId: v.id("jobs"), analysisDays: v.number() },
-  handler: async (ctx, args) => {
-    const job = await loadOwnedJob(ctx, args.jobId);
-    if (!isValidAnalysisDays(args.analysisDays)) {
-      throw new Error(`analysisDays must be an integer between ${MIN_ANALYSIS_DAYS} and ${MAX_ANALYSIS_DAYS}`);
-    }
-    const config = job.config && typeof job.config === "object" && !Array.isArray(job.config) ? job.config : {};
-    await ctx.db.patch(job._id, { config: { ...config, analysisDays: args.analysisDays }, updatedAt: Date.now() });
-  },
-});
 
 async function agentIsActive(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
   const agent = await ctx.db
@@ -99,12 +77,12 @@ async function agentNameOf(ctx: MutationCtx, job: Doc<"jobs">): Promise<string> 
   return agent?.openclawAgentName ?? job.templateId;
 }
 
-/** Creates the Run with its pins: the period ends now, the base is the Project's latest Review, the cycle it prepares. */
+/** Creates the Run with its pins: the instant it starts, the Cycle Report as of then, the Project's latest Review as base, the cycle it prepares. */
 async function startRun(ctx: MutationCtx, job: Doc<"jobs">, now: number, cycleId: Id<"strategicCycles"> | undefined): Promise<Id<"runs">> {
   const latest = await latestOf(ctx, job.instanceId);
   const pins: StrategicReviewPins = {
-    periodStart: now - analysisDaysOf(job.config) * DAY_MS,
-    periodEnd: now,
+    asOf: now,
+    cycleReport: await buildCycleReport(ctx, job.instanceId, now),
     ...(latest ? { baseReviewId: latest._id } : {}),
     ...(cycleId ? { strategicCycleId: cycleId } : {}),
   };
@@ -200,11 +178,11 @@ export async function settleStrategicReviewRun(ctx: MutationCtx, run: Doc<"runs"
   const now = Date.now();
   const pins = run.strategicReview;
   const outcome = !pins
-    ? ({ ok: false, reason: "invalid_result", message: "The Run carries no period to analyze." } as const)
+    ? ({ ok: false, reason: "invalid_result", message: "The Run carries no Cycle Report to evaluate." } as const)
     : envelope === undefined
       ? ({ ok: false, reason: "invalid_result", message: "The Run returned no Strategic Review result." } as const)
       : await persistStrategicReview(ctx, {
-        instanceId: run.instanceId, runId: run._id, periodStart: pins.periodStart, periodEnd: pins.periodEnd,
+        instanceId: run.instanceId, runId: run._id, cycleReport: pins.cycleReport,
         ...(pins.baseReviewId ? { baseReviewId: pins.baseReviewId } : {}),
         ...(pins.strategicCycleId ? { strategicCycleId: pins.strategicCycleId } : {}),
         envelope,
