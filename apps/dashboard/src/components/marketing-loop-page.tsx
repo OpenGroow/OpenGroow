@@ -115,7 +115,7 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
               </SheetContent>
             ) : null}
           </Sheet>
-          <p className="m-0 mt-6 flex w-fit flex-wrap gap-x-5 gap-y-2 rounded-xl bg-card px-4 py-3 text-xs">
+          <p className="m-0 mx-auto mt-12 flex w-fit flex-wrap justify-center gap-x-5 gap-y-2 rounded-xl bg-card px-4 py-3 text-xs">
             {STATE_LEGEND.map(({ tone, label }) => (
               <span key={tone} className="flex items-center gap-1.5">
                 <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[tone])} />
