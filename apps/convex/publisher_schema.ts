@@ -80,6 +80,8 @@ export const publisherTables = {
     // creates a different post (new `externalId`). A measuring series is per (Publication, postSeries).
     postSeries: v.optional(v.number()),
     scheduledAt: v.optional(v.number()),
+    // When it went out (issue #423): set once, the first time it is `published`; a scheduled post went out at its date.
+    publishedAt: v.optional(v.number()),
     error: v.optional(v.string()),
     // Media already uploaded to the service (by source URL), reused by a retry.
     media: v.optional(v.array(v.object({ url: v.string(), id: v.string(), path: v.string() }))),

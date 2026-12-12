@@ -12,6 +12,7 @@ import { recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg } from "./miss
 import { normalizeMissionBrief } from "./mission_brief.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
 import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion.js";
+import { cycleHasEnded } from "./late_publication.js";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
 // `create` (initial run) and `rejectMission` (revision run with feedback) so the
@@ -255,6 +256,16 @@ export const getByIdInternal = internalQuery({
   args: { missionId: v.id("missions") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.missionId);
+  },
+});
+
+/** Whether a Mission may be published without a human asking: never once its Strategic Cycle has ended (issue #423). */
+export const publishesAutomatically = internalQuery({
+  args: { missionId: v.id("missions") },
+  handler: async (ctx, { missionId }): Promise<boolean> => {
+    const mission = await ctx.db.get(missionId);
+    const cycle = mission?.strategicCycleId ? await ctx.db.get(mission.strategicCycleId) : null;
+    return !cycle || !cycleHasEnded(cycle, Date.now());
   },
 });
 

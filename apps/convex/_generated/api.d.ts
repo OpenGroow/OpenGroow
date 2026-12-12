@@ -102,6 +102,7 @@ import type * as internal_mcp_server from "../internal_mcp/server.js";
 import type * as jobs from "../jobs.js";
 import type * as jobs_node from "../jobs_node.js";
 import type * as jobs_outdated from "../jobs_outdated.js";
+import type * as late_publication from "../late_publication.js";
 import type * as local_folder_gate from "../local_folder_gate.js";
 import type * as loop_feedback from "../loop_feedback.js";
 import type * as loop_feedback_reads from "../loop_feedback_reads.js";
@@ -416,6 +417,7 @@ declare const fullApi: ApiFromModules<{
   jobs: typeof jobs;
   jobs_node: typeof jobs_node;
   jobs_outdated: typeof jobs_outdated;
+  late_publication: typeof late_publication;
   local_folder_gate: typeof local_folder_gate;
   loop_feedback: typeof loop_feedback;
   loop_feedback_reads: typeof loop_feedback_reads;

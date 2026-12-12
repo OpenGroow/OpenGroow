@@ -647,6 +647,7 @@ async function schedulePlannedPublication(ctx: ActionCtx, template: AgentTemplat
   const mission = await ctx.runQuery(internal.missions.getByIdInternal, { missionId });
   if (!mission?.plannedContentId || mission.status !== "approved" || !publishDeclarationFor(template.manifest, mission.type)) return;
   if (effectivePublishAt(mission.payload, Date.now()) === undefined) return;
+  if (!(await ctx.runQuery(internal.missions.publishesAutomatically, { missionId }))) return;
   await publishApproved(ctx, template, mission);
 }
 
@@ -819,6 +820,10 @@ export const autoPublishChain = internalAction({
     // A Mission type that publishes through the Publisher (ADR-069): a failed
     // publish is not a failed Mission. It stays `approved` with a `failed`
     // Publication carrying the error, retryable via `retryPublication`.
+    // Closure stops nothing, but a Mission of an ended Strategic Cycle is published only by hand (issue #423): it
+    // stays `approved`, and publishing it then makes a Late publication.
+    if (!(await ctx.runQuery(internal.missions.publishesAutomatically, { missionId: args.missionId }))) return;
+
     const declaration = publishDeclarationFor(template.manifest, approvedMission.type);
     if (declaration) {
       await publishApproved(ctx, template, approvedMission);
