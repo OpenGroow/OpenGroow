@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import * as React from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { decisionKindLabel, type StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";
 import { projectPagePath } from "@/src/lib/project-paths";
 import { decisionTone } from "@/src/components/content-plan-types";
+import { ComparisonView, PerformanceSection, TrendsView } from "@/src/components/strategic-cycle-performance";
 
 // The Strategic Cycles tab of The Engine (ADR-108, issue #426): the history of the Project's cycles, newest first, and
 // the detail of one: its execution by decision, as a funnel (Planned, Created, Published, Late, Unmet with its reason),
@@ -69,20 +72,33 @@ function period(cycle: CycleSummary): string {
 
 export function StrategicCyclesTab({ instanceId, selectedId, onSelect }: { instanceId: string; selectedId: string | null; onSelect: (cycleId: string | null) => void }) {
   const history = useQuery(api.strategic_cycle_history.list, { instanceId }) as HistoryRow[] | null | undefined;
+  const [view, setView] = React.useState<"history" | "trends">("history");
+  const [compared, setCompared] = React.useState<string[]>([]);
+  const toggle = (cycleId: string) => setCompared((ids) => (ids.includes(cycleId) ? ids.filter((id) => id !== cycleId) : [...ids, cycleId]));
   return (
     <section aria-label="Strategic Cycles" className="grid min-w-0 gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={view === "history" ? "default" : "outline"} onClick={() => setView("history")}>
+          History
+        </Button>
+        <Button size="sm" variant={view === "trends" ? "default" : "outline"} onClick={() => setView("trends")}>
+          Trends
+        </Button>
+      </div>
+      {view === "trends" ? <TrendsView instanceId={instanceId} /> : null}
+      {view === "history" && compared.length > 0 ? <ComparisonView cycleIds={compared} /> : null}
       {history === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {history && history.length === 0 ? (
+      {view === "history" && history && history.length === 0 ? (
         <Card className="grid gap-2 p-6">
           <p className="m-0 text-base font-semibold">No Strategic Cycle yet</p>
           <p className="m-0 text-sm text-muted-foreground">A cycle appears here as soon as its preparation starts, and stays as the history of what was decided and executed.</p>
         </Card>
       ) : null}
-      {history && history.length > 0 ? (
+      {view === "history" && history && history.length > 0 ? (
         <ul className="m-0 grid min-w-0 list-none gap-3 p-0">
           {history.map((cycle) => (
             <li key={cycle._id} data-cycle={cycle._id} className="min-w-0">
-              <CycleRow cycle={cycle} onOpen={() => onSelect(cycle._id)} />
+              <CycleRow cycle={cycle} onOpen={() => onSelect(cycle._id)} compared={compared.includes(cycle._id)} onToggleCompare={() => toggle(cycle._id)} />
             </li>
           ))}
         </ul>
@@ -98,7 +114,7 @@ export function StrategicCyclesTab({ instanceId, selectedId, onSelect }: { insta
   );
 }
 
-function CycleRow({ cycle, onOpen }: { cycle: HistoryRow; onOpen: () => void }) {
+function CycleRow({ cycle, onOpen, compared, onToggleCompare }: { cycle: HistoryRow; onOpen: () => void; compared: boolean; onToggleCompare: () => void }) {
   const { label, tone } = STATUSES[cycle.status];
   const { execution } = cycle;
   return (
@@ -117,9 +133,18 @@ function CycleRow({ cycle, onOpen }: { cycle: HistoryRow; onOpen: () => void }) 
           {execution.unmet > 0 ? ` · ${execution.unmet} unmet` : ""}
         </p>
       </div>
-      <Button variant="outline" size="sm" onClick={onOpen}>
-        Execution
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        {/* A cycle that never ran is not compared; a cancelled one stays in the history only. */}
+        {cycle.status === "active" || cycle.status === "closed" ? (
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Checkbox checked={compared} onCheckedChange={onToggleCompare} aria-label={`Compare Cycle #${cycle.number}`} />
+            Compare
+          </label>
+        ) : null}
+        <Button variant="outline" size="sm" onClick={onOpen}>
+          Execution
+        </Button>
+      </div>
     </Card>
   );
 }
@@ -168,6 +193,7 @@ function CycleDetailView({ instanceId, cycleId }: { instanceId: string; cycleId:
             <h3 className="m-0 text-sm font-semibold">Execution</h3>
             <FunnelSteps funnel={view.totals} />
           </section>
+          <PerformanceSection cycleId={cycleId} />
           {view.decisions.map((decision) => (
             <section key={decision.id} data-decision={decision.id} aria-label={decision.statement} className="grid gap-3 border-t border-border pt-4">
               <div className="grid gap-1">

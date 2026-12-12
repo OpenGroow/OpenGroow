@@ -140,3 +140,11 @@ export const detail = query({
     return { cycle: cycleSummary(cycle), plan: { _id: plan._id, status: plan.status as string }, decisions, totals };
   },
 });
+
+/** The execution funnel of one cycle's plan of record, as of `now`; all zero for a cycle without plan. */
+export async function cycleExecution(ctx: QueryCtx, cycle: Doc<"strategicCycles">, now: number): Promise<Funnel> {
+  const totals = emptyFunnel();
+  const plan = await planOfRecord(ctx, cycle._id);
+  if (plan) for (const row of await rowsOf(ctx, cycle, plan, now)) count(totals, row);
+  return totals;
+}
