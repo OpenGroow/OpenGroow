@@ -29,12 +29,12 @@ type Control = { requirements: Requirements; nextAction: NextAction | null; firs
 const hrefOf = (instanceId: string, path: string | undefined, from: "engine" | "overview") =>
   path === undefined || path === "engine" ? (from === "engine" ? "#engine-controls" : `${projectPagePath(instanceId, "marketing-loop")}#engine-controls`) : projectPagePath(instanceId, path);
 
-function Items({ instanceId, label, items, from }: { instanceId: string; label: string; items: LoopItem[]; from: "engine" | "overview" }) {
+function Items({ instanceId, label, items, from, heading }: { instanceId: string; label: string; items: LoopItem[]; from: "engine" | "overview"; heading?: boolean }) {
   if (items.length === 0) return null;
   return (
-    <section aria-label={label} className="grid gap-0.5">
-      <h3 className="m-0 text-sm font-semibold tracking-wide text-muted-foreground uppercase">{label.replace(" to start a cycle", "")}</h3>
-      <ul className="m-0 grid list-none gap-0.5 p-0 text-base">
+    <section aria-label={label} className="grid gap-1">
+      {heading ? <h3 className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label.replace(" to start a cycle", "")}</h3> : null}
+      <ul className="m-0 grid list-none gap-1 p-0 text-lg">
         {items.map((item) => (
           <li key={item.message}>
             <Link href={hrefOf(instanceId, item.path, from)} className="underline-offset-4 hover:underline">
@@ -97,12 +97,20 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
 
   return (
     <Card aria-label="Next action" className={cn("h-fit w-full gap-4 px-6 py-5", blocked ? "border-status-warning/50 bg-status-warning/10" : null)}>
-      <h2 className={cn("m-0 flex items-center gap-3 text-lg font-semibold", blocked ? "text-status-warning" : "text-tone-blue")}>
-        <ArrowRight aria-hidden="true" className="size-7 rounded-full border-2 border-current p-1.5" />
-        {from === "overview" ? "Start your first Strategic Cycle" : "Next action"}
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className={cn("m-0 flex items-center gap-3 text-lg font-semibold", blocked ? "text-status-warning" : "text-tone-blue")}>
+          <ArrowRight aria-hidden="true" className="size-7 rounded-full border-2 border-current p-1.5" />
+          {from === "overview" ? "Start your first Strategic Cycle" : "Next action"}
+        </h2>
+        {/* What the items are: required to start, or only recommended. */}
+        {blocked || requirements.recommended.length > 0 ? (
+          <span className={cn("rounded-full px-3 py-1 text-xs font-semibold tracking-wide uppercase", blocked ? "bg-status-warning/15 text-status-warning" : "bg-tone-blue/15 text-tone-blue")}>
+            {blocked ? "Required" : "Recommended"}
+          </span>
+        ) : null}
+      </div>
       <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
-      <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} />
+      <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} heading={blocked} />
       <div className="flex flex-wrap items-center gap-2">
         {RENDERERS[action.kind]({
           action, instanceId, from, pending, run,
