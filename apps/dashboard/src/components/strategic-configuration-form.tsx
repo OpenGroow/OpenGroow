@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { PlatformLogo, platformName } from "@/src/components/platform-logo";
 import { accountLabel } from "@/src/components/publish-channel-picker";
@@ -31,13 +32,22 @@ export function StrategicConfigurationSummary({ instanceId }: { instanceId: stri
   const configuration = useQuery(api.strategic_configuration.get, { instanceId });
   if (configuration === undefined) return null;
   const { cycleDurationDays, observationDays, productionTargets } = configuration;
+  const targets = productionTargets.length === 0 ? null : productionTargets.map((t) => `${t.quantity} ${t.contentType}`).join(", ");
   return (
-    <p className="m-0 text-sm text-muted-foreground">
-      {cycleDurationDays}-day cycles · Observation {observationDays} days
-      {productionTargets.length === 0
-        ? " · No production targets"
-        : ` · ${productionTargets.map((t) => `${t.quantity} ${t.contentType}`).join(", ")} per cycle`}
-    </p>
+    <dl className="m-0 grid grid-cols-3 divide-x divide-border text-sm">
+      <div className="grid gap-1 pr-4">
+        <dt className="text-muted-foreground">Cycle duration</dt>
+        <dd className="m-0 text-xl font-semibold tabular-nums">{cycleDurationDays} days</dd>
+      </div>
+      <div className="grid gap-1 px-4">
+        <dt className="text-muted-foreground">Observation</dt>
+        <dd className="m-0 text-xl font-semibold tabular-nums">{observationDays} days</dd>
+      </div>
+      <div className="grid gap-1 pl-4">
+        <dt className="text-muted-foreground">Targets</dt>
+        <dd className={cn("m-0 text-xl font-semibold", targets === null ? "text-status-warning" : null)}>{targets === null ? "Not set" : `${targets} per cycle`}</dd>
+      </div>
+    </dl>
   );
 }
 

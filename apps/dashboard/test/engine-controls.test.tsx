@@ -161,14 +161,14 @@ describe("EngineControls", () => {
 
     it("shows the defaults: 7-day cycles, 30-day observation, no target", async () => {
       await render([]);
-      expect(text()).toContain("7-day cycles");
-      expect(text()).toContain("Observation 30 days");
-      expect(text()).toContain("No production targets");
+      expect(text()).toContain("7 days");
+      expect(text()).toContain("Observation30 days");
+      expect(text()).toContain("Not set");
     });
 
     it("summarizes the saved configuration", async () => {
       await render([], { cycleDurationDays: 14, observationDays: 7, productionTargets: [{ contentType: "video", quantity: 3, publishTargets: ["social:example"] }] });
-      expect(text()).toContain("14-day cycles");
+      expect(text()).toContain("14 days");
       expect(text()).toContain("3 video per cycle");
     });
 

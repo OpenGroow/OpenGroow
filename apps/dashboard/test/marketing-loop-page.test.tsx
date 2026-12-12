@@ -328,7 +328,7 @@ describe("MarketingLoopContent", () => {
     await render({}, { nextReviewAt: null });
     expect(container.textContent).toContain("2/7Current cycle #3Mar 4 – Mar 11");
     expect(container.textContent).toContain("3 of 8 published");
-    expect(container.textContent).not.toContain("Last 30 days");
+    expect(container.textContent).toContain("Last 30 days");
     vi.useRealTimers();
   });
 

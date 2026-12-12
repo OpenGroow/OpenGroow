@@ -2,6 +2,7 @@
 
 import { use, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CalendarDays } from "lucide-react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { LoopOutcomes } from "@opengroow/protocol/loop-view";
@@ -10,6 +11,7 @@ import { STATE_LEGEND } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { TabNav } from "@/components/opengroow/tab-nav";
+import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useImageOf } from "@/src/components/marketing-loop-agents";
@@ -89,22 +91,10 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
       : null;
 
   return (
-    <div className="@container grid min-w-0 gap-10">
+    <div className="@container grid min-w-0 gap-8">
       <PageHeader
         title="The Engine"
-        description={
-          <>
-            Your marketing engine, from insights to performance.
-            <span className="mt-5 flex w-fit flex-wrap gap-x-5 gap-y-2 rounded-xl bg-card px-4 py-3 text-xs">
-              {STATE_LEGEND.map(({ tone, label }) => (
-                <span key={tone} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[tone])} />
-                  {label}
-                </span>
-              ))}
-            </span>
-          </>
-        }
+        description="Your marketing engine, from insights to performance."
         action={
           overview ? (
             <MarketingLoopHeader period={<CycleHeader cycles={cycles} />} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} />
@@ -112,21 +102,41 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
         }
       />
       {tabs}
-      <EngineNextAction instanceId={instanceId} />
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {loop && overview && outcomes ? (
-        <div className="min-w-0">
-          <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} progress={cycleProgress(cycles?.active)} onSelect={(phase) => setSelected((open) => (open === phase ? null : phase))} />
-          <Sheet open={view !== undefined} onOpenChange={(open, details) => { if (!open && !onLoopMap(details.event)) setSelected(null); }} modal={false}>
-            {view ? (
-              <SheetContent overlay={false} showClose={false}>
-                <MarketingLoopPhase key={view.phase} instanceId={instanceId} view={view} overview={overview} outcomes={outcomes} singleTypes={loop.singleTypes} imageOf={imageOf} />
-              </SheetContent>
-            ) : null}
-          </Sheet>
+      <div className="grid min-w-0 items-start gap-6 @5xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        {loop && overview && outcomes ? (
+          <Card aria-label="Marketing Loop" className="min-w-0 gap-4 px-5 py-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="m-0 text-xl font-semibold">Marketing Loop</h2>
+              {/* The reporting window of the loop's indicators is fixed (PRD strategic-cycles): a label, not a choice. */}
+              <span className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
+                <CalendarDays aria-hidden="true" className="size-4 text-muted-foreground" />
+                Last 30 days
+              </span>
+            </div>
+            <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} progress={cycleProgress(cycles?.active)} onSelect={(phase) => setSelected((open) => (open === phase ? null : phase))} />
+            <Sheet open={view !== undefined} onOpenChange={(open, details) => { if (!open && !onLoopMap(details.event)) setSelected(null); }} modal={false}>
+              {view ? (
+                <SheetContent overlay={false} showClose={false}>
+                  <MarketingLoopPhase key={view.phase} instanceId={instanceId} view={view} overview={overview} outcomes={outcomes} singleTypes={loop.singleTypes} imageOf={imageOf} />
+                </SheetContent>
+              ) : null}
+            </Sheet>
+            <p className="m-0 flex w-full flex-wrap justify-center gap-x-5 gap-y-2 rounded-xl bg-muted/40 px-4 py-3 text-xs">
+              {STATE_LEGEND.map(({ tone, label }) => (
+                <span key={tone} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[tone])} />
+                  {label}
+                </span>
+              ))}
+            </p>
+          </Card>
+        ) : <div />}
+        <div className="grid min-w-0 gap-4">
+          <EngineNextAction instanceId={instanceId} />
+          <EngineControls instanceId={instanceId} />
         </div>
-      ) : null}
-      <EngineControls instanceId={instanceId} />
+      </div>
     </div>
   );
 }
