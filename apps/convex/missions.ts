@@ -14,6 +14,7 @@ import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
 import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion.js";
 import { cycleHasEnded } from "./late_publication.js";
 import { assertCycleNotCancelled, cancelledCycleOf } from "./cycle_cancellation.js";
+import { markCycleOfMission } from "./strategic_cycle_evaluation.js";
 import { missionDeletionRefusal } from "./cycle_history.js";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
@@ -570,6 +571,8 @@ export async function markMissionDone(
     updatedAt: Date.now(),
     ...(indexing !== undefined ? { indexing } : {}),
   });
+  // Its cycle's execution counts changed: it may deserve an evaluation (ADR-109).
+  await markCycleOfMission(ctx, missionId, Date.now());
 }
 
 export const markDone = internalMutation({

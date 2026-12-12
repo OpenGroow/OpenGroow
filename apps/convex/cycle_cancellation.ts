@@ -65,7 +65,7 @@ export async function cancelCycle(
     throw new ConvexError(`Cycle #${cycle.number} is ${cycle.status === "preparing" ? "still being prepared" : cycle.status}: only an active or scheduled cycle can be cancelled.`);
   }
   const wasActive = cycle.status === "active";
-  await ctx.db.patch(cycle._id, { status: "cancelled", cancelledAt: now, renewalAt: undefined, ...(note ? { cancelNote: note } : {}) });
+  await ctx.db.patch(cycle._id, { status: "cancelled", cancelledAt: now, renewalAt: undefined, evaluationDueAt: undefined, evaluationRound: undefined, ...(note ? { cancelNote: note } : {}) });
 
   const plan = await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycle._id).eq("status", "approved")).first();
   if (plan) {

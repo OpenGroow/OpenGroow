@@ -7,6 +7,7 @@ import { insertInstance } from "./instance_fixture";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
 import { ADAPTER, DAY, FIRST_START, seedCycle, type SeedContent } from "./helpers/cycle_report.helpers";
 import { STRATEGIC_REVIEW_LIMITS } from "../strategic_review_rules";
+import { markCycleChanged } from "../strategic_cycle_evaluation";
 
 // Cycle-based Strategic Intelligence (ADR-108, issue #429): the Cycle Report a Review Run is pinned to when it starts
 // (evaluated, comparison and provisional cycles, eligibility by digest), and the findings its result must carry.
@@ -123,19 +124,6 @@ describe("the Cycle Report pinned when the Run starts", () => {
     expect(reportOf(await startReview())).toEqual([[2, "provisional"]]);
   });
 
-  it("lets cancelled cycles take no place of the lookback, so a mature cycle is not left unevaluated behind them", async () => {
-    for (let number = 1; number <= 12; number++) await cycle(number, [published("d1")]);
-    for (let number = 13; number <= 20; number++) await cycle(number, [published("d1")], { status: "cancelled" });
-    expect((await startReview()).strategicReview!.cycleReport.filter((c) => c.basis === "evaluated")).toHaveLength(12);
-  });
-
-  it("keeps evaluating the oldest never-evaluated cycles beyond the lookback, a few per Review", async () => {
-    for (let number = 1; number <= 20; number++) await cycle(number, [published("d1")]);
-    const evaluated = (await startReview()).strategicReview!.cycleReport.filter((c) => c.basis === "evaluated").map((c) => c.number);
-    // The 12 latest, and the 4 oldest that no Review has evaluated yet: the rest follows at the next Review.
-    expect(evaluated).toEqual([1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
-  });
-
   it("does not evaluate a cycle again while its data is unchanged, and compares to it", async () => {
     const first = await cycle(1, [published("d1")]);
     const run1 = await startReview();
@@ -150,13 +138,17 @@ describe("the Cycle Report pinned when the Run starts", () => {
   it("compares only to earlier cycles of the same series, at most three", async () => {
     const ids = [];
     for (let n = 1; n <= 5; n++) ids.push((await cycle(n, [published("d1")])).cycleId);
-    const other = await cycle(6, [published("d1")], { cycleDurationDays: 14 });
-    // Evaluate cycles 1 to 5 and the different series.
     const run1 = await startReview();
-    await complete(run1._id, { ...base, cycleFindings: [...ids, other.cycleId].map((id) => finding(id, { d1: "supported", d2: "not_executed" })) });
-    await cycle(7, [published("d1")]);
+    await complete(run1._id, { ...base, cycleFindings: ids.map((id) => finding(id, { d1: "supported", d2: "not_executed" })) });
+    await release();
+    // A cycle of another series (14 days), evaluated by a second Review.
+    const other = await cycle(6, [published("d1")], { cycleDurationDays: 14 });
     const run2 = await startReview();
-    expect(reportOf(run2)).toEqual([[7, "evaluated"], [5, "comparison"], [4, "comparison"], [3, "comparison"]]);
+    await complete(run2._id, { ...base, cycleFindings: [finding(other.cycleId, { d1: "supported", d2: "not_executed" })] });
+    await release();
+    await cycle(7, [published("d1")]);
+    const run3 = await startReview();
+    expect(reportOf(run3)).toEqual([[7, "evaluated"], [5, "comparison"], [4, "comparison"], [3, "comparison"]]);
   });
 
   it("evaluates a cycle again when a Late publication changes its data, not before", async () => {
@@ -171,6 +163,7 @@ describe("the Cycle Report pinned when the Run starts", () => {
       const publishedAt = FIRST_START + 8 * DAY;
       const publicationId = await ctx.db.insert("publications", { missionId: first.missionIds[1]!, instanceId: INSTANCE, target: "blog:example", status: "published", publishedAt, createdAt: publishedAt, updatedAt: publishedAt } as never);
       await ctx.db.insert("publicationAnalytics", { publicationId, postSeries: 0, instanceId: INSTANCE, adapter: ADAPTER, publisherAdapter: "postiz", publishedAt, delays: [], taken: 0, state: "waiting", nextAt: publishedAt, done: true, updatedAt: publishedAt });
+      await markCycleChanged(ctx, first.cycleId, publishedAt + 32 * DAY + 1);
     });
     expect(reportOf(await startReview())).toEqual([[1, "evaluated"]]);
   });
@@ -243,15 +236,18 @@ describe("the findings a Review result must carry", () => {
     }
   });
 
-  it("imposes not_executed when none of the decision's contents was published", async () => {
+  it("imposes not_executed with its own justification when none of the decision's contents was published", async () => {
     const { cycleId, run } = await evaluatedCycle();
-    // Whatever the Agent concluded about it, the justification is kept.
-    await complete(run._id, { ...base, cycleFindings: [finding(cycleId, { d1: "supported", d2: "contradicted" })] });
+    // The Agent contradicts the facts, in verdict and in words: neither is kept.
+    const lying = finding(cycleId, { d1: "supported", d2: "contradicted" });
+    lying.decisionAssessments[1]!.justification = "Carousels performed badly.";
+    await complete(run._id, { ...base, cycleFindings: [lying] });
     const [review] = await reviews();
-    expect(review!.cycleFindings[0]!.decisionAssessments).toEqual([
-      { decisionId: "d1", verdict: "supported", justification: "Views at day 30." },
-      { decisionId: "d2", verdict: "not_executed", justification: "Nothing was published." },
-    ]);
+    const [kept, imposed] = review!.cycleFindings[0]!.decisionAssessments;
+    expect(kept).toEqual({ decisionId: "d1", verdict: "supported", justification: "Views at day 30." });
+    expect(imposed).toMatchObject({ decisionId: "d2", verdict: "not_executed" });
+    expect(imposed!.justification).toMatch(/none of its contents was published/);
+    expect(imposed!.justification).not.toMatch(/performed badly/);
   });
 
   it("refuses supported and contradicted without a mature observation", async () => {
@@ -278,6 +274,7 @@ describe("the findings a Review result must carry", () => {
       const mission = (await ctx.db.query("missions").collect()).find((m) => m.strategicCycleId === cycleId && m.plannedContentId !== undefined)!;
       const publishedAt = FIRST_START + 5 * DAY;
       await ctx.db.insert("publications", { missionId: mission._id, instanceId: INSTANCE, target: "late:example", status: "published", publishedAt, createdAt: publishedAt, updatedAt: publishedAt } as never);
+      await markCycleChanged(ctx, cycleId, NOW);
     });
     const second = await startReview();
     expect(reportOf(second)).toEqual([[1, "evaluated"]]);

@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 import { strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
+import { markCycleChanged } from "./strategic_cycle_evaluation.js";
 
 // The records of the Strategic Cycles of a Project (ADR-108): reading the active cycle and the next iteration,
 // opening a preparation with its Configuration snapshot, and the boundaries fixed at approval. No Convex function
@@ -54,6 +55,8 @@ export async function openPreparation(ctx: MutationCtx, instanceId: string, owne
 export async function closeCycle(ctx: MutationCtx, cycle: StrategicCycle, now: number): Promise<void> {
   if (cycle.status !== "active" || cycle.expectedEndAt === undefined || now < cycle.expectedEndAt) return;
   await ctx.db.patch(cycle._id, { status: "closed", endedAt: cycle.expectedEndAt, renewalAt: undefined });
+  // A closed cycle may be evaluated: one without any Publication, on its execution (ADR-109).
+  await markCycleChanged(ctx, cycle._id, now);
   const scheduled = await cycleWithStatus(ctx, cycle.instanceId, "scheduled");
   if (scheduled) await ctx.db.patch(scheduled._id, { status: "active" });
 }

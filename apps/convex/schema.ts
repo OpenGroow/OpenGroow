@@ -183,6 +183,8 @@ const runSharedFields = {
       baseReviewId: v.optional(v.id("strategicReviews")),
       // The Strategic Cycle whose preparation runs this Review (ADR-108); absent for a standalone Review.
       strategicCycleId: v.optional(v.id("strategicCycles")),
+      // Why the Cycle Report holds no cycle to learn from (ADR-109): no cycle has a Publication, or none is mature yet.
+      dataState: v.optional(v.union(v.literal("no_cycle_data"), v.literal("no_mature_cycle"))),
     }),
   ),
   // Content Planning Runs only (ADR-086, ADR-108): everything the plan depends on, pinned by Convex when the Run
@@ -787,8 +789,17 @@ export default defineSchema({
     // next Content Planning Run with the cancelled plan. Cancelled cycles are never reopened.
     cancelledAt: v.optional(v.number()),
     cancelNote: v.optional(v.string()),
+    // Technical evaluation metadata (ADR-109); findings stay in the immutable Strategic Reviews, never duplicated.
+    // Append-only, never purged: one element per successful evaluation, the last being the latest.
+    evaluations: v.optional(v.array(v.object({ reviewId: v.id("strategicReviews"), digest: v.string(), asOf: v.number() }))),
+    // From this instant the cycle changed and may deserve an evaluation; only ever goes up, cleared once evaluated.
+    evaluationDueAt: v.optional(v.number()),
+    // 0: never evaluated, 1: evaluated at least once. Set with `evaluationDueAt`, so first evaluations are read first.
+    evaluationRound: v.optional(v.number()),
   })
     .index("by_instance_number", ["instanceId", "number"])
+    // The cycles to evaluate: marked ones whose due has come, first evaluations (round 0) before re-evaluations.
+    .index("by_instance_round_due", ["instanceId", "evaluationRound", "evaluationDueAt"])
     .index("by_instance_status", ["instanceId", "status"])
     // The safety net of closure: active cycles whose end has passed.
     .index("by_status_expectedEndAt", ["status", "expectedEndAt"])

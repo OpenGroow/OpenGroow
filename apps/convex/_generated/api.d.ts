@@ -289,6 +289,7 @@ import type * as sources_social from "../sources_social.js";
 import type * as starting_recipe from "../starting_recipe.js";
 import type * as strategic_configuration from "../strategic_configuration.js";
 import type * as strategic_cycle_agent_reads from "../strategic_cycle_agent_reads.js";
+import type * as strategic_cycle_evaluation from "../strategic_cycle_evaluation.js";
 import type * as strategic_cycle_history from "../strategic_cycle_history.js";
 import type * as strategic_cycle_observations from "../strategic_cycle_observations.js";
 import type * as strategic_cycle_performance from "../strategic_cycle_performance.js";
@@ -620,6 +621,7 @@ declare const fullApi: ApiFromModules<{
   starting_recipe: typeof starting_recipe;
   strategic_configuration: typeof strategic_configuration;
   strategic_cycle_agent_reads: typeof strategic_cycle_agent_reads;
+  strategic_cycle_evaluation: typeof strategic_cycle_evaluation;
   strategic_cycle_history: typeof strategic_cycle_history;
   strategic_cycle_observations: typeof strategic_cycle_observations;
   strategic_cycle_performance: typeof strategic_cycle_performance;

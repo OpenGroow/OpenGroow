@@ -213,7 +213,7 @@ Each Run reads `jobs/<job>/run.md`, which carries what OpenGroow pinned when the
 
 ### `strategic_review` result (ADR-085)
 
-`run.md` gives the **Cycle Report**, pinned when the Run started (ADR-108): the `evaluated` cycles (mature, not cancelled, whose observations or execution changed since their last evaluation), up to 3 earlier `comparison` cycles of the same series (cycle duration and Observation period) with their latest evaluation, and the `provisional` cycles (not mature: day-7 observations only), each with its decisions, execution and observations by age. There is no period: read a cycle's figures with `get_analytics_summary` or `list_publications` and its `cycleId`, as of the start of the Run. Read the previous memory with `get_strategic_memory`.
+`run.md` gives the **Cycle Report**, pinned when the Run started (ADR-108): the `evaluated` cycles (mature, not cancelled, whose observations or execution changed since their last evaluation; at most 5 per Run, first evaluations before re-evaluations, the rest at a later Review), up to 3 earlier `comparison` cycles of the same series (cycle duration and Observation period) with their latest evaluation, and the `provisional` cycles (not mature: day-7 observations only), each with its decisions, execution and observations by age. There is no period: read a cycle's figures with `get_analytics_summary` or `list_publications` and its `cycleId`, as of the start of the Run. Read the previous memory with `get_strategic_memory`.
 
 ```json
 {
@@ -225,7 +225,7 @@ Each Run reads `jobs/<job>/run.md`, which carries what OpenGroow pinned when the
 ```
 
 - `cycleFindings` has exactly one entry per `evaluated` cycle (an empty list when there is none), at most 8 000 characters of `markdown` each. Each entry assesses every decision of the cycle that is not a `drop`, once: `verdict` is `supported` (mature observations agree with what the decision aimed at, not proven causation), `contradicted`, `inconclusive` (too little mature evidence, or mixed) or `not_executed`, with a `justification` of at most 1 500 characters citing the data.
-- OpenGroow imposes `not_executed` when none of the decision's contents was published, and refuses `supported` and `contradicted` for a decision without a mature observation. A poorly executed or insufficiently measured decision is never judged a bad strategy. A `provisional` cycle gets no entry and no verdict.
+- OpenGroow imposes `not_executed` when none of the decision's contents was published, replacing your justification with its own, and refuses `supported` and `contradicted` for a decision without a mature observation. A poorly executed or insufficiently measured decision is never judged a bad strategy. A `provisional` cycle gets no entry and no verdict; you may cite its day-7 observations in `report`, marked provisional, but never consolidate them into `consolidatedMemory` as durable knowledge, and never drop a content type because of them (OpenGroow cannot check it: it rests on you). With no cycle with a Publication the Report says "No cycle data yet"; with cycles but none mature, "No mature cycle yet". `list_production_recipes` tells how often a recipe was used, not how well its contents performed: judge performance on cycles only.
 - The memory is knowledge, never a log of decisions or findings: they live in the Content Plan and in `cycleFindings`.
 
 - `report` is not empty, at most 40 000 characters.

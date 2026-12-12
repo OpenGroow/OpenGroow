@@ -13,6 +13,7 @@ import { LIST_LIMIT, publishedOf, SCAN_LIMIT } from "./analytics_window.js";
 import { hasPublicThumbnail, postFace } from "./analytics_face.js";
 import { recipeNames } from "./recipe_current_name.js";
 import { observationAges } from "@opengroow/protocol/observation";
+import { markCycleOfReading } from "./strategic_cycle_evaluation.js";
 
 // Performance Snapshots (ADR-078, docs/domain/publishing.md): when a
 // Publication becomes `published`, its readings are scheduled and the core
@@ -419,6 +420,8 @@ async function insertSnapshot(
     ...snapshot,
     ...(row.adapter ? { adapter: row.adapter } : {}),
   });
+  // A reading written may make its cycle's observations final (ADR-109).
+  await markCycleOfReading(ctx, row.publicationId, snapshot.takenAt);
 }
 
 type ReadingRow = Doc<"publicationAnalytics">;
@@ -504,7 +507,11 @@ export const recordRefreshed = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     for (const { id, kind } of args.misses) {
-      if (await ctx.db.get(id)) await ctx.db.patch(id, { lastMiss: { at: now, kind } });
+      const row = await ctx.db.get(id);
+      if (!row) continue;
+      await ctx.db.patch(id, { lastMiss: { at: now, kind } });
+      // The service answered that it no longer knows the post: the observation is decided (ADR-109).
+      if (kind === "post_unknown") await markCycleOfReading(ctx, row.publicationId, now);
     }
     for (const { id, metrics } of args.readings) {
       const row = await ctx.db.get(id);
@@ -563,6 +570,7 @@ async function applyOutcome(ctx: MutationCtx, id: Id<"publicationAnalytics">, ou
       return;
     case "post_unknown":
       await ctx.db.patch(row._id, { state: "post_unknown", reason: outcome.reason, done: true, updatedAt: now, lastMiss: { at: now, kind: outcome.kind } });
+      await markCycleOfReading(ctx, row.publicationId, now);
       return;
     case "postponed":
       await ctx.db.patch(row._id, { nextAt: outcome.nextAt, updatedAt: now });

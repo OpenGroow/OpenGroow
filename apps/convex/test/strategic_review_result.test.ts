@@ -98,7 +98,7 @@ describe("strategic_review Run result: persistence", () => {
     await complete(runId, envelope());
     const [first] = await reviews();
     const again = await t.mutation(internal.strategic_reviews.persist, {
-      instanceId: INSTANCE, runId, cycleReport: [], envelope: envelope(),
+      instanceId: INSTANCE, runId, asOf: NOW, cycleReport: [], envelope: envelope(),
     });
     expect(again).toMatchObject({ ok: true, reviewId: first._id, created: false });
     expect(await reviews()).toHaveLength(1);
