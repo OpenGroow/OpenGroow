@@ -90,6 +90,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         size="tile"
         title={state.label}
         aria-pressed={pressed}
+        data-running={running || undefined}
         className={cn(
           "relative size-24",
           // Discover is not on the ring: a box above it, the external knowledge the loop starts from.
@@ -107,7 +108,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         {running ? (
           <>
             {/* The node's own border, drawn again over it and pulsing: one border, stronger, not a second ring around it. */}
-            <span aria-hidden="true" className={cn("pointer-events-none absolute -inset-[3px] animate-pulse rounded-full border-[3px] border-current motion-reduce:animate-none", text)} />
+            <span aria-hidden="true" className={cn("pointer-events-none absolute -inset-[3px] animate-pulse rounded-full border-[3px] border-(--tone) motion-reduce:animate-none", text)} />
             <span className="sr-only">In progress</span>
           </>
         ) : null}

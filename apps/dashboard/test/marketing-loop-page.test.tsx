@@ -461,7 +461,7 @@ describe("MarketingLoopContent", () => {
     // What is in production is not counted: the phase pulses instead.
     expect(create.textContent).not.toContain("In production");
     expect(create.querySelector('[data-slot="tooltip-trigger"]')?.textContent).toBe("Operational · In progress");
-    expect(tiles().find((tile) => tile.textContent?.startsWith("Create"))!.querySelector(".animate-pulse.border-current")).not.toBeNull();
+    expect(tiles().find((tile) => tile.textContent?.startsWith("Create"))!.querySelector(".animate-pulse")).not.toBeNull();
     // Counted once, on the action.
     expect(create.textContent).not.toContain("To validate");
     expect(create.textContent).not.toContain("Start production");

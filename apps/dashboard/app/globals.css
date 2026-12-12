@@ -288,6 +288,11 @@
   transition: box-shadow 150ms, border-color 150ms;
 }
 
+/* A running node: its border is the pulsing copy drawn over it, so the static one steps aside (a same-colour border under a fading one hides the pulse). */
+button[data-running].loop-node {
+  border-color: transparent !important;
+}
+
 /* A Marketing Loop node lit up: hovered, or its phase open. */
 @utility loop-node-lit {
   border-color: var(--tone) !important;
