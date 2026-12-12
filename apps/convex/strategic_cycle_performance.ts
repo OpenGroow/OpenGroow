@@ -161,7 +161,9 @@ export const trends = query({
   args: { instanceId: v.string(), cycleDurationDays: v.optional(v.number()), observationDays: v.optional(v.number()) },
   handler: async (ctx, args) => {
     if ((await ownerIdsFor(ctx, args.instanceId)) === null) return null;
-    const all = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", args.instanceId)).order("desc").take(SCANNED_CYCLES);
+    const scanned = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", args.instanceId)).order("desc").take(SCANNED_CYCLES + 1);
+    const scanCut = scanned.length > SCANNED_CYCLES;
+    const all = scanned.slice(0, SCANNED_CYCLES);
     const cancelled = all.filter(isCancelled).length;
     const ran = all.filter(hasRun);
     const counts = new Map<string, { series: Series; cycles: number }>();
@@ -180,7 +182,8 @@ export const trends = query({
     const now = Date.now();
     const cycles: CyclePerformance[] = [];
     const provisional: CyclePerformance[] = [];
-    const inSeries = series ? ran.filter((cycle) => seriesKey(seriesOf(cycle)) === seriesKey(series)).slice(0, TREND_POINTS).reverse() : [];
+    const ofSeries = series ? ran.filter((cycle) => seriesKey(seriesOf(cycle)) === seriesKey(series)) : [];
+    const inSeries = ofSeries.slice(0, TREND_POINTS).reverse();
     for (const cycle of inSeries) {
       const performance = await cyclePerformance(ctx, cycle, now);
       if (performance.mature) {
@@ -190,7 +193,8 @@ export const trends = query({
         provisional.push({ ...performance, ages: performance.ages.filter((age) => age.ageDays === PROVISIONAL_AGE_DAYS).map((age) => ({ ...age, label: "provisional" as const })) });
       }
     }
-    return { series, availableSeries, cycles, provisional, cancelled };
+    // The bounds are never silent: older cycles were not read, or more cycles of the series exist than the trend shows.
+    return { series, availableSeries, cycles, provisional, cancelled, truncated: scanCut || ofSeries.length > TREND_POINTS };
   },
 });
 
@@ -223,6 +227,6 @@ export const compare = query({
         volumes: comparison.rawVolumes ? { planned: p.execution.planned, created: p.execution.created, published: p.execution.published, publications: p.publications } : null,
       };
     });
-    return { comparison, cycles, excluded };
+    return { comparison, cycles, excluded, truncated: cycleIds.length > MAX_COMPARED };
   },
 });

@@ -159,6 +159,8 @@ type Trends = {
   cycles: Performance[];
   provisional: Performance[];
   cancelled: number;
+  /** Older cycles were left out: the scan or the trend is bounded. */
+  truncated: boolean;
 };
 
 /** The trends of one Configuration series: mature cycles, provisional ones apart, cancelled ones left out. */
@@ -191,6 +193,9 @@ export function TrendsView({ instanceId }: { instanceId: string }) {
         Only cycles of the same configuration are compared: {seriesLabel(current)}.
         {view.cancelled > 0 ? ` ${plural(view.cancelled, "cancelled cycle")} ${view.cancelled === 1 ? "is" : "are"} not part of the trends.` : ""}
       </p>
+      {view.truncated ? (
+        <p data-truncated="trends" className="m-0 text-sm text-muted-foreground">Only the latest cycles are read: older ones are not part of these trends.</p>
+      ) : null}
       <div data-trend="mature" className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Mature cycles</h3>
         {view.cycles.length === 0 ? <p className="m-0 text-sm text-muted-foreground">No mature cycle yet.</p> : null}
@@ -223,6 +228,8 @@ type Comparison = {
     warnings: Array<{ code: string; message: string }>;
   };
   excluded: Array<{ cycleId: string; reason: string }>;
+  /** More cycles were selected than can be compared at once: the extra ones are left out. */
+  truncated: boolean;
   cycles: Array<Performance & { volumes: { planned: number; created: number; published: number; publications: number } | null }>;
 };
 
@@ -244,6 +251,9 @@ export function ComparisonView({ cycleIds }: { cycleIds: string[] }) {
       ))}
       {!comparison.rawVolumes ? <p className="m-0 text-sm text-muted-foreground">Raw volumes are not compared: the cycles last a different number of days.</p> : null}
       {comparison.rawVolumes && !comparison.rawPerformance ? <p className="m-0 text-sm text-muted-foreground">Totals are not compared: only averages per measured Publication.</p> : null}
+      {view.truncated ? (
+        <p data-truncated="compare" className="m-0 text-sm text-muted-foreground">Only the first 6 selected cycles are compared.</p>
+      ) : null}
       {view.excluded.length > 0 ? (
         <p className="m-0 text-sm text-muted-foreground">
           {plural(view.excluded.length, "cancelled cycle")} {view.excluded.length === 1 ? "is" : "are"} left out of the comparison.

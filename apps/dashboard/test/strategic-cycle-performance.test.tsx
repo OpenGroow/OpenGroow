@@ -107,9 +107,11 @@ describe("the trends", () => {
         cycles: [point("c1", 1, 100), point("c2", 2, 300)],
         provisional: [performance({ cycleId: "c3", number: 3, mature: false, ages: [{ ageDays: 7, label: "provisional", groups: [group()] }] })],
         cancelled: 2,
+        truncated: true,
       },
     });
     await render(<TrendsView instanceId="instance-1" />);
+    expect(container.querySelector('[data-truncated="trends"]')?.textContent).toContain("Only the latest cycles are read");
     const mature = container.querySelector('[data-trend="mature"]')!;
     expect([...mature.querySelectorAll("[data-cycle]")].map((e) => e.getAttribute("data-cycle"))).toEqual(["c1", "c2"]);
     expect(mature.textContent).toContain("100");
@@ -123,7 +125,7 @@ describe("the trends", () => {
   });
 
   it("says when there is nothing to compare yet", async () => {
-    mockQueries({ "performance.trends": { series: null, availableSeries: [], cycles: [], provisional: [], cancelled: 0 } });
+    mockQueries({ "performance.trends": { series: null, availableSeries: [], cycles: [], provisional: [], cancelled: 0, truncated: false } });
     await render(<TrendsView instanceId="instance-1" />);
     expect(container.textContent).toContain("No cycle has run yet");
   });
@@ -134,6 +136,7 @@ describe("the comparison", () => {
   const base = {
     comparison: { rawVolumes: true, rawPerformance: true, age: { ageDays: 14, labels: { a: "mature", b: "mature" } }, warnings: [] },
     excluded: [],
+    truncated: false,
     cycles: [
       { ...performance({ cycleId: "a", number: 1 }), ages: [{ ageDays: 14, label: "mature", groups: [group()] }], volumes: { planned: 4, created: 4, published: 3, publications: 3 } },
       { ...performance({ cycleId: "b", number: 2 }), ages: [{ ageDays: 14, label: "mature", groups: [group()] }], volumes: { planned: 5, created: 5, published: 5, publications: 5 } },
@@ -177,9 +180,15 @@ describe("the comparison", () => {
   });
 
   it("lists the cancelled cycles left out", async () => {
-    mockQueries({ "performance.compare": { ...base, excluded: [{ cycleId: "x", reason: "cancelled" }] } });
+    mockQueries({ "performance.compare": { ...base, truncated: true, excluded: [{ cycleId: "x", reason: "cancelled" }] } });
     await render(<ComparisonView cycleIds={["a", "b", "x"]} />);
     expect(container.textContent).toContain("1 cancelled cycle is left out of the comparison");
+  });
+
+  it("says when more cycles were selected than compared", async () => {
+    mockQueries({ "performance.compare": { ...base, truncated: true } });
+    await render(<ComparisonView cycleIds={["a", "b"]} />);
+    expect(container.querySelector('[data-truncated="compare"]')?.textContent).toContain("first 6");
   });
 
   it("asks for at least two cycles", async () => {

@@ -123,6 +123,19 @@ describe("the Cycle Report pinned when the Run starts", () => {
     expect(reportOf(await startReview())).toEqual([[2, "provisional"]]);
   });
 
+  it("lets cancelled cycles take no place of the lookback, so a mature cycle is not left unevaluated behind them", async () => {
+    for (let number = 1; number <= 12; number++) await cycle(number, [published("d1")]);
+    for (let number = 13; number <= 20; number++) await cycle(number, [published("d1")], { status: "cancelled" });
+    expect((await startReview()).strategicReview!.cycleReport.filter((c) => c.basis === "evaluated")).toHaveLength(12);
+  });
+
+  it("keeps evaluating the oldest never-evaluated cycles beyond the lookback, a few per Review", async () => {
+    for (let number = 1; number <= 20; number++) await cycle(number, [published("d1")]);
+    const evaluated = (await startReview()).strategicReview!.cycleReport.filter((c) => c.basis === "evaluated").map((c) => c.number);
+    // The 12 latest, and the 4 oldest that no Review has evaluated yet: the rest follows at the next Review.
+    expect(evaluated).toEqual([1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  });
+
   it("does not evaluate a cycle again while its data is unchanged, and compares to it", async () => {
     const first = await cycle(1, [published("d1")]);
     const run1 = await startReview();

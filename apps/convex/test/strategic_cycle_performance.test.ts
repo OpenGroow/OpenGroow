@@ -231,6 +231,23 @@ describe("Trends over comparable cycles (issue #427)", () => {
     expect(view.provisional[0].ages.map((a) => [a.ageDays, a.label])).toEqual([[7, "provisional"]]);
   });
 
+  it("says when the cycles it reads are bounded: cancelled cycles do not hide it, and a short history is not flagged", async () => {
+    const s = await seed();
+    await threeSeries(s);
+    expect((await s.owner.query(api.strategic_cycle_performance.trends, { instanceId: INSTANCE }))!.truncated).toBe(false);
+    for (let i = 0; i < 24; i++) await s.cycle({ start: 40 + i, status: "cancelled" });
+    const view = (await s.owner.query(api.strategic_cycle_performance.trends, { instanceId: INSTANCE }))!;
+    expect(view.truncated).toBe(true);
+  });
+
+  it("says when more cycles of the series exist than the trend shows", async () => {
+    const s = await seed();
+    for (let i = 0; i < 13; i++) await s.cycle({ start: i * 8 });
+    const view = (await s.owner.query(api.strategic_cycle_performance.trends, { instanceId: INSTANCE }))!;
+    expect(view.truncated).toBe(true);
+    expect(view.cycles.length + view.provisional.length).toBe(12);
+  });
+
   it("is not readable by another user", async () => {
     const s = await seed();
     await threeSeries(s);
@@ -247,6 +264,16 @@ describe("Comparison of selected cycles (issue #427)", () => {
     expect(view.comparison.warnings.map((w) => w.code)).toEqual([]);
     expect(view.cycles.map((c) => group(c as never, 14, "instagram:example").metrics.views.total)).toEqual([100, 300]);
     expect(view.cycles.map((c) => c.volumes?.publications)).toEqual([1, 1]);
+  });
+
+  it("says when it compared fewer cycles than asked for", async () => {
+    const s = await seed();
+    const ids: Id<"strategicCycles">[] = [];
+    for (let i = 0; i < 7; i++) ids.push(await s.cycle({ start: i * 8 }));
+    const view = (await s.owner.query(api.strategic_cycle_performance.compare, { cycleIds: ids }))!;
+    expect(view.cycles).toHaveLength(6);
+    expect(view.truncated).toBe(true);
+    expect((await s.owner.query(api.strategic_cycle_performance.compare, { cycleIds: ids.slice(0, 2) }))!.truncated).toBe(false);
   });
 
   it("compares different series at day 7 through normalised figures only, under the warning", async () => {
