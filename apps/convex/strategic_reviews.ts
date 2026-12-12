@@ -1,7 +1,7 @@
 import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import type { EarlierEvaluation } from "./strategic_cycle_report_rules.js";
+import { recordEvaluations } from "./strategic_cycle_evaluation.js";
 import { reportCycleV } from "./strategic_cycle_report_schema.js";
 import { REFERENCE_KEYS, normalizeMemory, parseEnvelope, type ReferenceKey } from "./strategic_review_rules.js";
 
@@ -22,21 +22,6 @@ const REFERENCE_TABLES = { recipeIds: "productionRecipes", publicationIds: "publ
 /** The latest persisted Review of a Project, the current Strategic Memory. */
 export async function latestOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"strategicReviews"> | null> {
   return await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId)).order("desc").first();
-}
-
-/** How many of the latest Reviews are read for the evaluations they hold. */
-const LOOKBACK_REVIEWS = 40;
-
-/** The latest evaluation of each cycle: the findings of the newest Review that evaluated it. Earlier ones stay in their Reviews. */
-export async function latestEvaluations(ctx: QueryCtx, instanceId: string): Promise<Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>> {
-  const reviews = await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId)).order("desc").take(LOOKBACK_REVIEWS);
-  const found = new Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>();
-  for (const review of reviews) {
-    for (const finding of review.cycleFindings) {
-      if (!found.has(finding.cycleId)) found.set(finding.cycleId, { digest: finding.digest, markdown: finding.markdown, decisionAssessments: finding.decisionAssessments, reviewId: review._id, createdAt: review.createdAt });
-    }
-  }
-  return found;
 }
 
 /** One Review of a Project; null when it does not exist or belongs to another Project. */
@@ -104,6 +89,8 @@ async function unknownReferences(ctx: QueryCtx, instanceId: string, ids: string[
 const persistArgs = {
   instanceId: v.string(),
   runId: v.id("runs"),
+  // The instant the Run started: the evaluations are recorded as of it.
+  asOf: v.number(),
   baseReviewId: v.optional(v.id("strategicReviews")),
   strategicCycleId: v.optional(v.id("strategicCycles")),
   // The Cycle Report the Run was pinned to: what its findings are checked against.
@@ -170,6 +157,8 @@ export async function persistStrategicReview(ctx: MutationCtx, args: PersistArgs
     cycleFindings,
     createdAt: Date.now(),
   });
+  // Each evaluated cycle keeps this evaluation, and its marker unless something changed since the Run started (ADR-109).
+  await recordEvaluations(ctx, { reviewId, asOf: args.asOf, findings: cycleFindings });
   return { ok: true, reviewId, created: true, memoryChanged };
 }
 

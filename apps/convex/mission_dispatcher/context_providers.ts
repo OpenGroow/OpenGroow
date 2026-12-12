@@ -294,9 +294,13 @@ export function renderMissionBriefSection(brief: string | undefined): string | n
 
 function renderStrategicCycleReportFromUnknown(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
-  const { asOf, cycles, timezone } = data as Record<string, unknown>;
+  const { asOf, cycles, timezone, dataState } = data as Record<string, unknown>;
   if (typeof asOf !== "number" || !Array.isArray(cycles)) return null;
-  return renderStrategicCycleReport({ asOf, cycles: cycles as StrategicCycleReportInfo["cycles"], ...(typeof timezone === "string" ? { timezone } : {}) });
+  return renderStrategicCycleReport({
+    asOf, cycles: cycles as StrategicCycleReportInfo["cycles"],
+    ...(dataState === "no_cycle_data" || dataState === "no_mature_cycle" ? { dataState } : {}),
+    ...(typeof timezone === "string" ? { timezone } : {}),
+  });
 }
 
 // ─── Strategic Cycle plan provider (ADR-108, issue #416) ────────────────────

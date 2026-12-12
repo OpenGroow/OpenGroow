@@ -6,7 +6,7 @@ import type { ReportCycle } from "../strategic_cycle_report_schema.js";
 // the Review evaluates, the earlier evaluated ones it may compare to and the provisional ones, pinned when the Run
 // started. Pure and bounded: decisions and counts, never plans, briefs or whole earlier findings.
 
-export type StrategicCycleReportInfo = { asOf: number; cycles: readonly ReportCycle[]; timezone?: string };
+export type StrategicCycleReportInfo = { asOf: number; cycles: readonly ReportCycle[]; dataState?: "no_cycle_data" | "no_mature_cycle"; timezone?: string };
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -71,8 +71,14 @@ export function renderStrategicCycleReport(info: StrategicCycleReportInfo): stri
     "## Cycles to evaluate",
     "",
   ];
-  if (evaluated.length === 0) lines.push("No cycle needs an evaluation: return `cycleFindings` as an empty list. The report and the memory are still yours to write.", "");
-  else
+  if (evaluated.length === 0) {
+    if (info.dataState === "no_cycle_data") {
+      lines.push("**No cycle data yet.** No Strategic Cycle has a Publication, so there is no performance data to learn from; a Publication outside a cycle is not part of this Review. Return `cycleFindings` as an empty list, and say in the report that there is nothing to conclude yet.", "");
+    } else if (info.dataState === "no_mature_cycle") {
+      lines.push("**No mature cycle yet.** Cycles have Publications but none is mature, so nothing can be concluded as established. Return `cycleFindings` as an empty list. The provisional day-7 observations below may be cited in the report, marked provisional, and must never be consolidated into the memory as durable knowledge before their cycle is mature.", "");
+    } else lines.push("No cycle needs an evaluation: return `cycleFindings` as an empty list. The report and the memory are still yours to write.", "");
+  }
+  if (evaluated.length > 0)
     lines.push(
       "Each of these cycles is mature and its data changed since it was last evaluated (or it never was). Return one entry of `cycleFindings` for each, with an assessment of every decision that is not a drop.",
       "",
@@ -85,7 +91,7 @@ export function renderStrategicCycleReport(info: StrategicCycleReportInfo): stri
     lines.push(
       "## Provisional cycles",
       "",
-      "Recent cycles that are not mature: weak signals at most. Never a `supported` or `contradicted` verdict, and nothing in the memory as established knowledge, on this data alone. They get no entry in `cycleFindings`.",
+      "Recent cycles that are not mature: weak signals at most. You may cite them in `report`, marked provisional; never consolidate them into `consolidatedMemory` as durable knowledge before their cycle is mature, never give a `supported` or `contradicted` verdict on them, and never drop a content type because of them. They get no entry in `cycleFindings`.",
       "",
       ...provisional.flatMap(cycleLines),
     );

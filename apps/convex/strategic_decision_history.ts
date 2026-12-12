@@ -4,7 +4,7 @@ import type { QueryCtx } from "./_generated/server.js";
 import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
-import { latestEvaluations } from "./strategic_reviews.js";
+import { SCANNED_CYCLES } from "./strategic_cycle_report.js";
 import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
 
 // The earlier Strategic decisions a preparation builds on (issue #419, PRD §11): the reference plan, the latest
@@ -148,16 +148,19 @@ export async function earlierPlanInfo(ctx: QueryCtx, { cycle, plan }: PlanOfCycl
 const EVALUATED_CYCLES = 3;
 
 /**
- * The latest evaluated cycles before `cycle`, newest first, each with the findings and assessments of the latest
- * Review that evaluated it. A cancelled cycle is never one: it was never read by a Review.
+ * The latest evaluated cycles before `cycle`, newest first, each with the findings and assessments of its latest
+ * evaluation (read from the cycle's own list, ADR-109). A cancelled cycle is never one: it was never read by a Review.
+ * Looked for among the Project's newest cycles, as the Cycle Report does.
  */
 export async function evaluatedPlansOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: number): Promise<EvaluatedPlanInfo[]> {
-  const evaluations = await latestEvaluations(ctx, cycle.instanceId);
+  const earlierCycles = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", cycle.instanceId).lt("number", cycle.number)).order("desc").take(SCANNED_CYCLES);
   const found: { cycle: Doc<"strategicCycles">; evaluation: EvaluatedPlanInfo["evaluation"] }[] = [];
-  for (const [cycleId, evaluation] of evaluations) {
-    const earlier = await ctx.db.get(cycleId);
-    if (!earlier || earlier.instanceId !== cycle.instanceId || earlier.number >= cycle.number || (earlier.status as string) === "cancelled") continue;
-    found.push({ cycle: earlier, evaluation: { markdown: evaluation.markdown, assessments: evaluation.decisionAssessments } });
+  for (const earlier of earlierCycles) {
+    const latestEvaluation = earlier.evaluations?.at(-1);
+    if (!latestEvaluation || (earlier.status as string) === "cancelled") continue;
+    const finding = (await ctx.db.get(latestEvaluation.reviewId))?.cycleFindings.find((f) => f.cycleId === earlier._id);
+    if (finding) found.push({ cycle: earlier, evaluation: { markdown: finding.markdown, assessments: finding.decisionAssessments } });
+    if (found.length >= EVALUATED_CYCLES) break;
   }
   const latest = found.sort((a, b) => b.cycle.number - a.cycle.number).slice(0, EVALUATED_CYCLES);
   const infos: EvaluatedPlanInfo[] = [];

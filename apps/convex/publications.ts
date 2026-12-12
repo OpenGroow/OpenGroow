@@ -20,6 +20,7 @@ import { assertValidPublishAt, effectivePublishAt } from "./publish_at.js";
 import { assertNotCycleMission, cycleMissionLock } from "./cycle_mission_lock.js";
 import { publicationTiming, publishedAtOf } from "./late_publication.js";
 import { assertCycleNotCancelled } from "./cycle_cancellation.js";
+import { markCycleOfPublication } from "./strategic_cycle_evaluation.js";
 
 // Publications (ADR-069, docs/domain/publishing.md): the tracked outcome of
 // sending one Publishable to one Publish target. One row per (Mission, target).
@@ -464,7 +465,10 @@ export const finish = internalMutation({
     });
     const updated = await ctx.db.get(publicationId);
     if (updated) await scheduleOnPublished(ctx, updated);
-    if (updated?.status === "published") await scheduleReadings(ctx, updated);
+    if (updated?.status === "published") {
+      await scheduleReadings(ctx, updated);
+      await markCycleOfPublication(ctx, updated);
+    }
 
     const mission = await ctx.db.get(publication.missionId);
     if (mission) await completeMissionIfTargetsPublished(ctx, mission);

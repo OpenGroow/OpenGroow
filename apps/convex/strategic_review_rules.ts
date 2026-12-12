@@ -29,10 +29,15 @@ export type ParsedEnvelope = { report: string; consolidatedMemory: string; refer
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** What OpenGroow says of a decision nothing of which was published, whatever the Agent wrote. */
+export function notExecutedJustification(funnel: { planned: number; created: number }): string {
+  return `Not executed: none of its contents was published (Planned ${funnel.planned}, Created ${funnel.created}, Published 0), so the strategy was not tested.`;
+}
+
 /**
  * The findings of the cycles to evaluate: exactly one per `evaluated` cycle of the Cycle Report, each with one
  * assessment per non-`drop` decision of that cycle. The facts bind the verdict: a decision none of whose contents was
- * published is `not_executed` (imposed whatever verdict the Agent gave, its justification kept), and `supported` or `contradicted` need a mature observation to rest on.
+ * published is `not_executed` (verdict and justification imposed, whatever the Agent wrote), and `supported` or `contradicted` need a mature observation to rest on.
  */
 export function parseCycleFindings(raw: unknown, report: readonly ReportCycle[]): { ok: true; value: CycleFinding[] } | { ok: false; message: string } {
   const evaluated = report.filter((cycle) => cycle.basis === "evaluated");
@@ -64,12 +69,13 @@ export function parseCycleFindings(raw: unknown, report: readonly ReportCycle[])
       if (typeof item.justification !== "string" || item.justification.trim() === "") return { ok: false, message: `${name}: ${decision.ref} needs a justification citing the data it rests on.` };
       if (item.justification.length > STRATEGIC_REVIEW_LIMITS.justificationChars) return { ok: false, message: `${name}: the justification of ${decision.ref} is over ${STRATEGIC_REVIEW_LIMITS.justificationChars} characters.` };
       // Imposed by OpenGroow, not left to the Agent: whatever it concluded, a decision nothing of which was published
-      // was not executed. Its justification is kept.
-      const verdict = decision.funnel.published === 0 ? "not_executed" : given;
+      // was not executed, and its justification is replaced by a deterministic one, so that verdict and text agree (ADR-109).
+      const notExecuted = decision.funnel.published === 0;
+      const verdict = notExecuted ? "not_executed" : given;
       if ((verdict === "supported" || verdict === "contradicted") && decision.funnel.measured === 0) {
         return { ok: false, message: `${name}: ${decision.ref} has no mature observation, so it cannot be ${verdict}; use inconclusive.` };
       }
-      assessments.push({ decisionId: item.decisionId, verdict, justification: item.justification });
+      assessments.push({ decisionId: item.decisionId, verdict, justification: notExecuted ? notExecutedJustification(decision.funnel) : item.justification });
     }
     const missing = [...expected.values()].filter((d) => !assessed.has(d.id)).map((d) => d.ref);
     if (missing.length > 0) return { ok: false, message: `${name}: assess every decision that is not a drop; missing ${missing.join(", ")}.` };

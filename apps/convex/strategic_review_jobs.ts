@@ -44,8 +44,8 @@ function runtimeOf(job: Doc<"jobs">): StrategicReviewRuntime {
 }
 
 /** The text a Strategic Review Run reads: the Cycle Report pinned when it started and how to use it (context provider). */
-export function buildStrategicReviewRunFile(pins: Pick<StrategicReviewPins, "asOf" | "cycleReport"> & { timezone?: string }): string {
-  const section = CONTEXT_PROVIDER_RENDERERS["strategic-cycle-report"]({ asOf: pins.asOf, cycles: pins.cycleReport, timezone: pins.timezone });
+export function buildStrategicReviewRunFile(pins: Pick<StrategicReviewPins, "asOf" | "cycleReport" | "dataState"> & { timezone?: string }): string {
+  const section = CONTEXT_PROVIDER_RENDERERS["strategic-cycle-report"]({ asOf: pins.asOf, cycles: pins.cycleReport, dataState: pins.dataState, timezone: pins.timezone });
   return [
     "# Strategic Review",
     "",
@@ -80,9 +80,11 @@ async function agentNameOf(ctx: MutationCtx, job: Doc<"jobs">): Promise<string> 
 /** Creates the Run with its pins: the instant it starts, the Cycle Report as of then, the Project's latest Review as base, the cycle it prepares. */
 async function startRun(ctx: MutationCtx, job: Doc<"jobs">, now: number, cycleId: Id<"strategicCycles"> | undefined): Promise<Id<"runs">> {
   const latest = await latestOf(ctx, job.instanceId);
+  const report = await buildCycleReport(ctx, job.instanceId, now);
   const pins: StrategicReviewPins = {
     asOf: now,
-    cycleReport: await buildCycleReport(ctx, job.instanceId, now),
+    cycleReport: report.cycles,
+    ...(report.dataState ? { dataState: report.dataState } : {}),
     ...(latest ? { baseReviewId: latest._id } : {}),
     ...(cycleId ? { strategicCycleId: cycleId } : {}),
   };
@@ -182,7 +184,7 @@ export async function settleStrategicReviewRun(ctx: MutationCtx, run: Doc<"runs"
     : envelope === undefined
       ? ({ ok: false, reason: "invalid_result", message: "The Run returned no Strategic Review result." } as const)
       : await persistStrategicReview(ctx, {
-        instanceId: run.instanceId, runId: run._id, cycleReport: pins.cycleReport,
+        instanceId: run.instanceId, runId: run._id, asOf: pins.asOf, cycleReport: pins.cycleReport,
         ...(pins.baseReviewId ? { baseReviewId: pins.baseReviewId } : {}),
         ...(pins.strategicCycleId ? { strategicCycleId: pins.strategicCycleId } : {}),
         envelope,

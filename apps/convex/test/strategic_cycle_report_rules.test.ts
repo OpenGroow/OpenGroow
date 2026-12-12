@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Id } from "../_generated/dataModel";
-import { evaluationDigest, selectCycleReport, type ReportCandidate } from "../strategic_cycle_report_rules";
+import { evaluationDigest, sameSeries } from "../strategic_cycle_report_rules";
 
 // The pure rules of the Cycle Report (ADR-108, issue #429): the digest of the data an evaluation rests on.
 
@@ -21,19 +20,10 @@ describe("evaluationDigest", () => {
   });
 });
 
-describe("selectCycleReport", () => {
-  const candidate = (number: number, over: Partial<ReportCandidate> = {}): ReportCandidate => {
-    const own = { cycleId: `cycle-${number}` as Id<"strategicCycles">, number, status: "closed", cycleDurationDays: 7, observationDays: 30, digest: "", ...base, ...over };
-    return { ...own, digest: over.digest ?? evaluationDigest(own) };
-  };
-
-  it("reads a cancelled, preparing or scheduled cycle as nothing, whatever its data", () => {
-    const report = selectCycleReport([candidate(1, { status: "cancelled" }), candidate(2, { status: "preparing" }), candidate(3, { status: "scheduled" })], new Map());
-    expect(report).toEqual([]);
-  });
-
-  it("puts an unevaluated mature cycle in evaluated and a cycle without a published content apart", () => {
-    const report = selectCycleReport([candidate(1), candidate(2, { mature: false, coverage: null })], new Map());
-    expect(report.map((c) => [c.number, c.basis])).toEqual([[1, "evaluated"]]);
+describe("sameSeries", () => {
+  it("compares only at equal cycle duration and Observation period", () => {
+    expect(sameSeries({ cycleDurationDays: 7, observationDays: 30 }, { cycleDurationDays: 7, observationDays: 30 })).toBe(true);
+    expect(sameSeries({ cycleDurationDays: 7, observationDays: 30 }, { cycleDurationDays: 14, observationDays: 30 })).toBe(false);
+    expect(sameSeries({ cycleDurationDays: 7, observationDays: 30 }, { cycleDurationDays: 7, observationDays: 14 })).toBe(false);
   });
 });

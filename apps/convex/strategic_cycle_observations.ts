@@ -54,6 +54,12 @@ export type PublicationDetail = PublicationObservations & {
   snapshots: Doc<"performanceSnapshots">[];
 };
 
+/** Whether the adapter of a row can take the measure at `ageDays`: nothing measures the channel, or its adapter cannot report at that age, otherwise. */
+export function rowSupportsAge(ageDays: number, row: Doc<"publicationAnalytics">, installed: AnalyticsAdapterMeta[]): boolean {
+  const adapter = row.adapter === undefined ? undefined : installed.find((a) => a.id === row.adapter);
+  return adapter !== undefined && row.state !== "unmeasured" && adapter.earliestDelayMs <= ageMs(ageDays) + OBSERVATION_TOLERANCE_MS;
+}
+
 /** The observation at `ageDays` of one adapter row of a Publication's current post. */
 export function observationAtRow(
   ageDays: number,
@@ -62,9 +68,7 @@ export function observationAtRow(
   installed: AnalyticsAdapterMeta[],
   now: number,
 ): Observation {
-  const adapter = row.adapter === undefined ? undefined : installed.find((a) => a.id === row.adapter);
-  // Nothing measures the channel, or its adapter cannot report at that age.
-  const supported = adapter !== undefined && row.state !== "unmeasured" && adapter.earliestDelayMs <= ageMs(ageDays) + OBSERVATION_TOLERANCE_MS;
+  const supported = rowSupportsAge(ageDays, row, installed);
   return observationOf({
     publishedAt: row.publishedAt,
     ageDays,

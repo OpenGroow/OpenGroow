@@ -15,7 +15,7 @@ const modules = {
 const INSTANCE_ID = "instance-sr";
 const OTHER_INSTANCE_ID = "instance-sr-other";
 const OWNER_ID = "owner-sr";
-const PINS = { cycleReport: [] };
+const PINS = { asOf: 1, cycleReport: [] };
 
 type T = ReturnType<typeof convexTest>;
 let t: T;
@@ -195,6 +195,6 @@ describe("strategic_reviews.persist", () => {
 
   it("exposes no way to change or remove a review", async () => {
     const mod = await import("../strategic_reviews.js");
-    expect(Object.keys(mod).sort()).toEqual(["getById", "latestByInstance", "latestEvaluations", "latestOf", "persist", "persistStrategicReview", "readStrategicMemory"]);
+    expect(Object.keys(mod).sort()).toEqual(["getById", "latestByInstance", "latestOf", "persist", "persistStrategicReview", "readStrategicMemory"]);
   });
 });

@@ -56,6 +56,16 @@ export function observationOf(input: {
   return input.now > closesAt ? { state: "missed" } : { state: "pending" };
 }
 
+/**
+ * The instant from which the observation at `ageDays` of a Publication is settled whatever happens next: a measure no
+ * adapter can take is `unsupported` from the moment of publication, any other one stops being `pending` (it becomes
+ * `missed` unless a reading came) once its window closed. The same rule as `observationOf`, read in advance.
+ */
+export function observationSettlesAt(input: { publishedAt: number; ageDays: number; supported: boolean }): number {
+  if (!input.supported) return input.publishedAt;
+  return input.publishedAt + ageMs(input.ageDays) + OBSERVATION_TOLERANCE_MS + 1;
+}
+
 const PRECEDENCE: ObservationState[] = ["observed", "pending", "missed", "unavailable", "unsupported"];
 
 /**

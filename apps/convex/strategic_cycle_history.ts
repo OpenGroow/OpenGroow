@@ -116,24 +116,19 @@ export const list = query({
   },
 });
 
-/** How many of the latest Reviews are read for the evaluations of a cycle. */
-const REVIEWS_READ = 40;
-
 /**
- * What the Reviews concluded about a cycle (ADR-108, issue #429): the findings of the latest Review that evaluated
- * it, and links to the earlier ones, which are kept. No evaluation entity: derived from the immutable Reviews.
+ * What the Reviews concluded about a cycle (ADR-108, ADR-109, issue #429): the findings of its latest evaluation, read
+ * from the Review it names, and links to the earlier ones, which are kept. The list lives on the cycle; findings are not duplicated.
  */
 async function evaluationOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">) {
-  const reviews = await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", cycle.instanceId)).order("desc").take(REVIEWS_READ);
-  const evaluating = reviews.flatMap((review) => {
-    const finding = review.cycleFindings.find((f) => f.cycleId === cycle._id);
-    return finding ? [{ review, finding }] : [];
-  });
-  const [latest, ...earlier] = evaluating;
+  const evaluations = cycle.evaluations ?? [];
+  const latest = evaluations.at(-1);
   if (!latest) return null;
+  const finding = (await ctx.db.get(latest.reviewId))?.cycleFindings.find((f) => f.cycleId === cycle._id);
+  if (!finding) return null;
   return {
-    latest: { reviewId: latest.review._id, createdAt: latest.review.createdAt, markdown: latest.finding.markdown, assessments: latest.finding.decisionAssessments },
-    earlier: earlier.map(({ review }) => ({ reviewId: review._id, createdAt: review.createdAt })),
+    latest: { reviewId: latest.reviewId, createdAt: latest.asOf, markdown: finding.markdown, assessments: finding.decisionAssessments },
+    earlier: evaluations.slice(0, -1).reverse().map(({ reviewId, asOf }) => ({ reviewId, createdAt: asOf })),
   };
 }
 

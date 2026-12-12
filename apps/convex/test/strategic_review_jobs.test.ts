@@ -82,7 +82,7 @@ describe("strategic_review Job: pins at dispatch", () => {
     const runs = await runsOf(jobId);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ status: "pending", templateId: TEMPLATE, agentName: "strategy" });
-    expect(runs[0].strategicReview).toEqual({ asOf: NOW, cycleReport: [] });
+    expect(runs[0].strategicReview).toEqual({ asOf: NOW, cycleReport: [], dataState: "no_cycle_data" });
   });
 
   it("pins the Project's latest Review as the base", async () => {
@@ -136,7 +136,7 @@ describe("strategic_review Job: pins at dispatch", () => {
     const base = await insertReview(NOW - DAY);
     await runNowAndTick(jobId);
     const [first] = await runsOf(jobId);
-    const pins = { asOf: NOW, cycleReport: [], baseReviewId: base };
+    const pins = { asOf: NOW, cycleReport: [], dataState: "no_cycle_data", baseReviewId: base };
     expect(first.strategicReview).toEqual(pins);
 
     // Time moves on and a newer Review lands: the retry must not re-pin.

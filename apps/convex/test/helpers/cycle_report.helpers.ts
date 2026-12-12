@@ -1,5 +1,6 @@
 import type { convexTest } from "convex-test";
 import type { Id } from "../../_generated/dataModel";
+import { markCycleChanged } from "../../strategic_cycle_evaluation";
 
 // Closed cycles with an approved plan, Missions, Publications and readings, for the tests of the Cycle Report
 // (ADR-108, issue #429). What a Publication's mature observation becomes is chosen per content.
@@ -21,7 +22,7 @@ type Seeder = ReturnType<typeof convexTest>;
 
 export async function seedCycle(
   t: Seeder,
-  o: { instanceId: string; ownerId: string; number: number; status?: "active" | "closed" | "cancelled"; cycleDurationDays?: number; observationDays?: number; start?: number; decisions?: (typeof D1)[]; contents: SeedContent[] },
+  o: { instanceId: string; ownerId: string; number: number; status?: "active" | "closed" | "cancelled"; cycleDurationDays?: number; observationDays?: number; start?: number; decisions?: (typeof D1)[]; contents: SeedContent[]; marked?: boolean },
 ): Promise<{ cycleId: Id<"strategicCycles">; planId: Id<"contentPlans">; missionIds: Id<"missions">[]; publicationIds: Id<"publications">[] }> {
   const duration = o.cycleDurationDays ?? 7;
   const observationDays = o.observationDays ?? 30;
@@ -63,6 +64,8 @@ export async function seedCycle(
         });
       }
     }
+    // What the writes of a real cycle would have done: its closure marked it (ADR-109).
+    if (o.marked !== false && (o.status ?? "closed") !== "cancelled") await markCycleChanged(ctx, cycleId, start + duration * DAY);
     return { cycleId, planId, missionIds, publicationIds };
   });
 }
