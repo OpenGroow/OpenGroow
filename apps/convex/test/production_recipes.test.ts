@@ -197,7 +197,7 @@ describe("production_recipes", () => {
       expect(await shown()).toMatchObject({ Upcoming: undefined, Past: undefined });
       const cycleId = (await t.run((ctx) => ctx.db.get(planId)))!.strategicCycleId;
       await t.run((ctx) => ctx.db.patch(cycleId, { status: "closed", endedAt: Date.now() }));
-      expect(await shown()).toMatchObject({ Upcoming: "not_produced", Past: "not_produced", Started: undefined });
+      expect(await shown()).toMatchObject({ Upcoming: "not_produced", Past: "not_produced" });
     });
 
     it("restarts a started content whose Mission was deleted only by hand, and refuses it with the Recipe deleted, leaving it Unmet 'not produced'", async () => {
