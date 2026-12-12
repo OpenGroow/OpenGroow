@@ -106,7 +106,8 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         <span className="sr-only">{state.label}</span>
         {running ? (
           <>
-            <span aria-hidden="true" className={cn("absolute -inset-2 animate-pulse rounded-full border-2 border-current motion-reduce:animate-none", text)} />
+            {/* The node's own border, drawn again over it and pulsing: one border, stronger, not a second ring around it. */}
+            <span aria-hidden="true" className={cn("pointer-events-none absolute -inset-[3px] animate-pulse rounded-full border-[3px] border-current motion-reduce:animate-none", text)} />
             <span className="sr-only">In progress</span>
           </>
         ) : null}
