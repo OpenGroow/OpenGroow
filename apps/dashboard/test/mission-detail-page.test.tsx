@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { ConvexError } from "convex/values";
 import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -756,6 +757,26 @@ describe("MissionDetailContent", () => {
 
     expect(deleteMissionMock).toHaveBeenCalledWith({ missionId: "mission-1" });
     expect(routerPushMock).toHaveBeenCalledWith("/projects/proj-abc/missions");
+  });
+
+  it("shows the reason the server gives when it refuses the deletion", async () => {
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    deleteMissionMock.mockRejectedValueOnce(new ConvexError("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted."));
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return { ...BASE_MISSION, status: "done" };
+      if (key === "runs.listByMission") return [];
+      return undefined;
+    });
+    await render();
+    await openMoreMenu();
+    await act(async () => {
+      (document.body.querySelector("[data-delete-mission]") as HTMLElement).click();
+      await Promise.resolve();
+    });
+
+    expect(alertSpy).toHaveBeenCalledWith("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted.");
+    expect(routerPushMock).not.toHaveBeenCalled();
   });
 
   it("does not call deleteMission mutation when confirm=false", async () => {

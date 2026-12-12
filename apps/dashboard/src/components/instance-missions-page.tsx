@@ -33,6 +33,7 @@ import {
 import { CountTile } from "@/components/opengroow/count-tile";
 import { SearchField } from "@/components/opengroow/filter-bar";
 import { ListChecks, Plus, Sparkles, Trash2 } from "lucide-react";
+import { refusalMessage } from "@/src/lib/convex-error";
 
 type Props = {
   params: Promise<{ instanceId: string }>;
@@ -167,8 +168,15 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
     setDeleting(false);
     const failed = ids.filter((_, i) => results[i]?.status === "rejected");
     setSelected(new Set(failed));
-    if (failed.length === 0) setSelecting(false);
-    else window.alert(`${failed.length} of ${ids.length} missions could not be deleted (a run may be in flight).`);
+    if (failed.length === 0) {
+      setSelecting(false);
+      return;
+    }
+    // Each distinct reason the server gave, once: a run in flight, a Mission of a Strategic Cycle...
+    const reasons = new Set(
+      results.flatMap((result) => (result.status === "rejected" ? [refusalMessage(result.reason, "A run may be in flight.")] : [])),
+    );
+    window.alert(`${failed.length} of ${ids.length} missions could not be deleted.\n${[...reasons].join("\n")}`);
   }
 
   async function handleSubmit(e: React.FormEvent) {

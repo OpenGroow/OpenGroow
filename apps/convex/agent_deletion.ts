@@ -1,6 +1,7 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { GenericId } from "convex/values";
-import { internalMutation, type MutationCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server.js";
+import { agentDeletionRefusal } from "./cycle_history.js";
 import type { TableNames } from "./_generated/dataModel.js";
 import { deletePublication } from "./publication_deletion.js";
 import { imageDocsOf } from "./template_image_store.js";
@@ -23,11 +24,14 @@ const LIVE_RUN_STATUSES = ["pending", "dispatching", "running", "awaiting_job"] 
  * outlive the Missions that produced them (ADR-051), like `deleteMission`.
  * Refused while one of its Runs is live (pending, dispatching, running or
  * awaiting an external job, as `runs.countActiveByInstanceTemplate` counts
- * them): its callback, poll or claim would reference a deleted Run.
+ * them): its callback, poll or claim would reference a deleted Run. Refused
+ * too, with its reason, while the Agent holds cycle history (ADR-108).
  */
 export const purgeBatch = internalMutation({
   args: { instanceId: v.string(), templateId: v.string() },
   handler: async (ctx, { instanceId, templateId }): Promise<{ done: boolean }> => {
+    const refusal = await agentDeletionRefusal(ctx, instanceId, templateId);
+    if (refusal) throw new ConvexError(refusal);
     for (const status of LIVE_RUN_STATUSES) {
       const live = await ctx.db
         .query("runs")
@@ -119,6 +123,12 @@ export const purgeBatch = internalMutation({
     if (agent) await remove(agent._id);
     return { done: true };
   },
+});
+
+/** Why the Agent of `templateId` cannot be deleted because of its cycle history, or null: checked before deactivating it. */
+export const cycleHistoryRefusal = internalQuery({
+  args: { instanceId: v.string(), templateId: v.string() },
+  handler: (ctx, { instanceId, templateId }): Promise<string | null> => agentDeletionRefusal(ctx, instanceId, templateId),
 });
 
 /** Deletes the children of one parent within the remaining budget; true when none is left. */

@@ -5,6 +5,7 @@ import { startErrorOf } from "../production_start";
 import type { Doc } from "../_generated/dataModel";
 import {
   content, INSTANCE, missions, NOW, owner, reload, setUpProduction, STRANGER, t, tearDownProduction,
+  removeMission,
 } from "./helpers/production.helpers";
 
 // Issue #359 (ADR-100, PRD marketing-loop-v1 §5): automatic Production Start.
@@ -64,7 +65,7 @@ describe("the pass", () => {
   it("creates nothing again once the Mission is deleted", async () => {
     const contentId = await due();
     await tick();
-    await owner().mutation(api.missions.deleteMission, { missionId: (await missions())[0]!._id });
+    await removeMission((await missions())[0]!._id);
 
     vi.setSystemTime(NOW + 3_600_000);
     await tick();
