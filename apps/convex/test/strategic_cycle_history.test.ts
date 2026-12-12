@@ -12,6 +12,7 @@ import { D1 } from "./helpers/decisions.helpers";
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../strategic_cycle_history.ts": () => import("../strategic_cycle_history.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
 };
 
 const INSTANCE = "openclaw-history";
@@ -161,6 +162,37 @@ describe("execution by decision", () => {
     await produce(t, cycleId, contentIds[0]!, "doing");
     const detail = await owner.query(api.strategic_cycle_history.detail, { cycleId });
     expect(detail?.decisions[0]?.funnel).toMatchObject({ planned: 2, created: 1, published: 0, pending: 2, unmet: { total: 0 } });
+  });
+
+  it("makes a stopped Mission an Unmet target at once while its cycle runs, the same way in the funnel, the history and the execution (#421)", async () => {
+    const { t, owner } = await seed();
+    vi.setSystemTime(START + 2 * DAY);
+    const { cycleId, contentIds } = await planned(t, [{ decisionId: "d1" }, { decisionId: "d1" }], { status: "active" });
+    await produce(t, cycleId, contentIds[0]!, "cancelled");
+    await produce(t, cycleId, contentIds[1]!, "doing");
+
+    const detail = await owner.query(api.strategic_cycle_history.detail, { cycleId });
+    expect(detail?.decisions[0]?.funnel).toMatchObject({ planned: 2, created: 2, pending: 1, unmet: { total: 1, reasons: { stopped: 1 } } });
+    expect(detail?.decisions[0]?.contents[0]).toMatchObject({ state: "unmet", unmet: { reason: "stopped" } });
+    const history = await owner.query(api.strategic_cycle_history.list, { instanceId: INSTANCE });
+    expect(history?.[0]?.execution).toMatchObject({ planned: 2, pending: 1, unmet: 1 });
+    expect(await owner.query(api.strategic_cycles.execution, { cycleId })).toMatchObject({ planned: 2, pending: 1, unmet: 1 });
+  });
+
+  it("funnels a cancelled cycle's plan with a published, a stopped and an unstarted content together (#422)", async () => {
+    const { t, owner } = await seed();
+    vi.setSystemTime(START + 2 * DAY);
+    const { cycleId, contentIds } = await planned(t, [{ decisionId: "d1" }, { decisionId: "d1" }, { decisionId: "d1", status: "cancelled" }], { status: "cancelled" });
+    await produce(t, cycleId, contentIds[0]!, "done", [["published", START + HOUR]]);
+    await produce(t, cycleId, contentIds[1]!, "cancelled");
+    await t.run((ctx) => ctx.db.patch(cycleId, { status: "cancelled" }));
+
+    const detail = await owner.query(api.strategic_cycle_history.detail, { cycleId });
+    expect(detail?.decisions[0]?.funnel).toMatchObject({
+      planned: 3, created: 2, published: 1, late: 0, pending: 0, unmet: { total: 2, reasons: { cancelled: 2 } },
+    });
+    expect(detail?.decisions[0]?.contents.map((c) => c.state)).toEqual(["published", "unmet", "unmet"]);
+    expect(await owner.query(api.strategic_cycles.execution, { cycleId })).toMatchObject({ planned: 3, published: 1, pending: 0, unmet: 2 });
   });
 
   it("lists a decision no content carries out with an empty funnel, and a cycle without plan as such", async () => {

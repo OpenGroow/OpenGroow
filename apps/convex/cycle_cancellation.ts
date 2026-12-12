@@ -30,8 +30,8 @@ export async function assertCycleNotCancelled(ctx: QueryCtx, strategicCycleId: I
 /** The Mission statuses a cancellation stops: every one but the terminal `done` and `cancelled`. */
 export const STOPPABLE_MISSION_STATUSES = ["todo", "doing", "blocked", "to_validate", "approved", "failed"] as const;
 
-/** A Mission has one Publication per Publish target. */
-const PUBLICATIONS_PER_MISSION = 100;
+/** Publications read per Mission, one per Publish target: shared by every reader so none counts fewer than another. */
+export const PUBLICATIONS_PER_MISSION = 100;
 /** Runs of one status of one Mission: a Mission has at most a few live ones. */
 const RUNS_PER_STATUS = 50;
 const LIVE_RUN_STATUSES = ["dispatching", "running", "awaiting_job"] as const;

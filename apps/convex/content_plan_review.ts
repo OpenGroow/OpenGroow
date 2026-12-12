@@ -11,7 +11,9 @@ import { countByContentType } from "./content_plan_counts.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { staleReasonOf } from "./strategic_cycle_records.js";
-import { unmetTargetOf, type UnmetTarget } from "./unmet_targets.js";
+import { publicationsOfMission } from "./cycle_cancellation.js";
+import { contentOutcome } from "./late_publication.js";
+import type { UnmetTarget } from "./unmet_targets.js";
 
 // Dashboard reads of Content Plans (ADR-086, issue #179): the current draft with its Planned Contents, then the
 // history. Owner-scoped and read-only; the mutations of review (edit, approve, reject) are added next to these.
@@ -196,7 +198,10 @@ export const planDetail = query({
       views.map(async (view, index) => {
         const production = rows[index]!.production;
         const mission = production ? await ctx.db.get(production.missionId) : null;
-        const unmet = plan.status === "approved" ? unmetTargetOf(rows[index]!, cycle, mission) : undefined;
+        // The one Unmet rule (a published content is never one, even when its Mission was stopped afterwards).
+        const unmet = plan.status === "approved" && cycle
+          ? contentOutcome(rows[index]!, mission ? await publicationsOfMission(ctx, mission._id) : [], cycle, mission, Date.now()).unmet
+          : undefined;
         return { ...view, ...(unmet ? { unmet } : {}) } as typeof view & { unmet?: UnmetTarget };
       }),
     );
