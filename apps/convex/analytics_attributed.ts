@@ -4,7 +4,7 @@ import type { Doc } from "./_generated/dataModel.js";
 import { linkedAdapters } from "./analytics_adapters.js";
 import { isMeasured, metricStats, type MetricStats } from "./analytics_metric_stats.js";
 import { claimStatus, measurementClaims } from "./analytics_claims.js";
-import { publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
+import { knownAt, publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
 
 // The generic part of an attributed grouping (ADR-084): Publications are attributed to a group by their
 // Mission, read adapter by adapter with a platform breakdown inside, with per-metric statistics. A recipe
@@ -69,9 +69,9 @@ export async function readAttributed(
   instanceId: string,
   window: { from: number; to: number },
   options: { keyOf: (mission: Doc<"missions">) => string | undefined;
-    keep?: (key: string) => boolean; scanLimit?: number; platform?: string; now?: number },
+    keep?: (key: string) => boolean; scanLimit?: number; platform?: string; now?: number; asOf?: number },
 ): Promise<AttributedRead> {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? options.asOf ?? Date.now();
   const { inWindow, installed, scanLimited, oldestScannedCreatedAt } = await publicationsInWindow(ctx, instanceId, window, options.scanLimit ?? SCAN_LIMIT, options.platform);
   const claims = measurementClaims(inWindow, installed, (item) => options.keyOf(item.mission));
   let unattributed = 0;
@@ -91,10 +91,13 @@ export async function readAttributed(
       acc.unavailable.set(platform, (acc.unavailable.get(platform) ?? 0) + 1);
       continue;
     }
-    const snapshots = await ctx.db
-      .query("performanceSnapshots")
-      .withIndex("by_publication", (q) => q.eq("publicationId", publication._id))
-      .collect();
+    const snapshots = knownAt(
+      await ctx.db
+        .query("performanceSnapshots")
+        .withIndex("by_publication", (q) => q.eq("publicationId", publication._id))
+        .collect(),
+      options.asOf,
+    );
     for (const { adapter } of links) {
       const entry: AdapterAcc = acc.byAdapter.get(adapter.id) ?? { meta: adapter, publications: 0, measured: 0, shared: 0, ambiguous: 0, takenAt: [], platforms: new Map() };
       acc.byAdapter.set(adapter.id, entry);

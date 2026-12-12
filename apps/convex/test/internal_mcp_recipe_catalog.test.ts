@@ -35,6 +35,7 @@ const PROJECT_B = "project-b";
 const STRATEGIST = "example/strategist";
 const OWNER = { name: "Owner", email: "o@e.com", tokenIdentifier: "test|owner", subject: "owner" };
 const DAY = 24 * 3_600_000;
+const HOUR = 3_600_000;
 const internalServer = (tools: string[]) => ({ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } });
 
 useTemplateRegistry([PROJECT_A, PROJECT_B, "project-idle"], [fixtureTemplate(STRATEGIST, { mcpServers: [internalServer(["list_production_recipes"])] })]);
@@ -52,7 +53,8 @@ async function seedProject(projectId: string, withRun = true) {
     await ctx.db.insert("projectAgents", { instanceId: projectId, templateId: STRATEGIST, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
     if (withRun) {
       const missionId = await ctx.db.insert("missions", { ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, type: "report", payload: {}, status: "doing", createdAt: now, updatedAt: now });
-      await ctx.db.insert("runs", { missionId, ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, agentName: "a", sessionKey: `s-${projectId}`, status: "running", createdAt: now, updatedAt: now });
+      // The Run started after everything the test seeds: tools read as of its start.
+    await ctx.db.insert("runs", { missionId, ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, agentName: "a", sessionKey: `s-${projectId}`, status: "running", createdAt: now + HOUR, updatedAt: now });
     }
   });
   return token;

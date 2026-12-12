@@ -4,7 +4,7 @@ import { query, type QueryCtx } from "./_generated/server.js";
 import { linkedAdapters } from "./analytics_adapters.js";
 import { readOwnerId } from "./instance_ownership.js";
 import { postFace } from "./analytics_face.js";
-import { publicationsInWindow } from "./analytics_window.js";
+import { knownAt, publicationsInWindow } from "./analytics_window.js";
 import { claimStatus, measurementClaims } from "./analytics_claims.js";
 import { summarizeByRecipe, type RecipeSummary } from "./analytics_recipe.js";
 import { recipeNames } from "./recipe_current_name.js";
@@ -111,7 +111,7 @@ export async function summarizeProject(
   instanceId: string,
   window: { from: number; to: number },
   /** `scanned`: the Publications of the same window, when the caller already read them. */
-  options: { scanLimit?: number; platform?: string; scanned?: Awaited<ReturnType<typeof publicationsInWindow>> } = {},
+  options: { scanLimit?: number; platform?: string; asOf?: number; scanned?: Awaited<ReturnType<typeof publicationsInWindow>> } = {},
 ): Promise<AnalyticsSummary> {
   const { inWindow, installed, scanLimited, oldestScannedCreatedAt } =
     options.scanned ?? (await publicationsInWindow(ctx, instanceId, window, options.scanLimit ?? SCAN_LIMIT, options.platform));
@@ -133,10 +133,13 @@ export async function summarizeProject(
       else unavailable.set(key, { platform, ...(format ? { format } : {}), missionType: mission.type, publications: 1 });
       continue;
     }
-    const snapshots = await ctx.db
-      .query("performanceSnapshots")
-      .withIndex("by_publication", (q) => q.eq("publicationId", publication._id))
-      .collect();
+    const snapshots = knownAt(
+      await ctx.db
+        .query("performanceSnapshots")
+        .withIndex("by_publication", (q) => q.eq("publicationId", publication._id))
+        .collect(),
+      options.asOf,
+    );
     for (const { adapter } of links) {
       const entry = byAdapter.get(adapter.id) ?? { meta: adapter, groups: new Map<string, Acc>() };
       byAdapter.set(adapter.id, entry);
@@ -235,10 +238,10 @@ export async function listPublicationReadings(
   instanceId: string,
   window: { from: number; to: number },
   limit: number,
-  options: { platform?: string; recipeId?: string; scanLimit?: number; now?: number } = {},
+  options: { platform?: string; recipeId?: string; scanLimit?: number; now?: number; asOf?: number } = {},
 ): Promise<PublicationList> {
   const { inWindow, installed, scanLimited, oldestScannedCreatedAt } = await publicationsInWindow(ctx, instanceId, window, options.scanLimit ?? SCAN_LIMIT, options.platform);
-  const now = options.now ?? Date.now();
+  const now = options.now ?? options.asOf ?? Date.now();
   const recipeNameOf = recipeNames(ctx, instanceId);
   const unattributed = inWindow.filter(({ mission }) => !mission.recipeSnapshot).length;
   const matching = inWindow
@@ -248,10 +251,13 @@ export async function listPublicationReadings(
   for (const { publication, mission, series, publishedAt, found, platform } of matching.slice(0, limit)) {
     const links = found ? linkedAdapters(installed, found.publisher.adapter, found.channel.analyticsAdapter) : [];
     const snapshots = links.length
-      ? await ctx.db
-          .query("performanceSnapshots")
-          .withIndex("by_publication", (q) => q.eq("publicationId", publication._id))
-          .collect()
+      ? knownAt(
+          await ctx.db
+            .query("performanceSnapshots")
+            .withIndex("by_publication", (q) => q.eq("publicationId", publication._id))
+            .collect(),
+          options.asOf,
+        )
       : [];
     const measurements = links.flatMap(({ adapter }) => {
       const latest = snapshots.filter((s) => (s.adapter ?? links[0].adapter.id) === adapter.id && s.postSeries === series).sort((a, b) => b.takenAt - a.takenAt)[0];

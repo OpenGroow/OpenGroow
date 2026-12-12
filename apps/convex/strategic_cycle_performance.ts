@@ -1,12 +1,12 @@
 import { v } from "convex/values";
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
 import { compareCycles, seriesKey, type Maturity, type Series } from "@opengroow/protocol/cycle-comparison";
-import { combineObservations, cycleMeasurement, observationAges, PROVISIONAL_AGE_DAYS } from "@opengroow/protocol/observation";
+import { observationAges, PROVISIONAL_AGE_DAYS } from "@opengroow/protocol/observation";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { installedAnalyticsAdapters } from "./analytics_adapters.js";
 import { ownerIdsFor } from "./instance_ownership.js";
-import { cyclePublications, observationAtRow, type CyclePublication } from "./strategic_cycle_observations.js";
+import { cycleObservationDetails, observationAtRow, type PublicationDetail } from "./strategic_cycle_observations.js";
 import { cycleExecution, type Funnel } from "./strategic_cycle_history.js";
 
 // Performance, trends and comparison of Strategic Cycles (ADR-108, PRD strategic-cycles §9, issue #427). All derived
@@ -72,10 +72,10 @@ const isCancelled = (cycle: Doc<"strategicCycles">) => (cycle.status as string) 
 /** Cycles that ran: active or closed. Cancelled ones stay in the history only. */
 const hasRun = (cycle: Doc<"strategicCycles">) => cycle.status === "active" || cycle.status === "closed";
 
-function groupsAt(ageDays: number, found: CyclePublication[], installed: AnalyticsAdapterMeta[], now: number): PerformanceGroup[] {
+function groupsAt(ageDays: number, found: PublicationDetail[], installed: AnalyticsAdapterMeta[], now: number): PerformanceGroup[] {
   const groups = new Map<string, PerformanceGroup & { sums: Record<string, { total: number; measured: number }> }>();
-  for (const { publication, mission, analytics, snapshots } of found) {
-    for (const row of analytics) {
+  for (const { publication, mission, rows, snapshots } of found) {
+    for (const row of rows) {
       if (row.adapter === undefined) continue;
       const recipe = mission.recipeSnapshot ? { id: mission.recipeSnapshot.recipeId, name: mission.recipeSnapshot.recipeName } : null;
       const key = [row.adapter, publication.target, recipe?.id ?? ""].join("\u0000");
@@ -114,20 +114,18 @@ function groupsAt(ageDays: number, found: CyclePublication[], installed: Analyti
 export async function cyclePerformance(ctx: QueryCtx, cycle: Doc<"strategicCycles">, now: number): Promise<CyclePerformance> {
   const { observationDays, cycleDurationDays, productionTargets } = cycle.configuration;
   const installed = await installedAnalyticsAdapters(ctx);
-  const found = await cyclePublications(ctx, cycle);
+  const { publications: found, mature, coverage } = await cycleObservationDetails(ctx, cycle, now);
   const ages = observationAges(observationDays);
   const ageList = [...(ages.provisional !== undefined ? [ages.provisional] : []), ages.mature];
-  const matureObservations = found.map((p) => combineObservations(p.analytics.map((row) => observationAtRow(ages.mature, row, p.snapshots, installed, now))));
-  const measurement = cycleMeasurement({ ended: cycle.status === "closed" || isCancelled(cycle), mature: matureObservations });
   const execution = await cycleExecution(ctx, cycle, now);
-  const used = new Set(found.flatMap((p) => p.analytics.flatMap((row) => (row.adapter ? [row.adapter] : []))));
+  const used = new Set(found.flatMap((p) => p.rows.flatMap((row) => (row.adapter ? [row.adapter] : []))));
   return {
     cycleId: cycle._id,
     number: cycle.number,
     status: cycle.status as string,
     series: seriesOf(cycle),
-    mature: measurement.mature,
-    coverage: measurement.coverage,
+    mature,
+    coverage,
     targets: productionTargets,
     execution,
     publications: found.length,

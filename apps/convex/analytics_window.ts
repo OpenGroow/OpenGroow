@@ -15,6 +15,11 @@ export function publishedOf(ctx: Pick<QueryCtx, "db">, instanceId: string, limit
     .take(limit);
 }
 
+/** The readings known at `asOf` (the Strategy Agent's Run start); all of them without it. */
+export function knownAt<T extends { takenAt: number }>(snapshots: T[], asOf?: number): T[] {
+  return asOf === undefined ? snapshots : snapshots.filter((s) => s.takenAt <= asOf);
+}
+
 /** The most published Publications the summary reads, newest created first (ADR-084). It bounds the database reads. */
 export const SCAN_LIMIT = 2000;
 

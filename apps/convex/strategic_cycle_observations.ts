@@ -45,6 +45,15 @@ export type CycleObservations = {
   publications: PublicationObservations[];
 };
 
+/** What a read of a cycle found for one Publication, beyond its observations: what the Strategy Agent's tools describe. */
+export type PublicationDetail = PublicationObservations & {
+  publication: Doc<"publications">;
+  mission: Doc<"missions">;
+  /** The adapter rows of its current post, and the readings known at the instant of the read. */
+  rows: Doc<"publicationAnalytics">[];
+  snapshots: Doc<"performanceSnapshots">[];
+};
+
 /** The observation at `ageDays` of one adapter row of a Publication's current post. */
 export function observationAtRow(
   ageDays: number,
@@ -61,7 +70,8 @@ export function observationAtRow(
     ageDays,
     supported,
     readings: snapshots.filter((s) => s.adapter === row.adapter).map((s) => s.takenAt),
-    ...(row.state === "post_unknown" ? { unavailableAt: row.lastMiss?.at ?? row.updatedAt } : {}),
+    // The service's answer counts from when it was given: a later one is not known yet.
+    ...(row.state === "post_unknown" && (row.lastMiss?.at ?? row.updatedAt) <= now ? { unavailableAt: row.lastMiss?.at ?? row.updatedAt } : {}),
     now,
   });
 }
@@ -78,23 +88,25 @@ function observationAt(
   return combineObservations(rows.map((row) => observationAtRow(ageDays, row, snapshots, installed, now)));
 }
 
-/** A published Publication of a cycle, with the readings of its current post series. */
-export type CyclePublication = {
-  publication: Doc<"publications">;
-  mission: Doc<"missions">;
-  /** One row per Analytics Adapter measuring the post. */
-  analytics: Doc<"publicationAnalytics">[];
-  snapshots: Doc<"performanceSnapshots">[];
-  publishedAt: number;
-};
+/**
+ * The observations of every published Publication of a cycle, its maturity and its Measurement coverage, as of `now`:
+ * a Publication made, or a reading taken, after `now` is not known yet (the Strategy Agent reads as of its Run's start).
+ */
+export async function cycleObservations(ctx: Ctx, cycle: Doc<"strategicCycles">, now: number): Promise<CycleObservations> {
+  const { publications, ...rest } = await cycleObservationDetails(ctx, cycle, now);
+  return { ...rest, publications: publications.map(({ publication: _p, mission: _m, rows: _r, snapshots: _s, ...observed }) => observed) };
+}
 
-/** Every published Publication of a cycle's Missions, oldest first, with its readings. */
-export async function cyclePublications(ctx: Ctx, cycle: Doc<"strategicCycles">): Promise<CyclePublication[]> {
+/** `cycleObservations` with the records each observation rests on. */
+export async function cycleObservationDetails(ctx: Ctx, cycle: Doc<"strategicCycles">, now: number): Promise<Omit<CycleObservations, "publications"> & { publications: PublicationDetail[] }> {
+  const { observationDays } = cycle.configuration;
+  const ages = observationAges(observationDays);
+  const installed = await installedAnalyticsAdapters(ctx);
   const missions = await ctx.db
     .query("missions")
     .withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycle._id))
     .take(MAX_MISSIONS);
-  const found: CyclePublication[] = [];
+  const publications: PublicationDetail[] = [];
   for (const mission of missions) {
     const rows = await ctx.db
       .query("publications")
@@ -107,34 +119,29 @@ export async function cyclePublications(ctx: Ctx, cycle: Doc<"strategicCycles">)
         .query("publicationAnalytics")
         .withIndex("by_publication_and_series", (q) => q.eq("publicationId", publication._id).eq("postSeries", postSeries))
         .take(MAX_PUBLICATIONS);
+      const publishedAt = analytics[0]?.publishedAt ?? publication.updatedAt;
+      if (publishedAt > now) continue;
       const snapshots = (
         await ctx.db
           .query("performanceSnapshots")
           .withIndex("by_publication", (q) => q.eq("publicationId", publication._id))
           .take(MAX_SNAPSHOTS)
-      ).filter((s) => s.postSeries === postSeries);
-      found.push({ publication, mission, analytics, snapshots, publishedAt: analytics[0]?.publishedAt ?? publication.updatedAt });
+      ).filter((s) => s.postSeries === postSeries && s.takenAt <= now);
+      const at = (age: number) => observationAt(age, analytics, snapshots, installed, now);
+      publications.push({
+        publicationId: publication._id,
+        missionId: mission._id,
+        publishedAt,
+        ...(ages.provisional !== undefined ? { provisional: at(ages.provisional) } : {}),
+        mature: at(ages.mature),
+        publication,
+        mission,
+        rows: analytics,
+        snapshots,
+      });
     }
   }
-  return found.sort((a, b) => a.publishedAt - b.publishedAt);
-}
-
-/** The observations of every published Publication of a cycle, its maturity and its Measurement coverage, as of `now`. */
-export async function cycleObservations(ctx: Ctx, cycle: Doc<"strategicCycles">, now: number): Promise<CycleObservations> {
-  const { observationDays } = cycle.configuration;
-  const ages = observationAges(observationDays);
-  const installed = await installedAnalyticsAdapters(ctx);
-  const publications: PublicationObservations[] = [];
-  for (const found of await cyclePublications(ctx, cycle)) {
-    const at = (age: number) => observationAt(age, found.analytics, found.snapshots, installed, now);
-    publications.push({
-      publicationId: found.publication._id,
-      missionId: found.mission._id,
-      publishedAt: found.publishedAt,
-      ...(ages.provisional !== undefined ? { provisional: at(ages.provisional) } : {}),
-      mature: at(ages.mature),
-    });
-  }
+  publications.sort((a, b) => a.publishedAt - b.publishedAt);
   const ended = cycle.status === "closed" || cycle.status === "cancelled";
   return { observationDays, ...cycleMeasurement({ ended, mature: publications.map((p) => p.mature) }), publications };
 }

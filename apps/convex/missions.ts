@@ -13,6 +13,7 @@ import { normalizeMissionBrief } from "./mission_brief.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
 import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion.js";
 import { cycleHasEnded } from "./late_publication.js";
+import { assertCycleNotCancelled, cancelledCycleOf } from "./cycle_cancellation.js";
 import { missionDeletionRefusal } from "./cycle_history.js";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
@@ -21,12 +22,15 @@ import { missionDeletionRefusal } from "./cycle_history.js";
 async function dispatchRun(
   ctx: MutationCtx,
   args: {
-    mission: Pick<Doc<"missions">, "_id" | "instanceId" | "templateId" | "templateVersion">;
+    mission: Pick<Doc<"missions">, "_id" | "instanceId" | "templateId" | "templateVersion" | "strategicCycleId">;
     ownerId: string;
     humanFeedback?: string;
   },
 ): Promise<Id<"runs">> {
   const { mission, ownerId, humanFeedback } = args;
+
+  // Nothing of a cancelled Strategic Cycle restarts: no retry, revision or resume dispatches a Run (issue #422).
+  await assertCycleNotCancelled(ctx, mission.strategicCycleId);
 
   // The one place a Mission's Run is inserted (create, Run now, retry, revision, resume): an outdated Template
   // version starts nothing new (ADR-091). The throw rolls the whole mutation back, so a refusal leaves nothing.
@@ -150,7 +154,7 @@ export async function insertMissionAndDispatch(
   });
 
   const runId = await dispatchRun(ctx, {
-    mission: { _id: missionId, instanceId: args.instanceId, templateId: args.templateId, templateVersion },
+    mission: { _id: missionId, instanceId: args.instanceId, templateId: args.templateId, templateVersion, strategicCycleId: args.strategicCycleId },
     ownerId: args.ownerId,
   });
 
@@ -266,13 +270,17 @@ export const publishesAutomatically = internalQuery({
   handler: async (ctx, { missionId }): Promise<boolean> => {
     const mission = await ctx.db.get(missionId);
     const cycle = mission?.strategicCycleId ? await ctx.db.get(mission.strategicCycleId) : null;
-    return !cycle || !cycleHasEnded(cycle, Date.now());
+    return !cycle || (cycle.status !== "cancelled" && !cycleHasEnded(cycle, Date.now()));
   },
 });
 
 export const markApproved = internalMutation({
   args: { missionId: v.id("missions") },
   handler: async (ctx, args) => {
+    const mission = await ctx.db.get(args.missionId);
+    // A stopped Mission is never approved, and nothing of a cancelled cycle is (issue #422).
+    await assertCycleNotCancelled(ctx, mission?.strategicCycleId);
+    if (mission?.status === "cancelled") throw new Error("This Mission was stopped: it cannot be approved.");
     await ctx.db.patch(args.missionId, { status: "approved", updatedAt: Date.now() });
   },
 });
@@ -379,7 +387,7 @@ export const resumeMission = internalMutation({
     // mutation — without this guard it would dispatch a brand-new Run for a
     // Mission the operator just stopped (or is in the process of stopping),
     // which is exactly the quota burn Stop exists to end.
-    if (mission.status === "cancelled" || mission.cancelling === true) return { runId: null };
+    if (mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
     if (await stopOnOutdatedTemplate(ctx, mission)) return { runId: null };
 
     const runId = await dispatchRun(ctx, {
@@ -422,7 +430,7 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
     if (!mission) throw new Error("Mission not found");
     // See resumeMission: never dispatch a new Run for a Mission an operator
     // stopped, or is in the process of stopping (issue #482).
-    if (mission.status === "cancelled" || mission.cancelling === true) return { runId: null };
+    if (mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
     if (await stopOnOutdatedTemplate(ctx, mission)) return { runId: null };
 
     const runId = await dispatchRun(ctx, {
@@ -553,6 +561,8 @@ export async function markMissionDone(
   missionId: Id<"missions">,
   indexing?: Doc<"missions">["indexing"],
 ): Promise<void> {
+  // A Mission stopped with its cancelled cycle stays stopped: what went out is kept in its Publications (issue #422).
+  if ((await ctx.db.get(missionId))?.status === "cancelled") return;
   // The indexing mirror is written atomically with the done transition
   // (ADR-015), so the outcome and the terminal state can never diverge.
   await ctx.db.patch(missionId, {

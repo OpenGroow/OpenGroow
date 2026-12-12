@@ -6,6 +6,7 @@ import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
+import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
 
 // Issue #419: a Content Plan states its strategy as Strategic decisions; every Planned Content carries one out, and
 // each new plan takes a position on every non-drop decision of the reference plan (ADR-108, PRD §11). Checked when
@@ -92,16 +93,17 @@ async function startRun() {
 }
 
 /** An earlier cycle of the Project with its approved plan made of `decisions`, one approved content each but `drop`. */
-async function seedApprovedCycle(number: number, status: "active" | "closed" | "cancelled", decisions: Decision[]) {
+async function seedApprovedCycle(number: number, status: "active" | "closed" | "cancelled", decisions: Decision[], observationDays = 30, cancelNote?: string) {
   return await t.run(async (ctx) => {
     const strategicCycleId = await ctx.db.insert("strategicCycles", {
       ownerId: OWNER.subject, instanceId: INSTANCE, number, status, createdAt: NOW - 20 * DAY,
-      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+      configuration: { cycleDurationDays: 7, observationDays, productionTargets: [], timezone: "UTC" },
       approvedAt: NOW - 10 * DAY, startedAt: NOW - 3 * DAY, expectedEndAt: NOW + 4 * DAY,
+      ...(status === "cancelled" ? { cancelledAt: NOW - DAY, ...(cancelNote ? { cancelNote } : {}) } : {}),
     });
     const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW } as never);
     const planId = await ctx.db.insert("contentPlans", {
-      ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "Earlier plan", decisions, status: "approved", createdAt: NOW - 10 * DAY, approvedAt: NOW - 10 * DAY,
+      ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "Earlier plan", decisions, status: status === "cancelled" ? "cancelled" : "approved", createdAt: NOW - 10 * DAY, approvedAt: NOW - 10 * DAY,
     });
     for (const d of decisions.filter((entry) => entry.kind !== "drop")) {
       await ctx.db.insert("plannedContents", {
@@ -273,5 +275,67 @@ describe("the planning context", () => {
     const md = await runFile(await startRun());
     expect(md).toMatch(/### C1-d1 · Maintain/);
     expect(md).toMatch(/Cycle #2 was cancelled[\s\S]*context only[\s\S]*### C2-d4 · Adapt/);
+  });
+
+  it("gives the note left on a cancelled cycle with its plan, as context for the next planning", async () => {
+    await seedApprovedCycle(1, "closed", [decision("d1")]);
+    await seedApprovedCycle(2, "cancelled", [decision("d4", "adapt")], 30, "Wrong audience: restart from the newsletter");
+    const md = await runFile(await startRun());
+    expect(md).toMatch(/Cycle #2 was cancelled[\s\S]*context only[\s\S]*Wrong audience: restart from the newsletter[\s\S]*### C2-d4 · Adapt/);
+    expect(md).toMatch(/### C1-d1 · Maintain/);
+  });
+
+  it("does not take the plan of a cancelled cycle as the reference, nor lose its decisions to the Project", async () => {
+    await seedApprovedCycle(1, "cancelled", [decision("d1")]);
+    const runId = await startRun();
+    await complete(runId, { rationale: "r", decisions: [decision("n1", "adapt", ["C1-d1"])], items: [item("n1")] });
+    expect(await getRun(runId)).toMatchObject({ status: "completed" });
+  });
+
+  /** Publishes the first content of the cycle `daysAgo` days ago, with a reading taken `readings` days after. */
+  async function publishFirstContent(cycleId: Id<"strategicCycles">, daysAgo: number, readings: { afterDays: number; views: number }[]) {
+    await t.run(async (ctx) => {
+      const plan = (await ctx.db.query("contentPlans").collect()).find((p) => p.strategicCycleId === cycleId)!;
+      const first = (await ctx.db.query("plannedContents").collect()).find((c) => c.planId === plan._id);
+      const publishedAt = NOW - daysAgo * DAY;
+      const missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: PRODUCER, type: "make_video", payload: {}, status: "done", strategicCycleId: cycleId, createdAt: publishedAt, updatedAt: publishedAt } as never);
+      const publicationId = await ctx.db.insert("publications", { missionId, instanceId: INSTANCE, target: "social:example", status: "published", createdAt: publishedAt, updatedAt: publishedAt });
+      await ctx.db.insert("publicationAnalytics", { publicationId, postSeries: 0, instanceId: INSTANCE, adapter: "postiz-analytics", publisherAdapter: "postiz", publishedAt, delays: [7 * DAY], taken: 0, state: "waiting", nextAt: publishedAt + 7 * DAY, done: false, updatedAt: NOW });
+      for (const reading of readings) {
+        await ctx.db.insert("performanceSnapshots", { publicationId, postSeries: 0, instanceId: INSTANCE, delayMs: reading.afterDays * DAY, takenAt: publishedAt + reading.afterDays * DAY, metrics: { views: reading.views }, adapter: "postiz-analytics", source: "adapter" });
+      }
+      await ctx.db.patch(first!._id, { production: { startedAt: publishedAt, missionId, trigger: "automatic" } });
+    });
+  }
+
+  it("counts a content as Measured once its Publication has a mature observation", async () => {
+    await installAnalyticsAdapter(t, POSTIZ_ANALYTICS);
+    const cycleId = await seedApprovedCycle(1, "closed", [decision("d1")], 14);
+    await publishFirstContent(cycleId, 20, [{ afterDays: 7.5, views: 10 }, { afterDays: 14.5, views: 30 }]);
+    const md = await runFile(await startRun());
+    expect(md).toContain("Planned 1, Created 1, Published 1, Measured 1");
+    expect(md).toMatch(/Observations of Cycle #1[\s\S]*mature/i);
+    expect(md).toContain("Measurement coverage: 1 of 1");
+  });
+
+  it("labels what only day 7 observed as provisional, never Measured", async () => {
+    await installAnalyticsAdapter(t, POSTIZ_ANALYTICS);
+    const cycleId = await seedApprovedCycle(1, "active", [decision("d1")], 14);
+    await publishFirstContent(cycleId, 9, [{ afterDays: 7.5, views: 10 }]);
+    const md = await runFile(await startRun());
+    expect(md).toContain("Planned 1, Created 1, Published 1, Measured 0 (1 provisional");
+    expect(md).toMatch(/Day 7 \(provisional\): 1 observed/);
+    expect(md).toMatch(/Day 14 \(mature\): 0 observed, 1 pending/);
+  });
+
+  it("gives up to 2 recent cycles before the reference, with their decisions and observations, and no cancelled one", async () => {
+    await installAnalyticsAdapter(t, POSTIZ_ANALYTICS);
+    for (const [number, d] of [[1, "d1"], [2, "d2"], [3, "d3"]] as const) await seedApprovedCycle(number, "closed", [decision(d)], 14);
+    await seedApprovedCycle(4, "closed", [decision("d4")], 14);
+    const md = await runFile(await startRun());
+    // Cycle 4 is the reference; 3 and 2 are recent; 1 is left out.
+    expect(md).toMatch(/## Recent cycles[\s\S]*C3-d3[\s\S]*C2-d2/);
+    expect(md).not.toContain("C1-d1");
+    expect(md.indexOf("C4-d4")).toBeLessThan(md.indexOf("## Recent cycles"));
   });
 });

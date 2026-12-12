@@ -25,7 +25,7 @@ async function editableContent(ctx: MutationCtx, contentId: Doc<"plannedContents
   await requireOwnedRow(ctx, content);
   const plan = await ctx.db.get(content.planId);
   // Immutable once approved (ADR-108, issue #421): the plan engaged a Strategic Cycle and its production.
-  if (plan?.status === "approved") throw new ConvexError(APPROVED_PLAN_IMMUTABLE);
+  if (plan?.status === "approved" || plan?.status === "cancelled") throw new ConvexError(APPROVED_PLAN_IMMUTABLE);
   if (!plan || plan.status !== "draft") throw new Error("Only the contents of a draft Content Plan can be edited.");
   if (content.status !== "proposed") throw new Error("This content was removed from the plan.");
   return { content, plan };
