@@ -1,4 +1,4 @@
-import { publicationClock, publicationInstant } from "./marketing-loop.js";
+import { publicationClock, publicationInstant } from "@opengroow/protocol/marketing-loop";
 
 // Boundaries of a Strategic Cycle (ADR-108): cycle days are local calendar days of the Project's timezone, stored as
 // UTC instants. A clock change never shortens or lengthens a day count: days are added to the local date, never as

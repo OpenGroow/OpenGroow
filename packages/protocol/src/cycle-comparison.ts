@@ -1,4 +1,4 @@
-import { PROVISIONAL_AGE_DAYS } from "./observation.js";
+import { PROVISIONAL_AGE_DAYS } from "@opengroow/protocol/observation";
 
 // Comparability of Strategic Cycles (ADR-108, PRD strategic-cycles §9). Pure, so Convex and the dashboard agree.
 // A Configuration series is (cycle duration, Observation period): raw volumes compare only at equal duration,
