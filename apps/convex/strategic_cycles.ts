@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { usableTargets } from "@opengroow/protocol/strategic-configuration";
 import { internal } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server.js";
 import { hasRunInFlight, planningOptionsOf } from "./content_planning_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
@@ -24,6 +24,17 @@ import { activeReviewJobOf, queuePlanning, queueReview, startPreparation } from 
 const BATCH = 100;
 
 /**
+ * The chosen Content Planning Job of a Project, which must be able to run: a missing or paused one is a blocking cycle
+ * start requirement, never a silent run (PRD strategic-cycles §2, issue #430).
+ */
+async function planningJobOf(ctx: MutationCtx, instanceId: string): Promise<Doc<"jobs">> {
+  const job = await chosenJobOf(ctx, instanceId, CONTENT_PLANNING_JOB_TYPE);
+  if (!job) throw new ConvexError("No Content Planning Job: activate an Agent that plans content (the Strategy Agent) first.");
+  if (job.state === "paused") throw new ConvexError("Content Planning is paused: resume it on The Engine before planning.");
+  return job;
+}
+
+/**
  * Prepare next cycle (also "Generate your first content plan"): opens the preparation of the Project's next cycle,
  * which runs the Strategic Review then Content Planning. On a preparation already open it plans again when nothing
  * is waiting. Idempotent while the Review runs or a draft or a Run is in flight; refused when the next cycle is
@@ -33,8 +44,7 @@ export const prepare = mutation({
   args: { instanceId: v.string() },
   handler: async (ctx, { instanceId }): Promise<{ cycleId: Id<"strategicCycles">; number: number }> => {
     const ownerId = await ownerIdFor(ctx, instanceId);
-    const job = await chosenJobOf(ctx, instanceId, CONTENT_PLANNING_JOB_TYPE);
-    if (!job) throw new ConvexError("No Content Planning Job: activate an Agent that plans content (the Strategy Agent) first.");
+    const job = await planningJobOf(ctx, instanceId);
     const next = await nextIterationOf(ctx, instanceId);
     if (next?.status === "scheduled") throw new ConvexError(`Cycle #${next.number} is already approved and starts when the active cycle ends.`);
     const now = Date.now();
@@ -87,8 +97,7 @@ export const regenerate = mutation({
     if (plan.status !== "draft") throw new ConvexError(`This Content Plan is already ${plan.status}; only a draft can be regenerated.`);
     const cycle = await ctx.db.get(plan.strategicCycleId);
     if (cycle?.status !== "preparing") throw new ConvexError(`Cycle #${cycle?.number ?? "?"} is no longer being prepared: this draft cannot be regenerated.`);
-    const job = await chosenJobOf(ctx, plan.instanceId, CONTENT_PLANNING_JOB_TYPE);
-    if (!job) throw new ConvexError("No Content Planning Job: activate an Agent that plans content (the Strategy Agent) first.");
+    const job = await planningJobOf(ctx, plan.instanceId);
     await assertNewRunAllowed(ctx, plan.instanceId, job.templateId);
 
     const now = Date.now();
@@ -120,8 +129,7 @@ export const planWithoutReview = mutation({
   args: { cycleId: v.id("strategicCycles") },
   handler: async (ctx, { cycleId }) => {
     const cycle = await failedPreparation(ctx, cycleId);
-    const job = await chosenJobOf(ctx, cycle.instanceId, CONTENT_PLANNING_JOB_TYPE);
-    if (!job) throw new ConvexError("No Content Planning Job: activate an Agent that plans content (the Strategy Agent) first.");
+    const job = await planningJobOf(ctx, cycle.instanceId);
     await assertNewRunAllowed(ctx, cycle.instanceId, job.templateId);
     const now = Date.now();
     await ctx.db.patch(cycle._id, { plannedWithoutReviewAt: now });

@@ -25,10 +25,13 @@ async function queueRun(ctx: MutationCtx, job: Doc<"jobs">, now: number, runtime
   await ctx.scheduler.runAfter(0, tick, {});
 }
 
-/** Queues the Content Planning of the Project's preparing cycle; nothing when the Project has no planning Job. */
+/**
+ * Queues the Content Planning of the Project's preparing cycle; nothing when the Project has no planning Job, or when
+ * it is paused: a paused Content Planning is a blocker The Engine shows, never a silent run (issue #430).
+ */
 export async function queuePlanning(ctx: MutationCtx, instanceId: string, now: number): Promise<void> {
   const job = await chosenJobOf(ctx, instanceId, CONTENT_PLANNING_JOB_TYPE);
-  if (job) await queueRun(ctx, job, now);
+  if (job?.state === "active") await queueRun(ctx, job, now);
 }
 
 /** Starts the Strategic Review of a preparing cycle: its Run will be pinned to the cycle. */
