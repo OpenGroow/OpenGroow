@@ -2,7 +2,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { executedPlanOf } from "./cycle_plan_reads.js";
+import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
 import { cancelRunDoc } from "./runs.js";
 import { activateScheduledIfDue, type StrategicCycle } from "./strategic_cycle_records.js";
 
@@ -30,8 +30,6 @@ export async function assertCycleNotCancelled(ctx: QueryCtx, strategicCycleId: I
 /** The Mission statuses a cancellation stops: every one but the terminal `done` and `cancelled`. */
 export const STOPPABLE_MISSION_STATUSES = ["todo", "doing", "blocked", "to_validate", "approved", "failed"] as const;
 
-/** Publications read per Mission, one per Publish target: shared by every reader so none counts fewer than another. */
-export const PUBLICATIONS_PER_MISSION = 100;
 /** Runs of one status of one Mission: a Mission has at most a few live ones. */
 const RUNS_PER_STATUS = 50;
 const LIVE_RUN_STATUSES = ["dispatching", "running", "awaiting_job"] as const;
@@ -144,4 +142,4 @@ export async function cancellationPreviewOf(ctx: QueryCtx, cycle: StrategicCycle
   };
 }
 
-export { executedPlanOf };
+export { executedPlanOf, PUBLICATIONS_PER_MISSION };

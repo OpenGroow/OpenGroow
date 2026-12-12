@@ -288,17 +288,15 @@ const idArgs = { instanceId: v.string(), recipeId: v.id("productionRecipes") };
 
 /**
  * The Planned Contents of a recipe that its deletion touches. `drafts`: the proposals of a draft plan, which hold only
- * the recipe id, so they go with it. `unstarted`: the approved contents whose date has not passed and whose production
- * has not started; they are kept (cycle history, ADR-108), can no longer run, and become Unmet targets of their cycle.
- * A started content (ADR-100), a rejected or cancelled one, or one dated in the past, is history and is untouched.
+ * the recipe id, so they go with it. `unstarted`: the approved contents whose production has not started, whatever
+ * their date (a missed one is still started again by hand, and a cycle's end stops nothing); they are kept (cycle
+ * history, ADR-108), can no longer run, and become Unmet targets of their cycle. A started content (ADR-100), a
+ * rejected or cancelled one, is history and is untouched.
  */
 async function plannedContentsOfRecipe(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
   const [drafts, approved] = await Promise.all([
     ctx.db.query("plannedContents").withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
-    ctx.db
-      .query("plannedContents")
-      .withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved").gte("publishAt", Date.now()))
-      .collect(),
+    ctx.db.query("plannedContents").withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved")).collect(),
   ]);
   return { drafts, unstarted: approved.filter((content) => !content.production) };
 }
