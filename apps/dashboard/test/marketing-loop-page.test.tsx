@@ -328,7 +328,7 @@ describe("MarketingLoopContent", () => {
     await render({}, { nextReviewAt: null });
     expect(container.textContent).toContain("2/7Current cycle #3Mar 4 – Mar 11");
     expect(container.textContent).toContain("3 of 8 published");
-    expect(container.textContent).toContain("Last 30 days");
+    expect(container.textContent).not.toContain("Last 30 days");
     vi.useRealTimers();
   });
 
@@ -354,7 +354,12 @@ describe("MarketingLoopContent", () => {
     control = { requirements: { blocking: [], recommended: [] }, nextAction: { kind: "first_plan", label: "Generate your first content plan" } };
     await render();
     expect(container.querySelector('[aria-label="Next action"]')?.textContent).toContain("Generate your first content plan");
-    expect(container.querySelector("#engine-controls")).not.toBeNull();
+    // The controls live in the Configuration menu, not on the page: the loop keeps all of it.
+    expect(container.querySelector("#engine-controls")).toBeNull();
+    const menu = [...container.querySelectorAll("button")].find((button) => button.textContent === "Configuration");
+    expect(menu).toBeDefined();
+    await click(menu as HTMLElement);
+    expect(document.querySelector("#engine-controls")).not.toBeNull();
     control = { requirements: { blocking: [], recommended: [] }, nextAction: null };
     await render();
     expect(container.querySelector('[aria-label="Next action"]')).toBeNull();

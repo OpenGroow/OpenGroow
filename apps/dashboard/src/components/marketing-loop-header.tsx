@@ -43,10 +43,10 @@ export function loopIssues({ planningStopped, phases }: LoopOverview): LoopIssue
   return issues.filter((issue, index) => issues.findIndex((other) => other.phase === issue.phase && other.message === issue.message) === index);
 }
 
-type Props = { period: ReactNode; issues: LoopIssue[]; notice: string | null; onSelect: (phase: LoopPhase) => void };
+type Props = { period: ReactNode; configuration?: ReactNode; issues: LoopIssue[]; notice: string | null; onSelect: (phase: LoopPhase) => void };
 
 /** The page header's actions: the current cycle, and the issues opened on demand. */
-export function MarketingLoopHeader({ period, issues, notice, onSelect }: Props) {
+export function MarketingLoopHeader({ period, configuration, issues, notice, onSelect }: Props) {
   const [open, setOpen] = useState(false);
   const count = issues.length + (notice ? 1 : 0);
   return (
@@ -84,6 +84,7 @@ export function MarketingLoopHeader({ period, issues, notice, onSelect }: Props)
           </PopoverContent>
         </Popover>
       ) : null}
+      {configuration}
     </div>
   );
 }
