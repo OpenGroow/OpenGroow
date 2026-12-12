@@ -64,7 +64,7 @@ export function PlanContents({ contents, plan, readOnly = false }: { contents: P
           <NativeSelect aria-label="Decision" className="w-48" value={filters.decision} onChange={filter("decision")}>
             <option value={ALL}>All decisions</option>
             {plan.decisions.filter((decision) => decision.kind !== "drop").map((decision) => (
-              <option key={decision.id} value={decision.id}>{decisionLabel(decision)}</option>
+              <option key={decision.id} value={decision.id}>{decisionLabel(decision)}: {decision.statement}</option>
             ))}
           </NativeSelect>
         </div>

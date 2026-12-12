@@ -148,11 +148,13 @@ describe("ContentPlansContent", () => {
     const section = document.querySelector("[aria-label='Strategic decisions']")!;
     const rows = Array.from(section.querySelectorAll("li[data-decision]"));
     expect(rows.map((row) => row.getAttribute("data-decision"))).toEqual(["d1", "d2", "d3"]);
-    for (const expected of ["C2-d1", "Maintain", "Keep the silent reactions", "They led the last cycle.", "Follows C1-d1", "1 content"]) expect(rows[0]!.textContent).toContain(expected);
+    for (const expected of ["Maintain", "Keep the silent reactions", "They led the last cycle.", "Follows 1 earlier decision", "1 content"]) expect(rows[0]!.textContent).toContain(expected);
     expect(rows[1]!.textContent).toContain("Explore");
     expect(rows[1]!.textContent).not.toContain("Follows");
-    for (const expected of ["Drop", "Stop long videos", "Follows C1-d2"]) expect(rows[2]!.textContent).toContain(expected);
+    for (const expected of ["Drop", "Stop long videos", "Follows 1 earlier decision"]) expect(rows[2]!.textContent).toContain(expected);
     expect(rows[2]!.textContent).not.toContain("content");
+    // The references (C2-d1) stay in the data, never on the screen.
+    expect(section.textContent).not.toMatch(/C\d+-d\d+/);
   });
 
   it("does not count removed proposals, and uses the singular for one content", async () => {
@@ -170,7 +172,7 @@ describe("ContentPlansContent", () => {
     expect(Array.from(document.querySelectorAll("li[data-content]")).map((row) => row.getAttribute("data-content"))).toEqual(["morning", "evening", "late"]);
     expect(Array.from(document.querySelectorAll("section[aria-label^='Day ']")).map((day) => day.getAttribute("aria-label"))).toEqual(["Day 2", "Day 3"]);
     const morning = document.querySelector("li[data-content='morning']")!;
-    for (const expected of ["Morning", "Carousel", "Reel recipe", "07:30", "Explore · C2-d2"]) expect(morning.textContent).toContain(expected);
+    for (const expected of ["Morning", "Carousel", "Reel recipe", "07:30", "Explore"]) expect(morning.textContent).toContain(expected);
     expect(morning.textContent).not.toContain("Why this content?");
   });
 
@@ -178,7 +180,7 @@ describe("ContentPlansContent", () => {
     await render({ draft: makeDraft() });
     expect(document.querySelector("[data-detail]")).toBeNull();
     const first = await openContent("pc-1");
-    for (const expected of ["Reaction to article 1", "Video", "Day 2 · 09:00", "Maintain · C2-d1", "Keep the silent reactions", "Reel recipe", "social:example", "Article 1", "Why this content?", "Reactions led last month."]) {
+    for (const expected of ["Reaction to article 1", "Video", "Day 2 · 09:00", "Maintain", "Keep the silent reactions", "Reel recipe", "social:example", "Article 1", "Why this content?", "Reactions led last month."]) {
       expect(first.textContent).toContain(expected);
     }
     expect(first.closest("[data-slot='sheet-content']")).not.toBeNull();

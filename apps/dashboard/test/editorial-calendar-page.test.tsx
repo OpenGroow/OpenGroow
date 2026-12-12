@@ -74,7 +74,7 @@ describe("EditorialCalendarContent", () => {
     await render([item()]);
     await click(document.querySelector("[data-day='2030-03-06'] button"));
     const details = document.querySelector("[aria-label='Content details']")!;
-    for (const expected of ["Reaction to article 1", "Film a silent close-up reaction.", "Reactions led last month.", "@handle1", "Maintain · C2-d1", "Keep the silent reactions", "Video", "Production Brief", "Why This Content", "Publish targets", "Reaction"]) expect(details.textContent).toContain(expected);
+    for (const expected of ["Reaction to article 1", "Film a silent close-up reaction.", "Reactions led last month.", "@handle1", "Maintain", "Keep the silent reactions", "Video", "Production Brief", "Why This Content", "Publish targets", "Reaction"]) expect(details.textContent).toContain(expected);
     expect(details.querySelector("[data-logo='social']")).not.toBeNull();
     expect(details.querySelector("[data-slot='content-thumbnail']")).not.toBeNull();
     expect(details.querySelector("a")?.getAttribute("href")).toBe("/projects/instance-1/content-plans#plan-plan-1");

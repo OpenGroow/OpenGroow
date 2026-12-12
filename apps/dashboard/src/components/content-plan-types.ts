@@ -38,7 +38,7 @@ export type PlannedContentView = {
   unmet?: { reason: string; message: string };
 };
 
-/** A Strategic decision of a plan; `ref` (`C4-d2`) is how later plans follow it. */
+/** A Strategic decision of a plan; `ref` (`C4-d2`) is how later plans follow it, and is never shown. */
 export type DecisionView = { id: string; ref: string; kind: StrategicDecisionKind; statement: string; rationale: string; follows: string[] };
 
 /** The Strategic Cycle of a plan, its first and last local days once the plan is approved, and its decisions. */
@@ -68,10 +68,11 @@ export type PlanHistoryView = PlanCycle & {
   counts: { total: number; approved: number; rejected: number };
 };
 
-/** "Maintain · C4-d2". */
-export const decisionLabel = (decision: Pick<DecisionView, "kind" | "ref">) => `${decisionKindLabel(decision.kind)} · ${decision.ref}`;
-/** Exploration reads apart from exploitation (`maintain`, `adapt`) and `drop`. */
-export const decisionTone = (kind: StrategicDecisionKind): "info" | "neutral" => (kind === "explore" ? "info" : "neutral");
+/** "Maintain": the kind alone. The reference (`C4-d2`) belongs to the plans, the contracts and the Agents, not to the screen. */
+export const decisionLabel = (decision: Pick<DecisionView, "kind">) => decisionKindLabel(decision.kind);
+/** One colour per kind: exploring is blue, keeping green, adjusting amber, dropping red. */
+export const decisionTone = (kind: StrategicDecisionKind): "info" | "active" | "warning" | "error" =>
+  kind === "explore" ? "info" : kind === "maintain" ? "active" : kind === "adapt" ? "warning" : "error";
 /** A `YYYY-MM-DD` day as a Date at noon UTC, so no timezone moves it to another day. */
 const dateOf = (day: string) => new Date(`${day}T12:00:00Z`);
 export const formatDay = (day: string) => dateOf(day).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });

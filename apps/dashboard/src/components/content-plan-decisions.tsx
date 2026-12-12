@@ -28,7 +28,7 @@ export function PlanDecisions({ decisions, contents }: { decisions: DecisionView
               </div>
               <p className="m-0 break-words text-sm text-muted-foreground">{decision.rationale}</p>
               <p className="m-0 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                {decision.follows.length > 0 ? <span>Follows {decision.follows.join(", ")}</span> : null}
+                {decision.follows.length > 0 ? <span>Follows {plural(decision.follows.length, "earlier decision")}</span> : null}
                 {decision.kind !== "drop" && count !== undefined ? <span className="tabular-nums">{plural(count, "content")}</span> : null}
               </p>
             </li>
