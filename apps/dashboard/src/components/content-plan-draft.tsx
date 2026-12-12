@@ -7,9 +7,9 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/opengroow/status-badge";
+import { RegenerateDraftDialog, RejectPlanDialog } from "@/src/components/content-plan-draft-dialogs";
 import { PlanContents } from "@/src/components/content-plan-contents";
 import { PlanDecisions } from "@/src/components/content-plan-decisions";
 import { periodLabel, planTitle, type DraftPlanView } from "@/src/components/content-plan-types";
@@ -61,7 +61,7 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="m-0 text-lg font-semibold" title={`${periodLabel(draft)}: its days are dated when the plan is approved`}>{planTitle(draft)}</h3>
           <StatusBadge tone="info" label="Draft" />
-          <PlanDecision planId={draft._id} stale={draft.stale !== null} />
+          <PlanDecision planId={draft._id} cycleNumber={draft.cycle?.number} stale={draft.stale !== null} />
         </div>
         {draft.stale !== null ? <StaleDraft planId={draft._id} cycleNumber={draft.cycle?.number} reason={draft.stale} /> : null}
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
@@ -95,18 +95,18 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
   );
 }
 
-/** Approve the whole plan (its cycle starts at the next local midnight), or reject it from the menu; a refusal is shown as is. */
-function PlanDecision({ planId, stale }: { planId: string; stale: boolean }) {
+/** Approve the whole plan (its cycle starts at the next local midnight); Reject and Regenerate are in the menu, each with an optional note. */
+function PlanDecision({ planId, cycleNumber, stale }: { planId: string; cycleNumber?: number; stale: boolean }) {
   const approve = useMutation(api.content_plan_decision.approve);
-  const reject = useMutation(api.content_plan_decision.reject);
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"reject" | "regenerate" | null>(null);
 
-  async function decide(action: typeof approve): Promise<void> {
+  async function decide(): Promise<void> {
     setPending(true);
     setRefusal(null);
     try {
-      const result = await action({ planId: planId as Id<"contentPlans"> });
+      const result = await approve({ planId: planId as Id<"contentPlans"> });
       if (!result.ok) setRefusal(result.message);
     } catch (error) {
       setRefusal(extractConvexErrorMessage(error, "The decision could not be saved."));
@@ -118,7 +118,7 @@ function PlanDecision({ planId, stale }: { planId: string; stale: boolean }) {
   return (
     <>
       <div className="ml-auto flex items-center gap-1">
-        <Button type="button" disabled={pending || stale} onClick={() => void decide(approve)}>
+        <Button type="button" disabled={pending || stale} onClick={() => void decide()}>
           <Check aria-hidden="true" />
           Approve plan
         </Button>
@@ -127,7 +127,11 @@ function PlanDecision({ planId, stale }: { planId: string; stale: boolean }) {
             <EllipsisVertical />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem className="text-status-error" onClick={() => void decide(reject)}>
+            <DropdownMenuItem onClick={() => setDialog("regenerate")}>
+              <RefreshCw />
+              Regenerate draft
+            </DropdownMenuItem>
+            <DropdownMenuItem className="text-status-error" onClick={() => setDialog("reject")}>
               <X />
               Reject plan
             </DropdownMenuItem>
@@ -139,6 +143,8 @@ function PlanDecision({ planId, stale }: { planId: string; stale: boolean }) {
           {refusal}
         </p>
       ) : null}
+      {dialog === "reject" ? <RejectPlanDialog planId={planId} cycleNumber={cycleNumber} onClose={() => setDialog(null)} /> : null}
+      {dialog === "regenerate" ? <RegenerateDraftDialog planId={planId} cycleNumber={cycleNumber} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }
@@ -148,24 +154,7 @@ function PlanDecision({ planId, stale }: { planId: string; stale: boolean }) {
  * and Regenerate (after confirmation) supersedes it and plans the cycle again with the current configuration.
  */
 function StaleDraft({ planId, cycleNumber, reason }: { planId: string; cycleNumber?: number; reason: string }) {
-  const regenerate = useMutation(api.strategic_cycles.regenerate);
   const [confirming, setConfirming] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
-
-  async function confirm(): Promise<void> {
-    setPending(true);
-    setRefusal(null);
-    try {
-      await regenerate({ planId: planId as Id<"contentPlans"> });
-      setConfirming(false);
-    } catch (error) {
-      setRefusal(extractConvexErrorMessage(error, "The draft could not be regenerated."));
-    } finally {
-      setPending(false);
-    }
-  }
-
   return (
     <section aria-label="Stale draft" className="grid gap-2 rounded-md border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-sm">
       <p className="m-0">{reason}</p>
@@ -175,27 +164,7 @@ function StaleDraft({ planId, cycleNumber, reason }: { planId: string; cycleNumb
           Regenerate draft
         </Button>
       </div>
-      <Dialog open={confirming} onOpenChange={(open) => !open && !pending && setConfirming(false)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Regenerate the draft{cycleNumber !== undefined ? ` of Cycle #${cycleNumber}` : ""}?</DialogTitle>
-            <DialogDescription>This draft is replaced: Content Planning plans the cycle again with the current configuration. Your edits to this draft are lost.</DialogDescription>
-          </DialogHeader>
-          {refusal ? (
-            <p role="alert" className="m-0 text-sm text-destructive">
-              {refusal}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            <Button type="button" disabled={pending} onClick={() => void confirm()}>
-              Regenerate
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {confirming ? <RegenerateDraftDialog planId={planId} cycleNumber={cycleNumber} onClose={() => setConfirming(false)} /> : null}
     </section>
   );
 }
