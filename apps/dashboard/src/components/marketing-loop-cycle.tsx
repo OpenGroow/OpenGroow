@@ -32,7 +32,7 @@ export function CycleHeader({ cycles }: { cycles: EngineCycles }) {
   if (!cycles) return null;
   const { active, next } = cycles;
   const nextLine = next ? <p className="m-0 text-xs text-muted-foreground">Next cycle #{next.number} · {nextState(next)}</p> : null;
-  if (!active) return <div className="grid gap-1"><p className="m-0 text-sm text-muted-foreground">No cycle yet</p>{nextLine}</div>;
+  if (!active) return <div className="grid gap-1"><p className="m-0 flex w-fit items-center gap-2.5 rounded-full border border-border bg-card/60 px-4 py-2 text-sm"><span aria-hidden="true" className="size-2.5 rounded-full bg-status-paused" />No cycle yet</p>{nextLine}</div>;
   const { startedAt, expectedEndAt } = active;
   const dated = startedAt !== undefined && expectedEndAt !== undefined;
   const length = dated ? daysBetween(startedAt, expectedEndAt) : 0;
