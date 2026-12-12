@@ -4,12 +4,12 @@ import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server.js";
 import { requireOwnedRow } from "./instance_ownership.js";
-import { publicationAtOf } from "./marketing_loop_jobs.js";
 import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
 import { insertMissionAndDispatch } from "./missions.js";
 import { startErrorV } from "./planned_content_schema.js";
 import { contentTypeOf } from "./planning_reads.js";
 import { producibilityProblem } from "./producible_content.js";
+import { assertCycleNotCancelled } from "./cycle_cancellation.js";
 import { buildProductionPayload } from "./production_payload.js";
 import { ownedRecipe } from "./production_recipe_reads.js";
 import { projectPublishers } from "./project_publishers.js";
@@ -50,8 +50,8 @@ async function fixedOn<T>(fix: NonNullable<StartError["fix"]>, check: () => Prom
 
 /** The publication date, unless it has passed or a destination cannot schedule: publishing is then manual. */
 async function publishAtOf(ctx: MutationCtx, content: Doc<"plannedContents">): Promise<number | undefined> {
-  const publishAt = publicationAtOf(content, await projectTimezoneOf(ctx, content.instanceId));
-  if (publishAt <= Date.now()) return undefined;
+  const publishAt = content.publishAt;
+  if (publishAt === undefined || publishAt <= Date.now()) return undefined;
   const publishers = await projectPublishers(ctx, content.instanceId);
   return (await unschedulablePublisher(ctx, publishers, content.publishTargets)) ? undefined : publishAt;
 }
@@ -86,12 +86,14 @@ export const createMission = internalMutation({
 
     await fixedOn("agent", () => activeProjectAgent(ctx, instanceId, templateId));
     await fixedOn("publisher", () => assertMissionCreatable(ctx, { instanceId, templateId, type: missionType, payload }));
+    const plan = await ctx.db.get(content.planId);
     const sourceId = await sourceFor(ctx, content, contentTypeOf(declared, manifest!.contextProviders).sourceRequired);
     // What is left for the creation itself to refuse is the Recipe (a version not validated, for instance).
     const { missionId } = await fixedOn("recipe", () =>
       insertMissionAndDispatch(ctx, {
         ownerId: content.ownerId, instanceId, templateId, type: missionType, payload, name: content.title, brief: content.brief,
-        recipe: { recipeId: recipe._id }, plannedContentId: content._id, ...(sourceId ? { sourceObservationId: sourceId } : {}),
+        recipe: { recipeId: recipe._id }, plannedContentId: content._id,
+        ...(plan ? { strategicCycleId: plan.strategicCycleId } : {}), ...(sourceId ? { sourceObservationId: sourceId } : {}),
       }),
     );
 
@@ -116,6 +118,8 @@ export async function startProduction(ctx: MutationCtx, contentId: Id<"plannedCo
   const content = await ctx.db.get(contentId);
   if (!content) throw new ConvexError("Planned Content not found.");
   if (content.status !== "approved") throw new ConvexError("Only an approved Planned Content can be started.");
+  // A started content whose Mission was deleted stays `approved` in a cancelled cycle: it is not restarted (issue #422).
+  await assertCycleNotCancelled(ctx, (await ctx.db.get(content.planId))?.strategicCycleId);
   if (content.production) {
     if (await ctx.db.get(content.production.missionId)) throw new ConvexError("Production has already started: its Mission still exists.");
     if (trigger === "automatic") throw new ConvexError("Production has already started: only you can start this content again.");

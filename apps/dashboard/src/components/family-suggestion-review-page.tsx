@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { refusalMessage } from "@/src/lib/convex-error";
 import { useThumbnailRequests } from "@/src/components/source-visuals";
-import { plural } from "@/src/components/family-suggestion";
+import { plural } from "@/src/lib/plural";
 import {
   encodeTarget,
   NewFamilyCard,

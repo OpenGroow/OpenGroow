@@ -85,7 +85,7 @@ describe("Production Recipes UI", () => {
 
   beforeEach(() => {
     for (const m of Object.values(mutations)) m.mockReset().mockResolvedValue(null);
-    convexQuery.mockReset().mockResolvedValue({ plannedContents: 0 });
+    convexQuery.mockReset().mockResolvedValue({ draftContents: 0, unstartedContents: 0, schedules: [] });
     recipes = [];
     summary = { groupBy: "recipe", recipes: [] };
     targets = TARGETS;
@@ -362,13 +362,16 @@ describe("Production Recipes UI", () => {
     confirm.mockRestore();
   });
 
-  it("says how many planned contents not produced yet go with the recipe, and cancels without deleting", async () => {
-    convexQuery.mockResolvedValue({ plannedContents: 3 });
+  it("says which draft contents go with the recipe and which approved ones will no longer run, and cancels without deleting", async () => {
+    convexQuery.mockResolvedValue({ draftContents: 3, unstartedContents: 1, schedules: [] });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     await pressMenuItem("Delete");
     expect(convexQuery).toHaveBeenCalledWith("recipes.deletionImpact", { instanceId: "p1", recipeId: "rec-1" });
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("3 planned contents that are not produced yet will also be deleted."));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("3 proposed contents of a draft Content Plan will also be deleted."));
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("1 approved planned content not started yet is kept but can no longer be produced: it will count as an Unmet target of its cycle."),
+    );
     expect(mutations["recipes.remove"]).not.toHaveBeenCalled();
     confirm.mockRestore();
   });

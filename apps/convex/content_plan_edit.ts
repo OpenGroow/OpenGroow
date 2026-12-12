@@ -1,18 +1,22 @@
 import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx } from "./_generated/server.js";
-import { isIsoDate, utcDateOf } from "@opengroow/protocol/content-planning-pins";
+import { isCycleDay } from "@opengroow/protocol/strategic-cycle";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
 import { projectProducibilityProblem } from "./producible_content.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 
-// Editing a draft Content Plan (ADR-086, issue #180). The user may change a title, a brief, a date, the Recipe (another
+// Editing a draft Content Plan (ADR-086, issue #180). The user may change a title, a brief, a cycle day, the Recipe (another
 // one of the same Mission type, so Content Type and quota never change) and the Publish targets (only by removing), or remove
 // a proposal (it becomes `rejected`, kept for history). Each edit is revalidated by the same rules as persistence
-// (limits and dates from content_plan_rules, Recipe and Agent checks as in content_plans) and refused outside `draft`.
+// (limits and dates from content_plan_rules, Recipe and Agent checks as in content_plans) and refused outside `draft`;
+// an approved plan says it is immutable (ADR-108).
+
+export const APPROVED_PLAN_IMMUTABLE =
+  "An approved Content Plan cannot be changed: no content is added, removed or edited, and its times and Publish targets are fixed.";
 
 /** The proposal to edit, once ownership, the draft status of its plan and its own status are checked. */
 async function editableContent(ctx: MutationCtx, contentId: Doc<"plannedContents">["_id"]) {
@@ -20,6 +24,8 @@ async function editableContent(ctx: MutationCtx, contentId: Doc<"plannedContents
   if (!content) throw new Error("Planned Content not found.");
   await requireOwnedRow(ctx, content);
   const plan = await ctx.db.get(content.planId);
+  // Immutable once approved (ADR-108, issue #421): the plan engaged a Strategic Cycle and its production.
+  if (plan?.status === "approved" || plan?.status === "cancelled") throw new ConvexError(APPROVED_PLAN_IMMUTABLE);
   if (!plan || plan.status !== "draft") throw new Error("Only the contents of a draft Content Plan can be edited.");
   if (content.status !== "proposed") throw new Error("This content was removed from the plan.");
   return { content, plan };
@@ -30,7 +36,7 @@ export const update = mutation({
     contentId: v.id("plannedContents"),
     title: v.optional(v.string()),
     brief: v.optional(v.string()),
-    plannedAt: v.optional(v.string()),
+    cycleDay: v.optional(v.number()),
     plannedTime: v.optional(v.string()),
     recipeId: v.optional(v.id("productionRecipes")),
     publishTargets: v.optional(v.array(v.string())),
@@ -55,13 +61,10 @@ export const update = mutation({
       if (args.brief.trim() === "" || args.brief.length > L.briefChars) throw new Error(`The brief must be 1 to ${L.briefChars} characters.`);
       patch.brief = args.brief;
     }
-    if (args.plannedAt !== undefined) {
-      if (!isIsoDate(args.plannedAt)) throw new Error("The date must be written YYYY-MM-DD.");
-      if (args.plannedAt < plan.periodStart || args.plannedAt > plan.periodEnd) {
-        throw new Error(`The date ${args.plannedAt} is outside the Planning period ${plan.periodStart} to ${plan.periodEnd}.`);
-      }
-      if (args.plannedAt < utcDateOf(Date.now())) throw new Error("The date is in the past.");
-      patch.plannedAt = args.plannedAt;
+    if (args.cycleDay !== undefined) {
+      const durationDays = (await ctx.db.get(plan.strategicCycleId))?.configuration.cycleDurationDays ?? 0;
+      if (!isCycleDay(args.cycleDay, durationDays)) throw new Error(`The day must be a day of the cycle, from 1 to ${durationDays}.`);
+      patch.cycleDay = args.cycleDay;
     }
     if (args.plannedTime !== undefined) {
       if (!isPublicationTime(args.plannedTime)) throw new Error("The time must be written HH:MM.");

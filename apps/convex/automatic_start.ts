@@ -1,4 +1,3 @@
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -9,8 +8,6 @@ import { startProduction } from "./production_start.js";
 // queue like any other. It is a pass over the contents, not a Job or a Schedule: a refused start is retried by the
 // next passes until the publication date, and nothing starts after it ("Missed").
 
-const DAY_MS = 86_400_000;
-
 /** Approved with a publication instant still to come. A content approved before ADR-100 has none: only the user starts it. */
 function isDue(content: Doc<"plannedContents">, now: number): boolean {
   return content.status === "approved" && !content.production && content.publishAt !== undefined && now < content.publishAt;
@@ -18,10 +15,9 @@ function isDue(content: Doc<"plannedContents">, now: number): boolean {
 
 /** The contents of a Project to start now, by date. */
 async function dueContents(ctx: QueryCtx, instanceId: string, now: number): Promise<Doc<"plannedContents">[]> {
-  // A publication instant is within a day of its planned day in UTC, whatever the timezone.
   const rows = await ctx.db
     .query("plannedContents")
-    .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gte("plannedAt", utcDateOf(now - DAY_MS)))
+    .withIndex("by_instance_status_publishAt", (q) => q.eq("instanceId", instanceId).eq("status", "approved").gt("publishAt", now))
     .take(1000);
   return rows.filter((content) => isDue(content, now));
 }

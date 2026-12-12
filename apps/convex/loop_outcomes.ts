@@ -1,7 +1,6 @@
-import { productionTargetsOf } from "@opengroow/protocol/content-planning-config";
+import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { LoopBreakdown, LoopMetric, LoopOutcomes, LoopProvider } from "@opengroow/protocol/loop-view";
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
-import { analysisDaysOf } from "@opengroow/protocol/strategic-review-period";
+import { localDateOf } from "@opengroow/protocol/strategic-cycle";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
@@ -12,18 +11,20 @@ import { ownerIdsFor } from "./instance_ownership.js";
 import { publicationsIn } from "./loop_phase_delivery.js";
 import { creativeMissionReader, creativeMissionsOf, missionTypesOf } from "./loop_phase_facts.js";
 import { contentsToCreate, missedBy } from "./loop_phase_create.js";
-import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
+import { chosenJobOf, loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { latestOf } from "./strategic_reviews.js";
 
 // What each Loop phase accomplished, for the Marketing Loop page (ADR-097). Counted on read from existing rows, each
 // read bounded; nothing is aggregated or stored.
 //
-// One reporting window for every phase: since the latest successful scheduled Strategic Review (a derived Strategic
-// Cycle, not an entity), else the rolling analysis period. What is true right now (queues, approvals, what is
-// scheduled) is counted apart, whatever its age.
+// One rolling window for every operational indicator: the last 30 days, labelled as such (ADR-109). Its volumes are never
+// compared with the per-cycle Production targets; the progress of the current cycle is specific to the cycle. What is
+// true right now (queues, approvals, what is scheduled) is counted apart, whatever its age.
 
 const DAY_MS = 24 * 3_600_000;
+/** The rolling reporting window: a fixed one, no parameter. */
+const REPORTING_DAYS = 30;
 const CAP = 1000;
 const LEARNINGS = 3;
 const LEARNING_LENGTH = 180;
@@ -121,8 +122,8 @@ function learningsOf(memory: string): string[] {
 }
 
 /**
- * The Review that opened the current cycle: the latest persisted one (a failed Run persists none) whose Run the Job's
- * recurrence started, not a Run Now.
+ * The Review that opened the current cycle: the latest persisted one (a failed Run persists none) that ran for a
+ * Strategic Cycle's preparation, not a standalone one.
  */
 async function cycleReviewOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"strategicReviews"> | null> {
   const recent = await ctx.db
@@ -130,10 +131,7 @@ async function cycleReviewOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"st
     .withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId))
     .order("desc")
     .take(REVIEWS_SCANNED);
-  for (const review of recent) {
-    if ((await ctx.db.get(review.runId))?.strategicReview?.byRecurrence) return review;
-  }
-  return null;
+  return recent.find((review) => review.strategicCycleId !== undefined) ?? null;
 }
 
 /** What the Review opening the cycle learned; without a cycle, the latest Review. */
@@ -142,18 +140,28 @@ async function learnOutcomes(ctx: QueryCtx, instanceId: string, opening: Doc<"st
   return review ? { reviewedAt: review.createdAt, learnings: learningsOf(review.consolidatedMemory) } : null;
 }
 
-async function planOutcomes(ctx: QueryCtx, instanceId: string, planningConfig: unknown, from: number, now: number) {
-  const today = utcDateOf(now);
-  const contents = (status: "proposed" | "approved", day: string) =>
+/** The cycle of the draft, or of the latest approved plan while that cycle has not ended (ADR-108). */
+async function planPeriodOf(ctx: QueryCtx, plan: Doc<"contentPlans"> | null, now: number): Promise<LoopOutcomes["plan"]["period"]> {
+  const cycle = plan ? await ctx.db.get(plan.strategicCycleId) : null;
+  if (!plan || !cycle) return undefined;
+  if (plan.status === "draft") return { cycleNumber: cycle.number, status: "draft" };
+  if (cycle.startedAt === undefined || cycle.expectedEndAt === undefined || cycle.expectedEndAt <= now) return undefined;
+  const { timezone } = cycle.configuration;
+  return { cycleNumber: cycle.number, status: "approved", start: localDateOf(cycle.startedAt, timezone), end: localDateOf(cycle.expectedEndAt - 1, timezone) };
+}
+
+async function planOutcomes(ctx: QueryCtx, instanceId: string, targets: readonly ProductionTarget[], from: number, now: number) {
+  const contents = (status: "proposed" | "approved", since: number) =>
     ctx.db
       .query("plannedContents")
-      .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("plannedAt", day))
+      .withIndex("by_instance_status_publishAt", (q) => (status === "approved" ? q.eq("instanceId", instanceId).eq("status", status).gte("publishAt", since) : q.eq("instanceId", instanceId).eq("status", status)))
       .take(CAP + 1);
   const plan = (status: "draft" | "approved") =>
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").first();
-  // A content is planned for its creation day or later: older planned dates hold nothing planned in the window.
-  const [proposed, approved, draft, lastApproved] = await Promise.all([contents("proposed", ""), contents("approved", utcDateOf(from)), plan("draft"), plan("approved")]);
-  const current = draft ?? (lastApproved && lastApproved.periodEnd >= today ? lastApproved : null);
+  // A content is planned for after its creation: older planned publication times hold nothing planned in the window.
+  const [proposed, approved, draft, lastApproved] = await Promise.all([contents("proposed", 0), contents("approved", from), plan("draft"), plan("approved")]);
+  const period = await planPeriodOf(ctx, draft ?? lastApproved, now);
+  const latestCycle = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).order("desc").first();
   const planned = (rows: Doc<"plannedContents">[]) => ({ value: rows.filter((content) => content.createdAt >= from).length, capped: rows.length > CAP });
   const pending = planned(proposed);
   const accepted = planned(approved);
@@ -165,8 +173,9 @@ async function planOutcomes(ctx: QueryCtx, instanceId: string, planningConfig: u
       metric("Not approved yet", "pending", pending),
     ],
     plan: {
-      period: current ? { start: current.periodStart, end: current.periodEnd, status: current.status as "draft" | "approved" } : undefined,
-      targets: productionTargetsOf(planningConfig).map(({ contentType, quantity }) => ({ format: contentType, quantity })),
+      period,
+      ...(latestCycle ? { latestCycleNumber: latestCycle.number } : {}),
+      targets: targets.map(({ contentType, quantity }) => ({ format: contentType, quantity })),
     },
   };
 }
@@ -207,7 +216,7 @@ async function createOutcomes(ctx: QueryCtx, instanceId: string, from: number, n
     ],
     create: {
       byFormat: breakdown(formats, { limit: formats.length }),
-      missed: waiting.filter(missedBy(timezone, now)).length,
+      missed: waiting.filter(missedBy(now)).length,
     },
   };
 }
@@ -258,19 +267,19 @@ export const get = query({
   handler: async (ctx, { instanceId }): Promise<LoopOutcomes | null> => {
     if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
     const now = Date.now();
-    const [reviewJob, planningJob] = await Promise.all([chosenJobOf(ctx, instanceId, "strategic_review"), chosenJobOf(ctx, instanceId, "content_planning")]);
+    const configuration = await strategicConfigurationFor(ctx, instanceId);
     const opening = await cycleReviewOf(ctx, instanceId);
-    const days = analysisDaysOf(reviewJob?.config);
-    const from = opening ? opening.createdAt : now - days * DAY_MS;
+    const days = REPORTING_DAYS;
+    const from = now - days * DAY_MS;
     const [sources, learn, plan, create, delivery] = await Promise.all([
       sourceOutcomes(ctx, instanceId, from),
       learnOutcomes(ctx, instanceId, opening),
-      planOutcomes(ctx, instanceId, planningJob?.config, from, now),
+      planOutcomes(ctx, instanceId, configuration.productionTargets, from, now),
       createOutcomes(ctx, instanceId, from, now),
       deliveryOutcomes(ctx, instanceId, from, now),
     ]);
     return {
-      window: opening ? { from } : { from, days },
+      window: { from, days },
       metrics: { ...sources.metrics, plan: plan.metrics, create: create.metrics, ...delivery.metrics, learn: [] },
       discover: sources.discover,
       plan: plan.plan,

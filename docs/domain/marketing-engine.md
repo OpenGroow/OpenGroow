@@ -111,7 +111,7 @@ What a Family Suggestion returns, stored on its Run: assignments of Sources to e
 
 ### Production Recipe
 
-A reusable method for producing content with one Mission type, equal to a **Technical Recipe** plus **Creative Instructions** (ADR-092): a first-class, per-Project entity with a name and a description, written for **one Mission type of one installed Template** (the Template id plus the Mission type, so two Templates exposing a Mission type of the same name stay distinguishable). It depends on no **Creative Family** and keeps no reference to a Source: whatever inspired it (an idea, Sources, a family) only helped to write it. Several recipes can target the same Mission type; a recipe for another type is a separate recipe. Its content lives in its **Recipe Versions**. The Technical Recipe is not an entity of its own: it is a part of a Recipe Version. A recipe has no status: it is never archived, it is deleted for good, in one transaction, with its versions and its Planned Contents not produced yet (the proposals of the draft plan and the approved contents whose date has not passed and whose production has not started), after a confirmation that gives their number. Those contents hold only the recipe id, no snapshot, so they could not be produced without it. Missions already created with it, running ones included, keep their Recipe Snapshot and run, retry and resume from it; their Publications stay attributed to it. Started, cancelled, rejected and past contents stay as history, showing the recipe as deleted.
+A reusable method for producing content with one Mission type, equal to a **Technical Recipe** plus **Creative Instructions** (ADR-092): a first-class, per-Project entity with a name and a description, written for **one Mission type of one installed Template** (the Template id plus the Mission type, so two Templates exposing a Mission type of the same name stay distinguishable). It depends on no **Creative Family** and keeps no reference to a Source: whatever inspired it (an idea, Sources, a family) only helped to write it. Several recipes can target the same Mission type; a recipe for another type is a separate recipe. Its content lives in its **Recipe Versions**. The Technical Recipe is not an entity of its own: it is a part of a Recipe Version. A recipe has no status: it is never archived, it is deleted for good, in one transaction, with its versions and the proposals of a draft Content Plan that use it, after a confirmation that gives their number. Approved Planned Contents are cycle history and are kept (ADR-108): one not started yet holds only the recipe id, no snapshot, so it can no longer be produced; Production Start refuses it with the reason and it becomes an **Unmet target** of its cycle (the confirmation gives their number too). Missions already created with it, running ones included, keep their Recipe Snapshot and run, retry and resume from it; their Publications stay attributed to it. Started, cancelled, rejected and past contents stay as history, showing the recipe as deleted.
 
 - **Validated on creation** against the installed manifest (the staged version counts): the Mission type exists and is **creative** (see **Recipe Compatibility**).
 - **Mandatory for a creative Mission**: a Mission of a creative Mission type is created with a recipe, never without one (ADR-091). A Mission of an operational Mission type has none.
@@ -226,29 +226,49 @@ See ADR-084.
 
 ### Strategic Review
 
-One periodic analysis of the Project's content performance by the Strategy Agent (any Template may provide this Job, ADR-098), run as a **Job** (not a Mission: nobody triggers or approves it), that produces a **Performance Report** and a new **Strategic Memory**. Each persisted Strategic Review is immutable, carries the analysis period OpenGroow resolved when the Run started, and records the Strategic Review it was consolidated from.
+One analysis of the Project's content performance by the Strategy Agent (any Template may provide this Job, ADR-098), run as a **Job** (not a Mission: nobody triggers or approves it), that produces a **Performance Report** and a new **Strategic Memory**. It runs during the preparation of a **Strategic Cycle**, or alone on demand, which updates the Strategic Memory and prepares nothing. Each persisted Strategic Review is immutable, keeps the Cycle Report OpenGroow gave it when the Run started, and records the Strategic Review it was consolidated from (ADR-108).
 
-- **Performance Report**: the Markdown analysis of the period. Observed facts, interpretations and hypotheses are kept apart.
+- **Cycle Report**: what OpenGroow computes from the Project's Strategic Cycles for one Review, as they stand when its Run starts: the cycles it **evaluates**, the cycles it compares them with, and recent cycles given only as **provisional** context. Cancelled cycles are never in it, and neither is a Publication outside a cycle. When it holds no cycle with a Publication it says **"No cycle data yet"**; when cycles exist but none is mature it says **"No mature cycle yet"** (day-7 provisional observations may exist: the Review may cite them in its report, marked provisional, and never consolidates them into the Strategic Memory as durable knowledge before the cycle is mature).
+- **Evaluation and re-evaluation** (ADR-109): a cycle is evaluated once it is mature, including a cycle with no usable result or no Publication, judged on its execution, and evaluated again whenever its data changed (a Late publication, a reading that turns `missed`) and its data digest differs from its latest evaluation's. OpenGroow keeps on the cycle, as technical metadata, when it may deserve an evaluation and the list of its evaluations (Review, digest, instant); findings are never duplicated. At most 5 cycles are evaluated per Review, first evaluations before re-evaluations, oldest first; the others wait for the next Review, none is lost. Comparison cycles are the up to 3 earlier mature cycles of the same Configuration series among the Project's latest 36 cycles.
+- **Accepted V1 limit**: a decision to `drop` carries no reason, so OpenGroow cannot check that a performance-based drop does not rest on provisional data; the Strategy prompts enforce it and it is validated functionally with the real Strategy Agent.
+- **Cycle findings**: the conclusions of a Review about one evaluated cycle, required for each. A cycle shows those of its latest evaluation, with links to the earlier ones.
+
+- **Performance Report**: the Markdown analysis of the evaluated cycles. Observed facts, interpretations and hypotheses are kept apart.
 - **Strategic Memory**: the Markdown consolidated understanding of the Project's content performance as of that Strategic Review: previous memory plus new evidence, never an append-only log. The memory of the latest persisted Strategic Review is the current one. It records knowledge, not operational decisions.
 - A Run that fails, is invalid or is based on an outdated memory persists nothing and never replaces the current memory.
 - _Avoid_: "Review" alone (it means the human review of a Mission, see **Mission**), "Memory Agent" (the Strategy Agent does both the analysis and the consolidation).
 
 ### Job
 
-Recurring work of an Agent that nobody triggers as work to review and nobody approves: it runs on its own recurrence or on demand (Run Now), and its Runs belong to the Job, not to a Mission. A Job never creates a Mission. Examples: **SourceJob**, **Strategic Review**, **Content Planning**.
+Recurring work of an Agent that nobody triggers as work to review and nobody approves: it runs on its own recurrence or on demand (Run Now), except Strategic Review and Content Planning, which have no recurrence and run for a **Strategic Cycle**; its Runs belong to the Job, not to a Mission. A Job never creates a Mission. Examples: **SourceJob**, **Strategic Review**, **Content Planning**.
 
 - _Avoid_: "Cron" (a Job's recurrence is a setting, not the Job), "Schedule" (a Schedule generates Missions, a Job does not).
 
 ### Content Planning
 
-The Job of the Strategy Agent (any Template may provide it, ADR-098) that proposes what content to produce next, as a **Content Plan**. It reads what the Project has learned (Brand Core, Strategic Memory, performance, Production Recipes, Sources, approved Planned Contents) and decides, within the quantities and destinations the user configured, which Production Recipes to use, on what topic, and when. It applies the **Exploration & Exploitation Policy**. It is the only way a Content Plan is born; it creates no Mission, no Publication and changes neither a Production Recipe nor the Strategic Memory.
+The Job of the Strategy Agent (any Template may provide it, ADR-098) that proposes the content of the next **Strategic Cycle**, as a **Content Plan**; it runs only within the preparation of a cycle. It reads what the Project has learned (Brand Core, Strategic Memory, performance, Production Recipes, Sources, approved Planned Contents) and decides, within the quantities and destinations the user configured, which Production Recipes to use, on what topic, and when. It applies the **Exploration & Exploitation Policy**. It is the only way a Content Plan is born; it creates no Mission, no Publication and changes neither a Production Recipe nor the Strategic Memory.
 
-- **Exploration & Exploitation Policy**: the qualitative rule, carried by the Strategy Agent's instructions, for balancing **exploitation** (producing again what evidence suggests is worth it) with **exploration** (producing what is not yet understood: unused or insufficiently measured Recipes, hypotheses from the Strategic Memory). It has no fixed ratio, no score and no collection. A Recipe with too few measurements is unexplored, never underperforming.
+- **Exploration & Exploitation Policy**: the qualitative rule, carried by the Strategy Agent's instructions, for balancing **exploitation** (producing again what evidence suggests is worth it) with **exploration** (producing what is not yet understood: unused or insufficiently measured Recipes, hypotheses from the Strategic Memory). It is expressed through the kinds of **Strategic decisions**: `explore` against `maintain` and `adapt`. It has no fixed ratio, no score and no collection. A Recipe with too few measurements is unexplored, never underperforming.
 - _Avoid_: "Planner Agent" (there is no such Agent), "Strategic Review" (that one learns; Content Planning decides what to propose).
+
+### Strategic decision
+
+One choice a Content Plan makes for its cycle, stated clearly enough to be assessed later: what the Strategy Agent wants to achieve and why. Its kind is **maintain** (keep what an earlier decision did), **adapt** (change it in light of what was learnt), **explore** (try something new to learn) or **drop** (stop an earlier decision, saying why). It may follow one or several earlier decisions. Every Planned Content carries out exactly one; a drop has none. A new plan takes a position on every decision of the latest approved plan of a cycle that was not cancelled; a decision already dropped is not carried again.
+
+- Plan decisions say what was decided; **Decision assessments** say what was observed; the **Strategic Memory** says what was learnt durably. None of them stands in for another.
+- _Avoid_: "intent" (retired), "Adapt" alone where it could mean the Recipe Generation's Adapt (say "an adapt decision").
+
+### Decision assessment
+
+A Strategic Review's verdict on one decision of a cycle it evaluates, with the data it rests on: **supported** (mature results agree with what the decision aimed at, never proof of cause), **contradicted**, **inconclusive** (too little mature evidence, or mixed) or **not executed** (its contents were not published or not measured enough to judge the strategy; imposed by OpenGroow, with its own justification, when nothing of the decision was published). A decision badly executed is never judged a bad strategy, and provisional results never give a supported or contradicted verdict.
+
+### User note
+
+An optional note a user leaves when rejecting or regenerating a draft Content Plan, or cancelling a Strategic Cycle. It is kept where it was written and given to the next Content Planning concerned; it never becomes a rule of the Strategic Memory by itself.
 
 ### Production target
 
-How many distinct contents of one **Content Type** the user wants within a **Planning period**, and to which **Publish targets** they are meant to go. The Content Type is the nature of the Publishable a Mission type produces (video, image, carousel, article); it is stored as `contentType` (`kind` only distinguishes creative from operational Mission types). A Production target counts contents, not Publications: one video for two Publish targets counts once.
+How many distinct contents of one **Content Type** the user wants within one **Strategic Cycle**, and to which **Publish targets** they are meant to go. The Content Type is the nature of the Publishable a Mission type produces (video, image, carousel, article); it is stored as `contentType` (`kind` only distinguishes creative from operational Mission types). A Production target counts contents, not Publications: one video for two Publish targets counts once.
 
 - _Avoid_: "quota" in the UI, "goal" (that means a business objective).
 
@@ -256,21 +276,48 @@ How many distinct contents of one **Content Type** the user wants within a **Pla
 
 A creative Mission type that declares publishing, belongs to an active Agent, is not hidden, and whose every required input is filled by something that already exists: its default payload or what **Production Start** writes, the brief, the **Production Recipe**, the **Source**. Nothing is mapped by guesswork. Content Planning proposes, and the user edits or approves, only contents of such types.
 
-### Planning period
+### Strategic Cycle
 
-The span of days a Content Planning Run plans for, resolved by OpenGroow when the Run starts and never chosen or changed by the Agent. Its length is independent of the Job's recurrence: a weekly Job may plan 7, 14 or 30 days. Successive Planning periods overlap, which is how the same Production target is counted against what is already approved.
+One iteration of a Project's marketing strategy: the preparation of a Content Plan, its human approval, its execution over a fixed number of days, and the measurement and evaluation of what it produced. It is Project-level work of OpenGroow, neither a **Job** nor an Agent, and it exists from the start of its preparation.
+
+- **Status**: `preparing` (Strategic Review, Content Planning or a draft awaiting approval), `scheduled` (approved, waiting for the current cycle to end), `active` (its execution period is running), `closed` (its period ended; its Publications are still measured), `cancelled` (interrupted by the user; terminal). A Project has at most one `active` cycle and at most one next iteration, `preparing` or `scheduled`.
+- **Cycle duration**: the number of days of its execution period, also the span its Content Plan plans for.
+- **Cycle day**: the day of the execution period (1 to the duration) on which a Planned Content is planned; it becomes a date when the cycle's start is known.
+- **Configuration snapshot**: the cycle duration, Observation period, Production targets and timezone frozen on the cycle; changing the Project's configuration never changes an existing cycle.
+- **Attribution**: a Publication belongs to the cycle of the Planned Content its Mission was started for, whenever it is measured. A Mission created by hand or by a Schedule belongs to no cycle.
+- **Maturity** is not a status: it is read from the Mature observations of the cycle's Publications.
+- **Configuration series**: the cycles sharing one cycle duration and one Observation period. Raw volumes compare only at equal duration, performance only at equal observation age; cycles of different series are compared only through normalised figures, with the difference stated.
+- **Cancelled**: a cancelled cycle stops its remaining production and publications, keeps what was produced, published and measured, and is left out of comparisons and of the Strategic Review.
+- _Avoid_: "Planning cycle" (retired with ADR-099), "Planning period" (the cycle duration replaces it), "Marketing Cycle", "iteration" alone, "sprint".
+
+### Observation period
+
+The age of a Publication, the same for every Publication of a cycle, at which its reading counts as its **Mature observation**. A reading taken later is not the observation at that age, and a missing reading is never zero.
+
+- **Mature observation**: the first successful reading of a Publication taken within a short tolerance after the Observation period. Otherwise the observation is **unsupported** when nothing could take that measure (no adapter on the channel, a metric or an age its adapter cannot read), **missed** when the measure was supported but no successful reading came in time, and **unavailable** when the post or its data can no longer be reached.
+- **Provisional observation**: the reading at 7 days under the same rule, an early signal comparable between cycles but never mixed with mature observations. With a 7-day Observation period it is the mature one.
+- **Maturity** (every expected observation reached a final state), **Measurement coverage** (the share of published Publications with a mature observation; not the loop's Feedback coverage) and **comparability** are three separate readings of a cycle: a mature cycle may have partial coverage, and a cycle with no Publication has no performance data, not full coverage.
+
+### Late publication
+
+A Publication of a Strategic Cycle published after the end of its execution period, always by an explicit human action. It stays attributed to its cycle and keeps its planned publication time beside the actual one.
+
+### Unmet target
+
+A Planned Content of an approved plan that was never published within its cycle: not produced, a deliverable never approved, or cancelled with its cycle. It is shown in the cycle's execution results and is never carried over to another cycle.
 
 ### Content Plan
 
-A proposal produced by one Content Planning Run: a Planning period, a Markdown strategic rationale, its **Planned Contents**, a status (`draft`, `approved`, `rejected`) and the Run it came from. It is a temporary decision space, not a calendar: a Project has at most one draft at a time, and the human approves or rejects it as a whole after editing it.
+A proposal produced by one Content Planning Run for the preparation of one **Strategic Cycle**: a Markdown strategic rationale, its **Planned Contents**, a status (`draft`, `approved`, `rejected`, `cancelled`) and the Run it came from. It is a temporary decision space, not a calendar: a cycle has at most one current draft, and the human approves or rejects it as a whole after editing it. Approving it is what starts its cycle; once approved it is never changed, and a substantial change means cancelling the cycle.
 
 - _Avoid_: "content plan" for the deliverable of a Mission (see **Artifact**), "Editorial Plan", "Calendar" (a plan is not the calendar).
 
 ### Planned Content
 
-One distinct content a Content Plan proposes: a Production Recipe, optionally a Source, a title, a creative brief, a planned date and time, the Publish targets it is meant for, an exploration or exploitation intent and a rationale. It is the same record while proposed, edited, approved and cancelled; approval only changes its status. A Planned Content is not a Mission and not a Publication, and its date is a day, never a Publication time.
+One distinct content a Content Plan proposes: a Production Recipe, optionally a Source, a title, a creative brief, a cycle day and time, the Publish targets it is meant for, the **Strategic decision** it carries out and a rationale. It is the same record while proposed, edited, approved and cancelled; approval only changes its status. A Planned Content is not a Mission and not a Publication, and its date is a day, never a Publication time.
 
-- An approved one can be **cancelled** until its production starts: it is kept as cancelled, leaves the Editorial Calendar and no longer counts against its Production target (ADR-100).
+- It is planned on a **Cycle day** at a local time; approval turns these into its planned publication time, which never changes.
+- An approved one is never cancelled on its own: it is cancelled only with its Strategic Cycle, and stays in the Editorial Calendar otherwise.
 - _Avoid_: "Planned Mission", "post", "Calendar entry" (the calendar is a view of Planned Contents).
 
 ### Editorial Calendar
@@ -283,17 +330,18 @@ See ADR-086.
 
 ### Marketing Loop
 
-*ADR-097 to ADR-100, phases amended by ADR-106. A full real cycle (Review to the next Review reading its results) is still to be validated end to end (#364).*
+*ADR-097 to ADR-100, phases amended by ADR-106, cycles by ADR-108.*
 
 The continuous model of how a Project's marketing operates, fixed by OpenGroow and configured and monitored per Project. It coordinates work that already exists (Jobs, Missions, Publications, performance collection) and owns none of it. It is not a run-once workflow: its phases run at their own frequencies and several iterations coexist.
 
 - **No switch**: the loop operates when its Agents and Jobs are enabled; the human approvals of the Content Plan and of each deliverable are what it waits for.
 - **Two separate readings**, never merged into one status: **Configuration readiness** (the work the loop needs is configured) and **Feedback coverage** (publications can be measured and their results reach the Strategic Review). A human approving or publishing does not open the loop; missing performance data does. An analytics integration being configured is not data being collected.
+- **Operational indicators** (volumes counted on the Marketing Loop page) cover a rolling window, labelled "Last 30 days" (ADR-109); they are never compared with the per-cycle Production targets, the progress of the current cycle is specific to the cycle, and Feedback coverage has no window at all. `list_production_recipes` keeps free windows: it tells how often a recipe is used, not how well it performed, which is judged per cycle.
 - **One active Job per type** for `strategic_review`, `content_planning` and `source_enrichment`, chosen explicitly; installing an Agent never replaces it. `source_ingestion` is cumulative.
 - **Closed**: the loop is called closed only when it is configured, nothing is blocked and every Production target and destination is measured.
-- **Feedback coverage states**: Not measurable (nothing can read it), Awaiting data (can be read, nothing measured yet), Measured (a recent reading holds a Metric, zero included; not every Publication), Failing (the latest reading does not succeed, even if earlier ones did; an empty answer never counts, the service answered; a post the service no longer knows, deleted there, does not count).
-- **Planning cycle**: one Strategic Review started by its recurrence and persisted. It leads to at most one Content Planning. While its Job is active it replaces the planning's own recurrence. The Engine's **Current cycle** is the time since the latest one, derived to report results and never stored; a Run Now or a failed Review opens none.
-- **Project timezone**: the timezone in which the days and times of Content Plans are read, set in Project settings. A Job or a Schedule keeps its own; Planning periods stay in UTC.
+- **Feedback coverage states**: Not measurable (nothing can read it), Awaiting data (can be read, nothing measured yet), Measured (the latest reading tried holds a Metric, zero included; not every Publication; no time window, and unrelated to the Observation period), always shown with the date of that latest attempt, Failing (the latest reading does not succeed, even if earlier ones did; an empty answer never counts, the service answered; a post the service no longer knows, deleted there, does not count).
+- **Strategic Cycle**: the unit in which the loop is planned, executed, measured and learnt from (see **Strategic Cycle**). The former **Planning cycle**, inferred from a scheduled Strategic Review (ADR-099), is retired.
+- **Project timezone**: the timezone in which the cycle days, times and boundaries of Strategic Cycles are read, set in Project settings. A Job or a Schedule keeps its own.
 - _Avoid_: "workflow", "pipeline", "orchestration agent".
 
 ### Loop phase
@@ -308,10 +356,11 @@ One of the six fixed steps of the **Marketing Loop**, in this order: Discover (S
 
 The creation by OpenGroow of the Mission of an approved **Planned Content**, as soon as its Content Plan is approved. It is deterministic work of OpenGroow, neither a **Job** nor a **Schedule**, and the Mission it creates has the ordinary Mission lifecycle. A Planned Content gets at most one Mission automatically.
 
+- **Strategic context**: the production Agent of a Mission started from a Planned Content reads, beside its Production Recipe and Mission Brief, why it produces it: the cycle, the Strategic decision it carries out (kind, statement, rationale) and the Planned Content's rationale; never the whole plan or the cycle history.
 - **Approve and schedule**: approving the deliverable of a Planned Content also schedules its publication; a date already passed publishes nothing.
 - **Refused start**: the reason is kept on the content, with where to fix it, and blocks the Create phase while it can still be retried.
 - **Missed**: the publication date of an approved Planned Content passed before its production started. Only an explicit user action starts it then, and a former refusal no longer blocks the loop.
-- **Cancelled**: the user may cancel a Planned Content whose production has not started. Starts and cancellations are kept; a deleted Mission is never created again.
+- **Cancelled**: a Planned Content is cancelled only with its Strategic Cycle. A Mission of a cycle is never deleted; stopping it leaves its content an **Unmet target**. Starts and cancellations are kept.
 - _Avoid_: "Content Dispatch" ("Dispatch" is never shown to the user).
 
 ### Source group

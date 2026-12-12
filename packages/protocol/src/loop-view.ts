@@ -69,8 +69,8 @@ export type LoopCoverage = {
   target: string;
   destination: string;
   state: CoverageState;
-  /** The last reading that held a Metric. */
-  lastMeasuredAt?: number;
+  /** When the latest reading was tried, whatever its outcome; absent when none was. */
+  lastAttemptAt?: number;
 };
 
 /** What follows a number on the phase's node, such as `12 new`. The page also finds a figure by it. */
@@ -103,14 +103,23 @@ export type LoopProvider = {
 /** What the loop is accomplishing, phase by phase. Derived on read, never stored. */
 export type LoopOutcomes = {
   /**
-   * The reporting window, from `from` to now. Without `days` it is the current Strategic Cycle, opened by the latest
-   * successful scheduled Strategic Review; with it, no such Review exists and it is the last `days` days.
+   * The rolling window of the operational indicators, from `from` to now: the last `days` days, shown as "Last 30 days"
+   * (ADR-109). Never compare its volumes with the per-cycle Production targets.
    */
-  window: { from: number; days?: number };
+  window: { from: number; days: number };
   metrics: Record<LoopPhase, LoopMetric[]>;
   /** What was collected, by kind, and the content patterns several analysed Sources share. */
   discover: { byKind: LoopBreakdown; patterns: LoopBreakdown };
-  plan: { period?: { start: string; end: string; status: "draft" | "approved" }; targets: Array<{ format: string; quantity: number }> };
+  /**
+   * The plan of the next or current Strategic Cycle (ADR-108): a draft has no dates yet; an approved one gives the
+   * cycle's first and last local days.
+   */
+  plan: {
+    period?: { cycleNumber: number; status: "draft" | "approved"; start?: string; end?: string };
+    /** The number of the Project's latest Strategic Cycle; absent before its first one. */
+    latestCycleNumber?: number;
+    targets: Array<{ format: string; quantity: number }>;
+  };
   create: { byFormat: LoopBreakdown; missed: number };
   publish: { byChannel: LoopBreakdown; nextAt?: number };
   measure: { providers: LoopProvider[] };

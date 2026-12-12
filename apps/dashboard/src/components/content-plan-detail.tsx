@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, Compass, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -10,16 +10,16 @@ import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/opengroow/status-badge";
-import { CancelContent } from "@/src/components/content-plan-cancel";
 import { ContentEditForm } from "@/src/components/content-plan-edit";
 import { ContentProduction } from "@/src/components/content-plan-start";
-import { formatDay, intentLabel, type PlannedContentView } from "@/src/components/content-plan-types";
+import { decisionLabel, decisionTone, formatDay, whenLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { PlatformLogo } from "@/src/components/platform-logo";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 
 // One Planned Content of a Content Plan in full (ADR-086), as the body of the content sheet: what is produced, where it is published, why, and its brief.
-// A draft proposal is edited or removed from its actions menu; an approved one shows its production (ADR-100).
+// A draft proposal is edited or removed from its actions menu; an approved one shows its production (ADR-100) and, when it
+// is an Unmet target, why. An approved plan is immutable (ADR-108): no content is edited, removed or cancelled alone.
 
 function Section({ icon, title, children }: { icon?: ReactNode; title: string; children: ReactNode }) {
   return (
@@ -47,12 +47,12 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
 
 export function ContentDetail({
   content,
-  period,
+  plan,
   readOnly = false,
   onClose,
 }: {
   content: PlannedContentView;
-  period: { periodStart: string; periodEnd: string };
+  plan: PlanCycle;
   readOnly?: boolean;
   /** Closes the sheet; offered in the content's menu. */
   onClose: () => void;
@@ -62,8 +62,8 @@ export function ContentDetail({
   const remove = useMutation(api.content_plan_edit.remove);
   const removed = content.status === "rejected";
   const cancelled = content.status === "cancelled";
+  const decision = plan.decisions.find((entry) => entry.id === content.decisionId);
   const editable = !readOnly && !removed && content.status === "proposed";
-  const cancellable = content.status === "approved" && !content.production;
   const style = contentTypeStyle(content.contentType);
   const TypeIcon = style.icon;
 
@@ -112,18 +112,20 @@ export function ContentDetail({
       <div className="grid gap-2">
         <SheetTitle className="break-words">{content.title}</SheetTitle>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <StatusBadge tone={content.intent === "explore" ? "info" : "neutral"} label={intentLabel(content.intent)} />
+          {decision ? <StatusBadge tone={decisionTone(decision.kind)} label={decisionLabel(decision)} /> : null}
           <span className="inline-flex items-center gap-1.5" title={content.timezone}>
             <CalendarDays aria-hidden="true" className="size-4" />
-            {formatDay(content.plannedAt)} · {content.plannedTime}
+            {whenLabel(content)}
           </span>
           {removed ? <StatusBadge tone="neutral" label="Removed" /> : null}
           {cancelled ? <StatusBadge tone="neutral" label="Cancelled" /> : null}
+          {content.unmet ? <StatusBadge tone="warning" label="Unmet" /> : null}
         </div>
+        {content.unmet ? <p className="m-0 text-sm text-muted-foreground">{content.unmet.message}</p> : null}
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       {editing ? (
-        <ContentEditForm content={content} period={period} onClose={() => setEditing(false)} />
+        <ContentEditForm content={content} durationDays={plan.cycle?.durationDays ?? content.cycleDay} onClose={() => setEditing(false)} />
       ) : (
         <>
           <dl className="m-0 grid min-w-0 gap-3 border-t border-border pt-4">
@@ -156,6 +158,11 @@ export function ContentDetail({
               </Fact>
             ) : null}
           </dl>
+          {decision ? (
+            <Section icon={<Compass aria-hidden="true" />} title="Strategic decision">
+              <p className="m-0 break-words text-sm text-muted-foreground">{decision.statement}</p>
+            </Section>
+          ) : null}
           <Section icon={<Sparkles aria-hidden="true" />} title="Why this content?">
             <p className="m-0 break-words text-sm text-muted-foreground">{content.rationale}</p>
           </Section>
@@ -167,7 +174,6 @@ export function ContentDetail({
         </>
       )}
       {content.status === "approved" ? <ContentProduction content={content} /> : null}
-      {cancellable ? <CancelContent contentId={content._id} title={content.title} /> : null}
     </div>
   );
 }

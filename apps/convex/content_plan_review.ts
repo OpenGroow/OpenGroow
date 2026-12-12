@@ -4,22 +4,39 @@ import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership.js";
-import { plannedClockOf, publicationAtOf } from "./marketing_loop_jobs.js";
+import { decisionRef, localDateOf } from "@opengroow/protocol/strategic-cycle";
+import { plannedClockOf } from "./marketing_loop_jobs.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { countByContentType } from "./content_plan_counts.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
+import { staleReasonOf } from "./strategic_cycle_records.js";
+import { publicationsOfMission } from "./cycle_cancellation.js";
+import { contentOutcome } from "./late_publication.js";
+import type { UnmetTarget } from "./unmet_targets.js";
 
 // Dashboard reads of Content Plans (ADR-086, issue #179): the current draft with its Planned Contents, then the
 // history. Owner-scoped and read-only; the mutations of review (edit, approve, reject) are added next to these.
-// Nothing derived is stored: Publisher compatibility and the intent distribution are computed here.
+// Nothing derived is stored: Publisher compatibility and the references of the plan's decisions are computed here.
 
 const HISTORY_LIMIT = 50;
 
-const planView = (plan: Doc<"contentPlans">) => {
-  const { _id, periodStart, periodEnd, rationale, status, createdAt, approvedAt, rejectedAt } = plan;
-  return { _id, periodStart, periodEnd, rationale, status, createdAt, approvedAt, rejectedAt };
-};
+/**
+ * A plan with its Strategic Cycle (ADR-108): the cycle's number and duration, and once approved its first and last
+ * local days (`periodStart`, `periodEnd`). A draft has no dates: its cycle starts at approval. Its Strategic decisions
+ * carry the reference later plans follow them by (`C4-d2`, issue #419).
+ */
+export async function planView(ctx: QueryCtx, plan: Doc<"contentPlans">) {
+  const { _id, rationale, status, createdAt, approvedAt, rejectedAt } = plan;
+  const cycle = await ctx.db.get(plan.strategicCycleId);
+  const dated = cycle?.startedAt !== undefined && cycle.expectedEndAt !== undefined && (status === "approved" || status === "cancelled");
+  return {
+    _id, rationale, status, createdAt, approvedAt, rejectedAt, cancelledAt: plan.cancelledAt,
+    decisions: plan.decisions.map((d) => ({ ...d, ref: cycle ? decisionRef(cycle.number, d.id) : d.id })),
+    cycle: cycle ? { id: cycle._id, number: cycle.number, status: cycle.status, durationDays: cycle.configuration.cycleDurationDays } : null,
+    ...(dated ? { periodStart: localDateOf(cycle.startedAt!, cycle.configuration.timezone), periodEnd: localDateOf(cycle.expectedEndAt! - 1, cycle.configuration.timezone) } : {}),
+  };
+}
 
 /** Every Planned Content of a plan, whatever its status. */
 export const contentsOf = (ctx: QueryCtx | MutationCtx, planId: Id<"contentPlans">) => ctx.db.query("plannedContents").withIndex("by_plan", (q) => q.eq("planId", planId)).collect();
@@ -45,7 +62,8 @@ function memoized<K, V>(load: (key: K) => Promise<V>): (key: K) => Promise<V> {
   };
 }
 
-const byPlannedDate = (a: Doc<"plannedContents">, b: Doc<"plannedContents">) => a.plannedAt.localeCompare(b.plannedAt) || a.createdAt - b.createdAt;
+const byPlannedDate = (a: Doc<"plannedContents">, b: Doc<"plannedContents">) =>
+  a.cycleDay - b.cycleDay || a.plannedTime.localeCompare(b.plannedTime) || a.createdAt - b.createdAt;
 
 /** The Planned Contents of a plan as the dashboard shows them (by date): what they reference is read once per distinct document. */
 export async function contentViews(ctx: QueryCtx, rows: readonly Doc<"plannedContents">[], publishers: readonly ProjectPublisher[]) {
@@ -103,22 +121,23 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, instanceId, missionType, title, brief, intent, rationale, status, production, startError } = content;
+  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError } = content;
   return {
     // A started content whose Mission is gone can be started again by hand (ADR-100).
     missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
     instanceId, startError,
     // An approved content not started by then is "Missed" (ADR-100).
-    publicationAt: publicationAtOf(content, await timezoneOf(instanceId)),
+    publicationAt: content.publishAt,
+    cycleDay: content.cycleDay,
     ...plannedClockOf(content, await timezoneOf(instanceId)),
     timezone: await timezoneOf(instanceId),
-    _id, contentType: content.contentType, missionType, title, brief, intent, rationale, status, production, publishTargets,
+    _id, contentType: content.contentType, missionType, title, brief, decisionId, rationale, status, production, publishTargets,
     recipe: recipe ? { id: recipe._id, name: recipe.name } : null,
     source: source ? { id: source._id, label: source.label } : null,
   };
 }
 
-/** The Project's draft Content Plan with its contents (by date), quantities by Content Type and intent distribution, or null. */
+/** The Project's draft Content Plan with its decisions, its contents (by date) and quantities by Content Type, or null. */
 export const current = query({
   args: { instanceId: v.string() },
   handler: async (ctx, args) => {
@@ -131,11 +150,13 @@ export const current = query({
     // A removed proposal is kept (shown struck) but counts toward nothing.
     const live = rows.filter((row) => row.status !== "rejected");
     const byContentType = countByContentType(live);
+    const cycle = await ctx.db.get(draft.strategicCycleId);
     return {
-      ...planView(draft),
+      ...(await planView(ctx, draft)),
+      // Why the draft cannot be approved until it is regenerated (issue #418), or null.
+      stale: cycle ? await staleReasonOf(ctx, cycle) : null,
       contents,
       quantities: [...byContentType].map(([contentType, count]) => ({ contentType, count })),
-      distribution: { explore: live.filter((row) => row.intent === "explore").length, exploit: live.filter((row) => row.intent === "exploit").length },
     };
   },
 });
@@ -146,7 +167,7 @@ export const history = query({
   handler: async (ctx, args) => {
     if ((await readOwnerId(ctx, args.instanceId)) === null) return [];
     const plans: Doc<"contentPlans">[] = [];
-    for (const status of ["approved", "rejected"] as const) {
+    for (const status of ["approved", "cancelled", "rejected", "superseded"] as const) {
       plans.push(...(await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", args.instanceId).eq("status", status)).order("desc").take(HISTORY_LIMIT)));
     }
     plans.sort((a, b) => b.createdAt - a.createdAt);
@@ -154,13 +175,16 @@ export const history = query({
       plans.slice(0, HISTORY_LIMIT).map(async (plan) => {
         const contents = await contentsOf(ctx, plan._id);
         const count = (status: string) => contents.filter((content) => content.status === status).length;
-        return { ...planView(plan), counts: { total: contents.length, approved: count("approved"), rejected: count("rejected") } };
+        return { ...(await planView(ctx, plan)), counts: { total: contents.length, approved: count("approved"), rejected: count("rejected") } };
       }),
     );
   },
 });
 
-/** The Planned Contents of one plan (by date, removed and rejected ones included) for the read-only history view, or null. */
+/**
+ * The Planned Contents of one plan (by date, removed and rejected ones included) for the read-only history view, or
+ * null. Each Unmet target says why (issue #421).
+ */
 export const planDetail = query({
   args: { planId: v.id("contentPlans") },
   handler: async (ctx, args) => {
@@ -168,6 +192,18 @@ export const planDetail = query({
     if (!plan || (await readOwnerId(ctx, plan.instanceId)) === null) return null;
     const publishers = await projectPublishers(ctx, plan.instanceId);
     const rows = (await contentsOf(ctx, plan._id)).sort(byPlannedDate);
-    return await contentViews(ctx, rows, publishers);
+    const views = await contentViews(ctx, rows, publishers);
+    const cycle = await ctx.db.get(plan.strategicCycleId);
+    return await Promise.all(
+      views.map(async (view, index) => {
+        const production = rows[index]!.production;
+        const mission = production ? await ctx.db.get(production.missionId) : null;
+        // The one Unmet rule (a published content is never one, even when its Mission was stopped afterwards).
+        const unmet = plan.status === "approved" && cycle
+          ? contentOutcome(rows[index]!, mission ? await publicationsOfMission(ctx, mission._id) : [], cycle, mission, Date.now()).unmet
+          : undefined;
+        return { ...view, ...(unmet ? { unmet } : {}) } as typeof view & { unmet?: UnmetTarget };
+      }),
+    );
   },
 });

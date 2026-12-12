@@ -1,8 +1,6 @@
-import { productionTargetsOf } from "@opengroow/protocol/content-planning-config";
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
+import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { planningOptionsOf, publishingMissionTypesOf } from "./content_planning_jobs.js";
 import { contentViews } from "./content_plan_review.js";
@@ -10,8 +8,8 @@ import { ownerIdsFor } from "./instance_ownership.js";
 import { isClosed, loopCoverage, readFeedback } from "./loop_feedback.js";
 import { loopChannelsOf, measurePhase, publishPhase } from "./loop_phase_delivery.js";
 import { createPhase } from "./loop_phase_create.js";
-import { discoverPhase, learnPhase, planningStoppedBy, planPhase } from "./loop_phase_jobs.js";
-import { chosenJobOf, loopRecordOf } from "./marketing_loop_jobs.js";
+import { discoverPhase, learnPhase, nextReviewAtOf, planningStoppedBy, planPhase } from "./loop_phase_jobs.js";
+import { loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { projectPublishers } from "./project_publishers.js";
 import { projectOfInstance } from "./projects.js";
 
@@ -25,8 +23,8 @@ type MissionTypes = Awaited<ReturnType<typeof publishingMissionTypesOf>>;
  * type of a content still to produce (proposed or approved, from today), or a production target whose format only
  * Mission types needing a Source can produce.
  */
-async function sourceNeeded(ctx: QueryCtx, instanceId: string, planningConfig: unknown, types: MissionTypes, now: number): Promise<boolean> {
-  const targetNeedsOne = productionTargetsOf(planningConfig).some((target) => {
+async function sourceNeeded(ctx: QueryCtx, instanceId: string, targets: readonly ProductionTarget[], types: MissionTypes, now: number): Promise<boolean> {
+  const targetNeedsOne = targets.some((target) => {
     const ofFormat = types.filter((type) => type.problem === null && type.format === target.contentType);
     return ofFormat.length > 0 && ofFormat.every((type) => type.sourceRequired);
   });
@@ -34,7 +32,8 @@ async function sourceNeeded(ctx: QueryCtx, instanceId: string, planningConfig: u
   for (const status of ["proposed", "approved"] as const) {
     const contents = await ctx.db
       .query("plannedContents")
-      .withIndex("by_instance_status_plannedAt", (q) => q.eq("instanceId", instanceId).eq("status", status).gte("plannedAt", utcDateOf(now)))
+      // A draft content has no date yet; an approved one counts until its planned publication time.
+      .withIndex("by_instance_status_publishAt", (q) => (status === "approved" ? q.eq("instanceId", instanceId).eq("status", status).gte("publishAt", now) : q.eq("instanceId", instanceId).eq("status", status)))
       .take(200);
     if (contents.some((content) => !content.production && types.some((type) => type.sourceRequired && type.missionType === content.missionType))) return true;
   }
@@ -52,22 +51,21 @@ export const get = query({
   handler: async (ctx, { instanceId }) => {
     if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
     const now = Date.now();
-    const [record, planningJob, options, types, publishers] = await Promise.all([
+    const [record, { productionTargets: targets }, options, types, publishers] = await Promise.all([
       loopRecordOf(ctx, instanceId),
-      chosenJobOf(ctx, instanceId, "content_planning"),
+      strategicConfigurationFor(ctx, instanceId),
       planningOptionsOf(ctx, instanceId),
       publishingMissionTypesOf(ctx, instanceId),
       projectPublishers(ctx, instanceId),
     ]);
     const loop = { instanceId, record };
-    const planningConfig = (planningJob as Doc<"jobs"> | null)?.config;
-    const channels = loopChannelsOf(planningConfig, publishers);
-    const needsSource = await sourceNeeded(ctx, instanceId, planningConfig, types, now);
+    const channels = loopChannelsOf(targets, publishers);
+    const needsSource = await sourceNeeded(ctx, instanceId, targets, types, now);
     const feedback = await readFeedback(ctx, { instanceId, publishers, channels, now });
     const [discover, plan, create, measure, learn] = await Promise.all([
       discoverPhase(ctx, loop, needsSource),
-      planPhase(ctx, loop, options, now),
-      createPhase(ctx, { instanceId, planningConfig, options, types, now }),
+      planPhase(ctx, loop, options),
+      createPhase(ctx, { instanceId, targets, options, types, now }),
       measurePhase(publishers, channels, feedback),
       learnPhase(ctx, loop),
     ]);
@@ -77,7 +75,6 @@ export const get = query({
     const required = phases.filter((phase) => phase.required);
     const readyCount = required.filter((phase) => phase.readiness === "ready").length;
     const review = learn.review;
-    const targets = productionTargetsOf(planningConfig);
     const coverage = await loopCoverage(ctx, { instanceId, targets, types, publishers, feedback });
     return {
       projectName: await projectNameOf(ctx, instanceId),
@@ -85,12 +82,11 @@ export const get = query({
       readyCount,
       requiredCount: required.length,
       phases,
-      closed: isClosed(required, targets, coverage, feedback),
+      closed: isClosed(required, targets, coverage),
       coverage,
-      coverageDays: feedback.days,
       coveragePartial: feedback.partial,
-      nextReviewAt: review && review.problems.length === 0 ? review.job.nextRunAt : null,
-      planningStopped: await planningStoppedBy(ctx, loop, review, now),
+      nextReviewAt: await nextReviewAtOf(ctx, instanceId, review),
+      planningStopped: await planningStoppedBy(ctx, instanceId),
       unavailableFormats: options.unavailable ?? [],
       contents: await contentViews(ctx, create.contents, publishers),
     };

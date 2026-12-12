@@ -7,11 +7,13 @@ import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate, recipeAgentTemplate } from "./helpers/template_registry.helpers";
 import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
+import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 
 // ADR-087 (ticket #192), ADR-104: generateRecipe, the per-Agent exclusion and the validated result of a Recipe Generation.
 // Every generation here adapts a Custom Recipe of the Mission type `make_post`, which takes no Technical Recipe.
 
 const modules = {
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../instances.ts": () => import("../instances.js"),
   "../jobs.ts": () => import("../jobs.js"),
@@ -20,6 +22,7 @@ const modules = {
   "../recipe_generation.ts": () => import("../recipe_generation.js"),
   "../production_recipes.ts": () => import("../production_recipes.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
   "../commands_node.ts": () => import("../commands_node.js"),
@@ -510,8 +513,8 @@ describe("the Strategy Agent's Jobs while a generation is in flight", () => {
   it("content_planning: a Run Now starts its Content Planning Run while the Recipe Agent generates", async () => {
     await t.run((ctx) => ctx.db.insert("publishers", { instanceId: INSTANCE, adapter: "example", url: "https://publisher.example.com", targets: [{ target: "social:example" }], updatedAt: NOW }));
     const jobId = await dueNow("content_planning");
-    await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["social:example"] }] });
-    await owner().mutation(api.jobs.runNow, { jobId });
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["social:example"] }] });
+    await prepareWithoutReview(t, owner(), INSTANCE);
     const { runId } = await started();
 
     await tick("content_planning");
@@ -522,8 +525,8 @@ describe("the Strategy Agent's Jobs while a generation is in flight", () => {
     expect(await getRun(runId)).toMatchObject({ status: "running" });
   });
 
-  it("a due Strategic Review starts between two tries of a generation", async () => {
-    await dueNow("strategic_review");
+  it("a queued Strategic Review starts between two tries of a generation", async () => {
+    await owner().mutation(api.jobs.runNow, { jobId: await dueNow("strategic_review") });
     const { runId } = await started();
     await fail(runId, "unreadable", true);
     await tick("strategic_review");

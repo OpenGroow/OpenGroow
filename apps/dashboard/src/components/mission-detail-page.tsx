@@ -9,7 +9,7 @@ import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { AutoPublishToggle, supportsAutoPublish, type AutoPublishControl } from "./auto-publish-toggle";
-import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { extractConvexErrorMessage, refusalMessage } from "@/src/lib/convex-error";
 import { useStopRun } from "@/src/hooks/use-stop-run";
 import { ProductionManifestView } from "@/src/components/production-manifest-view";
 import { missionRunHref } from "@/src/lib/instance-path";
@@ -23,6 +23,7 @@ import { missionStatus, runStatus } from "@/components/opengroow/mission-status"
 import { Card } from "@/components/ui/card";
 import { PublicationList } from "./publication-list";
 import { MissionReviewContent } from "./mission-review-page";
+import { MissionStrategy } from "./mission-strategy";
 import { titleCase } from "@/src/lib/mission-type";
 import { Bot, Calendar, Code, Ellipsis, FileText, Layers, ListTree, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -249,7 +250,7 @@ export function MissionDetailContent({
       await deleteMission({ missionId: missionId as Id<"missions"> });
       router.push(`/projects/${encodeURIComponent(instanceId)}/missions`);
     } catch (error: unknown) {
-      window.alert(extractConvexErrorMessage(error, "Failed to delete mission"));
+      window.alert(refusalMessage(error, "Failed to delete mission"));
     }
   }
 
@@ -399,6 +400,7 @@ export function MissionDetailContent({
         <DetailRow icon={Calendar} label="Created">{formatLocalTimestamp(mission.createdAt)}</DetailRow>
         <DetailRow icon={RefreshCw} label="Updated">{formatLocalTimestamp(mission.updatedAt)}</DetailRow>
       </dl>
+      <MissionStrategy instanceId={instanceId} missionId={missionId} inCycle={mission.strategicCycleId !== undefined} />
       {/* Without a Publishing card (no `publish` declared), Auto-publish stays here. */}
       {autoPublish && !declaresPublish && (
         <AutoPublishToggle

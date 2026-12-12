@@ -12,6 +12,9 @@ export const publicationStatusV = v.union(
   v.literal("scheduled"),
   v.literal("published"),
   v.literal("failed"),
+  // Never sent: its Mission was stopped with a cancelled Strategic Cycle (ADR-108). A post already scheduled at a
+  // Publisher is not cancelled: it is the user's to delete there.
+  v.literal("cancelled"),
 );
 export type PublicationStatus = Infer<typeof publicationStatusV>;
 
@@ -80,6 +83,8 @@ export const publisherTables = {
     // creates a different post (new `externalId`). A measuring series is per (Publication, postSeries).
     postSeries: v.optional(v.number()),
     scheduledAt: v.optional(v.number()),
+    // When it went out (issue #423): set once, the first time it is `published`; a scheduled post went out at its date.
+    publishedAt: v.optional(v.number()),
     error: v.optional(v.string()),
     // Media already uploaded to the service (by source URL), reused by a retry.
     media: v.optional(v.array(v.object({ url: v.string(), id: v.string(), path: v.string() }))),

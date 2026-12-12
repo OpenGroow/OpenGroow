@@ -5,6 +5,7 @@ import { startErrorOf } from "../production_start";
 import type { Doc } from "../_generated/dataModel";
 import {
   content, INSTANCE, missions, NOW, owner, reload, setUpProduction, STRANGER, t, tearDownProduction,
+  removeMission,
 } from "./helpers/production.helpers";
 
 // Issue #359 (ADR-100, PRD marketing-loop-v1 §5): automatic Production Start.
@@ -15,7 +16,7 @@ afterEach(tearDownProduction);
 
 const tick = () => t.action(internal.automatic_start.tick, {});
 /** 18:30 in Paris on 2030-03-05 is 17:30 UTC. */
-const due = (over: Partial<Doc<"plannedContents">> = {}) => content({ plannedAt: "2030-03-05", ...over });
+const due = (over: Parameters<typeof content>[0] = {}) => content({ plannedAt: "2030-03-05", ...over });
 const startedIds = async () => (await missions()).map((m) => m.plannedContentId);
 
 describe("the pass", () => {
@@ -33,7 +34,6 @@ describe("the pass", () => {
     await due({ status: "cancelled" });
     await due({ status: "proposed" });
     await due({ status: "rejected" });
-    await due({ publishAt: undefined }); // approved before production started at approval
     await due({ plannedAt: "2030-03-03" }); // its date has passed
     await due({ plannedAt: "2030-03-04", plannedTime: "09:00" }); // earlier today
 
@@ -65,7 +65,7 @@ describe("the pass", () => {
   it("creates nothing again once the Mission is deleted", async () => {
     const contentId = await due();
     await tick();
-    await owner().mutation(api.missions.deleteMission, { missionId: (await missions())[0]!._id });
+    await removeMission((await missions())[0]!._id);
 
     vi.setSystemTime(NOW + 3_600_000);
     await tick();
@@ -127,12 +127,6 @@ describe("the publication instant", () => {
     expect(await publishAt()).toBe(instant);
   });
 
-  it("is at 09:00 when the Agent gave no time", async () => {
-    await content({ plannedTime: undefined });
-    await tick();
-    expect(await publishAt()).toBe(Date.UTC(2030, 2, 6, 8, 0));
-  });
-
   it("does not move when the Project's timezone changes after the approval, and is shown in the new one", async () => {
     const contentId = await content();
     await owner().mutation(api.project_timezone.set, { instanceId: INSTANCE, timezone: "Asia/Tokyo" });
@@ -161,26 +155,6 @@ describe("the Project's timezone", () => {
     const stranger = t.withIdentity(STRANGER);
     expect(await stranger.query(api.project_timezone.get, { instanceId: INSTANCE })).toBeNull();
     await expect(stranger.mutation(api.project_timezone.set, { instanceId: INSTANCE, timezone: "UTC" })).rejects.toThrow("Forbidden");
-  });
-});
-
-describe("a content approved before production started at approval", () => {
-  const start = (contentId: Doc<"plannedContents">["_id"]) => owner().mutation(api.production_start.start, { contentId });
-  const payload = async () => (await missions())[0]!.payload as { publishAt?: number };
-
-  it("never starts on its own, and starts by hand with its day in the Project's timezone", async () => {
-    const contentId = await due({ publishAt: undefined });
-    await tick();
-    expect(await missions()).toEqual([]);
-
-    expect(await start(contentId)).toMatchObject({ ok: true });
-    expect(await payload()).toMatchObject({ publishAt: Date.UTC(2030, 2, 5, 17, 30) });
-  });
-
-  it("starts by hand once its date has passed, with nothing to publish on its own", async () => {
-    const contentId = await due({ publishAt: undefined, plannedAt: "2030-03-03" });
-    expect(await start(contentId)).toMatchObject({ ok: true });
-    expect(await payload()).not.toHaveProperty("publishAt");
   });
 });
 

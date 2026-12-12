@@ -1,8 +1,7 @@
 "use client";
 
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { useState } from "react";
-import { Check, ChevronDown, EllipsisVertical, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, EllipsisVertical, RefreshCw, Sparkles, X } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -10,14 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/opengroow/status-badge";
+import { RegenerateDraftDialog, RejectPlanDialog } from "@/src/components/content-plan-draft-dialogs";
 import { PlanContents } from "@/src/components/content-plan-contents";
-import { formatDay, periodLabel, periodTitle, type DraftPlanView } from "@/src/components/content-plan-types";
+import { PlanDecisions } from "@/src/components/content-plan-decisions";
+import { periodLabel, planTitle, type DraftPlanView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
-
-/** The period is inclusive and in UTC: a draft is stale from the day after its last day. Nothing expires. */
-const isStale = (plan: { periodEnd: string }, now: Date) => utcDateOf(now.getTime()) > plan.periodEnd;
 
 /** The plan's Markdown rationale, folded to one line until it is opened; opened, it scrolls inside the summary. */
 function PlanRationale({ rationale }: { rationale: string }) {
@@ -55,37 +53,21 @@ function Figure({ name, value, label, tone }: { name: string; value: number; lab
 }
 
 export function DraftPlan({ draft }: { draft: DraftPlanView }) {
-  const stale = isStale(draft, new Date());
   const kept = draft.contents.filter((content) => content.status !== "rejected");
-  const { explore, exploit } = draft.distribution;
   const byFormat = [...draft.quantities].sort((a, b) => a.contentType.localeCompare(b.contentType));
   return (
     <div className="grid min-w-0 gap-4">
-      {stale ? (
-        <Card role="alert" className="grid gap-1 border-status-warning/40 p-4">
-          <p className="m-0 text-base font-semibold">This draft's period has passed</p>
-          <p className="m-0 text-sm text-muted-foreground">
-            Its Planning period ended on {formatDay(draft.periodEnd)}. The draft stays until you decide on it; some proposed dates are in the past.
-          </p>
-        </Card>
-      ) : null}
       <Card aria-label="Plan summary" className="sticky top-0 z-10 gap-3 px-5 py-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h3 className="m-0 text-lg font-semibold" title={`Planning period: ${periodLabel(draft)}`}>{periodTitle(draft)}</h3>
+          <h3 className="m-0 text-lg font-semibold" title={`${periodLabel(draft)}: its days are dated when the plan is approved`}>{planTitle(draft)}</h3>
           <StatusBadge tone="info" label="Draft" />
-          <PlanDecision planId={draft._id} />
+          <PlanDecision planId={draft._id} cycleNumber={draft.cycle?.number} stale={draft.stale !== null} />
         </div>
+        {draft.stale !== null ? <StaleDraft planId={draft._id} cycleNumber={draft.cycle?.number} reason={draft.stale} /> : null}
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <Figure name="contents" value={kept.length} label={plural(kept.length, "Content")} tone="text-foreground" />
-          <Figure name="explore" value={explore} label="Explore" tone="text-tone-blue" />
-          <Figure name="exploit" value={exploit} label="Exploit" tone="text-status-success" />
+          <Figure name="decisions" value={draft.decisions.length} label={plural(draft.decisions.length, "Decision")} tone="text-foreground" />
         </div>
-        {kept.length > 0 ? (
-          <div role="img" aria-label={`${explore} explore, ${exploit} exploit`} className="flex h-1.5 overflow-hidden rounded-full bg-muted">
-            <span className="bg-tone-blue" style={{ width: `${(explore / kept.length) * 100}%` }} />
-            <span className="bg-status-success" style={{ width: `${(exploit / kept.length) * 100}%` }} />
-          </div>
-        ) : null}
         {byFormat.length > 0 ? (
           <ul aria-label="Contents by format" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm">
             {byFormat.map(({ contentType: format, count }) => {
@@ -101,29 +83,30 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
           </ul>
         ) : null}
         <PlanRationale rationale={draft.rationale} />
+        <PlanDecisions decisions={draft.decisions} contents={draft.contents} />
       </Card>
       <section aria-label="Planned contents" className="grid min-w-0 gap-3">
         <h3 className="m-0 text-lg font-semibold">
           Planned contents <span className="text-sm font-normal text-muted-foreground tabular-nums">{kept.length}</span>
         </h3>
-        <PlanContents contents={draft.contents} period={draft} />
+        <PlanContents contents={draft.contents} plan={draft} />
       </section>
     </div>
   );
 }
 
-/** Approve the whole plan, or reject it from the menu; a refusal (past date, deleted Recipe, exceeded quantity…) is shown as is. */
-function PlanDecision({ planId }: { planId: string }) {
+/** Approve the whole plan (its cycle starts at the next local midnight); Reject and Regenerate are in the menu, each with an optional note. */
+function PlanDecision({ planId, cycleNumber, stale }: { planId: string; cycleNumber?: number; stale: boolean }) {
   const approve = useMutation(api.content_plan_decision.approve);
-  const reject = useMutation(api.content_plan_decision.reject);
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"reject" | "regenerate" | null>(null);
 
-  async function decide(action: typeof approve): Promise<void> {
+  async function decide(): Promise<void> {
     setPending(true);
     setRefusal(null);
     try {
-      const result = await action({ planId: planId as Id<"contentPlans"> });
+      const result = await approve({ planId: planId as Id<"contentPlans"> });
       if (!result.ok) setRefusal(result.message);
     } catch (error) {
       setRefusal(extractConvexErrorMessage(error, "The decision could not be saved."));
@@ -135,7 +118,7 @@ function PlanDecision({ planId }: { planId: string }) {
   return (
     <>
       <div className="ml-auto flex items-center gap-1">
-        <Button type="button" disabled={pending} onClick={() => void decide(approve)}>
+        <Button type="button" disabled={pending || stale} onClick={() => void decide()}>
           <Check aria-hidden="true" />
           Approve plan
         </Button>
@@ -144,7 +127,11 @@ function PlanDecision({ planId }: { planId: string }) {
             <EllipsisVertical />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem className="text-status-error" onClick={() => void decide(reject)}>
+            <DropdownMenuItem onClick={() => setDialog("regenerate")}>
+              <RefreshCw />
+              Regenerate draft
+            </DropdownMenuItem>
+            <DropdownMenuItem className="text-status-error" onClick={() => setDialog("reject")}>
               <X />
               Reject plan
             </DropdownMenuItem>
@@ -156,6 +143,28 @@ function PlanDecision({ planId }: { planId: string }) {
           {refusal}
         </p>
       ) : null}
+      {dialog === "reject" ? <RejectPlanDialog planId={planId} cycleNumber={cycleNumber} onClose={() => setDialog(null)} /> : null}
+      {dialog === "regenerate" ? <RegenerateDraftDialog planId={planId} cycleNumber={cycleNumber} onClose={() => setDialog(null)} /> : null}
     </>
+  );
+}
+
+/**
+ * A draft planned under a configuration that changed since (issue #418): it cannot be approved, the reason says why,
+ * and Regenerate (after confirmation) supersedes it and plans the cycle again with the current configuration.
+ */
+function StaleDraft({ planId, cycleNumber, reason }: { planId: string; cycleNumber?: number; reason: string }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <section aria-label="Stale draft" className="grid gap-2 rounded-md border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-sm">
+      <p className="m-0">{reason}</p>
+      <div>
+        <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+          <RefreshCw aria-hidden="true" />
+          Regenerate draft
+        </Button>
+      </div>
+      {confirming ? <RegenerateDraftDialog planId={planId} cycleNumber={cycleNumber} onClose={() => setConfirming(false)} /> : null}
+    </section>
   );
 }

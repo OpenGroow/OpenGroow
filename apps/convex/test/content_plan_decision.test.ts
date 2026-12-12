@@ -5,12 +5,14 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
-// Issue #181: approving or rejecting a whole Content Plan, atomically (ADR-086).
+// Issue #181, #416: approving or rejecting a whole Content Plan of a Strategic Cycle, atomically (ADR-086, ADR-108).
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
 };
 
 const INSTANCE = "instance-cpd";
@@ -56,8 +58,12 @@ afterEach(() => {
 
 const owner = () => t.withIdentity(OWNER);
 
-async function plan(over: { remaining?: number; target?: number } = {}) {
+async function plan(over: { target?: number } = {}) {
   return await t.run(async (ctx) => {
+    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+      ownerId: OWNER.subject, instanceId: INSTANCE, number: 1, status: "preparing", createdAt: NOW,
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+    });
     const jobId = await ctx.db.insert("jobs", {
       ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", type: "custom", state: "active", config: {}, runtime: {},
       unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: NOW, createdAt: NOW, updatedAt: NOW,
@@ -65,12 +71,9 @@ async function plan(over: { remaining?: number; target?: number } = {}) {
     const target = over.target ?? 2;
     const runId = await ctx.db.insert("runs", {
       jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", agentName: "planner", sessionKey: "s", status: "running", createdAt: NOW, updatedAt: NOW,
-      contentPlanning: {
-        periodStart: "2030-03-05", periodEnd: "2030-03-11",
-        targets: [{ contentType: "video", target, existing: 0, remaining: over.remaining ?? target, publishTargets: ["social:example"] }], ignored: [],
-      },
+      contentPlanning: { strategicCycleId, targets: [{ contentType: "video", target, publishTargets: ["social:example"] }], ignored: [] },
     } as never);
-    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, periodStart: "2030-03-05", periodEnd: "2030-03-11", rationale: "r", status: "draft", createdAt: NOW });
+    return await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", decisions: [D1], status: "draft", createdAt: NOW });
   });
 }
 
@@ -78,7 +81,7 @@ const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {})
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId,
-      publishTargets: ["social:example"], title: "T", brief: "B", plannedAt: "2030-03-06", intent: "exploit", rationale: "W", status: "proposed", createdAt: 1, ...over,
+      publishTargets: ["social:example"], title: "T", brief: "B", cycleDay: 2, plannedTime: "09:00", decisionId: "d1", rationale: "W", status: "proposed", createdAt: 1, ...over,
     } as never),
   );
 
@@ -113,10 +116,11 @@ describe("content_plan_decision.approve", () => {
     expect((await statuses(planId)).plan).toBe("draft");
   });
 
-  it("is refused when a retained date is past", async () => {
+  it("is refused when its cycle is no longer being prepared", async () => {
     const planId = await plan();
-    await content(planId, { plannedAt: "2030-03-03" });
-    expect(await owner().mutation(api.content_plan_decision.approve, { planId })).toMatchObject({ ok: false, reason: "past_date" });
+    await content(planId);
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.get(planId))!.strategicCycleId, { status: "cancelled" }));
+    expect(await owner().mutation(api.content_plan_decision.approve, { planId })).toMatchObject({ ok: false, reason: "not_preparing" });
     expect((await statuses(planId)).plan).toBe("draft");
   });
 
@@ -129,22 +133,6 @@ describe("content_plan_decision.approve", () => {
     expect((await statuses(planId)).plan).toBe("draft");
   });
 
-  it("counts every approved content of the period, however many", async () => {
-    const earlier = await plan({ target: 1_002 });
-    await t.run(async (ctx) => {
-      for (let i = 0; i < 1_001; i++) {
-        await ctx.db.insert("plannedContents", {
-          ownerId: OWNER.subject, instanceId: INSTANCE, planId: earlier, contentType: "video", missionType: "make_video", recipeId,
-          publishTargets: ["social:example"], title: "T", brief: "B", plannedAt: "2030-03-06", intent: "exploit", rationale: "W", status: "approved", createdAt: 1,
-        } as never);
-      }
-    });
-    const planId = await plan({ target: 1_002 });
-    await content(planId);
-    await content(planId);
-    expect(await owner().mutation(api.content_plan_decision.approve, { planId })).toMatchObject({ ok: false, reason: "over_quota" });
-  });
-
   it("is refused when the Recipe was deleted", async () => {
     const planId = await plan();
     await content(planId);
@@ -153,16 +141,13 @@ describe("content_plan_decision.approve", () => {
     expect((await statuses(planId)).plan).toBe("draft");
   });
 
-  it("is refused when the retained total exceeds what remains now, counting plans approved since dispatch", async () => {
-    const planId = await plan({ target: 2 });
+  it("is refused when the retained contents exceed the cycle's target", async () => {
+    const planId = await plan({ target: 1 });
     await content(planId);
     await content(planId);
-    expect(await owner().mutation(api.content_plan_decision.approve, { planId })).toEqual({ ok: true });
-
-    const other = await plan({ target: 2 });
-    await content(other);
-    await t.run((ctx) => ctx.db.patch(other, { periodStart: "2030-03-05" }));
-    expect(await owner().mutation(api.content_plan_decision.approve, { planId: other })).toMatchObject({ ok: false, reason: "over_quota" });
+    expect(await owner().mutation(api.content_plan_decision.approve, { planId })).toMatchObject({
+      ok: false, reason: "over_quota", message: 'Content Type "video": 2 contents retained but the cycle\'s target is 1.',
+    });
   });
 
   it("cannot decide a plan twice, and two concurrent approvals leave one decision", async () => {

@@ -1,6 +1,6 @@
 import { analyticsDeclarationFor } from "@opengroow/agent-templates";
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
-import type { ProductionTarget } from "@opengroow/protocol/content-planning-config";
+import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { CoverageState, LoopCoverage, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
@@ -15,7 +15,7 @@ export { readFeedback, type Feedback } from "./loop_feedback_reads.js";
 
 // Feedback coverage and the closed loop (ADR-097, PRD marketing-loop-v1 §7, issue #362): derived on read, never stored.
 
-type Coverage = { state: CoverageState; lastMeasuredAt?: number; reason?: string };
+type Coverage = { state: CoverageState; lastAttemptAt?: number; reason?: string };
 
 /** The adapters of a channel, from the one that decides the pair to the one that does not. */
 const ADAPTER_ORDER: readonly CoverageState[] = ["measured", "failing", "awaiting_data", "not_measurable"];
@@ -31,7 +31,7 @@ const latest = (values: Array<number | undefined>) => {
 function pick(entries: readonly Coverage[], order: readonly CoverageState[]): Coverage {
   const state = order.find((candidate) => entries.some((entry) => entry.state === candidate)) ?? "not_measurable";
   const kept = entries.filter((entry) => entry.state === state);
-  return { state, lastMeasuredAt: latest(kept.map((entry) => entry.lastMeasuredAt)), reason: kept.find((entry) => entry.reason)?.reason };
+  return { state, lastAttemptAt: latest(kept.map((entry) => entry.lastAttemptAt)), reason: kept.find((entry) => entry.reason)?.reason };
 }
 
 /** The last try of a schedule that brought nothing. Rows from before `lastMiss` are dated by their last change. */
@@ -45,23 +45,34 @@ function missOf(row: Doc<"publicationAnalytics">) {
   return { at: miss.at, failing: miss.kind === "failed", reason: miss.kind === row.state ? row.reason : undefined };
 }
 
-function adapterCoverage(feedback: Feedback, publications: readonly FeedbackPublication[], adapter: AnalyticsAdapterMeta, firstLink?: string): Coverage {
+/** A reading tried: one that held a Metric, one that failed, or an answer without a Metric. */
+type Attempt = { at: number; state: "measured" | "failing" | "awaiting_data"; reason?: string };
+/** At the same instant, a failing reading counts, then a measure. */
+const TIE_ORDER: readonly Attempt["state"][] = ["failing", "measured", "awaiting_data"];
+
+/** The state of the latest reading the adapter tried on these Publications (no time window, PRD strategic-cycles §8). */
+function adapterCoverage(publications: readonly FeedbackPublication[], adapter: AnalyticsAdapterMeta, firstLink?: string): Coverage {
   const reads = (made: { adapter?: string }) => (made.adapter ?? firstLink) === adapter.id;
-  const good = latest(publications.flatMap((publication) =>
-    publication.snapshots.filter((snapshot) => reads(snapshot) && isMeasured(adapter.metrics, snapshot.metrics)).map((snapshot) => snapshot.takenAt),
-  ));
-  // The most recently tried reading; at the same instant, a failing one counts.
-  const miss = publications
-    .flatMap((publication) => publication.rows.filter(reads).flatMap((row) => missOf(row) ?? []))
-    .sort((a, b) => b.at - a.at || Number(b.failing) - Number(a.failing))[0];
-  if (miss?.failing && (good === undefined || miss.at >= good)) return { state: "failing", lastMeasuredAt: good, reason: miss.reason };
-  return { state: good !== undefined && good >= feedback.from ? "measured" : "awaiting_data", lastMeasuredAt: good };
+  const attempts: Attempt[] = publications.flatMap((publication) => [
+    ...publication.snapshots.filter(reads).map((snapshot): Attempt => ({
+      at: snapshot.takenAt,
+      state: isMeasured(adapter.metrics, snapshot.metrics) ? "measured" : "awaiting_data",
+    })),
+    ...publication.rows.filter(reads).flatMap((row) => missOf(row) ?? []).map((miss): Attempt => ({
+      at: miss.at,
+      state: miss.failing ? "failing" : "awaiting_data",
+      reason: miss.reason,
+    })),
+  ]);
+  const last = attempts.sort((a, b) => b.at - a.at || TIE_ORDER.indexOf(a.state) - TIE_ORDER.indexOf(b.state))[0];
+  if (!last) return { state: "awaiting_data" };
+  return { state: last.state, lastAttemptAt: last.at, ...(last.state === "failing" && last.reason ? { reason: last.reason } : {}) };
 }
 
 /** The coverage of a channel, over the Publications given (all of the channel's by default). */
 export function channelCoverage(feedback: Feedback, target: string, publications = feedback.publications.filter((publication) => publication.target === target)): Coverage {
   const { connected, firstLink } = feedback.readersOf(target);
-  return pick(connected.map((adapter) => adapterCoverage(feedback, publications, adapter, firstLink)), ADAPTER_ORDER);
+  return pick(connected.map((adapter) => adapterCoverage(publications, adapter, firstLink)), ADAPTER_ORDER);
 }
 
 type MissionTypeFacts = { format?: string; declares: boolean };
@@ -112,12 +123,10 @@ export async function loopCoverage(
         const ofKey = ofDestination.filter((publication) => publication.key === key);
         return declares || ofKey.some((publication) => publication.declares) ? channelCoverage(feedback, target, ofKey) : { state: "not_measurable" };
       };
-      const publishedKeys = new Map(
-        ofDestination.filter((publication) => publication.publishedAt >= feedback.from).map((publication) => [publication.key, publication.declares]),
-      );
+      const publishedKeys = new Map(ofDestination.map((publication) => [publication.key, publication.declares]));
       let combined: Coverage;
       if (publishedKeys.size > 0) {
-        // The worst of the Mission types published in the period.
+        // The worst of the Mission types published, over the bounded scan.
         combined = pick(await Promise.all([...publishedKeys].map(([key, declares]) => ofType(key, declares))), [...TYPE_ORDER].reverse());
       } else {
         // Else the best of the producible ones.
@@ -132,7 +141,7 @@ export async function loopCoverage(
         target,
         destination: found ? channelLabel(found.channel) : target,
         state: combined.state,
-        ...(combined.lastMeasuredAt !== undefined ? { lastMeasuredAt: combined.lastMeasuredAt } : {}),
+        ...(combined.lastAttemptAt !== undefined ? { lastAttemptAt: combined.lastAttemptAt } : {}),
       });
     }
   }
@@ -140,13 +149,13 @@ export async function loopCoverage(
 }
 
 /** Closed: configured, nothing blocked, and every Production target and destination measured. */
-export function isClosed(required: readonly LoopPhaseView[], targets: readonly ProductionTarget[], coverage: readonly LoopCoverage[], feedback: Feedback): boolean {
+export function isClosed(required: readonly LoopPhaseView[], targets: readonly ProductionTarget[], coverage: readonly LoopCoverage[]): boolean {
   return (
     required.every((phase) => phase.readiness === "ready" && phase.activity !== "blocked") &&
     targets.length > 0 &&
     targets.every((target) => target.publishTargets.length > 0) &&
-    coverage.every((entry) => entry.state === "measured") &&
-    // A partial read may hide a failing reading.
-    !feedback.partial
+    // The scan is bounded and newest first, and the state is the latest reading tried: an older reading beyond the
+    // bound cannot change it, so a partial scan does not stop the loop from reading as closed (PRD strategic-cycles §8).
+    coverage.every((entry) => entry.state === "measured")
   );
 }

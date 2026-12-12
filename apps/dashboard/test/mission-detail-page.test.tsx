@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { ConvexError } from "convex/values";
 import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -63,6 +64,7 @@ vi.mock("@convex/_generated/api", () => ({
     publisher_node: { retryPublication: "publisher_node.retryPublication" },
     publication_notify_node: { resendPublishedNotification: "publication_notify_node.resendPublishedNotification" },
     publications: { listForMission: "publications.listForMission" },
+    mission_strategic_context: { forMission: "mission_strategic_context.forMission" },
     runs: { listByMission: "runs.listByMission" },
     project_agents: { get: "project_agents.get" },
   },
@@ -230,6 +232,60 @@ describe("MissionDetailContent", () => {
     expect((badge as HTMLAnchorElement | null)?.getAttribute("href")).toBe(
       "/projects/instance-1/sources/observation-1",
     );
+  });
+
+  describe("the strategy of a cycle Mission (issue #420)", () => {
+    const STRATEGY = {
+      cycle: { _id: "cycle-1", number: 4 },
+      planId: "plan-1",
+      content: { _id: "content-1", title: "Reaction to article 1", rationale: "W" },
+      decision: { id: "d2", ref: "C4-d2", kind: "explore", statement: "Try reaction videos", rationale: "R" },
+    };
+
+    it("links to its cycle, plan, Planned Content and decision", async () => {
+      useQueryMock.mockImplementation((key: string) => {
+        if (key === "missions.get") return { ...BASE_MISSION, plannedContentId: "content-1", strategicCycleId: "cycle-1" };
+        if (key === "runs.listByMission") return [];
+        if (key === "mission_strategic_context.forMission") return STRATEGY;
+        return undefined;
+      });
+
+      await render();
+
+      const strategy = document.querySelector("[aria-label='Strategy']")!;
+      const links = [...strategy.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+      expect(links).toEqual([
+        ["Cycle #4", "/projects/instance-1/marketing-loop?tab=cycles&cycle=cycle-1"],
+        ["Content Plan of Cycle #4", "/projects/instance-1/content-plans#plan-plan-1"],
+        ["Reaction to article 1", "/projects/instance-1/content-plans#plan-plan-1"],
+        ["Explore: Try reaction videos", "/projects/instance-1/content-plans#plan-plan-1"],
+      ]);
+    });
+
+    it("is replaced by an outside-cycles mark for a Mission started outside a cycle", async () => {
+      useQueryMock.mockImplementation((key: string) => {
+        if (key === "missions.get") return BASE_MISSION;
+        if (key === "runs.listByMission") return [];
+        if (key === "mission_strategic_context.forMission") return null;
+        return undefined;
+      });
+
+      await render();
+
+      expect(document.querySelector("[aria-label='Strategy']")).toBeNull();
+      expect(document.querySelector("[aria-label='Outside cycles']")?.textContent).toContain("outside a Strategic Cycle");
+    });
+
+    it("has no outside-cycles mark on a cycle Mission", async () => {
+      useQueryMock.mockImplementation((key: string) => {
+        if (key === "missions.get") return { ...BASE_MISSION, plannedContentId: "content-1", strategicCycleId: "cycle-1" };
+        if (key === "runs.listByMission") return [];
+        if (key === "mission_strategic_context.forMission") return STRATEGY;
+        return undefined;
+      });
+      await render();
+      expect(document.querySelector("[aria-label='Outside cycles']")).toBeNull();
+    });
   });
 
   it.each([
@@ -713,6 +769,26 @@ describe("MissionDetailContent", () => {
 
     expect(deleteMissionMock).toHaveBeenCalledWith({ missionId: "mission-1" });
     expect(routerPushMock).toHaveBeenCalledWith("/projects/proj-abc/missions");
+  });
+
+  it("shows the reason the server gives when it refuses the deletion", async () => {
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    deleteMissionMock.mockRejectedValueOnce(new ConvexError("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted."));
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return { ...BASE_MISSION, status: "done" };
+      if (key === "runs.listByMission") return [];
+      return undefined;
+    });
+    await render();
+    await openMoreMenu();
+    await act(async () => {
+      (document.body.querySelector("[data-delete-mission]") as HTMLElement).click();
+      await Promise.resolve();
+    });
+
+    expect(alertSpy).toHaveBeenCalledWith("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted.");
+    expect(routerPushMock).not.toHaveBeenCalled();
   });
 
   it("does not call deleteMission mutation when confirm=false", async () => {

@@ -4,7 +4,7 @@ import { linkedAdapters } from "./analytics_adapters.js";
 import { claimStatus, measurementClaims } from "./analytics_claims.js";
 import type { RecipeOrigin } from "./recipe_origin.js";
 import { originOf } from "./production_recipes.js";
-import { publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
+import { knownAt, publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
 
 // The Production Recipe catalog with its usage history (ADR-084, issue #158), read through the
 // Internal MCP. Computed on read from Missions, Runs and Publications; nothing is stored. Marketing
@@ -55,9 +55,13 @@ export async function recipeCatalog(
   ctx: Pick<QueryCtx, "db">,
   instanceId: string,
   window: { from: number; to: number },
-  options: { scanLimit?: number } = {},
+  /** `asOf`: the instant the Strategy Agent's Run started; nothing after it is read. */
+  /** `usage: false` skips the reads of Missions and Publications: the list alone, for a caller that drops the counts. */
+  options: { scanLimit?: number; asOf?: number; usage?: boolean } = {},
 ): Promise<RecipeCatalog> {
   const scanLimit = options.scanLimit ?? SCAN_LIMIT;
+  const asOf = options.asOf ?? Infinity;
+  const withUsage = options.usage !== false;
   const inPeriod = (at: number) => at >= window.from && at <= window.to;
 
   // One more than the limit: it tells whether the Project has more recipes than are listed.
@@ -73,45 +77,51 @@ export async function recipeCatalog(
     if (last && at > (u[last] ?? 0)) u[last] = at;
   };
 
-  // Missions: the Project's, per status (newest updated first), bounded.
   let missionsScanLimited = false;
   // A Mission with more Runs than we read: its attempt counters are incomplete.
   let runsCut = false;
-  for (const status of MISSION_STATUSES) {
-    const missions = await ctx.db.query("missions").withIndex("by_instance_status_updated", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").take(scanLimit);
-    if (missions.length >= scanLimit) missionsScanLimited = true;
-    for (const mission of missions) {
-      const recipeId = mission.recipeSnapshot?.recipeId;
-      if (!recipeId || !usage.has(recipeId)) continue;
-      bump(recipeId, "missions", mission.createdAt, "lastMissionAt");
-      const runs = await ctx.db.query("runs").withIndex("by_mission", (q) => q.eq("missionId", mission._id)).take(RUNS_PER_MISSION);
-      if (runs.length >= RUNS_PER_MISSION) runsCut = true;
-      for (const run of runs) {
-        if (!isAttempt(run)) continue;
-        bump(recipeId, "productionAttempts", run.dispatchedAt!, "lastAttemptAt");
-        if (isSuccessful(run)) bump(recipeId, "successfulAttempts", run.dispatchedAt!);
+  let scanLimited = false;
+  let oldestScannedCreatedAt: number | undefined;
+  if (withUsage) {
+    for (const status of MISSION_STATUSES) {
+      const missions = await ctx.db.query("missions").withIndex("by_instance_status_updated", (q) => q.eq("instanceId", instanceId).eq("status", status)).order("desc").take(scanLimit);
+      if (missions.length >= scanLimit) missionsScanLimited = true;
+      for (const mission of missions) {
+        const recipeId = mission.recipeSnapshot?.recipeId;
+        if (!recipeId || !usage.has(recipeId) || mission.createdAt > asOf) continue;
+        bump(recipeId, "missions", mission.createdAt, "lastMissionAt");
+        const runs = await ctx.db.query("runs").withIndex("by_mission", (q) => q.eq("missionId", mission._id)).take(RUNS_PER_MISSION);
+        if (runs.length >= RUNS_PER_MISSION) runsCut = true;
+        for (const run of runs) {
+          if (!isAttempt(run) || run.dispatchedAt! > asOf) continue;
+          bump(recipeId, "productionAttempts", run.dispatchedAt!, "lastAttemptAt");
+          if (isSuccessful(run)) bump(recipeId, "successfulAttempts", run.dispatchedAt!);
+        }
       }
     }
-  }
 
-  // Publications: those that reached `published`, attributed through their Mission's Recipe Snapshot.
-  const { inWindow, installed, scanLimited, oldestScannedCreatedAt } = await publicationsInWindow(ctx, instanceId, { from: -Infinity, to: Infinity }, scanLimit);
-  // A shared page is measured once, for the one recipe that owns it (ADR-084): never twice, never for an ambiguous one.
-  const claims = measurementClaims(inWindow, installed, ({ mission }) => mission.recipeSnapshot?.recipeId);
-  for (const { publication, mission, series, publishedAt, found } of inWindow) {
-    const recipeId = mission.recipeSnapshot?.recipeId;
-    if (!recipeId || !usage.has(recipeId)) continue;
-    bump(recipeId, "publications", publishedAt, "lastPublicationAt");
-    const links = found ? linkedAdapters(installed, found.publisher.adapter, found.channel.analyticsAdapter) : [];
-    if (links.length === 0) continue;
-    const snapshots = await ctx.db.query("performanceSnapshots").withIndex("by_publication", (q) => q.eq("publicationId", publication._id)).collect();
-    // Measured: at least one declared metric was read, by any linked adapter.
-    const measured = links.some(({ adapter }) => {
-      if (claimStatus(claims, adapter, publication) !== "own") return false;
-      const own = snapshots.filter((s) => (s.adapter ?? links[0].adapter.id) === adapter.id && s.postSeries === series).sort((a, b) => b.takenAt - a.takenAt)[0];
-      return own !== undefined && adapter.metrics.some((m) => !m.derive && typeof (own.metrics as Record<string, unknown>)[m.key] === "number");
-    });
-    if (measured) bump(recipeId, "measuredPublications", publishedAt);
+    // Publications: those that reached `published`, attributed through their Mission's Recipe Snapshot.
+    const read = await publicationsInWindow(ctx, instanceId, { from: -Infinity, to: asOf }, scanLimit);
+    scanLimited = read.scanLimited;
+    oldestScannedCreatedAt = read.oldestScannedCreatedAt;
+    const { inWindow, installed } = read;
+    // A shared page is measured once, for the one recipe that owns it (ADR-084): never twice, never for an ambiguous one.
+    const claims = measurementClaims(inWindow, installed, ({ mission }) => mission.recipeSnapshot?.recipeId);
+    for (const { publication, mission, series, publishedAt, found } of inWindow) {
+      const recipeId = mission.recipeSnapshot?.recipeId;
+      if (!recipeId || !usage.has(recipeId)) continue;
+      bump(recipeId, "publications", publishedAt, "lastPublicationAt");
+      const links = found ? linkedAdapters(installed, found.publisher.adapter, found.channel.analyticsAdapter) : [];
+      if (links.length === 0) continue;
+      const snapshots = knownAt(await ctx.db.query("performanceSnapshots").withIndex("by_publication", (q) => q.eq("publicationId", publication._id)).collect(), options.asOf);
+      // Measured: at least one declared metric was read, by any linked adapter.
+      const measured = links.some(({ adapter }) => {
+        if (claimStatus(claims, adapter, publication) !== "own") return false;
+        const own = snapshots.filter((s) => (s.adapter ?? links[0].adapter.id) === adapter.id && s.postSeries === series).sort((a, b) => b.takenAt - a.takenAt)[0];
+        return own !== undefined && adapter.metrics.some((m) => !m.derive && typeof (own.metrics as Record<string, unknown>)[m.key] === "number");
+      });
+      if (measured) bump(recipeId, "measuredPublications", publishedAt);
+    }
   }
 
   const entries = recipes

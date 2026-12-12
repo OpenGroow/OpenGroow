@@ -1,11 +1,11 @@
-import { productionTargetsOf, usableTargets, type PlanningOptions } from "@opengroow/protocol/content-planning-config";
+import { strategicConfigurationOf, usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { NO_PRODUCTION_TARGET, type SingleJobType } from "@opengroow/protocol/marketing-loop";
 import type { Doc } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_facts.js";
 import { chosenAmong, jobsOfType } from "./marketing_loop_jobs.js";
-import { followsStrategicReview, isTriggerLive } from "./planning_cycle.js";
+import { activeCycleOf, nextIterationOf } from "./strategic_cycle_records.js";
 
 // The three Loop phases performed by Jobs: Discover, Plan and Learn (ADR-097, ADR-106).
 
@@ -59,7 +59,7 @@ export async function learnPhase(ctx: QueryCtx, loop: Loop): Promise<{ view: Loo
   return { view, review };
 }
 
-export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOptions, now: number): Promise<LoopPhaseView> {
+export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOptions): Promise<LoopPhaseView> {
   const { instanceId, record } = loop;
   const [planning, draft, approved] = await Promise.all([
     chosenFacts(ctx, loop, "content_planning"),
@@ -67,35 +67,30 @@ export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOpti
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "approved")).order("desc").first(),
   ]);
   const missing = planning ? [...planning.problems] : [noAgent(jobLabelOf("content_planning"))];
-  if (planning && usableTargets(productionTargetsOf(planning.job.config), options).usable.length === 0) {
-    const configured = productionTargetsOf(planning.job.config).length > 0;
+  const { productionTargets } = strategicConfigurationOf(record?.strategicConfiguration);
+  if (planning && usableTargets(productionTargets, options).usable.length === 0) {
+    const configured = productionTargets.length > 0;
     missing.push({ message: configured ? "No production target can be planned." : NO_PRODUCTION_TARGET, path: "jobs" });
   }
 
-  const waiting: LoopItem[] = [];
-  if (draft) waiting.push({ message: "A Content Plan is waiting for your approval.", path: "content-plans" });
-  else if (record && !planning?.operation.job.running && (await isTriggerLive(ctx, record, now))) {
-    waiting.push({ message: "The latest Strategic Review is waiting to be planned." });
-  }
+  const waiting: LoopItem[] = draft ? [{ message: "A Content Plan is waiting for your approval.", path: "content-plans" }] : [];
 
   const operations: LoopOperation[] = [];
-  if (planning) {
-    // ADR-099: while the Strategic Review is active, the recurrence of the chosen planning Job is not read.
-    operations.push((await followsStrategicReview(ctx, planning.job)) ? { ...planning.operation, trigger: { when: "After the Strategic Review" }, nextAt: undefined } : planning.operation);
-  }
+  if (planning) operations.push(planning.operation);
   operations.push({ id: "plan-approval", name: "Content Plan approval", kind: "manual", performers: [], trigger: { when: "When a draft is proposed" }, lastAt: approved?.approvedAt, path: "content-plans" });
 
   return phaseView({ phase: "plan", operations, missing, blockers: [planning?.failure ?? null].filter(present), waiting, running: planning?.operation.job.running });
 }
 
-/**
- * Why the active Strategic Review, which replaces the planning recurrence, will not lead to a plan (ADR-099); null
- * when it will, or when it is paused or missing and Content Planning follows its own schedule.
- */
-export async function planningStoppedBy(ctx: QueryCtx, { record }: Loop, review: ReviewFacts, now: number): Promise<LoopItem | null> {
-  if (!review || review.job.state !== "active" || (record && (await isTriggerLive(ctx, record, now)))) return null;
-  const stopped = (why: string, path: string) => ({ message: `Nothing will be planned automatically: ${why}`, path });
-  const agentProblem = review.problems.find((problem) => problem.path === "agents");
-  if (agentProblem) return stopped(agentProblem.message, "agents");
-  return review.failure ? stopped("the last Strategic Review failed.", "jobs") : null;
+/** When the next Strategic Review runs: at the renewal of the active cycle (J−2), if the chosen Review can run. */
+export async function nextReviewAtOf(ctx: QueryCtx, instanceId: string, review: ReviewFacts): Promise<number | null> {
+  if (!review || review.problems.length > 0) return null;
+  return (await activeCycleOf(ctx, instanceId))?.renewalAt ?? null;
+}
+
+/** Why nothing will be planned automatically (ADR-108): the Review of the preparation failed and nothing was chosen. */
+export async function planningStoppedBy(ctx: QueryCtx, instanceId: string): Promise<LoopItem | null> {
+  const next = await nextIterationOf(ctx, instanceId);
+  if (next?.status !== "preparing" || next.review?.status !== "failed" || next.plannedWithoutReviewAt !== undefined) return null;
+  return { message: `Nothing will be planned automatically: the Strategic Review of Cycle #${next.number} failed. Retry the review or plan without it.` };
 }

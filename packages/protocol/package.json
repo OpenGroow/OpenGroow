@@ -8,9 +8,11 @@
     ".": "./src/index.ts",
     "./runtime-workspace": "./src/runtime-workspace.ts",
     "./optional-plugins": "./src/optional-plugins.ts",
-    "./strategic-review-period": "./src/strategic-review-period.ts",
-    "./content-planning-config": "./src/content-planning-config.ts",
+    "./strategic-configuration": "./src/strategic-configuration.ts",
     "./content-planning-pins": "./src/content-planning-pins.ts",
+    "./strategic-cycle": "./src/strategic-cycle.ts",
+    "./observation": "./src/observation.ts",
+    "./cycle-comparison": "./src/cycle-comparison.ts",
     "./marketing-loop": "./src/marketing-loop.ts",
     "./loop-view": "./src/loop-view.ts"
   }

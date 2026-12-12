@@ -19,6 +19,7 @@ const STATUS: Record<string, { label: string; tone: "active" | "info" | "progres
   uncertain: { label: "Uncertain (will be checked before any new attempt)", tone: "warning" },
   failed: { label: "Failed", tone: "error" },
   pending: { label: "Pending", tone: "neutral" },
+  cancelled: { label: "Cancelled with its cycle", tone: "neutral" },
 };
 
 /** The account the post goes to: `@profile`, else `@` + what follows the colon of the target, else the channel name. */
@@ -112,6 +113,16 @@ export function PublicationList({ missionId, title }: { missionId: string; title
                 </div>
                 <StatusBadge tone={status.tone} label={status.label} className="shrink-0" />
               </div>
+              {publication.late && (
+                <p className="m-0 flex flex-wrap items-center gap-2 text-muted-foreground" data-testid="publication-late">
+                  <StatusBadge tone="warning" label="Late publication" />
+                  <span>
+                    Published after the end of its Strategic Cycle
+                    {publication.publishedAt !== undefined && ` on ${new Date(publication.publishedAt).toLocaleString()}`}
+                    {publication.plannedAt !== undefined && `, planned for ${new Date(publication.plannedAt).toLocaleString()}`}.
+                  </span>
+                </p>
+              )}
               <span className="flex flex-wrap gap-2 empty:hidden">
                 {publication.managerUrl && (
                   <a

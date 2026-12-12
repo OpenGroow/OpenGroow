@@ -1,8 +1,9 @@
 /** @vitest-environment edge-runtime */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop";
-import { api } from "../_generated/api";
-import { completeReview, draftPlan, INSTANCE, jobOf, MONDAY, NEXT_MONDAY, owner, scheduledReview, setUpLoop, startPlanning, t, tearDownLoop } from "./helpers/planning_cycle.helpers";
+import { api, internal } from "../_generated/api";
+import { setProductionTargets } from "./helpers/strategic_configuration.helpers";
+import { approve, cycles, DAY, draftPlan, INSTANCE, jobOf, owner, prepareCycle, runningRun, setUpLoop, t, tearDownLoop } from "./helpers/planning_cycle.helpers";
 
 // The Loop phases view (ADR-097, PRD marketing-loop-v1 §1, §7, §8, issue #361).
 
@@ -17,7 +18,7 @@ const patchJob = async (type: "strategic_review" | "content_planning", patch: Re
 };
 
 describe("the Loop phases", () => {
-  it("lists the six phases in loop order, with the Job of a phase, its Agent, its recurrence and its next execution", async () => {
+  it("lists the six phases in loop order, with the Job of a phase, its Agent and what starts it", async () => {
     const { phases } = await view();
     expect(phases.map((entry) => entry.phase)).toEqual(["discover", "plan", "create", "publish", "measure", "learn"]);
     const learn = await phaseOf("learn");
@@ -27,21 +28,20 @@ describe("the Loop phases", () => {
         name: "Strategic Review",
         kind: "job",
         performers: ["Job-capable fixture"],
-        trigger: { recurrence: { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0, timezone: "UTC" } },
-        nextAt: MONDAY,
+        trigger: { when: "When a Strategic Cycle is prepared" },
         job: expect.objectContaining({ state: "active", running: false }),
       }),
     ]);
+    expect(learn.operations[0]!.nextAt).toBeUndefined();
   });
 
   it("separates readiness from activity: running, waiting for an approval, then blocked by a failure", async () => {
-    await completeReview(await scheduledReview());
-    await startPlanning();
+    await prepareCycle();
     expect(await phaseOf("plan")).toMatchObject({ readiness: "ready", activity: "running" });
     await draftPlan();
     const waiting = await phaseOf("plan");
     expect(waiting).toMatchObject({ readiness: "ready", activity: "waiting", waiting: [{ path: "content-plans" }] });
-    expect(waiting.operations[0]).toMatchObject({ trigger: { when: "After the Strategic Review" } });
+    expect(waiting.operations[0]).toMatchObject({ trigger: { when: "When a Strategic Cycle is prepared" } });
     expect(waiting.operations[0]!.nextAt).toBeUndefined();
     expect(waiting.operations[0]!.job!.latestRunId).toBeDefined();
 
@@ -50,7 +50,7 @@ describe("the Loop phases", () => {
   });
 
   it("names what a required phase lacks and where to fix it", async () => {
-    await patchJob("content_planning", { config: { planningDays: 7, productionTargets: [] } });
+    await setProductionTargets(t, INSTANCE, []);
     expect(await phaseOf("plan")).toMatchObject({ readiness: "incomplete", missing: [{ message: "No production target is set.", path: "jobs" }] });
     await patchJob("strategic_review", { state: "paused" });
     expect(await phaseOf("learn")).toMatchObject({ readiness: "incomplete", missing: [{ message: "Strategic Review is paused.", path: "jobs" }] });
@@ -68,31 +68,25 @@ describe("the Loop phases", () => {
   });
 });
 
-describe("the next Strategic Review (ADR-099)", () => {
-  it("is dated, and says when the Review it is planned after keeps failing", async () => {
-    expect(await view()).toMatchObject({ nextReviewAt: MONDAY, planningStopped: null });
-
-    await patchJob("strategic_review", { lastOutcome: "failed", lastError: "x" });
-    expect((await view()).planningStopped?.message).toContain("the last Strategic Review failed");
-  });
-
-  it("says nothing of it while Content Planning follows its own schedule", async () => {
-    await patchJob("strategic_review", { state: "paused" });
+describe("the next Strategic Review (ADR-108)", () => {
+  it("is dated at the renewal of the active cycle, J−2 of its end", async () => {
     expect(await view()).toMatchObject({ nextReviewAt: null, planningStopped: null });
+    await prepareCycle();
+    await approve((await draftPlan())._id);
+    const [cycle] = await cycles();
+    expect((await view()).nextReviewAt).toBe(cycle!.expectedEndAt! - 2 * DAY);
 
-    const { _id } = await jobOf("strategic_review");
-    await t.run((ctx) => ctx.db.delete(_id));
-    expect((await view()).planningStopped).toBeNull();
+    await patchJob("strategic_review", { state: "paused" });
+    expect((await view()).nextReviewAt).toBeNull();
   });
 
-  it("does not count an expired trigger as planning still to come", async () => {
-    await completeReview(await scheduledReview());
-    await patchJob("strategic_review", { lastOutcome: "failed", lastError: "x" });
-    expect((await view()).planningStopped).toBeNull();
-    expect(await phaseOf("plan")).toMatchObject({ activity: "waiting" });
+  it("says that nothing will be planned while the Review of the preparation failed, until a choice is made", async () => {
+    await owner().mutation(api.strategic_cycles.prepare, { instanceId: INSTANCE });
+    await t.mutation(internal.strategic_review_jobs.tick, {});
+    await t.mutation(internal.runs.markFailed, { runId: await runningRun("strategic_review"), code: "agent_error", message: "boom" });
+    expect((await view()).planningStopped?.message).toBe("Nothing will be planned automatically: the Strategic Review of Cycle #1 failed. Retry the review or plan without it.");
 
-    vi.setSystemTime(NEXT_MONDAY);
-    expect((await view()).planningStopped).not.toBeNull();
-    expect(await phaseOf("plan")).toMatchObject({ activity: null });
+    await owner().mutation(api.strategic_cycles.planWithoutReview, { cycleId: (await cycles())[0]!._id });
+    expect((await view()).planningStopped).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # ADR-099: A scheduled Strategic Review replaces the Content Planning recurrence
 
-**Status:** Proposed. Amends ADR-086 (recurrence of Content Planning).
+**Status:** Superseded by ADR-108. Amends ADR-086 (recurrence of Content Planning).
 
 ## Context
 

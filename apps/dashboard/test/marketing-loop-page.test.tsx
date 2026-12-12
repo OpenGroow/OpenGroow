@@ -17,7 +17,9 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "jobs.runNow": vi.fn(),
   "jobs.setFrequency": vi.fn(),
   "production_start.start": vi.fn(),
-  "planned_content_cancel.cancel": vi.fn(),
+  "strategic_cycles.prepare": vi.fn(),
+  "strategic_cycles.retryReview": vi.fn(),
+  "strategic_cycles.planWithoutReview": vi.fn(),
 };
 
 vi.mock("convex/react", () => ({
@@ -35,9 +37,14 @@ vi.mock("@convex/_generated/api", () => ({
     template_images: { agentImages: "template_images.agentImages" },
     project_templates: { listForProject: "project_templates.listForProject" },
     publisher_packages: { list: "publisher_packages.list" },
-    jobs: { runNow: "jobs.runNow", setFrequency: "jobs.setFrequency" },
+    jobs: { listByInstance: "jobs.listByInstance", runNow: "jobs.runNow", setFrequency: "jobs.setFrequency", pause: "jobs.pause", resume: "jobs.resume" },
+    engine_control: { get: "engine_control.get" },
+    strategic_configuration: { get: "strategic_configuration.get", save: "strategic_configuration.save" },
     production_start: { start: "production_start.start" },
-    planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
+    strategic_cycles: {
+      current: "strategic_cycles.current", execution: "strategic_cycles.execution", regenerate: "strategic_cycles.regenerate", prepare: "strategic_cycles.prepare",
+      retryReview: "strategic_cycles.retryReview", planWithoutReview: "strategic_cycles.planWithoutReview",
+    },
   },
 }));
 
@@ -59,8 +66,8 @@ const phase = (name: string, over: Record<string, unknown> = {}) => ({
 });
 const reviewOperation = {
   id: "job-a", name: "Strategic Review", kind: "job", performers: ["Example Strategy"],
-  trigger: { recurrence: { unit: "weekly", dayOfWeek: 1, hour: 6, minute: 0, timezone: "UTC" } },
-  lastAt: Date.UTC(2030, 2, 4, 6), nextAt: Date.UTC(2030, 2, 11, 6),
+  trigger: { when: "When a Strategic Cycle is prepared" },
+  lastAt: Date.UTC(2030, 2, 4, 6),
   job: { id: "job-a", templateId: "a", state: "active", running: false, error: "The Agent did not answer.", latestRunId: "run-1" },
 };
 const phases = [
@@ -74,12 +81,12 @@ const phases = [
 const overview = {
   projectName: "Example", readiness: "incomplete", readyCount: 4, requiredCount: 5, phases,
   nextReviewAt: Date.UTC(2030, 2, 11, 6), planningStopped: null, unavailableFormats: [], contents: [],
-  closed: false, coverage: [] as unknown[], coverageDays: 30, coveragePartial: false,
+  closed: false, coverage: [] as unknown[], coveragePartial: false,
 };
 
 const figure = (label: string, short: string, value: number) => ({ label, short, value });
 const outcomes = {
-  window: { from: Date.UTC(2030, 2, 4, 6) } as { from: number; days?: number },
+  window: { from: Date.UTC(2030, 2, 4, 6), days: 30 },
   metrics: {
     discover: [figure("New sources", "new", 12), figure("Sources analyzed", "ready", 9), figure("Awaiting analysis", "to analyse", 0)],
     plan: [figure("Awaiting approval", "to approve", 3), figure("Planned", "planned", 11), figure("Approved", "approved", 8), figure("Not approved yet", "pending", 3)],
@@ -92,7 +99,7 @@ const outcomes = {
     byKind: [{ label: "social video", value: 12 }],
     patterns: [{ label: "handwritten note", value: 4 }, { label: "original poem", value: 2 }],
   },
-  plan: { period: { start: "2030-03-07", end: "2030-03-14", status: "approved" }, targets: [] as unknown[] },
+  plan: { period: { cycleNumber: 3, start: "2030-03-07", end: "2030-03-14", status: "approved" }, latestCycleNumber: 3, targets: [] as unknown[] },
   create: { byFormat: [{ label: "video", value: 3 }], missed: 1 },
   publish: { byChannel: [{ label: "Example blog", value: 4 }, { label: "@example", value: 1 }] },
   learn: { reviewedAt: Date.UTC(2030, 2, 4, 6), learnings: ["Short videos performed best."] },
@@ -116,8 +123,18 @@ describe("MarketingLoopContent", () => {
     container.remove();
   });
 
+  const running = () => ({ _id: "cycle-3", number: 3, status: "active", startedAt: Date.now() - 2 * 86_400_000, expectedEndAt: Date.now() + 5 * 86_400_000 });
+  let cycles: unknown = { active: running(), next: null };
+  let execution: unknown = { planned: 8, published: 3, late: 0, pending: 5, unmet: 0 };
+  let control: unknown = { requirements: { blocking: [], recommended: [] }, nextAction: null };
+
   async function render(overrides: Record<string, unknown> = {}, loop: Record<string, unknown> = {}) {
     useQueryMock.mockImplementation((ref: string) => {
+      if (ref === "strategic_cycles.current") return cycles;
+      if (ref === "strategic_cycles.execution") return execution;
+      if (ref === "engine_control.get") return control;
+      if (ref === "jobs.listByInstance") return [];
+      if (ref === "strategic_configuration.get") return { cycleDurationDays: 7, observationDays: 30, productionTargets: [] };
       if (ref === "loop_outcomes.get") return outcomes;
       if (ref === "template_images.agentImages") return { a: "https://example.com/agent.png" };
       if (ref === "project_templates.listForProject") return [{ id: "a", name: "Example Strategy" }];
@@ -149,8 +166,17 @@ describe("MarketingLoopContent", () => {
     expect(Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim())).not.toContain("Settings");
 
     await show("Learn");
-    for (const text of ["Strategic Review", "Weekly", "Every Monday at 06:00", "Next review"]) expect(section("Learn").textContent).toContain(text);
+    for (const text of ["Strategic Review", "When a Strategic Cycle is prepared", "Next review"]) expect(section("Learn").textContent).toContain(text);
     expect(linkIn(section("Learn"), "View job")).toBe("/projects/instance-1/jobs");
+  });
+  it("labels the operational indicators of the volume phases with their rolling window, never the cycle phases", async () => {
+    await render();
+    await show("Publish");
+    expect(section("Publish").textContent).toContain("Last 30 days");
+    await show("Plan");
+    expect(section("Plan").textContent).not.toContain("Last 30 days");
+    await show("Learn");
+    expect(section("Learn").textContent).not.toContain("Last 30 days");
   });
   const linkIn = (element: HTMLElement, label: string) =>
     Array.from(element.querySelectorAll("a")).find((a) => a.textContent?.trim() === label)?.getAttribute("href");
@@ -220,6 +246,62 @@ describe("MarketingLoopContent", () => {
     expect(section("Publish").textContent).toContain("No Publisher is connected.");
   });
 
+  const prepareButton = () => Array.from(section("Plan").querySelectorAll("button")).find((b) => b.textContent?.trim() === "Prepare next cycle");
+
+  it("prepares the next Strategic Cycle from the Plan panel while none is being prepared", async () => {
+    cycles = { active: running(), next: null };
+    await render();
+    await show("Plan");
+    expect(section("Plan").textContent).toContain("Current content plan · Cycle #3");
+    await click(prepareButton()!);
+    expect(mutations["strategic_cycles.prepare"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
+  });
+
+  it("shows one Prepare next cycle button: the next action's, not the Plan panel's too", async () => {
+    cycles = { active: null, next: null };
+    control = { requirements: { blocking: [], recommended: [] }, nextAction: { kind: "prepare_next", label: "Prepare next cycle" } };
+    await render();
+    await show("Plan");
+    expect(prepareButton()).toBeUndefined();
+    const all = Array.from(container.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Prepare next cycle");
+    expect(all).toHaveLength(1);
+    control = { requirements: { blocking: [], recommended: [] }, nextAction: null };
+  });
+
+  it("offers no preparation while the next cycle has a draft or is scheduled", async () => {
+    for (const next of [{ number: 4, status: "preparing", hasDraft: true }, { number: 4, status: "scheduled", hasDraft: false }]) {
+      cycles = { active: running(), next };
+      await render();
+      await show("Plan");
+      expect(prepareButton()).toBeUndefined();
+      await show("Plan");
+    }
+    cycles = { active: running(), next: null };
+  });
+
+  it("offers Retry review and Plan without review, and no preparation, when the Review of the preparation failed", async () => {
+    cycles = { active: running(), next: { _id: "cycle-4", number: 4, status: "preparing", hasDraft: false, review: { status: "failed", error: "The Agent did not answer." } } };
+    await render();
+    await show("Plan");
+    expect(prepareButton()).toBeUndefined();
+    expect(section("Plan").textContent).toContain("The Strategic Review of Cycle #4 failed: The Agent did not answer.");
+    const planButton = (label: string) => Array.from(section("Plan").querySelectorAll("button")).find((b) => b.textContent?.trim() === label)!;
+    await click(planButton("Retry review"));
+    expect(mutations["strategic_cycles.retryReview"]).toHaveBeenCalledWith({ cycleId: "cycle-4" });
+    await click(planButton("Plan without review"));
+    expect(mutations["strategic_cycles.planWithoutReview"]).toHaveBeenCalledWith({ cycleId: "cycle-4" });
+    cycles = { active: running(), next: null };
+  });
+
+  it("says the Review of the preparation is running, with nothing to start", async () => {
+    cycles = { active: running(), next: { _id: "cycle-4", number: 4, status: "preparing", hasDraft: false, review: { status: "running" } } };
+    await render();
+    await show("Plan");
+    expect(prepareButton()).toBeUndefined();
+    expect(section("Plan").textContent).toContain("Cycle #4: the Strategic Review is running.");
+    cycles = { active: running(), next: null };
+  });
+
   it("says the state of a phase when its dot is hovered", async () => {
     await render();
     await show("Learn");
@@ -234,9 +316,14 @@ describe("MarketingLoopContent", () => {
     expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Blocked");
   });
 
-  it("fills the Brand Core's border as the strategic cycle goes", async () => {
+  const MAR_4 = new Date(2030, 2, 4).getTime();
+  const MAR_11 = new Date(2030, 2, 11).getTime();
+  const active = { _id: "cycle-3", number: 3, status: "active", startedAt: MAR_4, expectedEndAt: MAR_11 };
+
+  it("fills the Brand Core's border as the real current cycle goes", async () => {
     vi.setSystemTime(new Date(2030, 2, 5, 12));
-    await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
+    cycles = { active, next: null };
+    await render();
 
     const ring = container.querySelector('a[href$="/brand"] [role="progressbar"]');
     expect(ring?.getAttribute("aria-label")).toBe("Current strategic cycle");
@@ -244,24 +331,47 @@ describe("MarketingLoopContent", () => {
     vi.useRealTimers();
   });
 
-  it("says the current cycle in the header, or the rolling days without a scheduled Review", async () => {
+  it("says the current cycle in the header with its progress and execution, whatever the next scheduled Review", async () => {
     vi.setSystemTime(new Date(2030, 2, 5, 12));
-    await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
-    expect(container.textContent).toContain("2/7Current cycleMar 4 – Mar 11");
-    vi.useRealTimers();
-    expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
-
-    const cycle = outcomes.window;
-    outcomes.window = { from: cycle.from, days: 30 };
+    cycles = { active, next: null };
     await render({}, { nextReviewAt: null });
-    expect(container.textContent).toContain("Last 30 days · no review scheduled");
-    const schedule = [...container.querySelectorAll("a")].find((link) => link.textContent === "no review scheduled");
-    expect(schedule?.getAttribute("href")).toMatch(/\/jobs$/);
-    // A Review run by hand opens no cycle: the first scheduled one does.
-    await render({}, { nextReviewAt: new Date(2030, 2, 11, 6).getTime() });
-    expect(container.textContent).toContain("Last 30 days · first cycle starts Mar 11");
+    expect(container.textContent).toContain("2/7Current cycle #3Mar 4 – Mar 11");
+    expect(container.textContent).toContain("3 of 8 published");
+    expect(container.textContent).not.toContain("Last 30 days");
+    vi.useRealTimers();
+  });
+
+  it("says the next cycle after the current one, with its state", async () => {
+    vi.setSystemTime(new Date(2030, 2, 5, 12));
+    cycles = { active, next: { _id: "cycle-4", number: 4, status: "preparing", hasDraft: true } };
+    await render();
+    expect(container.textContent).toContain("Next cycle #4 · draft waiting for approval");
+    cycles = { active, next: { _id: "cycle-4", number: 4, status: "scheduled", hasDraft: false, startedAt: MAR_11, expectedEndAt: MAR_11 + 7 * 86_400_000 } };
+    await render();
+    expect(container.textContent).toContain("Next cycle #4 · starts Mar 11");
+    vi.useRealTimers();
+  });
+
+  it("says there is no cycle yet, without a ring", async () => {
+    cycles = { active: null, next: null };
+    await render();
+    expect(container.textContent).toContain("No cycle yet");
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
-    outcomes.window = cycle;
+  });
+
+  it("shows the next action, the controls and no operation left to the Jobs page", async () => {
+    control = { requirements: { blocking: [], recommended: [] }, nextAction: { kind: "first_plan", label: "Generate your first content plan" } };
+    await render();
+    expect(container.querySelector('[aria-label="Next action"]')?.textContent).toContain("Generate your first content plan");
+    // The controls live in the Configuration menu, not on the page: the loop keeps all of it.
+    expect(container.querySelector("#engine-controls")).toBeNull();
+    const menu = [...container.querySelectorAll("button")].find((button) => button.textContent === "Configuration");
+    expect(menu).toBeDefined();
+    await click(menu as HTMLElement);
+    expect(document.querySelector("#engine-controls")).not.toBeNull();
+    control = { requirements: { blocking: [], recommended: [] }, nextAction: null };
+    await render();
+    expect(container.querySelector('[aria-label="Next action"]')).toBeNull();
   });
 
   it("says when earlier analyses have no date, keeping the known count", async () => {
@@ -328,8 +438,6 @@ describe("MarketingLoopContent", () => {
     await show("Learn");
 
     expect(section("Learn").textContent).toContain("the Strategic Review is paused.");
-    // No next Review: no cycle to fill on the Brand Core.
-    expect(container.querySelector('[role="progressbar"]')).toBeNull();
   });
 
   it("says why a format is unavailable", async () => {
@@ -353,7 +461,7 @@ describe("MarketingLoopContent", () => {
     // What is in production is not counted: the phase pulses instead.
     expect(create.textContent).not.toContain("In production");
     expect(create.querySelector('[data-slot="tooltip-trigger"]')?.textContent).toBe("Operational · In progress");
-    expect(tiles().find((tile) => tile.textContent?.startsWith("Create"))!.querySelector(".animate-pulse.border-current")).not.toBeNull();
+    expect(tiles().find((tile) => tile.textContent?.startsWith("Create"))!.querySelector(".animate-loop-pulse")).not.toBeNull();
     // Counted once, on the action.
     expect(create.textContent).not.toContain("To validate");
     expect(create.textContent).not.toContain("Start production");
@@ -367,23 +475,32 @@ describe("MarketingLoopContent", () => {
     expect(section("Measure").textContent).toContain("—Example AnalyticsEngagement rate");
 
     await show("Plan");
-    for (const text of ["Current content plan · Mar 7 – Mar 14", "11Planned", "Approved8", "To approve3"]) expect(section("Plan").textContent).toContain(text);
+    for (const text of ["Current content plan · Cycle #3 · Mar 7 – Mar 14", "11Planned", "Approved8", "To approve3"]) expect(section("Plan").textContent).toContain(text);
     expect(linkIn(section("Plan"), "Set production targetsWhat to produce, and how often.")).toBe("/projects/instance-1/jobs");
   });
 
-  it("says per format and destination whether results are measured, with the last good date of a failing one", async () => {
+  it("says per format and destination whether results are measured, with the date of the latest reading tried", async () => {
     await render({}, {
       coverage: [
-        { format: "video", target: "social:example", destination: "Example channel", state: "failing", lastMeasuredAt: Date.UTC(2030, 2, 1, 6) },
+        { format: "video", target: "social:example", destination: "Example channel", state: "failing", lastAttemptAt: Date.UTC(2030, 2, 1, 6) },
+        { format: "video", target: "blog:example", destination: "Example blog", state: "measured", lastAttemptAt: Date.UTC(2029, 10, 4, 6) },
+        { format: "short", target: "social:example", destination: "Example channel", state: "awaiting_data" },
         { format: "article", target: "blog:example", destination: "Example blog", state: "not_measurable" },
       ],
     });
     await show("Measure");
 
-    expect(tiles().find((tile) => tile.textContent?.startsWith("Measure"))!.textContent).toContain("0/2 measured");
-    for (const text of ["video on Example channel", "Failing", "Last measured Mar 1, 2030", "article on Example blog", "Not measurable"]) {
-      expect(section("Measure").textContent).toContain(text);
-    }
+    expect(tiles().find((tile) => tile.textContent?.startsWith("Measure"))!.textContent).toContain("1/4 measured");
+    const rows = [...section("Measure").querySelectorAll("li")].map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringMatching(/video on Example channel.*Failing.*Latest reading Mar 1, 2030/),
+      expect.stringMatching(/video on Example blog.*Measured.*Latest reading Nov 4, 2029/),
+      expect.stringMatching(/short on Example channel.*Never measured/),
+      expect.not.stringMatching(/Latest reading|Never measured/),
+    ]);
+    expect(section("Measure").textContent).toContain("Feedback coverage");
+    // Feedback coverage has no window of its own; only the totals above it speak of the last 30 days.
+    expect(rows.join(" ")).not.toMatch(/last \d+ days/i);
   });
 
   it("says when the coverage was read in part", async () => {

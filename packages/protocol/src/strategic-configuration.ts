@@ -1,15 +1,21 @@
-// The configuration of a `content_planning` Job (ADR-086): the planning horizon
-// and the production targets per format. One pure validator, shared by the
+// The strategic configuration of a Project's Marketing Loop (ADR-108, PRD strategic-cycles §1): the cycle
+// duration, the Observation period and the Production targets per cycle. One pure validator, shared by the
 // Convex mutation that stores it and the dashboard form that edits it.
 
-export const DEFAULT_PLANNING_DAYS = 7;
-export const MIN_PLANNING_DAYS = 1;
-export const MAX_PLANNING_DAYS = 60;
+export const CYCLE_DURATIONS = [7, 14, 30] as const;
+export const OBSERVATION_PERIODS = [7, 14, 30] as const;
+export const DEFAULT_CYCLE_DURATION_DAYS = 7;
+export const DEFAULT_OBSERVATION_DAYS = 30;
 /** The sum of the quantities of all targets; it also bounds one atomic write of a Content Plan. */
 export const MAX_PLANNED_QUANTITY = 100;
 
+export const COMPARABILITY_WARNING =
+  "Cycles run with a different cycle duration or Observation period are not directly comparable with earlier ones.";
+export const PRODUCTION_FREQUENCY_WARNING =
+  "Production targets are per cycle: with a new cycle duration, the same targets are produced more or less often.";
+
 export type ProductionTarget = { contentType: string; quantity: number; publishTargets: string[] };
-export type ContentPlanningConfig = { planningDays: number; productionTargets: ProductionTarget[] };
+export type StrategicConfiguration = { cycleDurationDays: number; observationDays: number; productionTargets: ProductionTarget[] };
 
 /**
  * What the Project offers: the `publish.kind` (the Content Type) of the producible Mission types of its active Agents,
@@ -28,16 +34,31 @@ function unavailableReason(options: PlanningOptions, format: string): string | u
   return options.unavailable?.find((entry) => entry.format === format)?.reasons.join(" ");
 }
 
-export function isValidPlanningDays(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= MIN_PLANNING_DAYS && value <= MAX_PLANNING_DAYS;
-}
-
 const isRecord = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
 
-/** The `planningDays` of a Job config; the default when it holds none or an invalid one. */
-export function planningDaysOf(config: unknown): number {
-  const value = isRecord(config) ? config.planningDays : undefined;
-  return isValidPlanningDays(value) ? value : DEFAULT_PLANNING_DAYS;
+export function isCycleDuration(value: unknown): value is number {
+  return (CYCLE_DURATIONS as readonly unknown[]).includes(value);
+}
+
+export function isObservationPeriod(value: unknown): value is number {
+  return (OBSERVATION_PERIODS as readonly unknown[]).includes(value);
+}
+
+/** The configuration a Project reads: the saved one, or the defaults when none was saved. */
+export function strategicConfigurationOf(saved: StrategicConfiguration | undefined): StrategicConfiguration {
+  return saved ?? { cycleDurationDays: DEFAULT_CYCLE_DURATION_DAYS, observationDays: DEFAULT_OBSERVATION_DAYS, productionTargets: [] };
+}
+
+/**
+ * What saving `next` over `current` changes for the user: cycles become harder to compare when the duration or the
+ * Observation period changes, and the production frequency changes with the duration (targets are per cycle).
+ */
+export function configurationChangeWarnings(current: StrategicConfiguration, next: StrategicConfiguration): string[] {
+  const durationChanged = current.cycleDurationDays !== next.cycleDurationDays;
+  const warnings: string[] = [];
+  if (durationChanged || current.observationDays !== next.observationDays) warnings.push(COMPARABILITY_WARNING);
+  if (durationChanged) warnings.push(PRODUCTION_FREQUENCY_WARNING);
+  return warnings;
 }
 
 function readTarget(raw: unknown): ProductionTarget | undefined {
@@ -46,22 +67,15 @@ function readTarget(raw: unknown): ProductionTarget | undefined {
   return { contentType: raw.contentType, quantity: raw.quantity, publishTargets: [...new Set(raw.publishTargets as string[])] };
 }
 
-/** The well-formed production targets stored on a Job config, as stored (not checked against the Project). */
-export function productionTargetsOf(config: unknown): ProductionTarget[] {
-  const list = isRecord(config) ? config.productionTargets : undefined;
-  return Array.isArray(list) ? list.flatMap((raw) => readTarget(raw) ?? []) : [];
-}
-
 /** Validates a configuration to save; the errors are meant to be read by the user. */
-export function validateContentPlanningConfig(
+export function validateStrategicConfiguration(
   raw: unknown,
   options: PlanningOptions,
-): { ok: true; value: ContentPlanningConfig } | { ok: false; errors: string[] } {
+): { ok: true; value: StrategicConfiguration } | { ok: false; errors: string[] } {
   if (!isRecord(raw)) return { ok: false, errors: ["The configuration must be an object."] };
   const errors: string[] = [];
-  if (!isValidPlanningDays(raw.planningDays)) {
-    errors.push(`The planning horizon must be a whole number of days between ${MIN_PLANNING_DAYS} and ${MAX_PLANNING_DAYS}.`);
-  }
+  if (!isCycleDuration(raw.cycleDurationDays)) errors.push("The cycle duration must be 7, 14 or 30 days.");
+  if (!isObservationPeriod(raw.observationDays)) errors.push("The Observation period must be 7, 14 or 30 days.");
   const targets: ProductionTarget[] = [];
   if (!Array.isArray(raw.productionTargets)) {
     errors.push("The production targets must be a list.");
@@ -93,7 +107,7 @@ export function validateContentPlanningConfig(
     if (total > MAX_PLANNED_QUANTITY) errors.push(`The total quantity is ${total}; it may not exceed ${MAX_PLANNED_QUANTITY}.`);
   }
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, value: { planningDays: raw.planningDays as number, productionTargets: targets } };
+  return { ok: true, value: { cycleDurationDays: raw.cycleDurationDays as number, observationDays: raw.observationDays as number, productionTargets: targets } };
 }
 
 /**

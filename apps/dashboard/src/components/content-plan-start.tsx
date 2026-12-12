@@ -45,7 +45,7 @@ export function ContentProduction({ content }: { content: PlannedContentView }) 
   };
   const fix = startError?.fix ? START_FIXES[startError.fix] : null;
   // Nothing starts automatically after the publication date; a deleted Mission was not missed.
-  const missed = !production && content.publicationAt <= Date.now();
+  const missed = !production && content.publicationAt !== undefined && content.publicationAt <= Date.now();
 
   return (
     <div className="grid justify-items-start gap-2">

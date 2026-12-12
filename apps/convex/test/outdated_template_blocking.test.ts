@@ -176,7 +176,7 @@ describe("Jobs and Recipe Generation", () => {
     expect((await job(id)).runNowAt).toBeUndefined();
   });
 
-  it("skips a due Job pass and a queued Run now without a Run or an error, then runs again after the update", async () => {
+  it("skips a queued Run now without a Run or an error, then runs again after the update", async () => {
     installWriter(3);
     const id = await seedJob("strategic_review", { runNowAt: NOW - 10, runtime: { runNowRequestedAt: NOW - 10, runNowRestorePaused: false } });
     installWriter(1);
@@ -188,10 +188,9 @@ describe("Jobs and Recipe Generation", () => {
     expect(skipped).toMatchObject({ state: "active", lastOutcome: "skipped" });
     expect(skipped.runNowAt).toBeUndefined();
     expect(skipped.lastError).toBeUndefined();
-    expect(skipped.nextRunAt).toBeGreaterThan(NOW);
 
     installWriter(3);
-    await t.run((ctx) => ctx.db.patch(id, { nextRunAt: NOW - 1 }));
+    await owner().mutation(api.jobs.runNow, { jobId: id });
     await t.mutation(internal.strategic_review_jobs.tick, {});
     expect(await rows("runs")).toHaveLength(1);
   });
@@ -218,13 +217,19 @@ describe("Jobs and Recipe Generation", () => {
     };
 
     it("a Strategic Review inserts no Run and fails the Job with the reason", async () => {
-      const { jobId, run } = await jobWithRunInFlight("strategic_review", { strategicReview: { periodStart: NOW - 1, periodEnd: NOW } });
+      const { jobId, run } = await jobWithRunInFlight("strategic_review", { strategicReview: { asOf: NOW, cycleReport: [] } });
       await t.run((ctx) => failStrategicReviewRun(ctx, run, jobId, "timeout", true));
       await expectEndedWithoutRun(jobId);
     });
 
     it("Content Planning inserts no Run and fails the Job with the reason", async () => {
-      const pins = { periodStart: "2030-03-04", periodEnd: "2030-03-10", targets: [], ignored: [] };
+      const strategicCycleId = await t.run((ctx) =>
+        ctx.db.insert("strategicCycles", {
+          ownerId: "owner", instanceId: "instance", number: 1, status: "preparing", createdAt: NOW,
+          configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+        }),
+      );
+      const pins = { strategicCycleId, targets: [], ignored: [] };
       const { jobId, run } = await jobWithRunInFlight("content_planning", { contentPlanning: pins });
       await t.run((ctx) => failContentPlanningRun(ctx, run, jobId, "invalid_result: bad", ["bad"]));
       await expectEndedWithoutRun(jobId);

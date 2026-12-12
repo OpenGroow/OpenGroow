@@ -39,9 +39,11 @@ export type PublishProjection = {
   publishAt?: number;
   /** The UTC day of the Planned Content this Mission produces. */
   plannedAt?: string;
+  /** Why the date and channels cannot change: the Mission carries out an approved Content Plan (ADR-108, issue #421). */
+  locked?: string;
   publications: Array<{
     target: string;
-    status: "pending" | "submitting" | "uncertain" | "scheduled" | "published" | "failed";
+    status: "pending" | "submitting" | "uncertain" | "scheduled" | "published" | "failed" | "cancelled";
     externalId?: string;
     externalUrl?: string;
     scheduledAt?: number;
@@ -53,7 +55,7 @@ export function PublishSection({
   missionId,
   instanceId,
   publish,
-  editable,
+  editable: reviewable,
   done,
   kind,
   autoPublish,
@@ -70,6 +72,8 @@ export function PublishSection({
   /** Auto-publish of the Mission, when its Template supports it (changeable only until the Run finishes). */
   autoPublish?: AutoPublishControl;
 }) {
+  // A Mission of a Strategic Cycle keeps the time and channels of its approved plan: a read-only summary with the reason.
+  const editable = reviewable && !publish.locked;
   const setPublishTargets = useMutation(api.publications.setTargets);
   const project = useProjectChannels(instanceId);
   const installed = useInstalledPublishers();
@@ -211,6 +215,9 @@ export function PublishSection({
           </div>
         )}
       </div>
+      {publish.locked && (
+        <p data-testid="publish-locked" className="m-0 text-sm text-muted-foreground">{publish.locked}</p>
+      )}
       {error && <p className="m-0 text-sm text-destructive">{error}</p>}
       {(unmapped.length > 0 || !publish.publisherReady) && (
         <p data-testid="publish-unmapped" className="m-0 text-sm text-destructive">

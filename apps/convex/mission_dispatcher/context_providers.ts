@@ -12,6 +12,8 @@
  */
 
 import { SOCIAL_ENGAGEMENT_PLATFORMS, singleLine, type ContextProviderName } from "@opengroow/agent-templates";
+import { renderStrategicCycleReport, type StrategicCycleReportInfo } from "./strategic_cycle_report_context.js";
+import { renderEarlierDecisions, renderEvaluatedCycles, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./strategic_decisions_context.js";
 
 // ─── Active agents provider ─────────────────────────────────────────────────
 
@@ -288,86 +290,105 @@ export function renderMissionBriefSection(brief: string | undefined): string | n
   return ["# Mission Brief", "", "The user's brief for this Mission:", "", fence, brief, fence, ""].join("\n");
 }
 
-// ─── Strategic Review period provider (ADR-085, issue #166) ────────────────
+// ─── Strategic Cycle report provider (ADR-108, issue #429) ─────────────────
 
-/** The period OpenGroow pinned on a Strategic Review Run (epoch ms). */
-export type StrategicReviewPeriodInfo = { periodStart: number; periodEnd: number; timezone?: string } | null;
-
-/**
- * Pure renderer for the strategic-review-period provider: tells the Agent the
- * window OpenGroow resolved and to pass it as `from`/`to` to every analytics
- * call, so all the calls of one Run read the same data.
- */
-export function renderStrategicReviewPeriodSection(info: StrategicReviewPeriodInfo): string | null {
-  if (!info) return null;
-  return [
-    "# Analysis period",
-    "",
-    `From: ${new Date(info.periodStart).toISOString()} (\`from\` = ${info.periodStart})`,
-    `To: ${new Date(info.periodEnd).toISOString()} (\`to\` = ${info.periodEnd})`,
-    "",
-    "OpenGroow fixed this period when the Run started. Pass it unchanged as `from` and `to` (epoch milliseconds) to every analytics call (never `days`), so that every call of this Run reads the same window. Do not choose another period.",
-    "",
-    `Publication timing is part of strategy: \`publishedAt\` (epoch milliseconds) of each Publication, read in the Project's timezone, ${info.timezone ?? "UTC"}, says when it went out. When the measurements support it, keep in the memory which days and times work per channel, and what is worth testing; claim nothing they do not show.`,
-    "",
-  ].join("\n");
-}
-
-function renderStrategicReviewPeriodFromUnknown(data: unknown): string | null {
+function renderStrategicCycleReportFromUnknown(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
-  const { periodStart, periodEnd, timezone } = data as Record<string, unknown>;
-  if (typeof periodStart !== "number" || typeof periodEnd !== "number") return null;
-  return renderStrategicReviewPeriodSection({ periodStart, periodEnd, ...(typeof timezone === "string" ? { timezone } : {}) });
+  const { asOf, cycles, timezone, dataState } = data as Record<string, unknown>;
+  if (typeof asOf !== "number" || !Array.isArray(cycles)) return null;
+  return renderStrategicCycleReport({
+    asOf, cycles: cycles as StrategicCycleReportInfo["cycles"],
+    ...(dataState === "no_cycle_data" || dataState === "no_mature_cycle" ? { dataState } : {}),
+    ...(typeof timezone === "string" ? { timezone } : {}),
+  });
 }
 
-// ─── Content Planning targets provider (ADR-086, issue #175) ────────────────
+// ─── Strategic Cycle plan provider (ADR-108, issue #416) ────────────────────
 
-/** What OpenGroow pinned on a Content Planning Run (`run.contentPlanning`). */
-export type ContentPlanningTargetsInfo = {
-  periodStart: string;
-  periodEnd: string;
-  targets: { contentType: string; target: number; existing: number; remaining: number; publishTargets: string[] }[];
+/** When the planned cycle starts once approved: the next local midnight, or the end of the active cycle. */
+export type StrategicCycleStart = { after: "approval"; earliest: string } | { after: "cycle"; cycleNumber: number; date: string };
+
+/** The cycle a Content Planning Run prepares, from the Run's pins and the cycle's Configuration snapshot. */
+export type StrategicCyclePlanInfo = {
+  cycleNumber: number;
+  cycleDurationDays: number;
+  observationDays: number;
+  /** The cycle's timezone: every `plannedTime` is read in it, every cycle day is a local calendar day. */
+  timezone: string;
+  targets: { contentType: string; target: number; publishTargets: string[] }[];
   ignored: string[];
-  /** The Project's timezone: every `plannedAt` and `plannedTime` is read in it. */
-  timezone?: string;
+  start: StrategicCycleStart;
+  /** The reference plan, whose non-drop decisions the new plan takes a position on (issue #419). */
+  reference: EarlierPlanInfo | null;
+  /** The latest cancelled plan after the reference: context only. */
+  cancelled: EarlierPlanInfo | null;
+  /** Up to 2 cycles before the reference, newest first, for context (issue #428). */
+  recent?: EarlierPlanInfo[];
+  /** Up to 3 latest evaluated cycles with their findings and assessments (issue #429). */
+  evaluated?: EvaluatedPlanInfo[];
+  /** The User notes left on the earlier drafts of this preparation, oldest first (issue #418). */
+  userNotes?: StrategicCycleUserNote[];
 } | null;
 
+/** A User note left when an earlier draft of the same preparation was rejected or regenerated. */
+export type StrategicCycleUserNote = { draft: "rejected" | "regenerated"; note: string };
+
+function userNotesLines(notes: readonly StrategicCycleUserNote[] | undefined): string[] {
+  if (!notes || notes.length === 0) return [];
+  return [
+    "## User notes",
+    "",
+    "The user left these notes on earlier drafts of this cycle. Take them into account in this plan; they concern this preparation only and are not rules for the Strategic Memory.",
+    "",
+    ...notes.map(({ draft, note }) => `- On a ${draft} draft: ${singleLine(note)}`),
+    "",
+  ];
+}
+
+function startLine(info: NonNullable<StrategicCyclePlanInfo>): string {
+  return info.start.after === "cycle"
+    ? `Day 1 is ${info.start.date}: the cycle starts at the end of the active Cycle #${info.start.cycleNumber}, on ${info.start.date}, if the plan is approved before then.`
+    : `Day 1 is the local day after the plan is approved: ${info.start.earliest} if the plan is approved today, later if it is approved later.`;
+}
+
 /**
- * Pure renderer for the content-planning-targets provider: the Planning period and, per Content Type, the
- * target, the approved contents already planned in the period, the quantity still to plan and the
- * destinations. The Agent plans at most the remaining quantity and never names destinations itself.
+ * Pure renderer for the strategic-cycle-plan provider: the cycle to plan, its days, its Configuration snapshot and
+ * per Content Type the target for the whole cycle and the destinations. The Agent plans in cycle days, never dates,
+ * at most each target, and never names destinations itself.
  */
-export function renderContentPlanningTargetsSection(info: ContentPlanningTargetsInfo): string | null {
+export function renderStrategicCyclePlanSection(info: StrategicCyclePlanInfo): string | null {
   if (!info) return null;
+  const days = info.cycleDurationDays;
   const lines = [
-    "# Planning period and targets",
+    `# Strategic Cycle #${info.cycleNumber}`,
     "",
-    `Planning period: ${info.periodStart} to ${info.periodEnd} (UTC dates, both included)`,
+    `This plan is the plan of Cycle #${info.cycleNumber}. The cycle lasts ${days} days: give every content a \`cycleDay\` from 1 to ${days}, never a date. Cycle days are calendar days in the Project's timezone, ${info.timezone}. ${startLine(info)} OpenGroow turns each cycle day and time into the publication date when the plan is approved.`,
     "",
-    "OpenGroow fixed the period and the quantities below when the Run started. Every `plannedAt` must be a date inside the period. Plan at most the remaining quantity of each Content Type and none for a Content Type whose remaining quantity is 0. Do not state Publish targets: OpenGroow takes them from this list, so choose Recipes compatible with every destination of the Content Type.",
+    `Observation period: ${info.observationDays} days (how long after publication results are read as mature).`,
     "",
-    `Choose when each content is published: its day (\`plannedAt\`) and its time (\`plannedTime\`, 24-hour \`HH:MM\`), both in the Project's timezone, ${info.timezone ?? "UTC"}. Weigh the channel, when its audience is active, what the Strategic Memory and the measured Publications say about timing, and what is worth testing; say what drove the choice in the item's rationale. With no relevant timing insight, use a usual time for that channel, or 09:00.`,
+    "OpenGroow fixed the cycle and the targets below when the Run started. A target is the most contents of its Content Type for the whole cycle: plan at most that many, fewer when the strategy calls for it. Do not state Publish targets: OpenGroow takes them from this list, so choose Recipes compatible with every destination of the Content Type.",
     "",
-    "| Content Type | Target | Already planned | Remaining | Publish targets |",
-    "| --- | --- | --- | --- | --- |",
-    ...info.targets.map((t) => `| ${singleLine(t.contentType)} | ${t.target} | ${t.existing} | ${t.remaining} | ${t.publishTargets.map(singleLine).join(", ")} |`),
+    `Choose when each content is published: its day (\`cycleDay\`) and its time (\`plannedTime\`, 24-hour \`HH:MM\`, in ${info.timezone}). Weigh the channel, when its audience is active, what the Strategic Memory and the measured Publications say about timing, and what is worth testing; say what drove the choice in the item's rationale. With no relevant timing insight, use a usual time for that channel, or 09:00.`,
+    "",
+    "| Content Type | Target for the cycle | Publish targets |",
+    "| --- | --- | --- |",
+    ...info.targets.map((t) => `| ${singleLine(t.contentType)} | ${t.target} | ${t.publishTargets.map(singleLine).join(", ")} |`),
     "",
   ];
   if (info.ignored.length > 0) {
     lines.push("Ignored (no longer available):", "", ...info.ignored.map((reason) => `- ${singleLine(reason)}`), "");
   }
+  lines.push(...userNotesLines(info.userNotes));
+  lines.push(...renderEarlierDecisions(info.reference ?? null, info.cancelled ?? null, info.recent ?? []));
+  lines.push(...renderEvaluatedCycles(info.evaluated ?? []));
   return lines.join("\n");
 }
 
-function renderContentPlanningTargetsFromUnknown(data: unknown): string | null {
+function renderStrategicCyclePlanFromUnknown(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
-  const { periodStart, periodEnd, targets, ignored, timezone } = data as Record<string, unknown>;
-  if (typeof periodStart !== "string" || typeof periodEnd !== "string" || !Array.isArray(targets)) return null;
-  return renderContentPlanningTargetsSection({
-    periodStart, periodEnd, targets: targets as NonNullable<ContentPlanningTargetsInfo>["targets"],
-    ignored: Array.isArray(ignored) ? (ignored as string[]) : [],
-    ...(typeof timezone === "string" ? { timezone } : {}),
-  });
+  const info = data as NonNullable<StrategicCyclePlanInfo>;
+  if (typeof info.cycleNumber !== "number" || typeof info.cycleDurationDays !== "number" || !Array.isArray(info.targets) || !info.start) return null;
+  return renderStrategicCyclePlanSection({ ...info, ignored: Array.isArray(info.ignored) ? info.ignored : [] });
 }
 
 // ─── Provider registry ──────────────────────────────────────────────────────
@@ -397,8 +418,8 @@ export const CONTEXT_PROVIDER_RENDERERS: Record<Exclude<ContextProviderName, typ
   "active-agents": renderActiveAgentsFromUnknown,
   "observation-production-source": renderCarouselPlanningSourceFromUnknown,
   "platform-account": renderPlatformAccountFromUnknown,
-  "strategic-review-period": renderStrategicReviewPeriodFromUnknown,
-  "content-planning-targets": renderContentPlanningTargetsFromUnknown,
+  "strategic-cycle-report": renderStrategicCycleReportFromUnknown,
+  "strategic-cycle-plan": renderStrategicCyclePlanFromUnknown,
 };
 
 /** Providers that render the Agent's config: a Run cannot dispatch for them on an absent config. */

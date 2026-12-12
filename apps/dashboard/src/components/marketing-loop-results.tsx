@@ -68,14 +68,14 @@ export function PhaseResults({ instanceId, phase, overview, outcomes }: Props) {
         <div className="grid gap-3">
           {/* Readings are running totals: they are those of what was published in the window, not of all that was read. */}
           <p className="m-0 text-xs text-muted-foreground">
-            Totals to date of what was published {outcomes.window.days === undefined ? "this cycle" : `in the last ${outcomes.window.days} days`}.
+            Totals to date of what was published in the last {outcomes.window.days} days.
           </p>
           {outcomes.measure.providers.map((provider) => (
             <Provider key={provider.name} provider={provider} />
           ))}
         </div>
       ) : null}
-      <MarketingLoopCoverage instanceId={instanceId} coverage={overview.coverage} days={overview.coverageDays} partial={overview.coveragePartial} />
+      <MarketingLoopCoverage instanceId={instanceId} coverage={overview.coverage} partial={overview.coveragePartial} />
     </>
   );
 }

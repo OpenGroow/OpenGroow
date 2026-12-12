@@ -26,6 +26,7 @@ import {
   renderProductionRecipeSection,
   VALID_CONTEXT_PROVIDER_NAMES,
 } from "./mission_dispatcher/context_providers.js";
+import { renderStrategicContextSection } from "./mission_dispatcher/strategic_context.js";
 import { getTemplateRegistry, resolveMissionTemplate, runTemplateVersion } from "./template_registry.js";
 import {
   computeRunMaxMs,
@@ -607,6 +608,9 @@ export const dispatchPendingRuns = internalAction({
         if (recipeSection) contextMd += "\n" + recipeSection;
         const briefSection = renderMissionBriefSection(mission.brief);
         if (briefSection) contextMd += "\n" + briefSection;
+        // Why a cycle Mission's content exists (ADR-108, issue #420): the brief says what, this section says why.
+        const strategicSection = renderStrategicContextSection(mission.strategicContext ?? null);
+        if (strategicSection) contextMd += "\n" + strategicSection;
 
         if (declaredProduction) {
           const dispatch = await dispatchProductionContext(ctx, claimed.runId, mission, declaredProduction);
@@ -839,7 +843,7 @@ async function dispatchStrategicReviewRun(ctx: ActionCtx, runId: Id<"runs">, par
 /** Dispatch a Content Planning Run: its period and targets were pinned on the Run when it started. */
 async function dispatchContentPlanningRun(ctx: ActionCtx, runId: Id<"runs">, parent: Extract<RunParent, { kind: "job" }>): Promise<boolean> {
   const inputs = await ctx.runQuery(internal.content_planning_dispatch.loadDispatchInputs, { runId });
-  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildContentPlanningRunFile({ ...loaded.pins, timezone: loaded.timezone }, loaded.feedback), { type: "content_planning", filePath: "jobs/content-planning.md" });
+  return dispatchJobRun(ctx, runId, parent, inputs, (loaded) => buildContentPlanningRunFile(loaded.cycle, loaded.feedback), { type: "content_planning", filePath: "jobs/content-planning.md" });
 }
 
 /** Dispatch a Family Suggestion Run (ADR-103): its instructions and the active families are written by OpenGroow in the run file. */

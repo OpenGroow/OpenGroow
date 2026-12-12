@@ -10,15 +10,15 @@ import type { InternalMcpToolName } from "./internal-mcp";
  * every resolve and must stay readable.
  */
 const STRATEGY_JOB_CONTRACTS: Record<string, { tools: readonly InternalMcpToolName[]; contextProvider: string }> = {
-  // The memory it consolidates, the measures of the period, and the ids its references may name (ADR-085).
+  // The memory it consolidates, the measures of the cycles by age, and the ids its references may name (ADR-085).
   strategic_review: {
     tools: ["get_strategic_memory", "get_analytics_summary", "list_publications", "list_production_recipes"],
-    contextProvider: "strategic-review-period",
+    contextProvider: "strategic-cycle-report",
   },
   // The memory it plans from, the Recipe and Mission type of each item, and the Source some types require (ADR-086).
   content_planning: {
     tools: ["get_strategic_memory", "list_production_recipes", "list_sources"],
-    contextProvider: "content-planning-targets",
+    contextProvider: "strategic-cycle-plan",
   },
 };
 

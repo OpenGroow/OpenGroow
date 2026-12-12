@@ -11,22 +11,25 @@ import { ProjectOverviewPage } from "../src/components/project-overview-page";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const runNowMock = vi.fn();
+const prepareMock = vi.fn();
 let queries: Record<string, unknown> = {};
 
 vi.mock("convex/react", () => ({
   useQuery: (key: string) => queries[key],
-  useMutation: (key: string) => (key === "jobs.runNow" ? runNowMock : vi.fn()),
+  useMutation: (key: string) => (key === "jobs.runNow" ? runNowMock : key === "strategic_cycles.prepare" ? prepareMock : vi.fn()),
 }));
 vi.mock("@convex/_generated/api", () => ({
   api: {
     project_overview: { projectOverview: "project_overview.projectOverview" },
     project_agents: { listByInstance: "project_agents.listByInstance" },
+    engine_control: { get: "engine_control.get" },
     project_setup_checklist: { get: "project_setup_checklist.get", dismiss: "project_setup_checklist.dismiss" },
     loop_phases: { get: "loop_phases.get" },
     loop_outcomes: { get: "loop_outcomes.get" },
     sources: { counts: "sources.counts" },
     source_platforms: { forInstance: "source_platforms.forInstance" },
     jobs: { runNow: "jobs.runNow" },
+    strategic_cycles: { prepare: "strategic_cycles.prepare" },
   },
 }));
 vi.mock("@/src/hooks/use-project-manifests", () => ({
@@ -80,7 +83,10 @@ function configured(): Record<LoopPhase, LoopPhaseView> {
   };
 }
 
-type Outcomes = { plan: { period?: { start: string; end: string; status: "draft" | "approved" } }; learn: { reviewedAt: number } | null };
+type Outcomes = {
+  plan: { period?: { cycleNumber: number; start?: string; end?: string; status: "draft" | "approved" }; latestCycleNumber?: number };
+  learn: { reviewedAt: number } | null;
+};
 
 /** A Source type an Agent of the Project declares: Sources can be brought in. */
 const PLATFORM = { templateId: "example/source", sourceId: "example-post", name: "Example", shared: true };
@@ -103,6 +109,7 @@ describe("Marketing Loop phase cards on the Overview", () => {
 
   beforeEach(() => {
     runNowMock.mockReset().mockResolvedValue(null);
+    prepareMock.mockReset().mockResolvedValue({ cycleId: "cycle-1", number: 1 });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -154,7 +161,7 @@ describe("Marketing Loop phase cards on the Overview", () => {
   });
 
   it("leads a configured loop to the places where it is used", async () => {
-    serve(configured(), { outcomes: { plan: { period: { start: "2026-12-07", end: "2026-12-13", status: "approved" } } } });
+    serve(configured(), { outcomes: { plan: { period: { cycleNumber: 1, start: "2026-12-07", end: "2026-12-13", status: "approved" }, latestCycleNumber: 1 } } });
     await render();
 
     expect(action("discover").textContent).toBe("View sources");
@@ -277,7 +284,7 @@ describe("Marketing Loop phase cards on the Overview", () => {
     const phases = configured();
     phases.plan = { ...phases.plan, activity: "waiting", waiting: [{ message: "A Content Plan is waiting for your approval.", path: "content-plans" }] };
     phases.create = { ...phases.create, activity: "waiting", waiting: [{ message: "1 deliverable is waiting for your approval.", path: "missions/mission-1" }] };
-    serve(phases, { outcomes: { plan: { period: { start: "2026-12-14", end: "2026-12-20", status: "draft" } } } });
+    serve(phases, { outcomes: { plan: { period: { cycleNumber: 2, status: "draft" }, latestCycleNumber: 2 } } });
     await render();
 
     expect(action("plan").textContent).toBe("Review plan");
@@ -316,17 +323,37 @@ describe("Marketing Loop phase cards on the Overview", () => {
     expect(container.querySelectorAll('[data-presentation="blocked"]')).toHaveLength(1);
   });
 
-  it("builds a plan with the chosen Job's Run Now", async () => {
+  it("generates the first content plan by preparing the Project's first Strategic Cycle", async () => {
     serve(configured());
     await render();
 
-    expect(action("plan").textContent).toBe("Build plan");
+    expect(action("plan").textContent).toBe("Generate your first content plan");
     await act(async () => action("plan").click());
 
-    expect(runNowMock).toHaveBeenCalledWith({ jobId: "job-plan" });
+    expect(prepareMock).toHaveBeenCalledWith({ instanceId: "project-1" });
+    expect(runNowMock).not.toHaveBeenCalled();
   });
 
-  it("disables Build plan with its reason while a Run of the Job is in flight", async () => {
+  it("prepares the next cycle once a cycle has ended, and shows a refusal", async () => {
+    prepareMock.mockRejectedValue(new Error("Uncaught ConvexError: Set at least one production target in the strategic configuration before preparing a cycle."));
+    serve(configured(), { outcomes: { plan: { latestCycleNumber: 3 } } });
+    await render();
+
+    expect(card("plan").textContent).toContain("No cycle is planned.");
+    expect(action("plan").textContent).toBe("Prepare next cycle");
+    await act(async () => action("plan").click());
+
+    expect(prepareMock).toHaveBeenCalledWith({ instanceId: "project-1" });
+    expect(card("plan").querySelector('[role="alert"]')?.textContent).toContain("Set at least one production target");
+  });
+
+  it("says until when the approved cycle runs", async () => {
+    serve(configured(), { outcomes: { plan: { period: { cycleNumber: 4, start: "2026-12-07", end: "2026-12-13", status: "approved" }, latestCycleNumber: 4 } } });
+    await render();
+    expect(card("plan").textContent).toContain("Cycle #4 approved, until 2026-12-13.");
+  });
+
+  it("disables the preparation with its reason while a Run of the Job is in flight", async () => {
     const phases = configured();
     phases.plan = {
       ...phases.plan,
@@ -337,11 +364,11 @@ describe("Marketing Loop phase cards on the Overview", () => {
     serve(phases);
     await render();
 
-    expect(action("plan").textContent).toBe("Build plan");
+    expect(action("plan").textContent).toBe("Generate your first content plan");
     expect((action("plan") as HTMLButtonElement).disabled).toBe(true);
     expect(card("plan").textContent).toContain("This job is already running.");
     await act(async () => action("plan").click());
-    expect(runNowMock).not.toHaveBeenCalled();
+    expect(prepareMock).not.toHaveBeenCalled();
   });
 
   it("runs the first Strategic Review with the chosen Job's Run Now, and shows its refusal", async () => {

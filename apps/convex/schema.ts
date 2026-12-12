@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
-import { productionRecordV, startErrorV } from "./planned_content_schema.js";
+import { productionRecordV, startErrorV, strategicDecisionV } from "./planned_content_schema.js";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
@@ -28,6 +28,7 @@ import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import { sourceMarketingV, sourceStatusV } from "./source_schema.js";
 import { sourcePerformanceV } from "./source_performance.js";
 import { sourceJobOutcomeV, sourceJobStateV } from "./validators.js";
+import { cycleFindingV, cycleInputV, reportCycleV } from "./strategic_cycle_report_schema.js";
 
 // Job/provisioning metadata produced by the remote control-plane
 // InstanceProvisioner (docs/CONTROL_PLANE.md). `jobId` remains the table's
@@ -172,36 +173,32 @@ const runSharedFields = {
   ),
   // Historical v3 dispatch counter on stored Runs. Retain the original execution record on upgrade.
   dispatchAttempts: v.optional(v.number()),
-  // Strategic Review Runs only (ADR-085, issue #166): the analysis period and
-  // the base Review pinned by Convex when the Run starts, never taken from the
-  // Agent. Written once at creation (a retried Run copies them), so every
-  // dispatch of the Run, and its result handler, read the same values.
+  // Strategic Review Runs only (ADR-085, ADR-108): the instant the Run started, the Cycle Report as of that instant
+  // and the base Review, pinned by Convex when the Run starts, never taken from the Agent. Written once at creation
+  // (a retried Run copies them), so every dispatch of the Run, its tools and its result handler read the same values.
   strategicReview: v.optional(
     v.object({
-      periodStart: v.number(),
-      periodEnd: v.number(),
+      asOf: v.number(),
+      cycleReport: v.array(reportCycleV),
       baseReviewId: v.optional(v.id("strategicReviews")),
-      // Set when the Job's recurrence started the Run, not a Run Now (ADR-099).
-      byRecurrence: v.optional(v.boolean()),
+      // The Strategic Cycle whose preparation runs this Review (ADR-108); absent for a standalone Review.
+      strategicCycleId: v.optional(v.id("strategicCycles")),
+      // Why the Cycle Report holds no cycle to learn from (ADR-109): no cycle has a Publication, or none is mature yet.
+      dataState: v.optional(v.union(v.literal("no_cycle_data"), v.literal("no_mature_cycle"))),
     }),
   ),
-  // Content Planning Runs only (ADR-086, issue #175): everything the plan depends
-  // on, pinned by Convex when the Run starts and copied by a retried Run. The
-  // Planning period (UTC `YYYY-MM-DD`, inclusive) and per format the target, the
-  // approved Planned Contents already in the period, the remaining quantity and
-  // the Publish targets (only those still existing at dispatch). `ignored` lists
-  // what the stored configuration asked for and was unavailable.
+  // Content Planning Runs only (ADR-086, ADR-108): everything the plan depends on, pinned by Convex when the Run
+  // starts and copied by a retried Run. The Strategic Cycle it prepares (its Configuration snapshot gives the duration
+  // and the timezone) and, per Content Type, the target of the cycle and the Publish targets (only those still existing
+  // at dispatch). `ignored` lists what the configuration asked for and was unavailable.
   contentPlanning: v.optional(
     v.object({
-      periodStart: v.string(),
-      periodEnd: v.string(),
+      strategicCycleId: v.id("strategicCycles"),
       targets: v.array(
         v.object({
           // The Content Type (`publish.kind` of the manifest).
           contentType: v.string(),
           target: v.number(),
-          existing: v.number(),
-          remaining: v.number(),
           publishTargets: v.array(v.string()),
         }),
       ),
@@ -549,6 +546,9 @@ export default defineSchema({
     sourceObservationId: v.optional(v.id("sources")),
     // The Planned Content this Mission produces (ADR-100); its `production` record points back here.
     plannedContentId: v.optional(v.id("plannedContents")),
+    // The Strategic Cycle whose approved plan holds that Planned Content (ADR-108, issue #420): written once by
+    // Production Start, never changed. Absent on a Mission started outside a cycle (Schedule, manual).
+    strategicCycleId: v.optional(v.id("strategicCycles")),
     // Opt-in to auto-chaining "approve" then "publish" once the Run reaches
     // `needs_human_review`, skipping the manual review step (issue #328,
     // PRD #326). Only meaningful for Templates whose review contract supports
@@ -607,7 +607,9 @@ export default defineSchema({
     // Scopes both `missions.listActiveByInstance` (per-status `.take(n)`) and
     // `missions.listDoneByInstance` (paginated "Done" kanban column) to an
     // index-ordered scan instead of an unbounded per-instance `.collect()`.
-    .index("by_instance_status_updated", ["instanceId", "status", "updatedAt"]),
+    .index("by_instance_status_updated", ["instanceId", "status", "updatedAt"])
+    // The Missions of a Strategic Cycle, by status (ADR-108).
+    .index("by_cycle_status", ["strategicCycleId", "status"]),
   projectCounters: defineTable({
     instanceId: v.string(),
     missionCount: v.number(),
@@ -728,8 +730,6 @@ export default defineSchema({
     runId: v.id("runs"),
     // The latest Review when the Run was dispatched (none for the first one).
     baseReviewId: v.optional(v.id("strategicReviews")),
-    periodStart: v.number(),
-    periodEnd: v.number(),
     // Markdown.
     report: v.string(),
     consolidatedMemory: v.string(),
@@ -740,32 +740,102 @@ export default defineSchema({
       publicationIds: v.array(v.id("publications")),
     }),
     memoryChanged: v.boolean(),
+    // The Strategic Cycle whose preparation this Review ran for (ADR-108); absent for a standalone Review.
+    strategicCycleId: v.optional(v.id("strategicCycles")),
+    // The cycles its Cycle Report gave it, with the digest of their data (ADR-108): what a later Run compares to know
+    // which cycles changed since. Findings are its conclusions per evaluated cycle; there is no evaluation entity.
+    cycleInputs: v.array(cycleInputV),
+    cycleFindings: v.array(cycleFindingV),
     createdAt: v.number(),
   })
     // "Latest Review of a Project" and the history, newest first.
     .index("by_instance_created", ["instanceId", "createdAt"])
     // Idempotency: the Review already persisted for a Run (no uniqueness constraint in Convex).
     .index("by_instance_run", ["instanceId", "runId"]),
-  // A Content Plan (ADR-086): proposed by a Content Planning Run, reviewed as a whole.
-  // Schema only for now; the writes arrive with persistence (#176).
+  // A Strategic Cycle (ADR-108): the Project's unit of strategic execution, persisted from the start of its
+  // preparation. At most one `active` and one next iteration (`preparing` or `scheduled`) per Project. Its boundaries
+  // are local midnights of its snapshot's timezone, stored as UTC instants, fixed at approval.
+  strategicCycles: defineTable({
+    ownerId: v.string(),
+    instanceId: v.string(),
+    // Per Project, from 1: "Cycle #4".
+    number: v.number(),
+    status: v.union(v.literal("preparing"), v.literal("scheduled"), v.literal("active"), v.literal("closed"), v.literal("cancelled")),
+    // The Configuration snapshot taken when the preparation started.
+    configuration: v.object({
+      cycleDurationDays: v.number(),
+      observationDays: v.number(),
+      productionTargets: v.array(v.object({ contentType: v.string(), quantity: v.number(), publishTargets: v.array(v.string()) })),
+      timezone: v.string(),
+    }),
+    createdAt: v.number(),
+    approvedAt: v.optional(v.number()),
+    startedAt: v.optional(v.number()),
+    expectedEndAt: v.optional(v.number()),
+    endedAt: v.optional(v.number()),
+    // The Strategic Review of its preparation (issue #417): `skipped` when no active Review is chosen. A failed one
+    // stops the automatic planning until "Retry review" (counted in `retries`) or "Plan without review".
+    review: v.optional(v.object({
+      status: v.union(v.literal("running"), v.literal("succeeded"), v.literal("failed"), v.literal("skipped")),
+      error: v.optional(v.string()),
+      retries: v.optional(v.number()),
+    })),
+    // Set when the user chose "Plan without review" after the Review failed.
+    plannedWithoutReviewAt: v.optional(v.number()),
+    // When the preparation of the next cycle starts by itself (J−2 local of its end); cleared once it started, by
+    // itself or by hand, so it happens once.
+    renewalAt: v.optional(v.number()),
+    // Cancellation (issue #422): when the user interrupted the cycle, and the optional note they left, given to the
+    // next Content Planning Run with the cancelled plan. Cancelled cycles are never reopened.
+    cancelledAt: v.optional(v.number()),
+    cancelNote: v.optional(v.string()),
+    // Technical evaluation metadata (ADR-109); findings stay in the immutable Strategic Reviews, never duplicated.
+    // Append-only, never purged: one element per successful evaluation, the last being the latest.
+    evaluations: v.optional(v.array(v.object({ reviewId: v.id("strategicReviews"), digest: v.string(), asOf: v.number() }))),
+    // From this instant the cycle changed and may deserve an evaluation; only ever goes up, cleared once evaluated.
+    evaluationDueAt: v.optional(v.number()),
+    // 0: never evaluated, 1: evaluated at least once. Set with `evaluationDueAt`, so first evaluations are read first.
+    evaluationRound: v.optional(v.number()),
+  })
+    .index("by_instance_number", ["instanceId", "number"])
+    // The cycles to evaluate: marked ones whose due has come, first evaluations (round 0) before re-evaluations.
+    .index("by_instance_round_due", ["instanceId", "evaluationRound", "evaluationDueAt"])
+    .index("by_instance_status", ["instanceId", "status"])
+    // The safety net of closure: active cycles whose end has passed.
+    .index("by_status_expectedEndAt", ["status", "expectedEndAt"])
+    // The safety net of renewal: active cycles whose next preparation is due.
+    .index("by_status_renewalAt", ["status", "renewalAt"])
+    // The safety net of activation: scheduled cycles whose start has come (the active one before them was cancelled).
+    .index("by_status_startedAt", ["status", "startedAt"]),
+  // A Content Plan (ADR-086, ADR-108): proposed by a Content Planning Run for one Strategic Cycle, reviewed as a whole.
   contentPlans: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),
     runId: v.id("runs"),
-    // The Planning period pinned on the Run (UTC `YYYY-MM-DD`, inclusive).
-    periodStart: v.string(),
-    periodEnd: v.string(),
+    // The cycle whose preparation produced it.
+    strategicCycleId: v.id("strategicCycles"),
     // Markdown.
     rationale: v.string(),
-    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected")),
+    // The plan's strategy (issue #419): what it decides, each carried out by Planned Contents but `drop`.
+    decisions: v.array(strategicDecisionV),
+    // `superseded`: replaced by Regenerate (issue #418). A rejected or superseded draft never starts production.
+    // `cancelled`: its cycle was cancelled after approval (issue #422); the plan is then context only.
+    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded"), v.literal("cancelled")),
     createdAt: v.number(),
     approvedAt: v.optional(v.number()),
+    cancelledAt: v.optional(v.number()),
     rejectedAt: v.optional(v.number()),
+    supersededAt: v.optional(v.number()),
+    // The optional User note left when the draft was rejected or regenerated: given to the next Content Planning Run
+    // of the same preparation, never to the Strategic Memory by itself (ADR-108, issue #418).
+    userNote: v.optional(v.string()),
   })
     // Idempotency: the plan already persisted for a Run (no uniqueness constraint in Convex).
     .index("by_instance_run", ["instanceId", "runId"])
     // "Does the Project have a draft?"
-    .index("by_instance_status", ["instanceId", "status"]),
+    .index("by_instance_status", ["instanceId", "status"])
+    // The draft or the approved plan of a cycle.
+    .index("by_cycle_status", ["strategicCycleId", "status"]),
   // One content of a Content Plan; `approved` ones form the Editorial Calendar.
   plannedContents: defineTable({
     ownerId: v.string(),
@@ -779,14 +849,15 @@ export default defineSchema({
     publishTargets: v.array(v.string()),
     title: v.string(),
     brief: v.string(),
-    // UTC `YYYY-MM-DD`.
-    plannedAt: v.string(),
-    // `HH:MM` on that day, chosen by the planning Agent and editable until approval. Absent: 09:00.
-    plannedTime: v.optional(v.string()),
-    // The publication instant, fixed at approval: a later change of timezone moves nothing. Only a content that has
-    // one starts on its own, so one approved before production started at approval waits for the user (ADR-100).
+    // The day of its cycle (1..duration) and the local time (`HH:MM`), chosen by the planning Agent and editable until
+    // approval (ADR-108). Never a date: the cycle's start is only known at approval.
+    cycleDay: v.number(),
+    plannedTime: v.string(),
+    // The planned publication time, resolved from the cycle day and time at approval and immutable: a later change
+    // of timezone moves nothing (ADR-100, ADR-108).
     publishAt: v.optional(v.number()),
-    intent: v.union(v.literal("explore"), v.literal("exploit")),
+    // The id of the plan's decision this content carries out (issue #419).
+    decisionId: v.string(),
     rationale: v.string(),
     status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
     createdAt: v.number(),
@@ -797,10 +868,10 @@ export default defineSchema({
   })
     // The contents of a plan.
     .index("by_plan", ["planId"])
-    // Existing quantity: `approved` of a format within a date range; and the calendar by date.
-    .index("by_instance_status_plannedAt", ["instanceId", "status", "plannedAt"])
+    // The calendar and Production Start: `approved` contents by planned publication time.
+    .index("by_instance_status_publishAt", ["instanceId", "status", "publishAt"])
     // The contents still to be produced with a Recipe, before deleting it.
-    .index("by_recipe_status_plannedAt", ["recipeId", "status", "plannedAt"]),
+    .index("by_recipe_status_publishAt", ["recipeId", "status", "publishAt"]),
   // The Marketing Loop of a Project, one record each (ADR-097).
   marketingLoops: defineTable({
     instanceId: v.string(),
@@ -811,15 +882,17 @@ export default defineSchema({
       source_enrichment: v.optional(v.id("jobs")),
       source_scoring: v.optional(v.id("jobs")),
     }),
-    // The latest scheduled Review persisted; `pending` until it is planned (ADR-099).
-    planningCycle: v.optional(v.object({ reviewId: v.id("strategicReviews"), recordedAt: v.number(), pending: v.boolean() })),
+    // The strategic configuration (ADR-108, issue #414); absent: the defaults of `strategicConfigurationOf`.
+    strategicConfiguration: v.optional(v.object({
+      cycleDurationDays: v.number(),
+      observationDays: v.number(),
+      productionTargets: v.array(v.object({ contentType: v.string(), quantity: v.number(), publishTargets: v.array(v.string()) })),
+    })),
     // The duplicate Jobs the upgrade paused, which the page reports.
     migrationPausedJobIds: v.optional(v.array(v.id("jobs"))),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_instance", ["instanceId"])
-    // The Reviews still waiting for their Content Planning (ADR-099).
-    .index("by_pending_planning", ["planningCycle.pending"]),
+  }).index("by_instance", ["instanceId"]),
   jobs: defineTable({
     ownerId: v.string(),
     instanceId: v.string(),

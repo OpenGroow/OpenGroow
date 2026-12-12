@@ -1,35 +1,37 @@
 import { v } from "convex/values";
 import { projectTimezoneOf } from "./project_timezone.js";
-import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { standaloneInFlight } from "./recipe_generation_shared.js";
-import { requireOwnedRow } from "./instance_ownership.js";
-import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
 import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
 import { newRunBlock } from "./template_runnable.js";
-import { recordPlanningCycle } from "./planning_cycle.js";
+import { PREPARES_CYCLE, reviewFailed, reviewSucceeded } from "./strategic_cycle_preparation.js";
 import { latestOf, persistStrategicReview } from "./strategic_reviews.js";
-import { analysisDaysOf, isValidAnalysisDays, MAX_ANALYSIS_DAYS, MIN_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
+import { buildCycleReport } from "./strategic_cycle_report.js";
 import type { RunResult } from "./run_result.js";
 import { CONTEXT_PROVIDER_RENDERERS } from "./mission_dispatcher/context_providers.js";
 
 // The `strategic_review` Job type (ADR-085, issue #166). A Job of the Strategy
-// Agent, not a Mission: it has its own recurrence and Run Now, creates no
-// Mission and no Production Recipe. When a Run starts, Convex pins on the Run
-// (`run.strategicReview`) the analysis period resolved from `analysisDays` and
-// the Project's latest Strategic Review as its base; neither comes from the
-// Agent. Its result is validated and persisted by `settleStrategicReviewRun`.
+// Agent, not a Mission: it creates no Mission and no Production Recipe. It has
+// no recurrence (ADR-108, issue #417): a Run starts from the preparation of a
+// Strategic Cycle, which it is pinned to and continues, or from a Run Now,
+// standalone, which only updates the Strategic Memory. When a Run starts, Convex
+// pins on the Run (`run.strategicReview`) the instant it started, the Cycle Report
+// as of that instant and the Project's latest Strategic Review as its base; none of
+// them comes from the Agent. Its result is validated and persisted by
+// `settleStrategicReviewRun`.
 
 export const STRATEGIC_REVIEW_JOB_TYPE = "strategic_review" as const;
 /** Tries of one execution (the first plus its retries after an invalid result). */
 export const MAX_STRATEGIC_REVIEW_TRIES = 3;
 
-const DAY_MS = 86_400_000;
 const IN_FLIGHT = new Set(["pending", "dispatching", "running", "awaiting_job"]);
 
 export type StrategicReviewPins = NonNullable<Doc<"runs">["strategicReview"]>;
 
 type StrategicReviewRuntime = {
+  /** The cycle whose preparation queued the next Run. */
+  [PREPARES_CYCLE]?: Id<"strategicCycles">;
   runNowRequestedAt?: number;
   runNowRestorePaused?: boolean;
   inFlightRunId?: Id<"runs">;
@@ -41,51 +43,17 @@ function runtimeOf(job: Doc<"jobs">): StrategicReviewRuntime {
   return job.runtime && typeof job.runtime === "object" && !Array.isArray(job.runtime) ? (job.runtime as StrategicReviewRuntime) : {};
 }
 
-function frequencyOf(job: Doc<"jobs">): Frequency {
-  return {
-    unit: job.unit,
-    ...(job.dayOfWeek !== undefined ? { dayOfWeek: job.dayOfWeek } : {}),
-    ...(job.dayOfMonth !== undefined ? { dayOfMonth: job.dayOfMonth } : {}),
-    hour: job.hour,
-    minute: job.minute,
-  };
-}
-
-function nextRunPatch(job: Doc<"jobs">, now: number) {
-  return job.state === "active" ? { nextRunAt: computeNextRunAt(frequencyOf(job), job.timezone, now) } : {};
-}
-
-/** The text a Strategic Review Run reads: the pinned period and how to use it (context provider). */
-export function buildStrategicReviewRunFile(pins: { periodStart: number; periodEnd: number; timezone?: string }): string {
-  const section = CONTEXT_PROVIDER_RENDERERS["strategic-review-period"](pins);
+/** The text a Strategic Review Run reads: the Cycle Report pinned when it started and how to use it (context provider). */
+export function buildStrategicReviewRunFile(pins: Pick<StrategicReviewPins, "asOf" | "cycleReport" | "dataState"> & { timezone?: string }): string {
+  const section = CONTEXT_PROVIDER_RENDERERS["strategic-cycle-report"]({ asOf: pins.asOf, cycles: pins.cycleReport, dataState: pins.dataState, timezone: pins.timezone });
   return [
     "# Strategic Review",
     "",
-    "This session is a Strategic Review Job, not a Mission: analyze the performance of the period below and return the result described in your Job instructions (jobs/strategic-review.md). Nothing here creates a Mission.",
+    "This session is a Strategic Review Job, not a Mission: evaluate the cycles of the Cycle Report below and return the result described in your Job instructions (jobs/strategic-review.md). Nothing here creates a Mission.",
     "",
     section ?? "",
   ].join("\n");
 }
-
-async function loadOwnedJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Doc<"jobs">> {
-  const job = await ctx.db.get(jobId);
-  if (!job || job.type !== STRATEGIC_REVIEW_JOB_TYPE) throw new Error("Forbidden");
-  await requireOwnedRow(ctx, job);
-  return job;
-}
-
-/** Sets how many days back a Run analyzes. The frequency is the Job's own recurrence, independent of it. */
-export const setAnalysisDays = mutation({
-  args: { jobId: v.id("jobs"), analysisDays: v.number() },
-  handler: async (ctx, args) => {
-    const job = await loadOwnedJob(ctx, args.jobId);
-    if (!isValidAnalysisDays(args.analysisDays)) {
-      throw new Error(`analysisDays must be an integer between ${MIN_ANALYSIS_DAYS} and ${MAX_ANALYSIS_DAYS}`);
-    }
-    const config = job.config && typeof job.config === "object" && !Array.isArray(job.config) ? job.config : {};
-    await ctx.db.patch(job._id, { config: { ...config, analysisDays: args.analysisDays }, updatedAt: Date.now() });
-  },
-});
 
 async function agentIsActive(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
   const agent = await ctx.db
@@ -109,14 +77,16 @@ async function agentNameOf(ctx: MutationCtx, job: Doc<"jobs">): Promise<string> 
   return agent?.openclawAgentName ?? job.templateId;
 }
 
-/** Creates the Run with its pins: the period ends now, the base is the Project's latest Review. */
-async function startRun(ctx: MutationCtx, job: Doc<"jobs">, now: number, byRecurrence: boolean): Promise<Id<"runs">> {
+/** Creates the Run with its pins: the instant it starts, the Cycle Report as of then, the Project's latest Review as base, the cycle it prepares. */
+async function startRun(ctx: MutationCtx, job: Doc<"jobs">, now: number, cycleId: Id<"strategicCycles"> | undefined): Promise<Id<"runs">> {
   const latest = await latestOf(ctx, job.instanceId);
+  const report = await buildCycleReport(ctx, job.instanceId, now);
   const pins: StrategicReviewPins = {
-    periodStart: now - analysisDaysOf(job.config) * DAY_MS,
-    periodEnd: now,
+    asOf: now,
+    cycleReport: report.cycles,
+    ...(report.dataState ? { dataState: report.dataState } : {}),
     ...(latest ? { baseReviewId: latest._id } : {}),
-    ...(byRecurrence ? { byRecurrence } : {}),
+    ...(cycleId ? { strategicCycleId: cycleId } : {}),
   };
   const runId = await ctx.db.insert("runs", {
     jobId: job._id, ownerId: job.ownerId, instanceId: job.instanceId, templateId: job.templateId,
@@ -127,14 +97,13 @@ async function startRun(ctx: MutationCtx, job: Doc<"jobs">, now: number, byRecur
     latestRunId: runId, lastRunAt: now,
     runtime: { ...consumedRuntime(job), inFlightRunId: runId, inFlightTries: 0 },
     updatedAt: now,
-    ...nextRunPatch(job, now),
   });
   return runId;
 }
 
-/** The runtime once the manual claim is consumed (an in-flight marker is set by the caller). */
+/** The runtime once the manual claim, and the cycle it prepares, are consumed (an in-flight marker is set by the caller). */
 function consumedRuntime(job: Doc<"jobs">): StrategicReviewRuntime {
-  const { runNowRequestedAt: _a, runNowRestorePaused: _b, ...rest } = runtimeOf(job);
+  const { runNowRequestedAt: _a, runNowRestorePaused: _b, [PREPARES_CYCLE]: _c, ...rest } = runtimeOf(job);
   return rest;
 }
 
@@ -170,6 +139,13 @@ export async function finishStrategicReviewJob(ctx: MutationCtx, job: Doc<"jobs"
   });
 }
 
+/** The Job's execution failed for good: so does the Review of the cycle it prepares, which plans nothing more. */
+async function failExecution(ctx: MutationCtx, job: Doc<"jobs">, run: Doc<"runs">, error: string): Promise<void> {
+  await finishStrategicReviewJob(ctx, job, "failed", undefined, error);
+  const cycleId = run.strategicReview?.strategicCycleId;
+  if (cycleId) await reviewFailed(ctx, cycleId, error);
+}
+
 /** A Run failed or was cancelled: retried with the same pins when asked and within budget, else the Job fails. */
 export async function failStrategicReviewRun(ctx: MutationCtx, run: Doc<"runs">, jobId: Id<"jobs">, error: string, retry: boolean): Promise<void> {
   const job = await ctx.db.get(jobId);
@@ -181,13 +157,13 @@ export async function failStrategicReviewRun(ctx: MutationCtx, run: Doc<"runs">,
     // ADR-091: a retry is a new Run, refused on an outdated Template; the Job's execution ends with the reason.
     const block = await newRunBlock(ctx, job.instanceId, job.templateId);
     if (block) {
-      await finishStrategicReviewJob(ctx, job, "failed", undefined, block);
+      await failExecution(ctx, job, run, block);
       return;
     }
     await retryRun(ctx, job, run, tries, [error]);
     return;
   }
-  await finishStrategicReviewJob(ctx, job, "failed", undefined, error);
+  await failExecution(ctx, job, run, error);
 }
 
 /** What a failed Review says: a memory conflict has its own reason, the rest quote the validation message. */
@@ -204,17 +180,22 @@ export async function settleStrategicReviewRun(ctx: MutationCtx, run: Doc<"runs"
   const now = Date.now();
   const pins = run.strategicReview;
   const outcome = !pins
-    ? ({ ok: false, reason: "invalid_result", message: "The Run carries no period to analyze." } as const)
+    ? ({ ok: false, reason: "invalid_result", message: "The Run carries no Cycle Report to evaluate." } as const)
     : envelope === undefined
       ? ({ ok: false, reason: "invalid_result", message: "The Run returned no Strategic Review result." } as const)
-      : await persistStrategicReview(ctx, { instanceId: run.instanceId, runId: run._id, periodStart: pins.periodStart, periodEnd: pins.periodEnd, ...(pins.baseReviewId ? { baseReviewId: pins.baseReviewId } : {}), envelope });
+      : await persistStrategicReview(ctx, {
+        instanceId: run.instanceId, runId: run._id, asOf: pins.asOf, cycleReport: pins.cycleReport,
+        ...(pins.baseReviewId ? { baseReviewId: pins.baseReviewId } : {}),
+        ...(pins.strategicCycleId ? { strategicCycleId: pins.strategicCycleId } : {}),
+        envelope,
+      });
   if (outcome.ok) {
-    // ADR-099: recorded with the Review itself, whether or not the memory changed.
-    if (outcome.created && pins?.byRecurrence) await recordPlanningCycle(ctx, run.instanceId, outcome.reviewId);
     await ctx.db.patch(run._id, { status: "completed", result, completedAt: now, updatedAt: now });
     const job = await ctx.db.get(jobId);
     if (job && runtimeOf(job).inFlightRunId === run._id) {
       await finishStrategicReviewJob(ctx, job, "succeeded", outcome.memoryChanged ? "Strategic Memory updated" : "Strategic Memory unchanged");
+      // The preparation the Run was pinned to goes on with Content Planning; a standalone Review continues nothing.
+      if (pins?.strategicCycleId) await reviewSucceeded(ctx, pins.strategicCycleId);
     }
     return;
   }
@@ -223,39 +204,44 @@ export async function settleStrategicReviewRun(ctx: MutationCtx, run: Doc<"runs"
   await failStrategicReviewRun(ctx, run, jobId, errorMessage, outcome.reason !== "memory_conflict");
 }
 
-/** Starts the due Runs: scheduled passes of active Jobs and queued Run Now requests. */
+/** Settles a queued claim that starts no Run: it is consumed, and the Review of the cycle it prepared fails. */
+async function dropClaim(ctx: MutationCtx, job: Doc<"jobs">, now: number, patch: Partial<Doc<"jobs">>, cycleId: Id<"strategicCycles"> | undefined, error?: string): Promise<void> {
+  const restorePaused = runtimeOf(job).runNowRestorePaused === true;
+  await ctx.db.patch(job._id, { runNowAt: undefined, ...(restorePaused ? { state: "paused" as const } : {}), runtime: consumedRuntime(job), updatedAt: now, ...patch });
+  if (cycleId && error) await reviewFailed(ctx, cycleId, error);
+}
+
+/**
+ * Starts the queued Runs: a Run Now, or the Review of a cycle's preparation (the Job has no recurrence, ADR-108). The
+ * Review of a preparation waits while another Run of the Job is in flight.
+ */
 export const tick = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const [activeDue, manualDue] = await Promise.all([
-      ctx.db.query("jobs").withIndex("by_type_state_nextRun", (q) => q.eq("type", STRATEGIC_REVIEW_JOB_TYPE).eq("state", "active").lte("nextRunAt", now)).take(100),
-      ctx.db.query("jobs").withIndex("by_type_runNowAt", (q) => q.eq("type", STRATEGIC_REVIEW_JOB_TYPE).gte("runNowAt", 0).lte("runNowAt", now)).take(100),
-    ]);
-    const due = [...new Map([...activeDue, ...manualDue].map((job) => [job._id, job])).values()];
+    const due = await ctx.db.query("jobs").withIndex("by_type_runNowAt", (q) => q.eq("type", STRATEGIC_REVIEW_JOB_TYPE).gte("runNowAt", 0).lte("runNowAt", now)).take(100);
     for (const job of due) {
-      const manual = job.runNowAt !== undefined;
-      const restorePaused = manual && runtimeOf(job).runNowRestorePaused === true;
-      if (job.state === "paused" && !manual) continue;
-      if (await skipJobOnOutdatedTemplate(ctx, job, now)) continue;
-      // A Standalone Run holds the Agent (ADR-087): postpone without writing, the Job stays due and a Run Now stays queued.
+      const cycleId = runtimeOf(job)[PREPARES_CYCLE];
+      const block = await newRunBlock(ctx, job.instanceId, job.templateId);
+      if (await skipJobOnOutdatedTemplate(ctx, job, now)) {
+        if (cycleId) await dropClaim(ctx, job, now, {}, cycleId, block ?? "The Agent's Template is outdated.");
+        continue;
+      }
+      // A Standalone Run holds the Agent (ADR-087): postpone without writing, the Run Now stays queued.
       if (await standaloneInFlight(ctx, job.instanceId, job.templateId)) continue;
-      const settleManual = {
-        ...(manual ? { runNowAt: undefined, ...(restorePaused ? { state: "paused" as const } : {}) } : {}),
-      };
       if (await hasRunInFlight(ctx, job)) {
-        // A Run is already analyzing: this pass is skipped, a manual request is consumed.
-        await ctx.db.patch(job._id, { ...settleManual, runtime: consumedRuntime(job), lastOutcome: "skipped", updatedAt: now, ...nextRunPatch(job, now) });
+        // The Review of a preparation starts once the Run in flight ends; a Run Now is consumed.
+        if (!cycleId) await dropClaim(ctx, job, now, { lastOutcome: "skipped" }, undefined);
         continue;
       }
       if (!(await agentIsActive(ctx, job))) {
-        await ctx.db.patch(job._id, {
-          ...settleManual, runtime: consumedRuntime(job), lastRunAt: now, lastOutcome: "failed", lastError: "The Agent is not active.", updatedAt: now, ...nextRunPatch(job, now),
-        });
+        const error = "The Agent is not active.";
+        await dropClaim(ctx, job, now, { lastRunAt: now, lastOutcome: "failed", lastError: error }, cycleId, error);
         continue;
       }
-      await ctx.db.patch(job._id, settleManual);
-      await startRun(ctx, job, now, !manual);
+      const restorePaused = runtimeOf(job).runNowRestorePaused === true;
+      await ctx.db.patch(job._id, { runNowAt: undefined, ...(restorePaused ? { state: "paused" as const } : {}) });
+      await startRun(ctx, job, now, cycleId);
     }
   },
 });
