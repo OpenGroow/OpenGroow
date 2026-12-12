@@ -13,7 +13,9 @@ import { TabNav } from "@/components/opengroow/tab-nav";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useImageOf } from "@/src/components/marketing-loop-agents";
-import { CyclePeriod } from "@/src/components/marketing-loop-cycle";
+import { CycleHeader, cycleProgress, type EngineCycles } from "@/src/components/marketing-loop-cycle";
+import { EngineControls } from "@/src/components/engine-controls";
+import { EngineNextAction } from "@/src/components/engine-next-action";
 import { loopIssues, MarketingLoopHeader, type LoopOverview } from "@/src/components/marketing-loop-header";
 import type { SingleTypeView } from "@/src/components/marketing-loop-jobs";
 import { MarketingLoopMap } from "@/src/components/marketing-loop-map";
@@ -75,6 +77,7 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;
   const overview = useQuery(api.loop_phases.get, { instanceId }) as LoopOverview | null | undefined;
   const outcomes = useQuery(api.loop_outcomes.get, { instanceId }) as LoopOutcomes | null | undefined;
+  const cycles = useQuery(api.strategic_cycles.current, { instanceId }) as EngineCycles;
   const imageOf = useImageOf(instanceId, outcomes);
   // The phase's panel opens on demand, in a sheet beside the map, like a content of a Content Plan.
   const [selected, setSelected] = useState<LoopPhase | null>(null);
@@ -104,15 +107,16 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
         }
         action={
           overview ? (
-            <MarketingLoopHeader period={outcomes ? <CyclePeriod instanceId={instanceId} window={outcomes.window} nextReviewAt={overview.nextReviewAt} /> : null} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} />
+            <MarketingLoopHeader period={<CycleHeader cycles={cycles} />} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} />
           ) : null
         }
       />
       {tabs}
+      <EngineNextAction instanceId={instanceId} />
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {loop && overview && outcomes ? (
         <div className="min-w-0">
-          <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} onSelect={(phase) => setSelected((open) => (open === phase ? null : phase))} />
+          <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} progress={cycleProgress(cycles?.active)} onSelect={(phase) => setSelected((open) => (open === phase ? null : phase))} />
           <Sheet open={view !== undefined} onOpenChange={(open, details) => { if (!open && !onLoopMap(details.event)) setSelected(null); }} modal={false}>
             {view ? (
               <SheetContent overlay={false} showClose={false}>
@@ -122,6 +126,7 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
           </Sheet>
         </div>
       ) : null}
+      <EngineControls instanceId={instanceId} />
     </div>
   );
 }
