@@ -104,7 +104,7 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
       />
       {tabs}
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      <div className="relative min-w-0">
+      <div className="relative -mt-2.5 min-w-0">
       {/* An inset on the loop's corner when the page is wide, above it otherwise: it takes no row of its own. */}
       <div className="z-10 mb-4 w-full @5xl:absolute @5xl:top-0 @5xl:left-0 @5xl:mb-0 @5xl:w-[26rem]">
         <EngineNextAction instanceId={instanceId} />
