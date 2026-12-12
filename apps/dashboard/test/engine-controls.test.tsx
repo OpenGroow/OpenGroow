@@ -72,7 +72,7 @@ describe("EngineControls", () => {
     await act(async () => root.render(<EngineControls instanceId="instance-1" />));
   }
   const text = () => container.textContent ?? "";
-  const button = (label: string) => Array.from(document.querySelectorAll("button")).find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label);
+  const button = (label: string) => Array.from(document.querySelectorAll("button, [role=\"switch\"]")).find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label);
   async function click(el: Element | undefined) {
     await act(async () => {
       el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -91,6 +91,11 @@ describe("EngineControls", () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, value);
       el.dispatchEvent(new Event("change", { bubbles: true }));
     });
+  }
+  /** An action of the Job's "more actions" menu: open the menu of its Job, then take the item. */
+  async function menuItem(job: string, label: string) {
+    await click(button(`More actions for ${job}`));
+    return Array.from(document.querySelectorAll('[role="menuitem"]')).find((item) => item.getAttribute("aria-label") === label);
   }
   const check = (id: string) => click(document.querySelector(`[data-testid="${id}"]`)!);
 
@@ -112,14 +117,14 @@ describe("EngineControls", () => {
 
     it("runs a Job that keeps a recurrence now", async () => {
       await render([job()]);
-      await click(button("Run Social source ingestion now"));
+      await click(await menuItem("Social source ingestion", "Run Social source ingestion now"));
       expect(mutations["jobs.runNow"]).toHaveBeenCalledWith({ jobId: "job-1" });
     });
 
     it("saves a new weekly recurrence with the browser timezone", async () => {
       await render([job()]);
       expect(text()).toContain("Daily at 06:00");
-      await click(button("Edit recurrence of Social source ingestion"));
+      await click(await menuItem("Social source ingestion", "Edit recurrence of Social source ingestion"));
       await choose("unit", "weekly");
       await choose("dayOfWeek", "2");
       await type("hour", "9");
@@ -134,20 +139,20 @@ describe("EngineControls", () => {
 
     it.each(["strategic_review", "content_planning"])("shows %s without recurrence, and keeps no recurrence to edit (ADR-108)", async (type) => {
       await render([job({ type, label: "Strategy" })]);
-      expect(text()).toContain("When a Strategic Cycle is prepared");
-      expect(button("Edit recurrence of Strategy")).toBeUndefined();
+      expect(text()).toContain("On cycle preparation");
+      expect(button("More actions for Strategy")).toBeUndefined();
     });
 
     it("runs the Strategic Review standalone, and never Content Planning, whose Run Now is Prepare next cycle or Regenerate draft", async () => {
       await render([job({ _id: "r", type: "strategic_review", label: "Review" }), job({ _id: "p", type: "content_planning", label: "Planning" })]);
-      await click(button("Run Review now"));
+      await click(await menuItem("Review", "Run Review now"));
       expect(mutations["jobs.runNow"]).toHaveBeenCalledWith({ jobId: "r" });
-      expect(button("Run Planning now")).toBeUndefined();
+      expect(button("More actions for Planning")).toBeUndefined();
     });
 
     it("disables Run Now while a Job is running", async () => {
       await render([job({ running: true })]);
-      expect((button("Run Social source ingestion now") as HTMLButtonElement).disabled).toBe(true);
+      expect((await menuItem("Social source ingestion", "Run Social source ingestion now"))?.hasAttribute("data-disabled")).toBe(true);
     });
 
     it("says there is no Job yet", async () => {

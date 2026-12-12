@@ -2,13 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Brain, CalendarDays, CalendarRange, ExternalLink, Pause, Pencil, Play, Radio, Settings, Layers as Stack, type LucideIcon } from "lucide-react";
+import { CalendarDays, Ellipsis, ExternalLink, Pencil, Play, Settings, Workflow } from "lucide-react";
+import Image from "next/image";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { hasRecurrence } from "@opengroow/protocol/marketing-loop";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
+import { JOB_IMAGES } from "@/src/components/job-images";
 import { StatusBadge, STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { cn } from "@/lib/utils";
 import { refusalMessage } from "@/src/lib/convex-error";
@@ -42,9 +46,6 @@ type JobRow = {
  */
 const runLabelOf = (job: JobRow) => (job.type === "content_planning" ? null : job.type === "strategic_review" ? "Review" : job.label);
 
-/** One icon per kind of Job, a generic one for the others. */
-const JOB_ICONS: Record<string, LucideIcon> = { source_enrichment: Stack, strategic_review: Brain, content_planning: CalendarRange };
-
 function JobControls({ job, onError }: { job: JobRow; onError: (message: string | null) => void }) {
   const pause = useMutation(api.jobs.pause);
   const resume = useMutation(api.jobs.resume);
@@ -53,7 +54,7 @@ function JobControls({ job, onError }: { job: JobRow; onError: (message: string 
   const recurring = hasRecurrence(job.type);
   const runLabel = runLabelOf(job);
   const jobId = job._id as Id<"jobs">;
-  const Icon = JOB_ICONS[job.type] ?? Settings;
+  const image = JOB_IMAGES[job.type];
 
   async function attempt(action: () => Promise<unknown>, fallback: string): Promise<void> {
     onError(null);
@@ -66,51 +67,51 @@ function JobControls({ job, onError }: { job: JobRow; onError: (message: string 
 
   return (
     <li className="grid gap-2 border-b border-border py-3 last:border-b-0">
-      <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="grid size-10 shrink-0 place-content-center rounded-lg border border-border bg-muted/40 text-status-warning">
-          <Icon className="size-5" />
+      <div className="flex items-center gap-4">
+        <span aria-hidden="true" className="relative grid size-12 shrink-0 place-content-center overflow-hidden rounded-xl border border-border bg-muted/40 text-muted-foreground">
+          {image ? <Image src={image} alt="" fill sizes="48px" className="object-cover" /> : <Workflow className="size-5" />}
         </span>
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <span className="flex flex-wrap items-center gap-2 text-base font-semibold">
             {job.label}
-            {job.state === "paused" ? <StatusBadge tone="neutral" label="Paused" /> : null}
             {job.running ? <StatusBadge tone="progress" label="Running" /> : null}
           </span>
-          <span className="truncate text-xs text-muted-foreground">
-            {job.agentName} · {recurring ? `${formatCadence(job)} (${job.timezone})` : "When a Strategic Cycle is prepared"}
+          <span className="truncate text-sm text-muted-foreground">
+            {recurring ? `${formatCadence(job)} · ${job.timezone}` : "On cycle preparation"}
           </span>
         </div>
-        <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", STATUS_DOTS[job.state === "active" ? "active" : "neutral"])} />
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`${job.state === "active" ? "Pause" : "Resume"} ${job.label}`}
-            title={job.state === "active" ? "Pause" : "Resume"}
-            onClick={() => void attempt(() => (job.state === "active" ? pause({ jobId }) : resume({ jobId })), "Failed to update the Job.")}
-          >
-            {job.state === "active" ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-          </Button>
-          {recurring ? (
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit recurrence of ${job.label}`} title="Edit recurrence" onClick={() => setEditing((open) => !open)}>
-              <CalendarDays aria-hidden="true" />
-            </Button>
-          ) : null}
-          {runLabel ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Run ${runLabel} now`}
-              disabled={job.running}
-              title={job.running ? "This job is already running." : "Run now"}
-              onClick={() => void attempt(() => runNow({ jobId }), `Failed to run ${job.label}.`)}
-            >
-              <Play aria-hidden="true" className="text-accent-foreground" />
-            </Button>
-          ) : null}
-        </div>
+        <Switch
+          checked={job.state === "active"}
+          aria-label={`${job.state === "active" ? "Pause" : "Resume"} ${job.label}`}
+          onCheckedChange={() => void attempt(() => (job.state === "active" ? pause({ jobId }) : resume({ jobId })), "Failed to update the Job.")}
+          className="h-7 w-12 data-[checked]:bg-tone-green"
+          thumbClassName="size-6 data-[checked]:translate-x-[1.25rem]"
+        />
+        {recurring || runLabel ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More actions for ${job.label}`} />}>
+              <Ellipsis aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {recurring ? (
+                <DropdownMenuItem aria-label={`Edit recurrence of ${job.label}`} onClick={() => setEditing((open) => !open)}>
+                  <CalendarDays aria-hidden="true" />
+                  Edit recurrence
+                </DropdownMenuItem>
+              ) : null}
+              {runLabel ? (
+                <DropdownMenuItem
+                  aria-label={`Run ${runLabel} now`}
+                  disabled={job.running}
+                  onClick={() => void attempt(() => runNow({ jobId }), `Failed to run ${job.label}.`)}
+                >
+                  <Play aria-hidden="true" />
+                  Run now
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
       {editing && recurring ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
     </li>
@@ -141,16 +142,20 @@ export function EngineControls({ instanceId }: { instanceId: string }) {
       </Card>
       <Card aria-label="Automations" className="gap-2 px-5 py-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="m-0 flex items-center gap-2.5 text-xl font-semibold">
+          <h2 className="m-0 flex flex-wrap items-center gap-3 text-xl font-semibold">
             <Settings aria-hidden="true" className="size-5 text-muted-foreground" />
             Automations
+            {jobs && jobs.length > 0 ? (
+              <span className="inline-flex items-center gap-2 rounded-full border border-tone-green/40 bg-tone-green/10 px-3 py-1 text-sm font-normal">
+                <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS.active)} />
+                {active} active
+              </span>
+            ) : null}
           </h2>
-          {jobs && jobs.length > 0 ? (
-            <span className="flex items-center gap-2 text-sm">
-              <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS.active)} />
-              {active} active
-            </span>
-          ) : null}
+          <Link href={projectPagePath(instanceId, "jobs")} className="inline-flex items-center gap-1.5 text-sm text-tone-blue underline-offset-4 hover:underline">
+            View job history
+            <ExternalLink aria-hidden="true" className="size-3.5" />
+          </Link>
         </div>
         {jobs === undefined ? (
           <p className="m-0 text-sm text-muted-foreground">Loading…</p>
@@ -168,10 +173,6 @@ export function EngineControls({ instanceId }: { instanceId: string }) {
             {error}
           </p>
         ) : null}
-        <Link href={projectPagePath(instanceId, "jobs")} className="inline-flex w-fit items-center gap-1.5 text-sm text-tone-blue underline underline-offset-4">
-          View job history
-          <ExternalLink aria-hidden="true" className="size-3.5" />
-        </Link>
       </Card>
     </div>
   );
