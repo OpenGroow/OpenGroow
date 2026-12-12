@@ -12,6 +12,7 @@
     "./content-planning-pins": "./src/content-planning-pins.ts",
     "./strategic-cycle": "./src/strategic-cycle.ts",
     "./observation": "./src/observation.ts",
+    "./cycle-comparison": "./src/cycle-comparison.ts",
     "./marketing-loop": "./src/marketing-loop.ts",
     "./loop-view": "./src/loop-view.ts"
   }

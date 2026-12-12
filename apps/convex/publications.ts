@@ -19,6 +19,7 @@ import { publisherMetaOf } from "./publisher_packages.js";
 import { assertValidPublishAt, effectivePublishAt } from "./publish_at.js";
 import { assertNotCycleMission, cycleMissionLock } from "./cycle_mission_lock.js";
 import { publicationTiming, publishedAtOf } from "./late_publication.js";
+import { assertCycleNotCancelled } from "./cycle_cancellation.js";
 
 // Publications (ADR-069, docs/domain/publishing.md): the tracked outcome of
 // sending one Publishable to one Publish target. One row per (Mission, target).
@@ -253,6 +254,9 @@ export const beginAll = internalMutation({
   handler: async (ctx, args) => {
     const mission = await ctx.db.get(args.missionId);
     if (!mission) throw new Error("Mission not found");
+    // Nothing is sent for a Mission stopped with its cancelled cycle (issue #422).
+    await assertCycleNotCancelled(ctx, mission.strategicCycleId);
+    if (mission.status === "cancelled") throw new Error("This Mission was stopped: nothing is published for it.");
     const targets = args.target ? [args.target] : effectivePublishTargets(mission.payload);
     if (targets.length === 0) throw new Error("Choose a channel to publish to");
     const publishable = publishableOf(mission);

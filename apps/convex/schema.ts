@@ -783,13 +783,19 @@ export default defineSchema({
     // When the preparation of the next cycle starts by itself (J−2 local of its end); cleared once it started, by
     // itself or by hand, so it happens once.
     renewalAt: v.optional(v.number()),
+    // Cancellation (issue #422): when the user interrupted the cycle, and the optional note they left, given to the
+    // next Content Planning Run with the cancelled plan. Cancelled cycles are never reopened.
+    cancelledAt: v.optional(v.number()),
+    cancelNote: v.optional(v.string()),
   })
     .index("by_instance_number", ["instanceId", "number"])
     .index("by_instance_status", ["instanceId", "status"])
     // The safety net of closure: active cycles whose end has passed.
     .index("by_status_expectedEndAt", ["status", "expectedEndAt"])
     // The safety net of renewal: active cycles whose next preparation is due.
-    .index("by_status_renewalAt", ["status", "renewalAt"]),
+    .index("by_status_renewalAt", ["status", "renewalAt"])
+    // The safety net of activation: scheduled cycles whose start has come (the active one before them was cancelled).
+    .index("by_status_startedAt", ["status", "startedAt"]),
   // A Content Plan (ADR-086, ADR-108): proposed by a Content Planning Run for one Strategic Cycle, reviewed as a whole.
   contentPlans: defineTable({
     ownerId: v.string(),
@@ -802,9 +808,11 @@ export default defineSchema({
     // The plan's strategy (issue #419): what it decides, each carried out by Planned Contents but `drop`.
     decisions: v.array(strategicDecisionV),
     // `superseded`: replaced by Regenerate (issue #418). A rejected or superseded draft never starts production.
-    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded")),
+    // `cancelled`: its cycle was cancelled after approval (issue #422); the plan is then context only.
+    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded"), v.literal("cancelled")),
     createdAt: v.number(),
     approvedAt: v.optional(v.number()),
+    cancelledAt: v.optional(v.number()),
     rejectedAt: v.optional(v.number()),
     supersededAt: v.optional(v.number()),
     // The optional User note left when the draft was rejected or regenerated: given to the next Content Planning Run

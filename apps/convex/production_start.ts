@@ -9,6 +9,7 @@ import { insertMissionAndDispatch } from "./missions.js";
 import { startErrorV } from "./planned_content_schema.js";
 import { contentTypeOf } from "./planning_reads.js";
 import { producibilityProblem } from "./producible_content.js";
+import { assertCycleNotCancelled } from "./cycle_cancellation.js";
 import { buildProductionPayload } from "./production_payload.js";
 import { ownedRecipe } from "./production_recipe_reads.js";
 import { projectPublishers } from "./project_publishers.js";
@@ -117,6 +118,8 @@ export async function startProduction(ctx: MutationCtx, contentId: Id<"plannedCo
   const content = await ctx.db.get(contentId);
   if (!content) throw new ConvexError("Planned Content not found.");
   if (content.status !== "approved") throw new ConvexError("Only an approved Planned Content can be started.");
+  // A started content whose Mission was deleted stays `approved` in a cancelled cycle: it is not restarted (issue #422).
+  await assertCycleNotCancelled(ctx, (await ctx.db.get(content.planId))?.strategicCycleId);
   if (content.production) {
     if (await ctx.db.get(content.production.missionId)) throw new ConvexError("Production has already started: its Mission still exists.");
     if (trigger === "automatic") throw new ConvexError("Production has already started: only you can start this content again.");
