@@ -7,6 +7,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/opengroow/status-badge";
+import { plural } from "@/src/lib/plural";
 
 // Performance, trends and comparison of Strategic Cycles (ADR-108, PRD strategic-cycles §9, issue #427). Figures are
 // per adapter, channel and Recipe, never summed across channels; a figure that was not measured reads "No data", never
@@ -40,7 +41,6 @@ type Performance = {
   adapters: Array<{ id: string; name: string; metrics: MetricMeta[] }>;
 };
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const percent = (ratio: number) => `${Math.round(ratio * 1000) / 10}%`;
 const seriesLabel = (series: Series) => `${series.cycleDurationDays}-day cycles, ${series.observationDays}-day observation`;
 const MATURITY_LABEL: Record<Maturity, string> = { mature: "Mature", provisional: "Provisional" };

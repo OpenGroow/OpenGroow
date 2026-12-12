@@ -3,11 +3,11 @@
 import { Compass } from "lucide-react";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { decisionLabel, decisionTone, type DecisionView, type PlannedContentView } from "@/src/components/content-plan-types";
+import { plural } from "@/src/lib/plural";
 
 // The strategy of a Content Plan (issue #419, PRD §11): its Strategic decisions, each with what it follows and, but
 // for a drop, how many of the plan's contents carry it out.
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 export function PlanDecisions({ decisions, contents }: { decisions: DecisionView[]; contents?: PlannedContentView[] }) {
   if (decisions.length === 0) return null;

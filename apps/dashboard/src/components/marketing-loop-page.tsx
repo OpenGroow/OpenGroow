@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState, type ReactNode } from "react";
+import { use, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "convex/react";
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useImageOf } from "@/src/components/marketing-loop-agents";
 import { CycleHeader, cycleProgress, type EngineCycles } from "@/src/components/marketing-loop-cycle";
 import { EngineControls } from "@/src/components/engine-controls";
-import { EngineNextAction, OPEN_CONFIGURATION } from "@/src/components/engine-next-action";
+import { ConfigurationOpener, EngineNextAction } from "@/src/components/engine-next-action";
 import { loopIssues, MarketingLoopHeader, type LoopOverview } from "@/src/components/marketing-loop-header";
 import type { SingleTypeView } from "@/src/components/marketing-loop-jobs";
 import { MarketingLoopMap } from "@/src/components/marketing-loop-map";
@@ -89,6 +89,8 @@ export function MarketingLoopContent({ instanceId, tabs, cyclesTab, onShowLoop }
   const imageOf = useImageOf(instanceId, outcomes);
   // The phase's panel opens on demand, in a sheet beside the map, like a content of a Content Plan.
   const [selected, setSelected] = useState<LoopPhase | null>(null);
+  const [configurationOpen, setConfigurationOpen] = useState(false);
+  const openConfiguration = useCallback(() => setConfigurationOpen(true), []);
   const view = overview?.phases.find((phase) => phase.phase === selected);
   const paused = loop?.pausedByMigration ?? [];
   const notice =
@@ -103,7 +105,7 @@ export function MarketingLoopContent({ instanceId, tabs, cyclesTab, onShowLoop }
         description="Your marketing engine, from insights to performance."
         action={
           overview ? (
-            <MarketingLoopHeader period={<CycleHeader cycles={cycles} />} issues={loopIssues(overview)} notice={notice} onSelect={(phase) => { setSelected(phase); onShowLoop?.(); }} configuration={<ConfigurationMenu instanceId={instanceId} />} />
+            <MarketingLoopHeader period={<CycleHeader cycles={cycles} />} issues={loopIssues(overview)} notice={notice} onSelect={(phase) => { setSelected(phase); onShowLoop?.(); }} configuration={<ConfigurationMenu instanceId={instanceId} open={configurationOpen} onOpenChange={setConfigurationOpen} />} />
           ) : null
         }
       />
@@ -114,7 +116,9 @@ export function MarketingLoopContent({ instanceId, tabs, cyclesTab, onShowLoop }
       <div className="relative -mt-5 min-w-0">
       {/* An inset on the loop's corner when the page is wide, above it otherwise: it takes no row of its own. */}
       <div className="z-10 mb-4 w-full @5xl:absolute @5xl:top-0 @5xl:left-0 @5xl:mb-0 @5xl:w-[26rem]">
-        <EngineNextAction instanceId={instanceId} />
+        <ConfigurationOpener.Provider value={openConfiguration}>
+          <EngineNextAction instanceId={instanceId} />
+        </ConfigurationOpener.Provider>
       </div>
       {loop && overview && outcomes ? (
         <div className="min-w-0">
@@ -147,26 +151,18 @@ export function MarketingLoopContent({ instanceId, tabs, cyclesTab, onShowLoop }
  * The Configuration menu: the strategic configuration and the automations (ADR-108), kept out of the page so the loop
  * keeps all of it. A link to `#engine-controls`, from the next action or the Overview, opens it.
  */
-function ConfigurationMenu({ instanceId }: { instanceId: string }) {
-  const [open, setOpen] = useState(false);
+function ConfigurationMenu({ instanceId, open, onOpenChange }: { instanceId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  // Arriving from another page with the hash (the Overview's link).
   useEffect(() => {
-    const openOnHash = () => { if (window.location.hash === "#engine-controls") setOpen(true); };
-    openOnHash();
-    const show = () => setOpen(true);
-    window.addEventListener("hashchange", openOnHash);
-    window.addEventListener(OPEN_CONFIGURATION, show);
-    return () => {
-      window.removeEventListener("hashchange", openOnHash);
-      window.removeEventListener(OPEN_CONFIGURATION, show);
-    };
-  }, []);
+    if (window.location.hash === "#engine-controls") onOpenChange(true);
+  }, [onOpenChange]);
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" onClick={() => onOpenChange(true)}>
         <Settings aria-hidden="true" />
         Configuration
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-h-[90dvh] w-[min(94vw,44rem)] overflow-y-auto">
           <DialogTitle>Configuration</DialogTitle>
           <EngineControls instanceId={instanceId} />

@@ -4,7 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EngineNextAction, FirstCycleEntry } from "../src/components/engine-next-action";
+import { ConfigurationOpener, EngineNextAction, FirstCycleEntry } from "../src/components/engine-next-action";
 
 // The next action of The Engine (ADR-108, PRD strategic-cycles §9, issue #430): the one action of each situation, with
 // the cycle start requirements told apart (required, recommended), and nothing at all when everything runs normally.
@@ -51,9 +51,9 @@ describe("EngineNextAction", () => {
     container.remove();
   });
 
-  async function render(control: unknown) {
+  async function render(control: unknown, openConfiguration?: () => void) {
     useQueryMock.mockReturnValue(control);
-    await act(async () => root.render(<EngineNextAction instanceId="instance-1" />));
+    await act(async () => root.render(<ConfigurationOpener.Provider value={openConfiguration ?? null}><EngineNextAction instanceId="instance-1" /></ConfigurationOpener.Provider>));
   }
   const text = () => container.textContent ?? "";
   const button = (label: string) => Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
@@ -95,15 +95,13 @@ describe("EngineNextAction", () => {
     expect(Array.from(required.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual(["#engine-controls", "/projects/instance-1/agents"]);
   });
 
-  it("Complete setup asks the page to open its Configuration, since a same-page hash raises no hashchange", async () => {
+  it("Complete setup opens the page's Configuration in place, since a same-page hash raises no hashchange", async () => {
+    const opened = vi.fn();
     await render({
       requirements: { blocking: [{ message: "No production target is set.", path: "engine" }], recommended: [] },
       nextAction: { kind: "complete_setup", label: "Complete setup" },
-    });
-    const opened = vi.fn();
-    window.addEventListener("engine:open-configuration", opened);
+    }, opened);
     await act(async () => link("Complete setup")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
-    window.removeEventListener("engine:open-configuration", opened);
     expect(opened).toHaveBeenCalledTimes(1);
   });
 

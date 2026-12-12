@@ -15,6 +15,7 @@ import { projectPagePath } from "@/src/lib/project-paths";
 import { decisionTone } from "@/src/components/content-plan-types";
 import { AssessmentLine, EvaluationPanel, type Assessment, type CycleEvaluation } from "@/src/components/strategic-cycle-evaluation";
 import { ComparisonView, PerformanceSection, TrendsView } from "@/src/components/strategic-cycle-performance";
+import { plural } from "@/src/lib/plural";
 
 // The Strategic Cycles tab of The Engine (ADR-108, issue #426): the history of the Project's cycles, newest first, and
 // the detail of one: its execution by decision, as a funnel (Planned, Created, Published, Late, Unmet with its reason),
@@ -62,7 +63,6 @@ type CycleDetail = {
 };
 
 const day = (at: number, timeZone: string) => new Date(at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone });
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const linkClass = "break-words text-primary underline-offset-4 hover:underline";
 
 /** "Mar 4, 2030 – Mar 11, 2030", or what is known of it. */
