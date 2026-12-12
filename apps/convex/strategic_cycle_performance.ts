@@ -66,8 +66,7 @@ const labelOf = (ageDays: number, observationDays: number): Maturity => (ageDays
 
 const seriesOf = (cycle: Doc<"strategicCycles">): Series => ({ cycleDurationDays: cycle.configuration.cycleDurationDays, observationDays: cycle.configuration.observationDays });
 
-/** Cancelled is read defensively as a string: the status comes with cycle cancellation (issue #422). */
-const isCancelled = (cycle: Doc<"strategicCycles">) => (cycle.status as string) === "cancelled";
+const isCancelled = (cycle: Doc<"strategicCycles">) => cycle.status === "cancelled";
 
 /** Cycles that ran: active or closed. Cancelled ones stay in the history only. */
 const hasRun = (cycle: Doc<"strategicCycles">) => cycle.status === "active" || cycle.status === "closed";
