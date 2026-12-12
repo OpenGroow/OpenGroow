@@ -9,6 +9,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import type { LoopItem } from "@opengroow/protocol/loop-view";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { RegenerateDraftDialog } from "@/src/components/content-plan-draft-dialogs";
 import { ReviewFailedButtons, useCycleAction } from "@/src/components/strategic-cycle-prepare";
 import { projectPagePath } from "@/src/lib/project-paths";
@@ -94,7 +95,7 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
   const { requirements, nextAction: action } = control;
 
   return (
-    <Card aria-label="Next action" className="gap-4 px-5 py-4">
+    <Card aria-label="Next action" className={cn("gap-4 px-5 py-4", requirements.blocking.length > 0 ? "border-status-warning/50 bg-status-warning/10" : null)}>
       <h2 className="m-0 text-xl font-semibold">{from === "overview" ? "Start your first Strategic Cycle" : "Next action"}</h2>
       <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
       <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} />
