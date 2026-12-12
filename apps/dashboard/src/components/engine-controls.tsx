@@ -84,7 +84,7 @@ function JobControls({ job, onError }: { job: JobRow; onError: (message: string 
           checked={job.state === "active"}
           aria-label={`${job.state === "active" ? "Pause" : "Resume"} ${job.label}`}
           onCheckedChange={() => void attempt(() => (job.state === "active" ? pause({ jobId }) : resume({ jobId })), "Failed to update the Job.")}
-          className="h-7 w-12 data-[checked]:bg-tone-green"
+          className="h-7 w-12 data-[checked]:bg-tone-green/45"
           thumbClassName="size-6 data-[checked]:translate-x-[1.25rem]"
         />
         {recurring || runLabel ? (
@@ -111,7 +111,10 @@ function JobControls({ job, onError }: { job: JobRow; onError: (message: string 
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
-        ) : null}
+        ) : (
+          // Keeps the switches of every row in one column.
+          <span aria-hidden="true" className="size-8 shrink-0" />
+        )}
       </div>
       {editing && recurring ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
     </li>
