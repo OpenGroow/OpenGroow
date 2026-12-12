@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(query),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
-vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => vi.fn() }));
+vi.mock("convex/react", () => ({ useQuery: (ref: string) => (ref === "loop_phases.get" ? { phases: [], coverage: [], planningStopped: null } : undefined), useMutation: () => vi.fn() }));
 vi.mock("@convex/_generated/api", () => ({ api: new Proxy({}, { get: (_t, module: string) => new Proxy({}, { get: (_u, fn: string) => `${module}.${fn}` }) }) }));
 vi.mock("@/src/components/strategic-cycles-tab", () => ({
   StrategicCyclesTab: ({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string | null) => void }) => (
@@ -57,10 +57,17 @@ describe("The Engine's tabs", () => {
     expect(container.textContent).toContain("cycles tab cycle-3");
   });
 
+  it("keeps the page header, with the Configuration menu, on the cycles tab", async () => {
+    query = "tab=cycles";
+    await render();
+    expect(Array.from(container.querySelectorAll("button")).some((button) => button.textContent === "Configuration")).toBe(true);
+  });
+
   it("opens a cycle by putting it in the URL", async () => {
     query = "tab=cycles";
     await render();
-    await act(async () => (container.querySelector("button") as HTMLButtonElement).click());
+    const open = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.startsWith("cycles tab"));
+    await act(async () => (open as HTMLButtonElement).click());
     expect(routerPush).toHaveBeenCalledWith("/projects/instance-1/marketing-loop?tab=cycles&cycle=cycle-9", { scroll: false });
   });
 });

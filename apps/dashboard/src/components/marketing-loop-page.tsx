@@ -63,13 +63,16 @@ function MarketingLoopTabs({ instanceId }: { instanceId: string }) {
       ]}
     />
   );
-  if (!cycles) return <MarketingLoopContent instanceId={instanceId} tabs={tabs} />;
+  // One page for both tabs: the header, its cycle, issues and Configuration are the page's, not the loop's.
   return (
-    <div className="@container grid min-w-0 gap-10">
-      <PageHeader title="The Engine" description="Your marketing engine, from insights to performance." />
-      {tabs}
-      <StrategicCyclesTab instanceId={instanceId} selectedId={selected} onSelect={(cycleId) => router.push(cycleId ? `${cyclesHref}&cycle=${cycleId}` : cyclesHref, { scroll: false })} />
-    </div>
+    <MarketingLoopContent
+      instanceId={instanceId}
+      tabs={tabs}
+      onShowLoop={() => router.push(loopHref, { scroll: false })}
+      cyclesTab={
+        cycles ? <StrategicCyclesTab instanceId={instanceId} selectedId={selected} onSelect={(cycleId) => router.push(cycleId ? `${cyclesHref}&cycle=${cycleId}` : cyclesHref, { scroll: false })} /> : undefined
+      }
+    />
   );
 }
 
@@ -77,7 +80,8 @@ function MarketingLoopTabs({ instanceId }: { instanceId: string }) {
 const onLoopMap = (event: Event | undefined) =>
   event?.target instanceof Element && event.target.closest('nav[aria-label="Loop phases"] button[aria-pressed]') !== null;
 
-export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string; tabs?: ReactNode }) {
+/** `cyclesTab` replaces the loop below the header when the Strategic Cycles tab is open; `onShowLoop` brings the loop back. */
+export function MarketingLoopContent({ instanceId, tabs, cyclesTab, onShowLoop }: { instanceId: string; tabs?: ReactNode; cyclesTab?: ReactNode; onShowLoop?: () => void }) {
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;
   const overview = useQuery(api.loop_phases.get, { instanceId }) as LoopOverview | null | undefined;
   const outcomes = useQuery(api.loop_outcomes.get, { instanceId }) as LoopOutcomes | null | undefined;
@@ -99,11 +103,13 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
         description="Your marketing engine, from insights to performance."
         action={
           overview ? (
-            <MarketingLoopHeader period={<CycleHeader cycles={cycles} />} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} configuration={<ConfigurationMenu instanceId={instanceId} />} />
+            <MarketingLoopHeader period={<CycleHeader cycles={cycles} />} issues={loopIssues(overview)} notice={notice} onSelect={(phase) => { setSelected(phase); onShowLoop?.(); }} configuration={<ConfigurationMenu instanceId={instanceId} />} />
           ) : null
         }
       />
       {tabs}
+      {cyclesTab ?? (
+      <>
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       <div className="relative -mt-5 min-w-0">
       {/* An inset on the loop's corner when the page is wide, above it otherwise: it takes no row of its own. */}
@@ -131,6 +137,8 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
         </div>
       ) : null}
       </div>
+      </>
+      )}
     </div>
   );
 }
