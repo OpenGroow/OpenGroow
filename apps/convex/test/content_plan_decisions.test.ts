@@ -344,10 +344,13 @@ describe("the planning context", () => {
   async function evaluate(cycleId: Id<"strategicCycles">, createdAt: number, markdown: string, assessments: { decisionId: string; verdict: "supported" | "contradicted" | "inconclusive" | "not_executed"; justification: string }[]) {
     await t.run(async (ctx) => {
       const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: `s${createdAt}`, status: "completed", createdAt, updatedAt: createdAt } as never);
-      await ctx.db.insert("strategicReviews", {
+      const reviewId = await ctx.db.insert("strategicReviews", {
         ownerId: OWNER.subject, instanceId: INSTANCE, runId, report: "r", consolidatedMemory: "m", references: { recipeIds: [], publicationIds: [] }, memoryChanged: false, createdAt,
         cycleInputs: [{ cycleId, basis: "evaluated", digest: "x" }], cycleFindings: [{ cycleId, digest: "x", markdown, decisionAssessments: assessments }],
       });
+      // The cycle keeps the list of its evaluations (ADR-109), the latest being the last.
+      const cycle = (await ctx.db.get(cycleId))!;
+      await ctx.db.patch(cycleId, { evaluations: [...(cycle.evaluations ?? []), { reviewId, digest: "x", asOf: createdAt }] });
     });
   }
 
