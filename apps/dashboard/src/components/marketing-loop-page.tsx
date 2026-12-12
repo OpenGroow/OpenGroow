@@ -55,7 +55,7 @@ function MarketingLoopTabs({ instanceId }: { instanceId: string }) {
   const tabs = (
     <TabNav
       label="The Engine"
-      className="justify-end border-b-0"
+      className="justify-end"
       current={cycles ? cyclesHref : loopHref}
       items={[
         { label: "Marketing Loop", href: loopHref },
