@@ -63,7 +63,7 @@ export type DraftPlanView = PlanCycle & {
 export type PlanHistoryView = PlanCycle & {
   _id: string;
   rationale: string;
-  status: "approved" | "rejected";
+  status: "approved" | "rejected" | "cancelled" | "superseded";
   createdAt: number;
   counts: { total: number; approved: number; rejected: number };
 };

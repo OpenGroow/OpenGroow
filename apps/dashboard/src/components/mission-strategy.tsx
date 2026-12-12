@@ -9,13 +9,20 @@ import { projectPagePath } from "@/src/lib/project-paths";
 import { decisionLabel } from "@/src/components/content-plan-types";
 
 // Where a cycle Mission comes from in the strategy (ADR-108, issue #420): its Strategic Cycle, the Content Plan, the
-// Planned Content it produces and the decision that content carries out. Nothing for a Mission started outside a cycle.
+// Planned Content it produces and the decision that content carries out. A Mission started outside a cycle says so.
 // The cycle opens its detail in The Engine's Strategic Cycles tab; the plan, the content and the decision open the plan on the Content Plans page.
 
 const linkClass = "break-words text-primary underline-offset-4 hover:underline";
 
 export function MissionStrategy({ instanceId, missionId, inCycle }: { instanceId: string; missionId: string; inCycle: boolean }) {
   const strategy = useQuery(api.mission_strategic_context.forMission, inCycle ? { missionId: missionId as Id<"missions"> } : "skip");
+  if (!inCycle) {
+    return (
+      <p aria-label="Outside cycles" className="m-0 text-xs text-muted-foreground">
+        Started outside a Strategic Cycle: it belongs to no cycle plan and is not part of a cycle's results.
+      </p>
+    );
+  }
   if (!strategy) return null;
   const cycle = `Cycle #${strategy.cycle.number}`;
   const planHref = projectPagePath(instanceId, `content-plans#plan-${strategy.planId}`);

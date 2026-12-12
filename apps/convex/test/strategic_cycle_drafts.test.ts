@@ -217,3 +217,13 @@ describe("User notes in the next planning", () => {
     expect(cycle.userNotes).toEqual([]);
   });
 });
+
+describe("history of Content Plans", () => {
+  it("lists a superseded draft with its status, after the Regenerate that replaced it", async () => {
+    await prepareCycle();
+    const plan = await draftPlan();
+    await regenerate(plan._id);
+    const history = await owner().query(api.content_plan_review.history, { instanceId: INSTANCE });
+    expect(history.map((entry) => [entry._id, entry.status])).toEqual([[plan._id, "superseded"]]);
+  });
+});

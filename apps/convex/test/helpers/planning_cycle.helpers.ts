@@ -26,6 +26,7 @@ const modules = {
   "../source_jobs.ts": () => import("../../source_jobs.js"),
   "../strategic_review_jobs.ts": () => import("../../strategic_review_jobs.js"),
   "../strategic_cycles.ts": () => import("../../strategic_cycles.js"),
+  "../engine_control.ts": () => import("../../engine_control.js"),
   "../project_timezone.ts": () => import("../../project_timezone.js"),
 };
 

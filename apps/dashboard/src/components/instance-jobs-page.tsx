@@ -12,9 +12,8 @@ import { extractConvexErrorMessage, refusalMessage } from "@/src/lib/convex-erro
 import { useStopRun } from "@/src/hooks/use-stop-run";
 import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { formatCadence } from "@/src/components/instance-schedules-page";
+import { projectPagePath } from "@/src/lib/project-paths";
 import { hasRecurrence } from "@opengroow/protocol/marketing-loop";
-import { RecurrenceForm } from "@/src/components/recurrence-form";
-import { StrategicConfigurationForm, StrategicConfigurationSummary } from "./strategic-configuration-form";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";
@@ -37,7 +36,6 @@ import {
   Activity,
   Ellipsis,
   Pause,
-  Play,
   ScrollText,
   TimerReset,
   Workflow,
@@ -46,7 +44,6 @@ import {
 } from "lucide-react";
 import { JOB_IMAGES } from "@/src/components/job-images";
 import { LOOP_PHASE_LABELS } from "@opengroow/protocol/marketing-loop";
-import { runNowRefusal } from "@/src/lib/job-run-now";
 
 type Props = {
   params: Promise<{ instanceId: string }>;
@@ -181,7 +178,19 @@ export function InstanceJobsContent({ instanceId }: { instanceId: string }) {
 
   return (
     <div className="grid gap-8">
-      <PageHeader title="Jobs" description="Background work your agents run on a recurrence: ingestion, enrichment, review and planning. Track, pause or run now." />
+      <PageHeader
+        title="Jobs"
+        description={
+          <>
+            Background work your agents run: ingestion, enrichment, review and planning. Inspect their Runs, logs and failures here;
+            activation, recurrence and Run Now are on{" "}
+            <Link href={projectPagePath(instanceId, "marketing-loop")} className="underline underline-offset-4">
+              The Engine
+            </Link>
+            .
+          </>
+        }
+      />
 
       {jobs === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
@@ -285,38 +294,10 @@ function Outcome({ job }: { job: JobRow }) {
 }
 
 function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
-  const pauseJob = useMutation(api.jobs.pause);
-  const resumeJob = useMutation(api.jobs.resume);
-  const runNowJob = useMutation(api.jobs.runNow);
   const cancelRun = useAction(api.jobs_node.cancelRun);
-  const [editing, setEditing] = useState(false);
-  const [editingTargets, setEditingTargets] = useState(false);
   const { stopping, stop: stopRun } = useStopRun((jobId: Id<"jobs">) => cancelRun({ jobId }));
-  const planning = job.type === "content_planning";
   // The Strategic Review and Content Planning run when a Strategic Cycle is prepared, never on a recurrence (ADR-108).
   const recurring = hasRecurrence(job.type);
-
-  async function toggle(): Promise<void> {
-    try {
-      const jobId = job._id as Id<"jobs">;
-      await (job.state === "active" ? pauseJob({ jobId }) : resumeJob({ jobId }));
-    } catch (error: unknown) {
-      window.alert(refusalMessage(error, "Failed to update the job."));
-    }
-  }
-
-  async function runNow(): Promise<void> {
-    try {
-      await runNowJob({ jobId: job._id as Id<"jobs"> });
-    } catch (error: unknown) {
-      window.alert(
-        extractConvexErrorMessage(
-          error,
-          `Failed to run the ${job.label} job.`,
-        ),
-      );
-    }
-  }
 
   const image = JOB_IMAGES[job.type];
   const badge = STATUS_BADGES[statusOf(job)];
@@ -360,15 +341,10 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                     </span>
                   ) : null}
                 </p>
-                {planning ? <StrategicConfigurationSummary instanceId={instanceId} /> : null}
                 <Outcome job={job} />
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button type="button" variant="accent" disabled={runNowRefusal(job) !== null} title={runNowRefusal(job) ?? undefined} onClick={() => void runNow()}>
-                <Play />
-                Run
-              </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
                   <Ellipsis />
@@ -378,22 +354,6 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                     <DropdownMenuItem onClick={() => void stopRun(job._id as Id<"jobs">)}>
                       <Square />
                       {stopping !== null ? "Stopping Run…" : "Stop current Run"}
-                    </DropdownMenuItem>
-                  ) : null}
-                  <DropdownMenuItem onClick={() => void toggle()}>
-                    {job.state === "active" ? <Pause /> : <Play />}
-                    {job.state === "active" ? "Pause" : "Resume"}
-                  </DropdownMenuItem>
-                  {recurring ? (
-                    <DropdownMenuItem onClick={() => setEditing((open) => !open)}>
-                      <CalendarDays />
-                      Edit recurrence
-                    </DropdownMenuItem>
-                  ) : null}
-                  {planning ? (
-                    <DropdownMenuItem onClick={() => setEditingTargets((open) => !open)}>
-                      <Layers />
-                      Edit strategic configuration
                     </DropdownMenuItem>
                   ) : null}
                   {job.workspaceKey !== undefined && job.latestRunId !== undefined ? (
@@ -414,10 +374,6 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
           </div>
         </div>
         <div className="px-6 py-5 empty:hidden">
-          {editing && recurring ? <RecurrenceForm job={job} onDone={() => setEditing(false)} /> : null}
-          {editingTargets && planning ? (
-            <StrategicConfigurationForm instanceId={instanceId} onDone={() => setEditingTargets(false)} />
-          ) : null}
         </div>
       </Card>
     </li>

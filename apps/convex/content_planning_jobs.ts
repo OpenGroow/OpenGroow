@@ -114,7 +114,7 @@ function skipSummary(base: string, ignored: readonly string[]): string {
   return ignored.length > 0 ? `${base} (ignored: ${ignored.join("; ")})` : base;
 }
 
-export async function hasRunInFlight(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
+export async function hasRunInFlight(ctx: Pick<QueryCtx, "db">, job: Doc<"jobs">): Promise<boolean> {
   const runId = runtimeOf(job).inFlightRunId;
   const run = typeof runId === "string" ? await ctx.db.get(runId as Id<"runs">) : null;
   return run !== null && IN_FLIGHT.has(run.status);

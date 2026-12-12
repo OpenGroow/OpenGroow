@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { projectPagePath } from "@/src/lib/project-paths";
 import type { LoopOverview } from "@/src/components/marketing-loop-header";
-import { CycleRing, cycleProgress } from "@/src/components/marketing-loop-cycle";
+import { CycleRing } from "@/src/components/marketing-loop-cycle";
 import { formatDay, headlineMetric, metricValue } from "@/src/components/marketing-loop-metrics";
 
 // The Marketing Loop around the Brand Core (ADR-106), drawn by `loop-drawing`: Plan, Create, Publish, Measure and Learn
@@ -35,17 +35,19 @@ type Props = {
   overview: LoopOverview;
   outcomes: LoopOutcomes;
   selected: LoopPhase | null;
+  /** How far the current Strategic Cycle is, from 0 to 1; null outside a cycle. */
+  progress: number | null;
   onSelect: (phase: LoopPhase) => void;
 };
 
-export function MarketingLoopMap({ instanceId, overview, outcomes, selected, onSelect }: Props) {
-  const { phases, nextReviewAt } = overview;
+export function MarketingLoopMap({ instanceId, overview, outcomes, selected, progress, onSelect }: Props) {
+  const { phases } = overview;
   return (
     <nav aria-label="Loop phases" className="min-w-0">
       <div className="@container relative mx-auto w-full max-w-2xl md:aspect-square md:max-w-[min(64rem,max(28rem,calc(100dvh-20.5rem)))]">
         <LoopArrows drawing={DRAWING} id="engine-arrow" labelClassName="text-sm @3xl:text-base" />
 
-        <BrandCore instanceId={instanceId} cycle={cycleProgress(outcomes.window.days === undefined ? outcomes.window.from : undefined, nextReviewAt)} />
+        <BrandCore instanceId={instanceId} cycle={progress} />
 
         <ol className="m-0 grid list-none grid-cols-3 gap-2 p-0 md:static md:block">
           {phases.map((view) => (
@@ -115,7 +117,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
 
 /**
  * The context of every phase, at the centre of the ring: never a phase, and never selected as one. During a Strategic
- * Cycle its border fills as the cycle goes, from the scheduled Review that opened it to the next one.
+ * Cycle its border fills as the cycle goes, from its start to its end.
  */
 function BrandCore({ instanceId, cycle }: { instanceId: string; cycle: number | null }) {
   return (

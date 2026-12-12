@@ -332,7 +332,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
     <div className="grid gap-8">
       <PageHeader
         title="Scheduler"
-        description="Missions created automatically at the cadence you set."
+        description="Missions created automatically at the cadence you set. Schedules run outside Strategic Cycles: their Missions belong to no cycle plan."
         action={
           <Button variant="glow" size="lg" type="button" onClick={() => setCreateOpen(true)}>
             <Plus />

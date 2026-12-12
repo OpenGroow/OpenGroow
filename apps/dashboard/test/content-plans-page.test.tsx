@@ -103,10 +103,18 @@ describe("ContentPlansContent", () => {
     });
   }
 
-  it("shows an empty state pointing to the Jobs page when there is no draft", async () => {
+  it("shows an empty state pointing to The Engine when there is no draft: plans are created by a cycle, never here", async () => {
     await render({ draft: null });
     expect(text()).toContain("No draft Content Plan");
-    expect(Array.from(document.querySelectorAll("a")).find((a) => a.textContent?.includes("Jobs"))?.getAttribute("href")).toBe("/projects/instance-1/jobs");
+    expect(text()).toContain("A Content Plan is prepared for a Strategic Cycle");
+    expect(Array.from(document.querySelectorAll("a")).find((a) => a.textContent?.includes("The Engine"))?.getAttribute("href")).toBe("/projects/instance-1/marketing-loop");
+    expect(Array.from(document.querySelectorAll("button")).some((b) => /create|new plan|generate/i.test(b.textContent ?? ""))).toBe(false);
+  });
+
+  it("describes the plans as those of Strategic Cycles, not of a period", async () => {
+    await render({ draft: null });
+    expect(text()).toContain("for its next Strategic Cycle");
+    expect(text()).not.toContain("coming period");
   });
 
   /** The detail panel of a content, once its row is selected. */
@@ -283,17 +291,19 @@ describe("ContentPlansContent", () => {
     await render({
       draft: null,
       history: [
+        { _id: "p-3", cycle: { id: "cycle-4", number: 4, status: "preparing", durationDays: 7 }, rationale: "r", decisions: [], status: "superseded", createdAt: Date.UTC(2030, 1, 26), counts: { total: 3, approved: 0, rejected: 3 } },
         { _id: "p-2", cycle: { id: "cycle-3", number: 3, status: "cancelled", durationDays: 7 }, rationale: "r", decisions: [], status: "rejected", createdAt: Date.UTC(2030, 1, 25), counts: { total: 3, approved: 0, rejected: 3 } },
         { _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "closed", durationDays: 7 }, periodStart: "2030-02-19", periodEnd: "2030-02-25", rationale: "r", decisions: [], status: "approved", createdAt: Date.UTC(2030, 1, 18), counts: { total: 4, approved: 3, rejected: 1 } },
       ],
     });
     const entries = Array.from(document.querySelectorAll("li[data-plan]"));
-    expect(entries.map((e) => e.getAttribute("data-plan"))).toEqual(["p-2", "p-1"]);
-    expect(entries[0]!.textContent).toContain("Rejected");
-    expect(entries[1]!.textContent).toContain("Approved");
-    expect(entries[1]!.textContent).toContain("Planned Feb 18, 2030 · 4 contents");
+    expect(entries.map((e) => e.getAttribute("data-plan"))).toEqual(["p-3", "p-2", "p-1"]);
+    expect(entries[0]!.textContent).toContain("Superseded");
+    expect(entries[1]!.textContent).toContain("Rejected");
+    expect(entries[2]!.textContent).toContain("Approved");
+    expect(entries[2]!.textContent).toContain("Planned Feb 18, 2030 · 4 contents");
     await render({ draft: null, history: [] });
-    expect(text()).toContain("No approved or rejected plan yet.");
+    expect(text()).toContain("No Content Plan decided yet.");
   });
   describe("history rows", () => {
     const row = { _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "closed", durationDays: 7 }, periodStart: "2030-02-19", periodEnd: "2030-02-25", rationale: "## Past strategy\n\nWhy then.", decisions: DECISIONS, status: "approved", createdAt: Date.UTC(2030, 1, 18), counts: { total: 2, approved: 1, rejected: 1 } };
@@ -569,17 +579,50 @@ describe("ContentPlansContent", () => {
       expect(button("Approve plan").disabled).toBe(false);
     });
 
-    it("rejects the plan by its id, from the plan actions menu", async () => {
-      rejectMock.mockResolvedValue({ ok: true });
-      await render({ draft: makeDraft() });
-      expect(button("Reject plan")).toBeUndefined();
+    const menuItem = async (label: string) => {
       await act(async () => {
         document.querySelector<HTMLElement>("[aria-label='Plan actions']")!.click();
       });
       await act(async () => {
-        Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find((item) => item.textContent?.trim() === "Reject plan")!.click();
+        Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find((item) => item.textContent?.trim() === label)!.click();
       });
+    };
+    const typeNote = async (value: string) => {
+      const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    it("rejects the plan by its id, from the plan actions menu, after a confirmation", async () => {
+      rejectMock.mockResolvedValue({ ok: true });
+      await render({ draft: makeDraft() });
+      expect(button("Reject plan")).toBeUndefined();
+      await menuItem("Reject plan");
+      expect(rejectMock).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain("Reject the plan of Cycle #2?");
+      await click("Reject");
       expect(rejectMock).toHaveBeenCalledWith({ planId: "plan-1" });
+    });
+
+    it("passes the optional note given when rejecting, trimmed", async () => {
+      rejectMock.mockResolvedValue({ ok: true });
+      await render({ draft: makeDraft() });
+      await menuItem("Reject plan");
+      await typeNote("  Fewer videos.  ");
+      await click("Reject");
+      expect(rejectMock).toHaveBeenCalledWith({ planId: "plan-1", note: "Fewer videos." });
+    });
+
+    it("regenerates a draft that is not stale from the menu, with a note for the next planning", async () => {
+      regenerateMock.mockReset().mockResolvedValue({ cycleId: "cycle-2", number: 2 });
+      await render({ draft: makeDraft() });
+      await menuItem("Regenerate draft");
+      expect(regenerateMock).not.toHaveBeenCalled();
+      await typeNote("More tutorials");
+      await click("Regenerate");
+      expect(regenerateMock).toHaveBeenCalledWith({ planId: "plan-1", note: "More tutorials" });
     });
   });
 });

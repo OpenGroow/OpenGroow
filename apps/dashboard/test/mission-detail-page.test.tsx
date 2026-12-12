@@ -262,7 +262,7 @@ describe("MissionDetailContent", () => {
       ]);
     });
 
-    it("is not shown for a Mission started outside a cycle", async () => {
+    it("is replaced by an outside-cycles mark for a Mission started outside a cycle", async () => {
       useQueryMock.mockImplementation((key: string) => {
         if (key === "missions.get") return BASE_MISSION;
         if (key === "runs.listByMission") return [];
@@ -273,6 +273,18 @@ describe("MissionDetailContent", () => {
       await render();
 
       expect(document.querySelector("[aria-label='Strategy']")).toBeNull();
+      expect(document.querySelector("[aria-label='Outside cycles']")?.textContent).toContain("outside a Strategic Cycle");
+    });
+
+    it("has no outside-cycles mark on a cycle Mission", async () => {
+      useQueryMock.mockImplementation((key: string) => {
+        if (key === "missions.get") return { ...BASE_MISSION, plannedContentId: "content-1", strategicCycleId: "cycle-1" };
+        if (key === "runs.listByMission") return [];
+        if (key === "mission_strategic_context.forMission") return STRATEGY;
+        return undefined;
+      });
+      await render();
+      expect(document.querySelector("[aria-label='Outside cycles']")).toBeNull();
     });
   });
 
