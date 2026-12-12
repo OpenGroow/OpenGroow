@@ -12,7 +12,8 @@ import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { TabNav } from "@/components/opengroow/tab-nav";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useImageOf } from "@/src/components/marketing-loop-agents";
 import { CycleHeader, cycleProgress, type EngineCycles } from "@/src/components/marketing-loop-cycle";
@@ -94,19 +95,7 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
     <div className="@container grid min-w-0 gap-10">
       <PageHeader
         title="The Engine"
-        description={
-          <>
-            Your marketing engine, from insights to performance.
-            <span className="mt-5 flex w-fit flex-wrap gap-x-5 gap-y-2 rounded-xl bg-card px-4 py-3 text-xs">
-              {STATE_LEGEND.map(({ tone, label }) => (
-                <span key={tone} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[tone])} />
-                  {label}
-                </span>
-              ))}
-            </span>
-          </>
-        }
+        description="Your marketing engine, from insights to performance."
         action={
           overview ? (
             <MarketingLoopHeader period={<CycleHeader cycles={cycles} />} issues={loopIssues(overview)} notice={notice} onSelect={setSelected} configuration={<ConfigurationMenu instanceId={instanceId} />} />
@@ -126,6 +115,14 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
               </SheetContent>
             ) : null}
           </Sheet>
+          <p className="m-0 mt-6 flex w-fit flex-wrap gap-x-5 gap-y-2 rounded-xl bg-card px-4 py-3 text-xs">
+            {STATE_LEGEND.map(({ tone, label }) => (
+              <span key={tone} className="flex items-center gap-1.5">
+                <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS[tone])} />
+                {label}
+              </span>
+            ))}
+          </p>
         </div>
       ) : null}
     </div>
@@ -150,14 +147,12 @@ function ConfigurationMenu({ instanceId }: { instanceId: string }) {
         <Settings aria-hidden="true" />
         Configuration
       </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="overflow-y-auto sm:max-w-xl">
-          <SheetTitle className="m-0 text-2xl font-semibold">Configuration</SheetTitle>
-          <div className="mt-4">
-            <EngineControls instanceId={instanceId} />
-          </div>
-        </SheetContent>
-      </Sheet>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90dvh] w-[min(94vw,44rem)] overflow-y-auto">
+          <DialogTitle>Configuration</DialogTitle>
+          <EngineControls instanceId={instanceId} />
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
