@@ -10,7 +10,7 @@ import { decisionLabel } from "@/src/components/content-plan-types";
 
 // Where a cycle Mission comes from in the strategy (ADR-108, issue #420): its Strategic Cycle, the Content Plan, the
 // Planned Content it produces and the decision that content carries out. Nothing for a Mission started outside a cycle.
-// The cycle opens The Engine; the plan, the content and the decision open the plan on the Content Plans page.
+// The cycle opens its detail in The Engine's Strategic Cycles tab; the plan, the content and the decision open the plan on the Content Plans page.
 
 const linkClass = "break-words text-primary underline-offset-4 hover:underline";
 
@@ -20,7 +20,7 @@ export function MissionStrategy({ instanceId, missionId, inCycle }: { instanceId
   const cycle = `Cycle #${strategy.cycle.number}`;
   const planHref = projectPagePath(instanceId, `content-plans#plan-${strategy.planId}`);
   const rows: [string, string, string][] = [
-    ["Strategic Cycle", cycle, projectPagePath(instanceId, "marketing-loop")],
+    ["Strategic Cycle", cycle, projectPagePath(instanceId, `marketing-loop?tab=cycles&cycle=${strategy.cycle._id}`)],
     ["Content Plan", `Content Plan of ${cycle}`, planHref],
     ["Planned Content", strategy.content.title, planHref],
     ["Decision", `${decisionLabel(strategy.decision)}: ${strategy.decision.statement}`, planHref],

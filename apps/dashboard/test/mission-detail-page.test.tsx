@@ -254,7 +254,7 @@ describe("MissionDetailContent", () => {
       const strategy = document.querySelector("[aria-label='Strategy']")!;
       const links = [...strategy.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
       expect(links).toEqual([
-        ["Cycle #4", "/projects/instance-1/marketing-loop"],
+        ["Cycle #4", "/projects/instance-1/marketing-loop?tab=cycles&cycle=cycle-1"],
         ["Content Plan of Cycle #4", "/projects/instance-1/content-plans#plan-plan-1"],
         ["Reaction to article 1", "/projects/instance-1/content-plans#plan-plan-1"],
         ["Explore · C4-d2: Try reaction videos", "/projects/instance-1/content-plans#plan-plan-1"],
