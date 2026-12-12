@@ -54,6 +54,28 @@ export type PublicationDetail = PublicationObservations & {
   snapshots: Doc<"performanceSnapshots">[];
 };
 
+/** The observation at `ageDays` of one adapter row of a Publication's current post. */
+export function observationAtRow(
+  ageDays: number,
+  row: Doc<"publicationAnalytics">,
+  snapshots: Doc<"performanceSnapshots">[],
+  installed: AnalyticsAdapterMeta[],
+  now: number,
+): Observation {
+  const adapter = row.adapter === undefined ? undefined : installed.find((a) => a.id === row.adapter);
+  // Nothing measures the channel, or its adapter cannot report at that age.
+  const supported = adapter !== undefined && row.state !== "unmeasured" && adapter.earliestDelayMs <= ageMs(ageDays) + OBSERVATION_TOLERANCE_MS;
+  return observationOf({
+    publishedAt: row.publishedAt,
+    ageDays,
+    supported,
+    readings: snapshots.filter((s) => s.adapter === row.adapter).map((s) => s.takenAt),
+    // The service's answer counts from when it was given: a later one is not known yet.
+    ...(row.state === "post_unknown" && (row.lastMiss?.at ?? row.updatedAt) <= now ? { unavailableAt: row.lastMiss?.at ?? row.updatedAt } : {}),
+    now,
+  });
+}
+
 /** The observation at `ageDays` of one Publication, from each adapter row of its current post. */
 function observationAt(
   ageDays: number,
@@ -63,22 +85,7 @@ function observationAt(
   now: number,
 ): Observation {
   // No row: the Mission type declares no `analytics`, or the Publication went through no Publisher.
-  return combineObservations(
-    rows.map((row) => {
-      const adapter = row.adapter === undefined ? undefined : installed.find((a) => a.id === row.adapter);
-      // Nothing measures the channel, or its adapter cannot report at that age.
-      const supported = adapter !== undefined && row.state !== "unmeasured" && adapter.earliestDelayMs <= ageMs(ageDays) + OBSERVATION_TOLERANCE_MS;
-      return observationOf({
-        publishedAt: row.publishedAt,
-        ageDays,
-        supported,
-        readings: snapshots.filter((s) => s.adapter === row.adapter).map((s) => s.takenAt),
-        // The service's answer counts from when it was given: a later one is not known yet.
-        ...(row.state === "post_unknown" && (row.lastMiss?.at ?? row.updatedAt) <= now ? { unavailableAt: row.lastMiss?.at ?? row.updatedAt } : {}),
-        now,
-      });
-    }),
-  );
+  return combineObservations(rows.map((row) => observationAtRow(ageDays, row, snapshots, installed, now)));
 }
 
 /**

@@ -284,6 +284,7 @@ import type * as starting_recipe from "../starting_recipe.js";
 import type * as strategic_configuration from "../strategic_configuration.js";
 import type * as strategic_cycle_history from "../strategic_cycle_history.js";
 import type * as strategic_cycle_observations from "../strategic_cycle_observations.js";
+import type * as strategic_cycle_performance from "../strategic_cycle_performance.js";
 import type * as strategic_cycle_preparation from "../strategic_cycle_preparation.js";
 import type * as strategic_cycle_records from "../strategic_cycle_records.js";
 import type * as engine_control from "../engine_control.js";
@@ -602,6 +603,7 @@ declare const fullApi: ApiFromModules<{
   strategic_configuration: typeof strategic_configuration;
   strategic_cycle_history: typeof strategic_cycle_history;
   strategic_cycle_observations: typeof strategic_cycle_observations;
+  strategic_cycle_performance: typeof strategic_cycle_performance;
   strategic_cycle_preparation: typeof strategic_cycle_preparation;
   strategic_cycle_records: typeof strategic_cycle_records;
   engine_control: typeof engine_control;
