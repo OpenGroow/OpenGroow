@@ -5,10 +5,12 @@ import schema from "../schema";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
 import { COMPARABILITY_WARNING, PRODUCTION_FREQUENCY_WARNING } from "@opengroow/protocol/strategic-configuration";
+import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 
 // Issue #414: the strategic configuration of a Project's Marketing Loop (ADR-108, PRD strategic-cycles §1).
 
 const modules = {
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../instances.ts": () => import("../instances.js"),
   "../jobs.ts": () => import("../jobs.js"),
@@ -115,7 +117,7 @@ describe("Content Planning", () => {
   it("prepares a cycle of the configured duration, with the Marketing Loop's targets", async () => {
     await save({ cycleDurationDays: 14 });
     const job = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((entry) => entry.type === "content_planning")!;
-    await owner().mutation(api.jobs.runNow, { jobId: job._id });
+    await prepareWithoutReview(t, owner(), INSTANCE);
     await t.mutation(internal.content_planning_jobs.tick, {});
     const run = (await t.run((ctx) => ctx.db.query("runs").collect())).find((entry) => entry.contentPlanning !== undefined)!;
     expect(run.contentPlanning).toMatchObject({ targets: [{ contentType: "video", target: 3, publishTargets: ["social:example"] }] });

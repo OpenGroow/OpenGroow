@@ -14,6 +14,7 @@ const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../production_recipes.ts": () => import("../production_recipes.js"),
   "../production_start.ts": () => import("../production_start.js"),
+  "../content_plan_review.ts": () => import("../content_plan_review.js"),
 };
 
 const INSTANCE_ID = "instance-rec";
@@ -156,9 +157,9 @@ describe("production_recipes", () => {
       return { ...ctx, ids };
     }
 
-    it("counts the draft contents that go with the recipe and the approved ones that will no longer run", async () => {
+    it("counts the draft contents that go with the recipe and the approved ones that will no longer run, a past-dated unstarted one included", async () => {
       const { owner, recipeId } = await withPlans();
-      expect(await owner.query(api.production_recipes.deletionImpact, { instanceId: INSTANCE_ID, recipeId })).toEqual({ draftContents: 1, unstartedContents: 1, schedules: [] });
+      expect(await owner.query(api.production_recipes.deletionImpact, { instanceId: INSTANCE_ID, recipeId })).toEqual({ draftContents: 1, unstartedContents: 2, schedules: [] });
       expect(await owner.query(api.production_recipes.deletionImpact, { instanceId: OTHER_INSTANCE_ID, recipeId })).toBeNull();
     });
 
@@ -185,10 +186,37 @@ describe("production_recipes", () => {
       expect(await t.run((ctx) => ctx.db.get(ids.upcoming))).toMatchObject({ status: "approved", startError: { message: "The Production Recipe of this content was deleted." } });
     });
 
+    it("refuses a past-dated unstarted content too, and shows both as 'not produced' Unmet targets once their cycle ended (#421 x #424)", async () => {
+      const { t, owner, recipeId, ids } = await withPlans();
+      await owner.mutation(api.production_recipes.remove, { instanceId: INSTANCE_ID, recipeId });
+      expect(await owner.mutation(api.production_start.start, { contentId: ids.past })).toMatchObject({ ok: false, message: "The Production Recipe of this content was deleted." });
+
+      const planId = (await t.run((ctx) => ctx.db.get(ids.upcoming)))!.planId;
+      const shown = async () => Object.fromEntries((await owner.query(api.content_plan_review.planDetail, { planId }))!.map((view) => [view.title, (view as { unmet?: { reason: string } }).unmet?.reason]));
+      // While the cycle runs, an unstarted content is not Unmet yet: it may still be started again once a Recipe is chosen.
+      expect(await shown()).toMatchObject({ Upcoming: undefined, Past: undefined });
+      const cycleId = (await t.run((ctx) => ctx.db.get(planId)))!.strategicCycleId;
+      await t.run((ctx) => ctx.db.patch(cycleId, { status: "closed", endedAt: Date.now() }));
+      expect(await shown()).toMatchObject({ Upcoming: "not_produced", Past: "not_produced" });
+    });
+
+    it("restarts a started content whose Mission was deleted only by hand, and refuses it with the Recipe deleted, leaving it Unmet 'not produced'", async () => {
+      const { t, owner, recipeId, ids } = await withPlans();
+      await t.run((ctx) => ctx.db.delete(ids.missionId));
+      await owner.mutation(api.production_recipes.remove, { instanceId: INSTANCE_ID, recipeId });
+      await expect(t.run((ctx) => import("../production_start").then((m) => m.startProduction(ctx as never, ids.started, "automatic")))).rejects.toThrow(/only you can start/);
+      expect(await owner.mutation(api.production_start.start, { contentId: ids.started })).toMatchObject({ ok: false, message: "The Production Recipe of this content was deleted." });
+      const planId = (await t.run((ctx) => ctx.db.get(ids.started)))!.planId;
+      const cycleId = (await t.run((ctx) => ctx.db.get(planId)))!.strategicCycleId;
+      await t.run((ctx) => ctx.db.patch(cycleId, { status: "closed", endedAt: Date.now() }));
+      const view = (await owner.query(api.content_plan_review.planDetail, { planId }))!.find((entry) => entry.title === "Started");
+      expect((view as { unmet?: { reason: string } }).unmet?.reason).toBe("not_produced");
+    });
+
     it("keeps the started contents, even once their Mission is deleted", async () => {
       const { t, owner, recipeId, ids } = await withPlans();
       await t.run((ctx) => ctx.db.delete(ids.missionId));
-      expect(await owner.query(api.production_recipes.deletionImpact, { instanceId: INSTANCE_ID, recipeId })).toMatchObject({ draftContents: 1, unstartedContents: 1 });
+      expect(await owner.query(api.production_recipes.deletionImpact, { instanceId: INSTANCE_ID, recipeId })).toMatchObject({ draftContents: 1, unstartedContents: 2 });
       await owner.mutation(api.production_recipes.remove, { instanceId: INSTANCE_ID, recipeId });
       expect(await t.run((ctx) => ctx.db.get(ids.started))).toMatchObject({ status: "approved", production: { missionId: ids.missionId } });
     });

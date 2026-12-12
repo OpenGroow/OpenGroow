@@ -4,8 +4,9 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { ownerIdsFor } from "./instance_ownership.js";
-import { contentExecution, publicationTiming, type ContentExecution } from "./late_publication.js";
-import { unmetTargetOf, type UnmetReason, type UnmetTarget } from "./unmet_targets.js";
+import { publicationsOfMission } from "./cycle_cancellation.js";
+import { contentOutcome, publicationTiming, type ContentExecution } from "./late_publication.js";
+import type { UnmetReason, UnmetTarget } from "./unmet_targets.js";
 
 // The Strategic Cycles tab of The Engine (ADR-108, PRD strategic-cycles §9, issue #426): the history of a Project's
 // cycles and the execution of one by decision, a funnel (Planned, Created, Published, Unmet with its reason, Late)
@@ -15,8 +16,6 @@ import { unmetTargetOf, type UnmetReason, type UnmetTarget } from "./unmet_targe
 const HISTORY_LIMIT = 24;
 /** The most plans read per cycle (a cycle has one approved plan among its drafts). */
 const PLANS_PER_CYCLE = 20;
-/** Publications read per Mission: one per Publish target. */
-const PUBLICATIONS_PER_MISSION = 20;
 
 export type Funnel = {
   planned: number;
@@ -67,8 +66,8 @@ async function rowsOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, plan: Doc<"c
   for (const content of contents) {
     const missionId = content.production?.missionId ?? null;
     const mission = missionId ? await ctx.db.get(missionId) : null;
-    const publications = mission ? await ctx.db.query("publications").withIndex("by_mission", (q) => q.eq("missionId", mission._id)).take(PUBLICATIONS_PER_MISSION) : [];
-    const state = contentExecution(content, publications, cycle, now);
+    const publications = mission ? await publicationsOfMission(ctx, mission._id) : [];
+    const { state, unmet } = contentOutcome(content, publications, cycle, mission, now);
     rows.push({
       _id: content._id,
       title: content.title,
@@ -76,8 +75,7 @@ async function rowsOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, plan: Doc<"c
       state,
       missionId: mission ? mission._id : null,
       publishAt: content.publishAt,
-      // A content that stopped for no other reason than the cycle's end without a publication is `not_published`.
-      ...(state === "unmet" ? { unmet: unmetTargetOf(content, cycle, mission) ?? { reason: "not_published" as const, message: "It was approved but not published within its cycle." } } : {}),
+      ...(unmet ? { unmet } : {}),
       publications: publications.map((publication) => ({
         _id: publication._id, target: publication.target, status: publication.status, publishedAt: publication.publishedAt,
         late: publication.status === "published" && publicationTiming(publication, cycle).late,

@@ -16,22 +16,29 @@ const MESSAGES: Record<UnmetReason, string> = {
   not_published: "It was approved but not published within its cycle.",
 };
 
+/** Whether the execution period of a cycle is over at `now`, closed by the scheduler yet or not. */
+export function cycleHasEnded(cycle: Pick<Doc<"strategicCycles">, "expectedEndAt">, now: number): boolean {
+  return cycle.expectedEndAt !== undefined && now >= cycle.expectedEndAt;
+}
+
 const unmet = (reason: UnmetReason): UnmetTarget => ({ reason, message: MESSAGES[reason] });
 
 /**
- * Why a Planned Content is an Unmet target, or undefined. `mission` is its current Mission, null when it has none
- * (never started, or deleted).
+ * Why a Planned Content is an Unmet target, or undefined: the ONE rule behind the Content Plans page, the cycle funnel
+ * and the cycle execution counts. `mission` is its current Mission, null when it has none (never started, or deleted).
+ * With `now`, a cycle whose execution period is over counts as ended even before the scheduler closed it.
  */
 export function unmetTargetOf(
   content: Pick<Doc<"plannedContents">, "status">,
-  cycle: Pick<Doc<"strategicCycles">, "status"> | null,
+  cycle: (Pick<Doc<"strategicCycles">, "status"> & { expectedEndAt?: number }) | null,
   mission: Pick<Doc<"missions">, "status"> | null,
+  now?: number,
 ): UnmetTarget | undefined {
   if (content.status === "cancelled") return unmet("cancelled");
   if (content.status !== "approved") return undefined;
   if (mission?.status === "done") return undefined;
   if (mission?.status === "cancelled") return unmet(cycle?.status === "cancelled" ? "cancelled" : "stopped");
-  const ended = cycle?.status === "closed" || cycle?.status === "cancelled";
+  const ended = cycle?.status === "closed" || cycle?.status === "cancelled" || (cycle !== null && now !== undefined && cycleHasEnded(cycle, now));
   if (!ended) return undefined;
   if (!mission) return unmet("not_produced");
   return unmet(mission.status === "approved" ? "not_published" : "not_approved");

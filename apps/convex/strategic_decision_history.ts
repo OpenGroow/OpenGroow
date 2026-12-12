@@ -1,7 +1,7 @@
 import { decisionRef, parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
-import { executedPlanOf } from "./cycle_plan_reads.js";
+import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
 import { latestEvaluations } from "./strategic_reviews.js";
@@ -74,7 +74,7 @@ export async function existingDecisionRefs(ctx: QueryCtx, instanceId: string, re
 
 /** Whether a Mission published to at least one of its destinations. */
 async function isPublished(ctx: QueryCtx, missionId: Id<"missions">): Promise<boolean> {
-  const publications = await ctx.db.query("publications").withIndex("by_mission_target", (q) => q.eq("missionId", missionId)).take(20);
+  const publications = await ctx.db.query("publications").withIndex("by_mission_target", (q) => q.eq("missionId", missionId)).take(PUBLICATIONS_PER_MISSION);
   return publications.some((publication) => publication.status === "published");
 }
 

@@ -5,10 +5,12 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { prepareNextCycle, queuePlanningClaim } from "./helpers/planning_request.helpers";
 
 // Issue #174: the content_planning Job type, its configuration and Run Now without a usable target (ADR-086).
 
 const modules = {
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../instances.ts": () => import("../instances.js"),
   "../jobs.ts": () => import("../jobs.js"),
@@ -119,7 +121,7 @@ describe("options", () => {
 describe("Run Now", () => {
   const runNowAndTick = async () => {
     const job = await planningJob();
-    await owner().mutation(api.jobs.runNow, { jobId: job._id });
+    await queuePlanningClaim(t, INSTANCE);
     await t.mutation(internal.content_planning_jobs.tick, {});
     return (await reload(job._id))!;
   };
@@ -145,17 +147,16 @@ describe("Run Now", () => {
     expect(await runCount()).toBe(0);
   });
 
-  it("names the inactive Agent without assuming which Template it comes from", async () => {
+  it("refuses to prepare a cycle while the Agent is inactive (its Content Planning is paused), and starts no Run", async () => {
     await activate(TEMPLATE, "inactive");
-    const job = await runNowAndTick();
-    expect(job).toMatchObject({ lastOutcome: "failed", lastError: "The Agent is not active." });
+    await expect(prepareNextCycle(owner(), INSTANCE)).rejects.toThrow(/Content Planning is paused/);
     expect(await runCount()).toBe(0);
   });
 
-  it("a paused Job runs on request and goes back to paused", async () => {
+  it("a paused Job is never queued silently: a preparation plans nothing around it", async () => {
     const before = await planningJob();
     await owner().mutation(api.jobs.pause, { jobId: before._id });
-    const job = await runNowAndTick();
-    expect(job).toMatchObject({ state: "paused", lastOutcome: "skipped" });
+    await queuePlanningClaim(t, INSTANCE);
+    expect((await reload(before._id))!.runNowAt).toBeUndefined();
   });
 });

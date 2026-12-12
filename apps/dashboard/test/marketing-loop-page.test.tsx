@@ -248,6 +248,17 @@ describe("MarketingLoopContent", () => {
     expect(mutations["strategic_cycles.prepare"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
   });
 
+  it("shows one Prepare next cycle button: the next action's, not the Plan panel's too", async () => {
+    cycles = { active: null, next: null };
+    control = { requirements: { blocking: [], recommended: [] }, nextAction: { kind: "prepare_next", label: "Prepare next cycle" } };
+    await render();
+    await show("Plan");
+    expect(prepareButton()).toBeUndefined();
+    const all = Array.from(container.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Prepare next cycle");
+    expect(all).toHaveLength(1);
+    control = { requirements: { blocking: [], recommended: [] }, nextAction: null };
+  });
+
   it("offers no preparation while the next cycle has a draft or is scheduled", async () => {
     for (const next of [{ number: 4, status: "preparing", hasDraft: true }, { number: 4, status: "scheduled", hasDraft: false }]) {
       cycles = { active: running(), next };

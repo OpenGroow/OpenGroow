@@ -6,11 +6,13 @@ import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { readClawPackageFixture, readHostedClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 import { D1 } from "./helpers/decisions.helpers";
+import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 
 // Issue #355 (ADR-098): a community Template declaring the strategy Job types is installed with what their Runs
 // need, chosen as the Project's Job, and its results become a Strategic Review and a Content Plan.
 
 const modules = {
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../template_install_local.ts": () => import("../template_install_local.js"),
   "../instances.ts": () => import("../instances.js"),
@@ -156,7 +158,7 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
     await owner().mutation(api.strategic_configuration.save, {
       instanceId: PROJECT, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["blog:example"] }],
     });
-    await owner().mutation(api.jobs.runNow, { jobId: jobs.planning._id });
+    await prepareWithoutReview(t, owner(), PROJECT);
     await t.mutation(internal.content_planning_jobs.tick, {});
     const runId = await runningRunOf(jobs.planning._id);
     const recipeId = (await t.run((ctx) => ctx.db.query("productionRecipes").collect()))[0]!._id;

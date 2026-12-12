@@ -9,6 +9,7 @@ import { setTemplateRegistryForTests } from "../template_registry";
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 import { decideReconciliation, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation";
 import { D1 } from "./helpers/decisions.helpers";
+import { prepareWithoutReview, queuePlanningClaim } from "./helpers/planning_request.helpers";
 
 // Issue #176: what a content_planning Run returns becomes one draft Content Plan with its proposed Planned
 // Contents of the cycle the Run prepares, or fails the Run with a reason per faulty item (ADR-086, ADR-108).
@@ -98,7 +99,7 @@ const configure = (productionTargets: Array<{ contentType: string; quantity: num
 /** A running Run of the Job, with its pins taken as dispatch takes them (Cycle #1, 7 days). */
 async function startRun(targets = [{ contentType: "video", quantity: 2, publishTargets: ["social:example"] }]) {
   await configure(targets);
-  await owner().mutation(api.jobs.runNow, { jobId });
+  await prepareWithoutReview(t, owner(), INSTANCE);
   await t.mutation(internal.content_planning_jobs.tick, {});
   const runId = ((await t.run((ctx) => ctx.db.get(jobId)))!.runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
   await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
@@ -379,7 +380,7 @@ describe("retries", () => {
 
   it("a Job with no usable target starts no Run, so there is nothing to retry", async () => {
     await configure([]);
-    await owner().mutation(api.jobs.runNow, { jobId });
+    await queuePlanningClaim(t, INSTANCE);
     await t.mutation(internal.content_planning_jobs.tick, {});
     expect(await runsOfJob()).toHaveLength(0);
     expect(await getJob()).toMatchObject({ lastOutcome: "skipped" });

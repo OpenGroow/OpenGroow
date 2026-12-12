@@ -29,7 +29,7 @@ export type FeedbackPublication = {
 
 export type Feedback = {
   now: number;
-  /** A read stopped at its limit: the coverage may miss readings. */
+  /** A read stopped at its limit: the coverage reads the newest readings only (shown, never blocking). */
   partial: boolean;
   rows: Doc<"publicationAnalytics">[];
   /** The Publications to the loop's channels. */

@@ -55,12 +55,11 @@ describe("preparing the first cycle", () => {
     expect(await cycles()).toHaveLength(0);
   });
 
-  it("plans the preparing cycle when the Content Planning Job is run by hand", async () => {
-    await owner().mutation(api.jobs.runNow, { jobId: (await jobOf("content_planning"))._id });
+  it("refuses a Run Now of the Content Planning Job: nothing is opened without the Review, preparing is the way", async () => {
+    await expect(owner().mutation(api.jobs.runNow, { jobId: (await jobOf("content_planning"))._id })).rejects.toThrow(/Prepare the next cycle/);
     await t.mutation(internal.content_planning_jobs.tick, {});
-    const [cycle] = await cycles();
-    expect(cycle).toMatchObject({ number: 1, status: "preparing" });
-    expect((await contentPlanningRuns())[0]!.contentPlanning!.strategicCycleId).toBe(cycle!._id);
+    expect(await cycles()).toHaveLength(0);
+    expect(await contentPlanningRuns()).toHaveLength(0);
   });
 });
 

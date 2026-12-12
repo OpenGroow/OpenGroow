@@ -149,13 +149,13 @@ export async function loopCoverage(
 }
 
 /** Closed: configured, nothing blocked, and every Production target and destination measured. */
-export function isClosed(required: readonly LoopPhaseView[], targets: readonly ProductionTarget[], coverage: readonly LoopCoverage[], feedback: Feedback): boolean {
+export function isClosed(required: readonly LoopPhaseView[], targets: readonly ProductionTarget[], coverage: readonly LoopCoverage[]): boolean {
   return (
     required.every((phase) => phase.readiness === "ready" && phase.activity !== "blocked") &&
     targets.length > 0 &&
     targets.every((target) => target.publishTargets.length > 0) &&
-    coverage.every((entry) => entry.state === "measured") &&
-    // A partial read may hide a failing reading.
-    !feedback.partial
+    // The scan is bounded and newest first, and the state is the latest reading tried: an older reading beyond the
+    // bound cannot change it, so a partial scan does not stop the loop from reading as closed (PRD strategic-cycles §8).
+    coverage.every((entry) => entry.state === "measured")
   );
 }
