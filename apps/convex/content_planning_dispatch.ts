@@ -50,16 +50,18 @@ async function userNotesOf(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promi
 }
 
 /** The `strategic-cycle-plan` context of a Run: its pins, its cycle's Configuration snapshot, the User notes and the earlier decisions. */
-async function cyclePlanOf(ctx: QueryCtx, pins: ContentPlanningPins): Promise<NonNullable<StrategicCyclePlanInfo> | null> {
+async function cyclePlanOf(ctx: QueryCtx, pins: ContentPlanningPins, asOf: number): Promise<NonNullable<StrategicCyclePlanInfo> | null> {
   const cycle = await ctx.db.get(pins.strategicCycleId);
   if (!cycle) return null;
   const { cycleDurationDays, observationDays, timezone } = cycle.configuration;
-  const { reference, cancelled } = await earlierPlansOf(ctx, cycle);
+  const { reference, cancelled, recent } = await earlierPlansOf(ctx, cycle);
   return {
     cycleNumber: cycle.number, cycleDurationDays, observationDays, timezone, targets: pins.targets, ignored: pins.ignored, start: await startOf(ctx, cycle),
     userNotes: await userNotesOf(ctx, cycle._id),
-    reference: reference && (await earlierPlanInfo(ctx, reference)),
+    // Performance is read as of the Run's start, like the tools; a cancelled plan is never a performance reference.
+    reference: reference && (await earlierPlanInfo(ctx, reference, { asOf })),
     cancelled: cancelled && (await earlierPlanInfo(ctx, cancelled)),
+    recent: await Promise.all(recent.map((plan) => earlierPlanInfo(ctx, plan, { asOf }))),
   };
 }
 
@@ -81,7 +83,7 @@ export const loadDispatchInputs = internalQuery({
       .query("projectAgents")
       .withIndex("by_instance_template", (q) => q.eq("instanceId", run.instanceId).eq("templateId", job.templateId))
       .unique();
-    const cycle = await cyclePlanOf(ctx, run.contentPlanning);
+    const cycle = await cyclePlanOf(ctx, run.contentPlanning, run.createdAt);
     if (!agent?.workspaceKey || !cycle) return null;
     const runtime = runtimeOf(job);
     return {
