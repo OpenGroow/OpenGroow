@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, Check, ChevronRight, CircleAlert, FileText, X } from "lucide-react";
+import { Ban, CalendarDays, Check, ChevronRight, CircleAlert, FileText, RefreshCw, X } from "lucide-react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -12,8 +12,11 @@ import { PlanDecisions } from "@/src/components/content-plan-decisions";
 import { periodLabel, type PlanHistoryView, type PlannedContentView } from "@/src/components/content-plan-types";
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
 
-// One approved or rejected Content Plan of the History: a row that opens onto its rationale and its Planned
+// One decided Content Plan (approved, rejected, cancelled or superseded) of the History: a row that opens onto its rationale and its Planned
 // Contents, never edited (ADR-086, immutable once approved: ADR-108), with its Unmet targets. The contents are fetched only once the row is opened.
+
+const STATUS_LABELS = { approved: "Approved", rejected: "Rejected", cancelled: "Cancelled", superseded: "Superseded" } as const;
+const STATUS_ICONS = { approved: Check, rejected: X, cancelled: Ban, superseded: RefreshCw } as const;
 
 const formatTimestamp = (timestamp: number) => new Date(timestamp).toLocaleDateString("en-US", { dateStyle: "medium" });
 
@@ -41,21 +44,22 @@ function UnmetTargets({ contents }: { contents: PlannedContentView[] }) {
 
 export function HistoryPlan({ plan }: { plan: PlanHistoryView }) {
   const [open, setOpen] = useState(false);
+  const StatusIcon = STATUS_ICONS[plan.status];
   const contents = useQuery(api.content_plan_review.planDetail, open ? { planId: plan._id as Id<"contentPlans"> } : "skip") as PlannedContentView[] | null | undefined;
   return (
     <Card className="min-w-0 gap-0 p-0">
       <button
         type="button"
         aria-expanded={open}
-        aria-label={`${periodLabel(plan)}, ${plan.status === "approved" ? "approved" : "rejected"}`}
+        aria-label={`${periodLabel(plan)}, ${STATUS_LABELS[plan.status].toLowerCase()}`}
         className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-5 py-4 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
         onClick={() => setOpen(!open)}
       >
         <CalendarDays aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
         <span className="text-base font-semibold">{periodLabel(plan)}</span>
         <Badge variant="tag">
-          {plan.status === "approved" ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
-          {plan.status === "approved" ? "Approved" : "Rejected"}
+          <StatusIcon aria-hidden="true" />
+          {STATUS_LABELS[plan.status]}
         </Badge>
         <span className="text-sm text-muted-foreground">
           Planned {formatTimestamp(plan.createdAt)} · {plan.counts.total} {plan.counts.total === 1 ? "content" : "contents"}

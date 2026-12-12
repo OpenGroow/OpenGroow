@@ -165,7 +165,7 @@ export const history = query({
   handler: async (ctx, args) => {
     if ((await readOwnerId(ctx, args.instanceId)) === null) return [];
     const plans: Doc<"contentPlans">[] = [];
-    for (const status of ["approved", "cancelled", "rejected"] as const) {
+    for (const status of ["approved", "cancelled", "rejected", "superseded"] as const) {
       plans.push(...(await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", args.instanceId).eq("status", status)).order("desc").take(HISTORY_LIMIT)));
     }
     plans.sort((a, b) => b.createdAt - a.createdAt);

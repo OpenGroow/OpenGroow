@@ -287,6 +287,7 @@ import type * as strategic_cycle_observations from "../strategic_cycle_observati
 import type * as strategic_cycle_performance from "../strategic_cycle_performance.js";
 import type * as strategic_cycle_preparation from "../strategic_cycle_preparation.js";
 import type * as strategic_cycle_records from "../strategic_cycle_records.js";
+import type * as engine_control from "../engine_control.js";
 import type * as strategic_cycles from "../strategic_cycles.js";
 import type * as strategic_memory from "../strategic_memory.js";
 import type * as strategic_review_jobs from "../strategic_review_jobs.js";
@@ -605,6 +606,7 @@ declare const fullApi: ApiFromModules<{
   strategic_cycle_performance: typeof strategic_cycle_performance;
   strategic_cycle_preparation: typeof strategic_cycle_preparation;
   strategic_cycle_records: typeof strategic_cycle_records;
+  engine_control: typeof engine_control;
   strategic_cycles: typeof strategic_cycles;
   strategic_memory: typeof strategic_memory;
   strategic_review_jobs: typeof strategic_review_jobs;

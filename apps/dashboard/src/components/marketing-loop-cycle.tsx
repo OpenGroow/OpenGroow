@@ -1,56 +1,66 @@
 "use client";
 
-import Link from "next/link";
-import type { LoopOutcomes } from "@opengroow/protocol/loop-view";
-import { projectPagePath } from "@/src/lib/project-paths";
+import { useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
 import { formatDay } from "@/src/components/marketing-loop-metrics";
 
-// The current Strategic Cycle: from the scheduled Strategic Review that opened it to the next one.
+// The current and the next Strategic Cycle of the Project (ADR-108, issue #430), read from its persisted cycles.
+
+type CycleDates = { startedAt?: number; expectedEndAt?: number };
+export type EngineCycle = CycleDates & { _id: string; number: number; status: string; hasDraft?: boolean };
+export type EngineCycles = { active: EngineCycle | null; next: EngineCycle | null } | null | undefined;
 
 /** Days of the calendar between two instants, in the browser's timezone. */
 const daysBetween = (from: number, to: number) => Math.round((new Date(to).setHours(0, 0, 0, 0) - new Date(from).setHours(0, 0, 0, 0)) / 86_400_000);
 
-/** The reporting window as the page header shows it: for a cycle with an end, the day it is at, in a ring. */
-export function CyclePeriod({ instanceId, window: { from, days }, nextReviewAt }: { instanceId: string; window: LoopOutcomes["window"]; nextReviewAt: number | null }) {
-  // No scheduled Review has run yet (one run by hand opens no cycle): the rolling period, then when the first cycle opens.
-  // The Strategic Review is a Job: its recurrence is set on the Jobs page.
-  if (days !== undefined)
-    return (
-      <p className="m-0 text-sm text-muted-foreground">
-        Last {days} days ·{" "}
-        <Link href={projectPagePath(instanceId, "jobs")} className="underline-offset-4 hover:text-foreground hover:underline">
-          {nextReviewAt === null ? "no review scheduled" : `first cycle starts ${formatDay(nextReviewAt)}`}
-        </Link>
-      </p>
-    );
-  const length = nextReviewAt === null ? 0 : daysBetween(from, nextReviewAt);
-  // The first day is day 1; an overdue Review leaves the cycle on its last day.
-  const day = Math.min(daysBetween(from, Date.now()) + 1, length);
-  return (
-    <div className="flex items-center gap-3">
-      {length > 0 ? (
-        <div className="relative size-12 shrink-0">
-          <svg aria-hidden="true" viewBox="0 0 100 100" className="size-full -rotate-90" fill="none" strokeWidth={9}>
-            <circle cx="50" cy="50" r="45" stroke="currentColor" className="text-muted" />
-            <circle cx="50" cy="50" r="45" pathLength={100} stroke="currentColor" strokeLinecap="round" strokeDasharray={`${(day / length) * 100} 100`} className="text-tone-blue" />
-          </svg>
-          <p className="absolute inset-0 m-0 grid place-content-center text-xs font-semibold tabular-nums">
-            {day}/{length}
-          </p>
-        </div>
-      ) : null}
-      <p className="m-0 grid text-sm tabular-nums">
-        <span className="font-semibold">Current cycle</span>
-        <span className="text-muted-foreground">{nextReviewAt === null ? `Since ${formatDay(from)}` : `${formatDay(from)} – ${formatDay(nextReviewAt)}`}</span>
-      </p>
-    </div>
-  );
+/** How far the active cycle is, from 0 to 1; null outside a cycle, or while its dates are not fixed. */
+export function cycleProgress(cycle: CycleDates | null | undefined, now = Date.now()): number | null {
+  if (cycle?.startedAt === undefined || cycle.expectedEndAt === undefined || cycle.expectedEndAt <= cycle.startedAt) return null;
+  return Math.min(Math.max((now - cycle.startedAt) / (cycle.expectedEndAt - cycle.startedAt), 0), 1);
 }
 
-/** How far the current Strategic Cycle is, from 0 to 1; null outside a cycle (no scheduled Review has opened one, or none is scheduled). */
-export function cycleProgress(openedAt: number | undefined, nextReviewAt: number | null, now = Date.now()): number | null {
-  if (openedAt === undefined || nextReviewAt === null || nextReviewAt <= openedAt) return null;
-  return Math.min(Math.max((now - openedAt) / (nextReviewAt - openedAt), 0), 1);
+/** What the next cycle is waiting for. */
+function nextState(next: EngineCycle): string {
+  if (next.status === "scheduled") return next.startedAt === undefined ? "approved" : `starts ${formatDay(next.startedAt)}`;
+  return next.hasDraft ? "draft waiting for approval" : "being prepared";
+}
+
+/** The current cycle as the page header shows it, in a ring on its day, then its execution, then the next cycle. */
+export function CycleHeader({ cycles }: { cycles: EngineCycles }) {
+  const execution = useQuery(api.strategic_cycles.execution, cycles?.active ? { cycleId: cycles.active._id as Id<"strategicCycles"> } : "skip") as { planned: number; published: number } | null | undefined;
+  if (!cycles) return null;
+  const { active, next } = cycles;
+  const nextLine = next ? <p className="m-0 text-xs text-muted-foreground">Next cycle #{next.number} · {nextState(next)}</p> : null;
+  if (!active) return <div className="grid gap-1"><p className="m-0 text-sm text-muted-foreground">No cycle yet</p>{nextLine}</div>;
+  const { startedAt, expectedEndAt } = active;
+  const dated = startedAt !== undefined && expectedEndAt !== undefined;
+  const length = dated ? daysBetween(startedAt, expectedEndAt) : 0;
+  // The first day is day 1; a cycle past its end stays on its last day until it closes.
+  const day = dated ? Math.min(daysBetween(startedAt, Date.now()) + 1, length) : 0;
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-center gap-3">
+        {length > 0 ? (
+          <div className="relative size-12 shrink-0">
+            <svg aria-hidden="true" viewBox="0 0 100 100" className="size-full -rotate-90" fill="none" strokeWidth={9}>
+              <circle cx="50" cy="50" r="45" stroke="currentColor" className="text-muted" />
+              <circle cx="50" cy="50" r="45" pathLength={100} stroke="currentColor" strokeLinecap="round" strokeDasharray={`${(day / length) * 100} 100`} className="text-tone-blue" />
+            </svg>
+            <p className="absolute inset-0 m-0 grid place-content-center text-xs font-semibold tabular-nums">
+              {day}/{length}
+            </p>
+          </div>
+        ) : null}
+        <p className="m-0 grid text-sm tabular-nums">
+          <span className="font-semibold">Current cycle #{active.number}</span>
+          {dated ? <span className="text-muted-foreground">{formatDay(startedAt)} – {formatDay(expectedEndAt)}</span> : null}
+          {execution && execution.planned > 0 ? <span className="text-muted-foreground">{execution.published} of {execution.planned} published</span> : null}
+        </p>
+      </div>
+      {nextLine}
+    </div>
+  );
 }
 
 /**
