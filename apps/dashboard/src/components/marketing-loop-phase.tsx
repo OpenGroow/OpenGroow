@@ -76,6 +76,7 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
             </Tooltip>
           </div>
           <p className="m-0 text-sm text-muted-foreground">{description}</p>
+          {phase === "learn" || phase === "plan" ? null : <p className="m-0 text-xs text-muted-foreground">Last {outcomes.window.days} days</p>}
           {attention.length > 0 ? (
             <div className="mt-1">
               <PhaseAttention instanceId={instanceId} items={attention} more={lines.length - Math.min(lines.length, SHOWN)} />

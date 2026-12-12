@@ -8,6 +8,7 @@ import { installPostiz } from "./postiz_fixture";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS, WEB_ANALYTICS } from "./analytics_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import { recipeCatalog } from "../recipe_usage";
+import { catalogTool } from "../internal_mcp/catalog";
 import type { Id } from "../_generated/dataModel";
 
 // Issue #158: the Internal MCP's recipe catalog with its usage history.
@@ -112,6 +113,15 @@ async function setupPublishing(projectId: string) {
   await owner.mutation(api.publishers.save, { instanceId: projectId, adapter: "postiz", url: "https://postiz.example.com", apiKey: "secret" });
   await owner.mutation(api.publishers.addChannel, { adapter: "postiz", instanceId: projectId, channelId: "ch-1", channelName: "My IG", channelService: "instagram", channelProfile: "me" });
 }
+
+describe("list_production_recipes description (ADR-109)", () => {
+  it("keeps its free windows and says that usage is not strategic performance", () => {
+    const tool = catalogTool("list_production_recipes")!;
+    expect(Object.keys((tool.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(["days", "from", "to"]));
+    expect(tool.description).toMatch(/frequency of use/);
+    expect(tool.description).toMatch(/not its strategic performance/);
+  });
+});
 
 describe("list_production_recipes period", () => {
   async function seedPeriod() {

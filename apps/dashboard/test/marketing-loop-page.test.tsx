@@ -86,7 +86,7 @@ const overview = {
 
 const figure = (label: string, short: string, value: number) => ({ label, short, value });
 const outcomes = {
-  window: { from: Date.UTC(2030, 2, 4, 6) } as { from: number; days?: number },
+  window: { from: Date.UTC(2030, 2, 4, 6), days: 30 },
   metrics: {
     discover: [figure("New sources", "new", 12), figure("Sources analyzed", "ready", 9), figure("Awaiting analysis", "to analyse", 0)],
     plan: [figure("Awaiting approval", "to approve", 3), figure("Planned", "planned", 11), figure("Approved", "approved", 8), figure("Not approved yet", "pending", 3)],
@@ -168,6 +168,15 @@ describe("MarketingLoopContent", () => {
     await show("Learn");
     for (const text of ["Strategic Review", "When a Strategic Cycle is prepared", "Next review"]) expect(section("Learn").textContent).toContain(text);
     expect(linkIn(section("Learn"), "View job")).toBe("/projects/instance-1/jobs");
+  });
+  it("labels the operational indicators of the volume phases with their rolling window, never the cycle phases", async () => {
+    await render();
+    await show("Publish");
+    expect(section("Publish").textContent).toContain("Last 30 days");
+    await show("Plan");
+    expect(section("Plan").textContent).not.toContain("Last 30 days");
+    await show("Learn");
+    expect(section("Learn").textContent).not.toContain("Last 30 days");
   });
   const linkIn = (element: HTMLElement, label: string) =>
     Array.from(element.querySelectorAll("a")).find((a) => a.textContent?.trim() === label)?.getAttribute("href");
@@ -485,7 +494,8 @@ describe("MarketingLoopContent", () => {
       expect.not.stringMatching(/Latest reading|Never measured/),
     ]);
     expect(section("Measure").textContent).toContain("Feedback coverage");
-    expect(section("Measure").textContent).not.toMatch(/last \d+ days/);
+    // Feedback coverage has no window of its own; only the totals above it speak of the last 30 days.
+    expect(rows.join(" ")).not.toMatch(/last \d+ days/i);
   });
 
   it("says when the coverage was read in part", async () => {

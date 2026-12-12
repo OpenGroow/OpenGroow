@@ -18,12 +18,12 @@ import { latestOf } from "./strategic_reviews.js";
 // What each Loop phase accomplished, for the Marketing Loop page (ADR-097). Counted on read from existing rows, each
 // read bounded; nothing is aggregated or stored.
 //
-// One reporting window for every phase: since the latest successful scheduled Strategic Review (a derived Strategic
-// Cycle, not an entity), else the rolling analysis period. What is true right now (queues, approvals, what is
-// scheduled) is counted apart, whatever its age.
+// One rolling window for every operational indicator: the last 30 days, labelled as such (ADR-109). Its volumes are never
+// compared with the per-cycle Production targets; the progress of the current cycle is specific to the cycle. What is
+// true right now (queues, approvals, what is scheduled) is counted apart, whatever its age.
 
 const DAY_MS = 24 * 3_600_000;
-/** The reporting window before the Project has a cycle review to open it: a fixed one, no parameter. */
+/** The rolling reporting window: a fixed one, no parameter. */
 const REPORTING_DAYS = 30;
 const CAP = 1000;
 const LEARNINGS = 3;
@@ -270,7 +270,7 @@ export const get = query({
     const configuration = await strategicConfigurationFor(ctx, instanceId);
     const opening = await cycleReviewOf(ctx, instanceId);
     const days = REPORTING_DAYS;
-    const from = opening ? opening.createdAt : now - days * DAY_MS;
+    const from = now - days * DAY_MS;
     const [sources, learn, plan, create, delivery] = await Promise.all([
       sourceOutcomes(ctx, instanceId, from),
       learnOutcomes(ctx, instanceId, opening),
@@ -279,7 +279,7 @@ export const get = query({
       deliveryOutcomes(ctx, instanceId, from, now),
     ]);
     return {
-      window: opening ? { from } : { from, days },
+      window: { from, days },
       metrics: { ...sources.metrics, plan: plan.metrics, create: create.metrics, ...delivery.metrics, learn: [] },
       discover: sources.discover,
       plan: plan.plan,

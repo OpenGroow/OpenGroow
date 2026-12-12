@@ -103,10 +103,10 @@ export type LoopProvider = {
 /** What the loop is accomplishing, phase by phase. Derived on read, never stored. */
 export type LoopOutcomes = {
   /**
-   * The reporting window, from `from` to now. Without `days` it is the current Strategic Cycle, opened by the latest
-   * successful scheduled Strategic Review; with it, no such Review exists and it is the last `days` days.
+   * The rolling window of the operational indicators, from `from` to now: the last `days` days, shown as "Last 30 days"
+   * (ADR-109). Never compare its volumes with the per-cycle Production targets.
    */
-  window: { from: number; days?: number };
+  window: { from: number; days: number };
   metrics: Record<LoopPhase, LoopMetric[]>;
   /** What was collected, by kind, and the content patterns several analysed Sources share. */
   discover: { byKind: LoopBreakdown; patterns: LoopBreakdown };
