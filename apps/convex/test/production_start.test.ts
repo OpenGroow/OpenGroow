@@ -5,6 +5,7 @@ import type { Id } from "../_generated/dataModel";
 import {
   content, INSTANCE, mission, missions, missionTypes, newRecipe, NOW, OWNER, owner, planId, publisherPackage, recipeId,
   reload, serve, setUpProduction, STRANGER, t, TEMPLATE, tearDownProduction,
+  removeMission,
 } from "./helpers/production.helpers";
 
 // Issue #358 (ADR-100, PRD marketing-loop-v1 §5): Production Start by hand.
@@ -192,12 +193,12 @@ describe("one Mission per content", () => {
     await start(contentId);
     await expect(start(contentId)).rejects.toThrow(ALREADY);
     const first = (await missions())[0]!._id;
-    await owner().mutation(api.missions.deleteMission, { missionId: first });
+    await removeMission(first);
 
     vi.setSystemTime(NOW + 1000);
     await start(contentId);
     const second = (await missions())[0]!._id;
-    await owner().mutation(api.missions.deleteMission, { missionId: second });
+    await removeMission(second);
     vi.setSystemTime(NOW + 2000);
     await start(contentId);
 
@@ -212,7 +213,7 @@ describe("one Mission per content", () => {
     const automatically = () => t.run((ctx) => startProduction(ctx, contentId, "automatic"));
     await automatically();
     expect((await reload(contentId)).production).toMatchObject({ trigger: "automatic" });
-    await owner().mutation(api.missions.deleteMission, { missionId: (await missions())[0]!._id });
+    await removeMission((await missions())[0]!._id);
     await expect(automatically()).rejects.toThrow(/only you can start this content again/);
     expect(await missions()).toEqual([]);
   });
@@ -234,7 +235,7 @@ describe("what the dashboard reads", () => {
     const contentId = await content();
     await start(contentId);
     expect(await detail()).toMatchObject({ instanceId: INSTANCE, missionDeleted: false });
-    await owner().mutation(api.missions.deleteMission, { missionId: (await missions())[0]!._id });
+    await removeMission((await missions())[0]!._id);
     expect(await detail()).toMatchObject({ missionDeleted: true, production: { trigger: "manual" } });
   });
 
