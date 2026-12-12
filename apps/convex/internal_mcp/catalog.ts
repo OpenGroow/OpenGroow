@@ -171,8 +171,12 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_production_recipes: {
     description:
-      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. This is the frequency of use of a recipe over a free window, not its strategic performance: whether a content type or a decision worked is judged per Strategic Cycle, on mature observations, never from these counts. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut. During a Content Planning Run only the recipes of Mission types that can be produced and published are listed.",
-    inputSchema: { type: "object", properties: { days: DAYS_PROPERTY, ...RANGE_PROPERTIES }, additionalProperties: false },
+      "The Project's Production Recipes as a light list, like a catalog of descriptions: for each, its recipeId, name, description, templateId, missionType, origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), contentType and sourceRequired (from its Mission type). Read one in full with get_production_recipe. Pass usage: true to add the usage below (heavier: use it only when you need it, with days, or from and to). Usage is, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. This is the frequency of use of a recipe over a free window, not its strategic performance: whether a content type or a decision worked is judged per Strategic Cycle, on mature observations, never from these counts. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut. During a Content Planning Run only the recipes of Mission types that can be produced and published are listed.",
+    inputSchema: {
+      type: "object",
+      properties: { usage: { type: "boolean", description: "Add each recipe's usage counts (default false: names and descriptions only)." }, days: DAYS_PROPERTY, ...RANGE_PROPERTIES },
+      additionalProperties: false,
+    },
     run: async (ctx, scope, args) => {
       const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args, scope.asOf), { asOf: scope.asOf });
       const contentTypeOfRecipe = missionTypeContentTypes(ctx, scope.instanceId);
@@ -185,7 +189,9 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
           return { ...recipe, contentType, sourceRequired };
         }),
       );
-      return { ...catalog, recipes };
+      if (args.usage === true) return { ...catalog, recipes };
+      // The light list: nothing that grows with the Project's history, so it fits whatever the number of recipes.
+      return { total: catalog.total, truncated: catalog.truncated, recipes: recipes.map(({ usage: _usage, neverUsedEver: _used, neverPublishedEver: _published, ...light }) => light) };
     },
   },
   list_sources: {
