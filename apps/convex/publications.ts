@@ -17,6 +17,7 @@ import { publishDeclarationFor } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import { publisherMetaOf } from "./publisher_packages.js";
 import { assertValidPublishAt, effectivePublishAt } from "./publish_at.js";
+import { publicationTiming, publishedAtOf } from "./late_publication.js";
 
 // Publications (ADR-069, docs/domain/publishing.md): the tracked outcome of
 // sending one Publishable to one Publish target. One row per (Mission, target).
@@ -34,6 +35,14 @@ function channelInfo(
   };
 }
 
+/** The cycle of a Mission of a Strategic Cycle, with the planned publication time of its Planned Content. */
+async function cycleTimingOf(ctx: QueryCtx, mission: Doc<"missions">): Promise<{ cycle: Doc<"strategicCycles">; plannedAt?: number } | null> {
+  const cycle = mission.strategicCycleId ? await ctx.db.get(mission.strategicCycleId) : null;
+  if (!cycle) return null;
+  const content = mission.plannedContentId ? await ctx.db.get(mission.plannedContentId) : null;
+  return { cycle, ...(content?.publishAt !== undefined ? { plannedAt: content.publishAt } : {}) };
+}
+
 export const listForMission = query({
   args: { missionId: v.id("missions") },
   handler: async (ctx, args) => {
@@ -44,6 +53,7 @@ export const listForMission = query({
       .withIndex("by_mission", (q) => q.eq("missionId", args.missionId))
       .collect();
     const publishers = await projectPublishers(ctx, mission.instanceId);
+    const cycle = await cycleTimingOf(ctx, mission);
     const plugins = new Map<string, Awaited<ReturnType<typeof publisherMetaOf>>>();
     for (const p of publishers) plugins.set(p.adapter, await publisherMetaOf(ctx, p.adapter));
     return rows.map((row) => {
@@ -65,6 +75,9 @@ export const listForMission = query({
         ? { managerUrl: renderPostUrl(plugin.postUrl, { url: publisher.url }, row.externalId), managerName: plugin.name }
         : {}),
       scheduledAt: row.scheduledAt,
+      publishedAt: row.publishedAt,
+      // A Mission of a Strategic Cycle (issue #423): its planned publication time, and whether it went out late.
+      ...(cycle ? { plannedAt: cycle.plannedAt, ...publicationTiming(row, cycle.cycle) } : {}),
       error: row.error,
       ...publicNotificationOf(row, Date.now()),
       };
@@ -430,8 +443,11 @@ export const finish = internalMutation({
       : fields.externalUrl !== undefined &&
         publication.externalUrl !== undefined &&
         normalizePostUrl(fields.externalUrl) !== normalizePostUrl(publication.externalUrl);
+    const merged = { ...publication, ...fields };
+    const firstPublished = fields.status === "published" && publication.publishedAt === undefined;
     await ctx.db.patch(publicationId, {
       ...fields,
+      ...(firstPublished ? { publishedAt: publishedAtOf(merged, Date.now()) } : {}),
       ...(fields.externalUrl !== undefined ? { externalUrl: normalizePostUrl(fields.externalUrl) } : {}),
       ...(newPost ? { postSeries: (publication.postSeries ?? 0) + 1 } : {}),
       ...(rejected ? { attemptStartedAt: undefined, attemptDate: undefined, attemptContext: undefined } : {}),

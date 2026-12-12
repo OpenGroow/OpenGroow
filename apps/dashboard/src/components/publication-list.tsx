@@ -112,6 +112,16 @@ export function PublicationList({ missionId, title }: { missionId: string; title
                 </div>
                 <StatusBadge tone={status.tone} label={status.label} className="shrink-0" />
               </div>
+              {publication.late && (
+                <p className="m-0 flex flex-wrap items-center gap-2 text-muted-foreground" data-testid="publication-late">
+                  <StatusBadge tone="warning" label="Late publication" />
+                  <span>
+                    Published after the end of its Strategic Cycle
+                    {publication.publishedAt !== undefined && ` on ${new Date(publication.publishedAt).toLocaleString()}`}
+                    {publication.plannedAt !== undefined && `, planned for ${new Date(publication.plannedAt).toLocaleString()}`}.
+                  </span>
+                </p>
+              )}
               <span className="flex flex-wrap gap-2 empty:hidden">
                 {publication.managerUrl && (
                   <a
