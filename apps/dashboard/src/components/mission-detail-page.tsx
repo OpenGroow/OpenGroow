@@ -9,7 +9,7 @@ import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { AutoPublishToggle, supportsAutoPublish, type AutoPublishControl } from "./auto-publish-toggle";
-import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { extractConvexErrorMessage, refusalMessage } from "@/src/lib/convex-error";
 import { useStopRun } from "@/src/hooks/use-stop-run";
 import { ProductionManifestView } from "@/src/components/production-manifest-view";
 import { missionRunHref } from "@/src/lib/instance-path";
@@ -250,7 +250,7 @@ export function MissionDetailContent({
       await deleteMission({ missionId: missionId as Id<"missions"> });
       router.push(`/projects/${encodeURIComponent(instanceId)}/missions`);
     } catch (error: unknown) {
-      window.alert(extractConvexErrorMessage(error, "Failed to delete mission"));
+      window.alert(refusalMessage(error, "Failed to delete mission"));
     }
   }
 

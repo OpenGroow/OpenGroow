@@ -133,7 +133,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
     setError(null);
     try {
       const impact = await convex.query(api.production_recipes.deletionImpact, { instanceId, recipeId: id });
-      if (!window.confirm(recipeDeletionMessage(impact?.plannedContents ?? 0, { bundled }))) return;
+      if (!window.confirm(recipeDeletionMessage(impact ?? { draftContents: 0, unstartedContents: 0 }, { bundled }))) return;
       await removeRecipe({ instanceId, recipeId: id });
       router.replace(`/projects/${encodeURIComponent(instanceId)}/recipes`);
     } catch (e) {

@@ -10,6 +10,7 @@ import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs.js
 import { contentsOf } from "./content_plan_review.js";
 import { activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
+import { cycleExecutionOf, type CycleExecution } from "./late_publication.js";
 import { activeReviewJobOf, queuePlanning, queueReview, startPreparation } from "./strategic_cycle_preparation.js";
 
 // The lifecycle of a Strategic Cycle (ADR-108, issues #416, #417): "Prepare next cycle", or the renewal at J−2 local
@@ -196,5 +197,18 @@ export const current = query({
       active: active ? cycleView(active) : null,
       next: next ? { ...cycleView(next), hasDraft: (await draftOfCycle(ctx, next._id)) !== null } : null,
     };
+  },
+});
+
+/**
+ * The execution of a cycle's approved plan (issue #423): its Planned Contents published, Late publications among
+ * them (published after the cycle's end, still counted in it), those still to come, and the Unmet targets.
+ */
+export const execution = query({
+  args: { cycleId: v.id("strategicCycles") },
+  handler: async (ctx, { cycleId }): Promise<CycleExecution | null> => {
+    const cycle = await ctx.db.get(cycleId);
+    if (!cycle || (await ownerIdsFor(ctx, cycle.instanceId)) === null) return null;
+    return await cycleExecutionOf(ctx, cycle, Date.now());
   },
 });

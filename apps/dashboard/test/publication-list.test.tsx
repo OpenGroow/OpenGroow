@@ -68,6 +68,20 @@ describe("PublicationList", () => {
     expect(retryMock).toHaveBeenCalledWith({ publicationId: "p1" });
   });
 
+  it("flags a Late publication of a Strategic Cycle with its planned and actual times (issue #423)", async () => {
+    useQueryMock.mockReturnValue([
+      { id: "p1", target: "instagram", status: "published", late: true, plannedAt: Date.UTC(2030, 0, 2, 9), publishedAt: Date.UTC(2030, 0, 12, 9) },
+      { id: "p2", target: "tiktok", status: "published", late: false, plannedAt: Date.UTC(2030, 0, 2, 9), publishedAt: Date.UTC(2030, 0, 2, 9) },
+    ]);
+    await act(async () => root.render(<PublicationList missionId="m1" />));
+    const q = (t: string) => container.querySelector(`[data-testid="publication-${t}"]`)!;
+    const late = q("instagram").querySelector('[data-testid="publication-late"]')!;
+    expect(late.textContent).toContain("Late publication");
+    expect(late.textContent).toContain(new Date(Date.UTC(2030, 0, 2, 9)).toLocaleString());
+    expect(late.textContent).toContain(new Date(Date.UTC(2030, 0, 12, 9)).toLocaleString());
+    expect(q("tiktok").querySelector('[data-testid="publication-late"]')).toBeNull();
+  });
+
   it("shows submitting and uncertain clearly, and allows Retry only on uncertain (and failed)", async () => {
     useQueryMock.mockReturnValue([
       { id: "p1", target: "instagram", status: "submitting" },

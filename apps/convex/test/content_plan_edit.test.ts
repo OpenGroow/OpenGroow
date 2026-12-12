@@ -94,6 +94,7 @@ const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {})
     } as never),
   );
 const row = (id: Id<"plannedContents">) => t.run((ctx) => ctx.db.get(id));
+const IMMUTABLE = "An approved Content Plan cannot be changed: no content is added, removed or edited, and its times and Publish targets are fixed.";
 
 describe("content_plan_edit.update", () => {
   it("edits the title, brief and cycle day, and leaves the rest untouched", async () => {
@@ -173,7 +174,13 @@ describe("content_plan_edit.update", () => {
 
   it("is refused outside a draft, for a removed proposal, and for another owner", async () => {
     const approved = await content(await plan({ status: "approved" }), { status: "approved" });
-    await expect(owner().mutation(api.content_plan_edit.update, { contentId: approved, title: "x" })).rejects.toThrow(/draft/);
+    // Immutable once approved (ADR-108, issue #421): no title, time, Recipe or Publish target changes, with the reason.
+    for (const edit of [{ title: "x" }, { cycleDay: 3 }, { plannedTime: "10:00" }, { recipeId }, { publishTargets: ["blog:example"] }]) {
+      await expect(owner().mutation(api.content_plan_edit.update, { contentId: approved, ...edit })).rejects.toThrow(IMMUTABLE);
+    }
+    expect((await row(approved))!).toMatchObject({ title: "A title", cycleDay: 2, plannedTime: "09:00", publishTargets: ["social:example", "blog:example"] });
+    const rejectedPlan = await content(await plan({ status: "rejected" }), { status: "rejected" });
+    await expect(owner().mutation(api.content_plan_edit.update, { contentId: rejectedPlan, title: "x" })).rejects.toThrow(/draft/);
     const draft = await plan();
     const removed = await content(draft, { status: "rejected" });
     await expect(owner().mutation(api.content_plan_edit.update, { contentId: removed, title: "x" })).rejects.toThrow(/removed/);
@@ -197,7 +204,8 @@ describe("content_plan_edit.remove", () => {
 
   it("is refused outside a draft and for another owner", async () => {
     const approved = await content(await plan({ status: "approved" }), { status: "approved" });
-    await expect(owner().mutation(api.content_plan_edit.remove, { contentId: approved })).rejects.toThrow(/draft/);
+    await expect(owner().mutation(api.content_plan_edit.remove, { contentId: approved })).rejects.toThrow(IMMUTABLE);
+    expect((await row(approved))!.status).toBe("approved");
     const mine = await content(await plan());
     await expect(stranger().mutation(api.content_plan_edit.remove, { contentId: mine })).rejects.toThrow(/Forbidden/);
     expect((await row(mine))!.status).toBe("proposed");

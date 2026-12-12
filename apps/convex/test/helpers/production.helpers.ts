@@ -26,7 +26,6 @@ const modules = {
   "../../production_start.ts": () => import("../../production_start.js"),
   "../../content_plan_decision.ts": () => import("../../content_plan_decision.js"),
   "../../content_plan_review.ts": () => import("../../content_plan_review.js"),
-  "../../planned_content_cancel.ts": () => import("../../planned_content_cancel.js"),
   "../../publications.ts": () => import("../../publications.js"),
   "../../missions.ts": () => import("../../missions.js"),
   "../../mission_strategic_context.ts": () => import("../../mission_strategic_context.js"),
@@ -142,4 +141,9 @@ export const content = ({ plannedAt = "2030-03-06", ...over }: Partial<Doc<"plan
   });
 
 export const missions = () => t.run((ctx) => ctx.db.query("missions").collect());
+/**
+ * Removes a Mission straight from the database. A Mission of a Strategic Cycle cannot be deleted through
+ * `missions.deleteMission` (ADR-108): this only puts a content in the state where its Mission is gone.
+ */
+export const removeMission = (missionId: Id<"missions">) => t.run((ctx) => ctx.db.delete(missionId));
 export const reload = async (contentId: Id<"plannedContents">) => (await t.run((ctx) => ctx.db.get(contentId)))!;

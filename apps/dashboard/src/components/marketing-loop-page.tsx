@@ -1,6 +1,7 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useState, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { LoopOutcomes } from "@opengroow/protocol/loop-view";
@@ -8,6 +9,7 @@ import { SINGLE_JOB_TYPE_LABELS, type LoopPhase, type SingleJobType } from "@ope
 import { STATE_LEGEND } from "@/components/opengroow/loop-phase-presentation";
 import { STATUS_DOTS } from "@/components/opengroow/status-badge";
 import { PageHeader } from "@/components/opengroow/page-header";
+import { TabNav } from "@/components/opengroow/tab-nav";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useImageOf } from "@/src/components/marketing-loop-agents";
@@ -16,6 +18,7 @@ import { loopIssues, MarketingLoopHeader, type LoopOverview } from "@/src/compon
 import type { SingleTypeView } from "@/src/components/marketing-loop-jobs";
 import { MarketingLoopMap } from "@/src/components/marketing-loop-map";
 import { MarketingLoopPhase } from "@/src/components/marketing-loop-phase";
+import { StrategicCyclesTab } from "@/src/components/strategic-cycles-tab";
 
 // The Marketing Loop page (ADR-097): the marketing engine as a map of its phases. Jobs are run, scheduled and
 // troubleshot on the Jobs page; this one shows what the engine accomplishes and which Agents power it.
@@ -29,14 +32,46 @@ type LoopView = {
 
 export function MarketingLoopPage({ params }: Props) {
   const { instanceId } = use(params);
-  return <MarketingLoopContent instanceId={decodeURIComponent(instanceId)} />;
+  return <MarketingLoopTabs instanceId={decodeURIComponent(instanceId)} />;
+}
+
+/**
+ * The Engine's tabs, kept in the URL: the loop itself, and the Strategic Cycles tab (`?tab=cycles`), whose open cycle
+ * is `?cycle=<id>` so a Mission can link to it.
+ */
+function MarketingLoopTabs({ instanceId }: { instanceId: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const cycles = search?.get("tab") === "cycles";
+  const selected = cycles ? (search?.get("cycle") ?? null) : null;
+  const loopHref = pathname;
+  const cyclesHref = `${pathname}?tab=cycles`;
+  const tabs = (
+    <TabNav
+      label="The Engine"
+      current={cycles ? cyclesHref : loopHref}
+      items={[
+        { label: "Marketing Loop", href: loopHref },
+        { label: "Strategic Cycles", href: cyclesHref },
+      ]}
+    />
+  );
+  if (!cycles) return <MarketingLoopContent instanceId={instanceId} tabs={tabs} />;
+  return (
+    <div className="@container grid min-w-0 gap-10">
+      <PageHeader title="The Engine" description="Your marketing engine, from insights to performance." />
+      {tabs}
+      <StrategicCyclesTab instanceId={instanceId} selectedId={selected} onSelect={(cycleId) => router.push(cycleId ? `${cyclesHref}&cycle=${cycleId}` : cyclesHref, { scroll: false })} />
+    </div>
+  );
 }
 
 /** A press on a phase is the phase's own: it switches the sheet, or closes it on the open phase. Any other press outside closes it. */
 const onLoopMap = (event: Event | undefined) =>
   event?.target instanceof Element && event.target.closest('nav[aria-label="Loop phases"] button[aria-pressed]') !== null;
 
-export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
+export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string; tabs?: ReactNode }) {
   const loop = useQuery(api.marketing_loop.get, { instanceId }) as LoopView | null | undefined;
   const overview = useQuery(api.loop_phases.get, { instanceId }) as LoopOverview | null | undefined;
   const outcomes = useQuery(api.loop_outcomes.get, { instanceId }) as LoopOutcomes | null | undefined;
@@ -73,6 +108,7 @@ export function MarketingLoopContent({ instanceId }: { instanceId: string }) {
           ) : null
         }
       />
+      {tabs}
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {loop && overview && outcomes ? (
         <div className="min-w-0">

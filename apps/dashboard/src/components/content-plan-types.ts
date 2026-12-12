@@ -34,6 +34,8 @@ export type PlannedContentView = {
   publishTargets: PublishTargetView[];
   recipe: { id: string; name: string } | null;
   source: { id: string; label: string } | null;
+  /** Set when it is an Unmet target of its approved plan, with why (ADR-108, issue #421). */
+  unmet?: { reason: string; message: string };
 };
 
 /** A Strategic decision of a plan; `ref` (`C4-d2`) is how later plans follow it. */
