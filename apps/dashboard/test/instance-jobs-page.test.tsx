@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { act } from "react";
-import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstanceJobsContent } from "../src/components/instance-jobs-page";
@@ -238,64 +237,20 @@ const defaultConfiguration = { cycleDurationDays: 7, observationDays: 30, produc
     expect(planning).toContain("No job for this step yet.");
   });
 
-  it("pauses an active job from its menu", async () => {
-    await render([makeJob()]);
+  it("keeps no operational control: activation, recurrence and Run Now are on The Engine (ADR-108, issue #430)", async () => {
+    await render([makeJob(), makeJob({ _id: "job-2", state: "paused" }), makeJob({ _id: "job-3", type: "content_planning" })]);
+    expect(button("Run")).toBeUndefined();
+    expect(Array.from(document.querySelectorAll("button")).some((b) => /^Run( now)?$/i.test(b.textContent?.trim() ?? ""))).toBe(false);
     await openMenu();
-    await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Pause"));
-    expect(mutations["jobs.pause"]).toHaveBeenCalledWith({ jobId: "job-1" });
+    const items = Array.from(document.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent?.trim());
+    for (const control of ["Pause", "Resume", "Edit recurrence", "Edit strategic configuration"]) expect(items).not.toContain(control);
+    expect(Array.from(document.querySelectorAll("a")).find((a) => a.textContent?.includes("The Engine"))?.getAttribute("href")).toBe("/projects/instance-1/marketing-loop");
   });
 
-  it("resumes a paused job from its menu", async () => {
-    await render([makeJob({ _id: "job-2", state: "paused" })]);
+  it("still lets the user stop a Run in flight", async () => {
+    await render([makeJob({ running: true })]);
     await openMenu();
-    await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Resume"));
-    expect(mutations["jobs.resume"]).toHaveBeenCalledWith({ jobId: "job-2" });
-  });
-
-  it("shows why a Job that is not chosen cannot be resumed", async () => {
-    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
-    mutations["jobs.resume"]!.mockRejectedValue(new ConvexError("Choose this one on The Engine page first."));
-    await render([makeJob({ state: "paused" })]);
-    await openMenu();
-    await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent?.trim() === "Resume"));
-
-    expect(alert).toHaveBeenCalledWith("Choose this one on The Engine page first.");
-    alert.mockRestore();
-  });
-
-  it("runs a source job immediately", async () => {
-    await render([makeJob()]);
-    expect(document.body.textContent).toContain("Run");
-    await click(button("Run"));
-    expect(mutations["jobs.runNow"]).toHaveBeenCalledWith({ jobId: "job-1" });
-  });
-
-  it("saves a new weekly recurrence with the browser timezone", async () => {
-    await render([makeJob()]);
-    await openMenu();
-    await click(
-      Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Edit recurrence"),
-    );
-
-    const setValue = async (name: string, value: string) => {
-      const el = document.querySelector(`[name="${name}"]`) as HTMLSelectElement | HTMLInputElement;
-      await act(async () => {
-        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-        Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
-        el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
-      });
-    };
-    await setValue("unit", "weekly");
-    await setValue("dayOfWeek", "2");
-    await setValue("hour", "9");
-    await setValue("minute", "30");
-    await click(button("Save"));
-
-    expect(mutations["jobs.setFrequency"]).toHaveBeenCalledWith({
-      jobId: "job-1",
-      frequency: { unit: "weekly", dayOfWeek: 2, hour: 9, minute: 30 },
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
+    expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent?.trim())).toContain("Stop current Run");
   });
 
   it("links to the job's latest Run in Agent Logs", async () => {
@@ -373,120 +328,8 @@ const defaultConfiguration = { cycleDurationDays: 7, observationDays: 30, produc
       expect(document.querySelector('[role="alert"]')).not.toBeNull();
     });
   });
-  describe("Strategic configuration (on the Content planning Job, issue #414)", () => {
-    const planning = (overrides: Record<string, unknown> = {}) =>
-      makeJob({ type: "content_planning", label: "Content planning", agentName: "Strategy", config: {}, ...overrides });
-
-    async function openForm() {
-      await openMenu();
-      await click(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === "Edit strategic configuration"));
-    }
-    async function type(name: string, value: string) {
-      const el = document.querySelector(`[name="${name}"]`) as HTMLInputElement;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-    }
-    async function choose(name: string, value: string) {
-      const el = document.querySelector(`select[name="${name}"]`) as HTMLSelectElement;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, value);
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-    }
-    const check = (id: string) => click(document.querySelector(`[data-testid="${id}"]`)!);
-
-    it("shows the defaults next to the schedule: 7-day cycles, 30-day observation, no target", async () => {
-      await render([planning()]);
-      expect(document.body.textContent).toContain("7-day cycles");
-      expect(document.body.textContent).toContain("Observation 30 days");
-      expect(document.body.textContent).toContain("No production targets");
-    });
-
-    it("summarizes the saved configuration", async () => {
-      const configuration = { cycleDurationDays: 14, observationDays: 7, productionTargets: [{ contentType: "video", quantity: 3, publishTargets: ["social:example"] }] };
-      await render([planning()], planningOptions, configuration);
-      expect(document.body.textContent).toContain("14-day cycles");
-      expect(document.body.textContent).toContain("Observation 7 days");
-      expect(document.body.textContent).toContain("3 video per cycle");
-    });
-
-    it("offers the formats of the Project and saves the duration, the observation and the targets", async () => {
-      await render([planning()]);
-      await openForm();
-      expect(document.querySelector('[data-testid="format-video"]')).not.toBeNull();
-      expect(document.querySelector('[data-testid="format-image"]')).not.toBeNull();
-      expect(document.querySelector('[data-testid="format-article"]')).toBeNull();
-      await choose("cycleDurationDays", "14");
-      await choose("observationDays", "7");
-      await check("format-video");
-      await type("quantity-video", "4");
-      await check("target-video-social:example");
-      await click(button("Save changes"));
-      expect(mutations["strategic_configuration.save"]).toHaveBeenCalledWith({
-        instanceId: "instance-1",
-        cycleDurationDays: 14,
-        observationDays: 7,
-        productionTargets: [{ contentType: "video", quantity: 4, publishTargets: ["social:example"] }],
-      });
-    });
-
-    it("shows the warnings returned by the save", async () => {
-      mutations["strategic_configuration.save"]!.mockResolvedValue({ warnings: ["Cycles are harder to compare.", "Targets are produced more often."] });
-      await render([planning()]);
-      await openForm();
-      await choose("cycleDurationDays", "30");
-      await click(button("Save changes"));
-      expect(document.body.textContent).toContain("Cycles are harder to compare.");
-      expect(document.body.textContent).toContain("Targets are produced more often.");
-    });
-
-    it("refuses a total above 100 and a format without Publish target", async () => {
-      await render([planning()]);
-      await openForm();
-      await check("format-video");
-      await type("quantity-video", "101");
-      await check("target-video-social:example");
-      await click(button("Save changes"));
-      expect(document.body.textContent).toContain("it may not exceed 100");
-      await type("quantity-video", "2");
-      await check("target-video-social:example");
-      await click(button("Save changes"));
-      expect(document.body.textContent).toContain("Choose at least one Publish target");
-      expect(mutations["strategic_configuration.save"]).not.toHaveBeenCalled();
-    });
-
-    it("says why a format is unavailable", async () => {
-      const reason = 'Mission type "make_article" cannot be produced: nothing fills the required field "keyword".';
-      await render([planning()], { ...planningOptions, unavailable: [{ format: "article", reasons: [reason] }] });
-      await openForm();
-      expect(document.body.textContent).toContain("article is unavailable");
-      expect(document.body.textContent).toContain(reason);
-      expect(document.querySelector('[data-testid="format-article"]')).toBeNull();
-    });
-
-    it("shows a server refusal", async () => {
-      mutations["strategic_configuration.save"]!.mockRejectedValue(new Error("Forbidden"));
-      await render([planning()]);
-      await openForm();
-      await click(button("Save changes"));
-      expect(document.querySelector('[role="alert"]')).not.toBeNull();
-    });
-
-    it("offers the configuration without a recurrence, and nothing of the kind to other jobs", async () => {
-      await render([planning()]);
-      await openMenu();
-      expect(document.body.textContent).toContain("Edit strategic configuration");
-      expect(document.body.textContent).not.toContain("Edit recurrence");
-      await render([makeJob()]);
-      await openMenu();
-      expect(document.body.textContent).not.toContain("Edit strategic configuration");
-    });
-
-    it("says why a Run Now was skipped", async () => {
-      await render([planning({ lastOutcome: "skipped", lastSummary: "no production targets configured" })]);
-      expect(document.body.textContent).toContain("Skipped — no production targets configured");
-    });
+  it("says why a Run Now of Content Planning was skipped", async () => {
+    await render([makeJob({ type: "content_planning", label: "Content planning", agentName: "Strategy", config: {}, lastOutcome: "skipped", lastSummary: "no production targets configured" })]);
+    expect(document.body.textContent).toContain("Skipped — no production targets configured");
   });
 });
