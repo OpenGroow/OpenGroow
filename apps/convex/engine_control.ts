@@ -60,6 +60,10 @@ async function planningBusy(ctx: QueryCtx, job: Doc<"jobs"> | null): Promise<boo
   return job !== null && (job.runNowAt !== undefined || (await hasRunInFlight(ctx, job)));
 }
 
+/** Whether the Project has ever prepared a Strategic Cycle. */
+const hasCycles = async (ctx: QueryCtx, instanceId: string) =>
+  (await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).first()) !== null;
+
 /**
  * The one next action (PRD §9), or null when everything runs normally: nothing to do is never a warning.
  * Missing requirements come first, then the open preparation's own step; with no next iteration, an active cycle needs
@@ -85,8 +89,7 @@ export async function nextActionOf(ctx: QueryCtx, instanceId: string, requiremen
     return { kind: "prepare_next", label: "Prepare next cycle" };
   }
   if (next || active) return null;
-  const anyCycle = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).first();
-  return anyCycle ? { kind: "prepare_next", label: "Prepare next cycle" } : { kind: "first_plan", label: "Generate your first content plan" };
+  return (await hasCycles(ctx, instanceId)) ? { kind: "prepare_next", label: "Prepare next cycle" } : { kind: "first_plan", label: "Generate your first content plan" };
 }
 
 /** The Engine's control reads of a Project: null for one the caller does not own. */
@@ -95,6 +98,6 @@ export const get = query({
   handler: async (ctx, { instanceId }) => {
     if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
     const requirements = await startRequirementsOf(ctx, instanceId);
-    return { requirements, nextAction: await nextActionOf(ctx, instanceId, requirements) };
+    return { requirements, nextAction: await nextActionOf(ctx, instanceId, requirements), firstCycle: !(await hasCycles(ctx, instanceId)) };
   },
 });

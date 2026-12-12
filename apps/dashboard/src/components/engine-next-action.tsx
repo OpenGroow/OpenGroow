@@ -22,12 +22,13 @@ type NextAction =
   | { kind: "complete_setup" | "first_plan" | "retry_planning" | "prepare_next"; label: string }
   | { kind: "retry_review"; label: string; cycleId: string }
   | { kind: "review_plan" | "regenerate_draft"; label: string; planId: string };
-type Control = { requirements: Requirements; nextAction: NextAction | null } | null | undefined;
+type Control = { requirements: Requirements; nextAction: NextAction | null; firstCycle?: boolean } | null | undefined;
 
-/** Where an item is fixed: the controls of this page, or another page of the Project. */
-const hrefOf = (instanceId: string, path: string | undefined) => (path === undefined || path === "engine" ? "#engine-controls" : projectPagePath(instanceId, path));
+/** Where an item is fixed: the controls of The Engine (this page, or from the Overview), or another page of the Project. */
+const hrefOf = (instanceId: string, path: string | undefined, from: "engine" | "overview") =>
+  path === undefined || path === "engine" ? (from === "engine" ? "#engine-controls" : `${projectPagePath(instanceId, "marketing-loop")}#engine-controls`) : projectPagePath(instanceId, path);
 
-function Items({ instanceId, label, items }: { instanceId: string; label: string; items: LoopItem[] }) {
+function Items({ instanceId, label, items, from }: { instanceId: string; label: string; items: LoopItem[]; from: "engine" | "overview" }) {
   if (items.length === 0) return null;
   return (
     <section aria-label={label} className="grid gap-1">
@@ -35,7 +36,7 @@ function Items({ instanceId, label, items }: { instanceId: string; label: string
       <ul className="m-0 grid list-none gap-1 p-0 text-sm">
         {items.map((item) => (
           <li key={item.message}>
-            <Link href={hrefOf(instanceId, item.path)} className="underline-offset-4 hover:underline">
+            <Link href={hrefOf(instanceId, item.path, from)} className="underline-offset-4 hover:underline">
               {item.message}
             </Link>
           </li>
@@ -45,7 +46,12 @@ function Items({ instanceId, label, items }: { instanceId: string; label: string
   );
 }
 
-export function EngineNextAction({ instanceId }: { instanceId: string }) {
+/** The first-cycle entry of the Overview: the same requirements and action as The Engine, until the Project has a cycle. */
+export function FirstCycleEntry({ projectId }: { projectId: string }) {
+  return <EngineNextAction instanceId={projectId} from="overview" />;
+}
+
+export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: string; from?: "engine" | "overview" }) {
   const control = useQuery(api.engine_control.get, { instanceId }) as Control;
   const prepare = useMutation(api.strategic_cycles.prepare);
   const retryReview = useMutation(api.strategic_cycles.retryReview);
@@ -53,7 +59,7 @@ export function EngineNextAction({ instanceId }: { instanceId: string }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
-  if (!control?.nextAction) return null;
+  if (!control?.nextAction || (from === "overview" && control.firstCycle !== true)) return null;
   const { requirements, nextAction: action } = control;
 
   async function run(name: string, call: () => Promise<unknown>, fallback: string): Promise<void> {
@@ -78,11 +84,11 @@ export function EngineNextAction({ instanceId }: { instanceId: string }) {
 
   return (
     <Card aria-label="Next action" className="gap-4 px-5 py-4">
-      <h2 className="m-0 text-xl font-semibold">Next action</h2>
-      <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} />
-      <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} />
+      <h2 className="m-0 text-xl font-semibold">{from === "overview" ? "Start your first Strategic Cycle" : "Next action"}</h2>
+      <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
+      <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} />
       <div className="flex flex-wrap items-center gap-2">
-        {action.kind === "complete_setup" ? link("#engine-controls", action.label) : null}
+        {action.kind === "complete_setup" ? link(hrefOf(instanceId, "engine", from), action.label) : null}
         {action.kind === "review_plan" ? link(projectPagePath(instanceId, "content-plans"), action.label) : null}
         {action.kind === "first_plan" || action.kind === "prepare_next" || action.kind === "retry_planning" ? (
           <Button type="button" variant="accent" loading={pending === action.kind} onClick={prepareNow(action.kind)}>

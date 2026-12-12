@@ -93,6 +93,14 @@ describe("next action", () => {
   });
 });
 
+describe("first cycle", () => {
+  it("is flagged until the Project has a cycle, which the Overview uses for its first-cycle entry", async () => {
+    expect((await control())!.firstCycle).toBe(true);
+    await prepareCycle();
+    expect((await control())!.firstCycle).toBe(false);
+  });
+});
+
 describe("cycle start requirements", () => {
   it("recommends, without blocking, a chosen Strategic Review and analytics", async () => {
     await patchJob("strategic_review", { state: "paused" });

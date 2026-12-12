@@ -4,7 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EngineNextAction } from "../src/components/engine-next-action";
+import { EngineNextAction, FirstCycleEntry } from "../src/components/engine-next-action";
 
 // The next action of The Engine (ADR-108, PRD strategic-cycles §9, issue #430): the one action of each situation, with
 // the cycle start requirements told apart (required, recommended), and nothing at all when everything runs normally.
@@ -138,5 +138,32 @@ describe("EngineNextAction", () => {
     await render({ requirements: empty, nextAction: { kind: "first_plan", label: "Generate your first content plan" } });
     await click(button("Generate your first content plan"));
     expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  describe("first-cycle entry on the Overview (user stories 9-12)", () => {
+    async function overview(control: unknown) {
+      useQueryMock.mockReturnValue(control);
+      await act(async () => root.render(<FirstCycleEntry projectId="instance-1" />));
+    }
+
+    it("appears only before the Project has a cycle", async () => {
+      await overview({ requirements: empty, nextAction: { kind: "first_plan", label: "Generate your first content plan" }, firstCycle: false });
+      expect(container.innerHTML).toBe("");
+      await overview({ requirements: empty, nextAction: { kind: "first_plan", label: "Generate your first content plan" }, firstCycle: true });
+      expect(container.textContent).toContain("Start your first Strategic Cycle");
+      await click(button("Generate your first content plan"));
+      expect(mutations["strategic_cycles.prepare"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
+    });
+
+    it("tells what blocks the first cycle apart from what is only recommended, and sends to The Engine to complete the setup", async () => {
+      await overview({
+        requirements: { blocking: [{ message: "No production target is set.", path: "engine" }], recommended: [{ message: "Strategic Review is paused.", path: "engine" }] },
+        nextAction: { kind: "complete_setup", label: "Complete setup" },
+        firstCycle: true,
+      });
+      expect(container.querySelector('[aria-label="Required to start a cycle"]')?.textContent).toContain("No production target is set.");
+      expect(container.querySelector('[aria-label="Recommended"]')?.textContent).toContain("Strategic Review is paused.");
+      expect(link("Complete setup")?.getAttribute("href")).toBe("/projects/instance-1/marketing-loop#engine-controls");
+    });
   });
 });

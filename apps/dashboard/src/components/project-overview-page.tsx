@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
 import { NoProviderNotice } from "@/src/components/no-provider-notice";
+import { FirstCycleEntry } from "@/src/components/engine-next-action";
 import { ProjectSetupChecklist } from "@/src/components/project-setup-checklist";
 import { ProjectLoopCards } from "@/src/components/project-loop-cards";
 import { relativeTime } from "@/src/lib/relative-time";
@@ -219,6 +220,7 @@ export function ProjectOverviewPage({ projectId }: { projectId: string }) {
       />
       <NoProviderNotice projectId={projectId} />
       <ProjectSetupChecklist projectId={projectId} />
+      <FirstCycleEntry projectId={projectId} />
       <ProjectLoopCards projectId={projectId} />
     </>
   );
