@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { CalendarDays, Ellipsis, ExternalLink, Pencil, Play, Settings, Workflow } from "lucide-react";
+import { CalendarDays, Ellipsis, Pencil, Play, Settings, Workflow } from "lucide-react";
 import Image from "next/image";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -13,10 +12,8 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { JOB_IMAGES } from "@/src/components/job-images";
-import { StatusBadge, STATUS_DOTS } from "@/components/opengroow/status-badge";
-import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/opengroow/status-badge";
 import { refusalMessage } from "@/src/lib/convex-error";
-import { projectPagePath } from "@/src/lib/project-paths";
 import { formatCadence } from "@/src/components/instance-schedules-page";
 import { RecurrenceForm } from "@/src/components/recurrence-form";
 import { StrategicConfigurationForm, StrategicConfigurationSummary } from "@/src/components/strategic-configuration-form";
@@ -126,7 +123,6 @@ export function EngineControls({ instanceId }: { instanceId: string }) {
   const [editingConfiguration, setEditingConfiguration] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const active = jobs?.filter((job) => job.state === "active").length ?? 0;
   return (
     <div id="engine-controls" className="grid gap-4">
       <Card aria-label="Strategic configuration" className="gap-4 px-5 py-4">
@@ -144,22 +140,10 @@ export function EngineControls({ instanceId }: { instanceId: string }) {
         {editingConfiguration ? <StrategicConfigurationForm instanceId={instanceId} onDone={() => setEditingConfiguration(false)} /> : null}
       </Card>
       <Card aria-label="Automations" className="gap-2 px-5 py-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="m-0 flex flex-wrap items-center gap-3 text-xl font-semibold">
-            <Settings aria-hidden="true" className="size-5 text-muted-foreground" />
-            Automations
-            {jobs && jobs.length > 0 ? (
-              <span className="inline-flex items-center gap-2 rounded-full border border-tone-green/40 bg-tone-green/10 px-3 py-1 text-sm font-normal">
-                <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_DOTS.active)} />
-                {active} active
-              </span>
-            ) : null}
-          </h2>
-          <Link href={projectPagePath(instanceId, "jobs")} className="inline-flex items-center gap-1.5 text-sm text-tone-blue underline-offset-4 hover:underline">
-            View job history
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-          </Link>
-        </div>
+        <h2 className="m-0 flex items-center gap-3 text-xl font-semibold">
+          <Settings aria-hidden="true" className="size-5 text-muted-foreground" />
+          Automations
+        </h2>
         {jobs === undefined ? (
           <p className="m-0 text-sm text-muted-foreground">Loading…</p>
         ) : jobs.length === 0 ? (
