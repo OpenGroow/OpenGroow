@@ -33,8 +33,8 @@ function Items({ instanceId, label, items, from }: { instanceId: string; label: 
   if (items.length === 0) return null;
   return (
     <section aria-label={label} className="grid gap-0.5">
-      <h3 className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label.replace(" to start a cycle", "")}</h3>
-      <ul className="m-0 grid list-none gap-0.5 p-0 text-sm">
+      <h3 className="m-0 text-sm font-semibold tracking-wide text-muted-foreground uppercase">{label.replace(" to start a cycle", "")}</h3>
+      <ul className="m-0 grid list-none gap-0.5 p-0 text-base">
         {items.map((item) => (
           <li key={item.message}>
             <Link href={hrefOf(instanceId, item.path, from)} className="underline-offset-4 hover:underline">
@@ -96,9 +96,9 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
   const blocked = requirements.blocking.length > 0;
 
   return (
-    <Card aria-label="Next action" className={cn("h-fit w-full max-w-sm gap-4 px-5 py-4", blocked ? "border-status-warning/50 bg-status-warning/10" : null)}>
-      <h2 className={cn("m-0 flex items-center gap-2.5 text-base font-semibold", blocked ? "text-status-warning" : "text-tone-blue")}>
-        <ArrowRight aria-hidden="true" className="size-6 rounded-full border-2 border-current p-1" />
+    <Card aria-label="Next action" className={cn("h-fit w-full gap-4 px-6 py-5", blocked ? "border-status-warning/50 bg-status-warning/10" : null)}>
+      <h2 className={cn("m-0 flex items-center gap-3 text-lg font-semibold", blocked ? "text-status-warning" : "text-tone-blue")}>
+        <ArrowRight aria-hidden="true" className="size-7 rounded-full border-2 border-current p-1.5" />
         {from === "overview" ? "Start your first Strategic Cycle" : "Next action"}
       </h2>
       <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
