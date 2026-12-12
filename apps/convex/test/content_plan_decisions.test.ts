@@ -7,6 +7,7 @@ import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
+import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 
 // Issue #419: a Content Plan states its strategy as Strategic decisions; every Planned Content carries one out, and
 // each new plan takes a position on every non-drop decision of the reference plan (ADR-108, PRD §11). Checked when
@@ -85,7 +86,7 @@ async function startRun() {
   await owner().mutation(api.strategic_configuration.save, {
     instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "video", quantity: 5, publishTargets: ["social:example"] }],
   });
-  await owner().mutation(api.jobs.runNow, { jobId });
+  await prepareWithoutReview(t, owner(), INSTANCE);
   await t.mutation(internal.content_planning_jobs.tick, {});
   const runId = ((await t.run((ctx) => ctx.db.get(jobId)))!.runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
   await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));

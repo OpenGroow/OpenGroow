@@ -2,7 +2,7 @@ import type { JobTypeName } from "@opengroow/agent-templates";
 import { projectTimezoneOf } from "./project_timezone.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -313,6 +313,10 @@ export const runNow = mutation({
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await loadOwnedJob(ctx, args.jobId);
+    // Content Planning never plans around the Strategic Review: a preparation opens through `strategic_cycles.prepare`.
+    if (job.type === CONTENT_PLANNING_JOB_TYPE) {
+      throw new ConvexError("Content Planning cannot be run on its own. Prepare the next cycle: it runs the Strategic Review, then plans.");
+    }
     await assertNewRunAllowed(ctx, job.instanceId, job.templateId);
     const runId = inFlightRunId(job);
     if (runId) {

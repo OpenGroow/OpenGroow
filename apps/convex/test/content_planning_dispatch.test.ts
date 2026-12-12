@@ -8,6 +8,7 @@ import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 import { appendContextProviders } from "../mission_dispatcher/context_providers";
 import { D1 } from "./helpers/decisions.helpers";
+import { prepareNextCycle, queuePlanningClaim } from "./helpers/planning_request.helpers";
 
 // Issue #175, #416: the Strategic Cycle and targets pinned on a Content Planning Run, and its dispatch (ADR-086, ADR-108).
 
@@ -78,7 +79,7 @@ const configure = async (productionTargets: ReturnType<typeof target>[], cycleDu
   return job._id;
 };
 const tickNow = async (jobId: Id<"jobs">) => {
-  await owner().mutation(api.jobs.runNow, { jobId });
+  await queuePlanningClaim(t, INSTANCE);
   await t.mutation(internal.content_planning_jobs.tick, {});
   return (await reload(jobId))!;
 };
@@ -176,10 +177,12 @@ describe("Run with pins", () => {
     expect(await owner().query(api.strategic_configuration.get, { instanceId: INSTANCE })).toMatchObject({ productionTargets: [target("video", 3, ["social:example", "blog:example"])] });
   });
 
-  it("blocks Run Now while a Run is in flight", async () => {
+  it("starts no second Run when the cycle is prepared again while a Run is in flight", async () => {
     const jobId = await configure([target("video", 3)]);
     await tickNow(jobId);
-    await expect(owner().mutation(api.jobs.runNow, { jobId })).rejects.toThrow(/already running/);
+    await prepareNextCycle(owner(), INSTANCE);
+    await t.mutation(internal.content_planning_jobs.tick, {});
+    expect(await planningRuns()).toHaveLength(1);
   });
 
   it("dispatch inputs carry the Run's pins and its cycle, and a failed Run ends the Job as failed", async () => {

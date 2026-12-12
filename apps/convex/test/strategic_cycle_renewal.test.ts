@@ -19,6 +19,7 @@ import {
   t,
   tearDownLoop,
 } from "./helpers/planning_cycle.helpers";
+import { queuePlanningClaim } from "./helpers/planning_request.helpers";
 
 // Renewal of Strategic Cycles without recurrences (ADR-108, issue #417): a preparation runs the Strategic Review then
 // Content Planning, automatically at J−2 local of the active cycle or earlier by hand; a failed Review stops the
@@ -96,7 +97,9 @@ describe("a failed Review", () => {
   it("is never planned around: Prepare next cycle and a Run Now of Content Planning are refused", async () => {
     await failedPreparation();
     await expect(prepare()).rejects.toThrow(/Strategic Review of Cycle #1 failed: retry it or plan without it/);
-    await owner().mutation(api.jobs.runNow, { jobId: (await jobOf("content_planning"))._id });
+    await expect(owner().mutation(api.jobs.runNow, { jobId: (await jobOf("content_planning"))._id })).rejects.toThrow(/Prepare the next cycle/);
+    // A planning pass queued by other means still never plans around the failed Review.
+    await queuePlanningClaim(t, INSTANCE);
     await ticks();
     expect(await contentPlanningRuns()).toHaveLength(0);
     expect(await jobOf("content_planning")).toMatchObject({ lastOutcome: "skipped", lastSummary: expect.stringContaining("failed") });
