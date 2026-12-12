@@ -103,8 +103,12 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
         }
       />
       {tabs}
-      <EngineNextAction instanceId={instanceId} />
       {loop === undefined || overview === undefined || outcomes === undefined ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      <div className="relative min-w-0">
+      {/* An inset on the loop's corner when the page is wide, above it otherwise: it takes no row of its own. */}
+      <div className="z-10 mb-4 @5xl:absolute @5xl:top-0 @5xl:left-0 @5xl:mb-0">
+        <EngineNextAction instanceId={instanceId} />
+      </div>
       {loop && overview && outcomes ? (
         <div className="min-w-0">
           <MarketingLoopMap instanceId={instanceId} overview={overview} outcomes={outcomes} selected={selected} progress={cycleProgress(cycles?.active)} onSelect={(phase) => setSelected((open) => (open === phase ? null : phase))} />
@@ -125,6 +129,7 @@ export function MarketingLoopContent({ instanceId, tabs }: { instanceId: string;
           </p>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

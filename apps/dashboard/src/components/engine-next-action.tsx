@@ -32,9 +32,9 @@ const hrefOf = (instanceId: string, path: string | undefined, from: "engine" | "
 function Items({ instanceId, label, items, from }: { instanceId: string; label: string; items: LoopItem[]; from: "engine" | "overview" }) {
   if (items.length === 0) return null;
   return (
-    <section aria-label={label} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+    <section aria-label={label} className="grid gap-0.5">
       <h3 className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label.replace(" to start a cycle", "")}</h3>
-      <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm">
+      <ul className="m-0 grid list-none gap-0.5 p-0 text-sm">
         {items.map((item) => (
           <li key={item.message}>
             <Link href={hrefOf(instanceId, item.path, from)} className="underline-offset-4 hover:underline">
@@ -93,20 +93,22 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
   const [regenerating, setRegenerating] = useState(false);
   if (!control?.nextAction || (from === "overview" && control.firstCycle !== true)) return null;
   const { requirements, nextAction: action } = control;
+  const blocked = requirements.blocking.length > 0;
 
   return (
-    <Card aria-label="Next action" className={cn("gap-2 px-5 py-3", requirements.blocking.length > 0 ? "border-status-warning/50 bg-status-warning/10" : null)}>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <h2 className="m-0 text-base font-semibold">{from === "overview" ? "Start your first Strategic Cycle" : "Next action"}</h2>
-        <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
-        <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} />
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {RENDERERS[action.kind]({
-            action, instanceId, from, pending, run,
-            prepare: () => void run(action.kind, () => prepare({ instanceId }), "The next cycle could not be prepared."),
-            regenerate: () => setRegenerating(true),
-          })}
-        </div>
+    <Card aria-label="Next action" className={cn("h-fit w-full max-w-xs gap-3 px-4 py-3", blocked ? "border-status-warning/50 bg-status-warning/10" : null)}>
+      <h2 className={cn("m-0 flex items-center gap-2 text-sm font-semibold", blocked ? "text-status-warning" : "text-tone-blue")}>
+        <ArrowRight aria-hidden="true" className="size-5 rounded-full border-2 border-current p-0.5" />
+        {from === "overview" ? "Start your first Strategic Cycle" : "Next action"}
+      </h2>
+      <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
+      <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} />
+      <div className="flex flex-wrap items-center gap-2">
+        {RENDERERS[action.kind]({
+          action, instanceId, from, pending, run,
+          prepare: () => void run(action.kind, () => prepare({ instanceId }), "The next cycle could not be prepared."),
+          regenerate: () => setRegenerating(true),
+        })}
       </div>
       {error ? (
         <p role="alert" className="m-0 text-sm text-destructive">
