@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineControls } from "../src/components/engine-controls";
 
 // The controls The Engine owns (ADR-108, issue #430): the strategic configuration, the activation of the Jobs, the
-// recurrence and Run Now of the Jobs that keep one, and the link to the Schedules, which stay outside cycles.
+// recurrence and Run Now of the Jobs that keep one.
 
 globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -229,12 +229,5 @@ describe("EngineControls", () => {
       await click(button("Save changes"));
       expect(document.querySelector('[role="alert"]')).not.toBeNull();
     });
-  });
-
-  it("links the Schedules, which stay outside cycles", async () => {
-    await render([]);
-    const link = Array.from(document.querySelectorAll("a")).find((a) => a.textContent?.includes("Schedules"));
-    expect(link?.getAttribute("href")).toBe("/projects/instance-1/schedules");
-    expect(text()).toContain("outside cycles");
   });
 });

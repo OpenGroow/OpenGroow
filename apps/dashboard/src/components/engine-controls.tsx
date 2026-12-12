@@ -19,7 +19,7 @@ import { StrategicConfigurationForm, StrategicConfigurationSummary } from "@/src
 
 // The controls of the Marketing Loop (ADR-108, PRD strategic-cycles §9, issue #430): The Engine is the one place where
 // the loop is operated. The strategic configuration, the activation of the Jobs, the recurrence and Run Now of those
-// that keep one, and the link to the Schedules, which stay outside cycles. The Jobs page only inspects.
+// that keep one. The Jobs page only inspects.
 
 type JobRow = {
   _id: string;
@@ -172,12 +172,6 @@ export function EngineControls({ instanceId }: { instanceId: string }) {
           View job history
           <ExternalLink aria-hidden="true" className="size-3.5" />
         </Link>
-        <p className="m-0 text-xs text-muted-foreground">
-          <Link href={projectPagePath(instanceId, "schedules")} className="underline underline-offset-4">
-            Schedules
-          </Link>{" "}
-          run outside cycles: they are never part of a Strategic Cycle.
-        </p>
       </Card>
     </div>
   );
