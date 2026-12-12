@@ -340,6 +340,8 @@ export type StrategicCyclePlanInfo = {
   reference: EarlierPlanInfo | null;
   /** The latest cancelled plan after the reference: context only. */
   cancelled: EarlierPlanInfo | null;
+  /** Up to 2 cycles before the reference, newest first, for context (issue #428). */
+  recent?: EarlierPlanInfo[];
   /** The User notes left on the earlier drafts of this preparation, oldest first (issue #418). */
   userNotes?: StrategicCycleUserNote[];
 } | null;
@@ -393,7 +395,7 @@ export function renderStrategicCyclePlanSection(info: StrategicCyclePlanInfo): s
     lines.push("Ignored (no longer available):", "", ...info.ignored.map((reason) => `- ${singleLine(reason)}`), "");
   }
   lines.push(...userNotesLines(info.userNotes));
-  lines.push(...renderEarlierDecisions(info.reference ?? null, info.cancelled ?? null));
+  lines.push(...renderEarlierDecisions(info.reference ?? null, info.cancelled ?? null, info.recent ?? []));
   return lines.join("\n");
 }
 

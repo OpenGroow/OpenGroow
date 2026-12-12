@@ -3,7 +3,8 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { executedPlanOf } from "./cycle_cancellation.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
+import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
+import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
 
 // The earlier Strategic decisions a preparation builds on (issue #419, PRD §11): the reference plan, the latest
 // approved plan of a non-cancelled cycle before the one being prepared, and the latest cancelled plan after it,
@@ -19,21 +20,34 @@ export type PlanOfCycle = { cycle: Doc<"strategicCycles">; plan: Doc<"contentPla
 /** The plan the cycle was approved with: still `approved`, or `cancelled` with its cycle (its decisions stay the Project's). */
 const approvedPlanOf = (ctx: QueryCtx, cycle: Doc<"strategicCycles">) => executedPlanOf(ctx, cycle._id);
 
-/** The reference plan of the preparation of `cycle`, and the latest cancelled plan after it, if any. */
-export async function earlierPlansOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">): Promise<{ reference: PlanOfCycle | null; cancelled: PlanOfCycle | null }> {
+/** How many cycles before the reference plan the planning context gives, for context. */
+const RECENT_CYCLES = 2;
+
+/**
+ * The reference plan of the preparation of `cycle`, the latest cancelled plan after it, if any, and up to
+ * `RECENT_CYCLES` earlier non-cancelled cycles before the reference, newest first.
+ */
+export async function earlierPlansOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">): Promise<{ reference: PlanOfCycle | null; cancelled: PlanOfCycle | null; recent: PlanOfCycle[] }> {
   const earlier = await ctx.db
     .query("strategicCycles")
     .withIndex("by_instance_number", (q) => q.eq("instanceId", cycle.instanceId).lt("number", cycle.number))
     .order("desc")
     .take(LOOKBACK_CYCLES);
   let cancelled: PlanOfCycle | null = null;
+  let reference: PlanOfCycle | null = null;
+  const recent: PlanOfCycle[] = [];
   for (const candidate of earlier) {
     const plan = await approvedPlanOf(ctx, candidate);
     if (!plan) continue;
-    if (candidate.status !== "cancelled") return { reference: { cycle: candidate, plan }, cancelled };
-    cancelled ??= { cycle: candidate, plan };
+    if (candidate.status === "cancelled") {
+      if (!reference) cancelled ??= { cycle: candidate, plan };
+      continue;
+    }
+    if (!reference) reference = { cycle: candidate, plan };
+    else recent.push({ cycle: candidate, plan });
+    if (recent.length >= RECENT_CYCLES) break;
   }
-  return { reference: null, cancelled };
+  return { reference, cancelled, recent };
 }
 
 /** The references among `refs` that name a decision of an approved plan of the Project. */
@@ -63,8 +77,37 @@ async function isPublished(ctx: QueryCtx, missionId: Id<"missions">): Promise<bo
   return publications.some((publication) => publication.status === "published");
 }
 
-/** An earlier plan as the planning context gives it: each decision with its contents and execution so far (Planned, Created, Published). */
-export async function earlierPlanInfo(ctx: QueryCtx, { cycle, plan }: PlanOfCycle): Promise<EarlierPlanInfo> {
+/** How a cycle was observed as of `asOf`, and per Mission whether a mature, or only a provisional, observation was made. */
+async function observationsOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: number) {
+  const read = await cycleObservationDetails(ctx, cycle, asOf);
+  const count = (details: PublicationDetail[], pick: (d: PublicationDetail) => PublicationDetail["mature"] | undefined) => {
+    const out = { observed: 0, pending: 0, missed: 0, unavailable: 0, unsupported: 0 };
+    for (const d of details) {
+      const observation = pick(d);
+      if (observation) out[observation.state] += 1;
+    }
+    return out;
+  };
+  const observations: EarlierObservations = {
+    observationDays: read.observationDays,
+    mature: read.mature,
+    coverage: read.coverage,
+    ages: [
+      ...(read.publications.some((d) => d.provisional) ? [{ kind: "provisional" as const, ageDays: 7, ...count(read.publications, (d) => d.provisional) }] : []),
+      { kind: "mature" as const, ageDays: read.observationDays, ...count(read.publications, (d) => d.mature) },
+    ],
+  };
+  const matureMissions = new Set(read.publications.filter((d) => d.mature.state === "observed").map((d) => d.missionId));
+  const provisionalMissions = new Set(read.publications.filter((d) => d.provisional?.state === "observed").map((d) => d.missionId));
+  return { observations, matureMissions, provisionalMissions };
+}
+
+/**
+ * An earlier plan as the planning context gives it: each decision with its contents and execution so far (Planned,
+ * Created, Published and, with `asOf`, Measured), and how its cycle was observed as of `asOf` (the Run's start).
+ */
+export async function earlierPlanInfo(ctx: QueryCtx, { cycle, plan }: PlanOfCycle, options: { asOf?: number } = {}): Promise<EarlierPlanInfo> {
+  const seen = options.asOf === undefined ? undefined : await observationsOf(ctx, cycle, options.asOf);
   const rows = (await ctx.db.query("plannedContents").withIndex("by_plan", (q) => q.eq("planId", plan._id)).take(MAX_PLAN_CONTENTS))
     .filter((row) => row.status === "approved" || row.status === "cancelled")
     .sort((a, b) => a.cycleDay - b.cycleDay || a.plannedTime.localeCompare(b.plannedTime));
@@ -73,9 +116,11 @@ export async function earlierPlanInfo(ctx: QueryCtx, { cycle, plan }: PlanOfCycl
     return row.status === "cancelled" ? "cancelled" : "not_created";
   }));
   return {
+    cycleId: cycle._id,
     cycleNumber: cycle.number,
     cycleStatus: cycle.status,
     ...(cycle.cancelNote ? { cancelNote: cycle.cancelNote } : {}),
+    ...(seen ? { observations: seen.observations } : {}),
     decisions: plan.decisions.map((d) => {
       const own = rows.map((row, index) => ({ row, state: states[index]! })).filter(({ row }) => row.decisionId === d.id);
       return {
@@ -84,6 +129,12 @@ export async function earlierPlanInfo(ctx: QueryCtx, { cycle, plan }: PlanOfCycl
           planned: own.length,
           created: own.filter(({ state }) => state === "published" || state === "created").length,
           published: own.filter(({ state }) => state === "published").length,
+          ...(seen
+            ? {
+                measured: own.filter(({ row }) => row.production && seen.matureMissions.has(row.production.missionId)).length,
+                provisional: own.filter(({ row }) => row.production && !seen.matureMissions.has(row.production.missionId) && seen.provisionalMissions.has(row.production.missionId)).length,
+              }
+            : {}),
         },
         contents: own.slice(0, CONTENTS_PER_DECISION).map(({ row, state }) => ({ title: row.title, contentType: row.contentType, cycleDay: row.cycleDay, state })),
         moreContents: Math.max(0, own.length - CONTENTS_PER_DECISION),

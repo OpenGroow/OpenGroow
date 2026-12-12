@@ -35,6 +35,7 @@ const LIMITED = "example/limited";
 const WRITER = "example/writer";
 const OWNER = { name: "Owner", email: "o@e.com", tokenIdentifier: "test|owner", subject: "owner" };
 const DAY = 24 * 3_600_000;
+const HOUR = 3_600_000;
 const ALL_TOOLS = ["get_analytics_summary", "list_publications", "list_recent_missions", "get_brand_core"];
 
 const internalServer = (tools: string[]) => ({ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } });
@@ -57,7 +58,8 @@ async function seedProject(t: ReturnType<typeof convexTest>, projectId: string, 
     }
     await ctx.db.insert("projectAgents", { instanceId: projectId, templateId, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
     const missionId = await ctx.db.insert("missions", { ownerId: "owner", instanceId: projectId, templateId, type: "report", payload: {}, status: "doing", createdAt: now, updatedAt: now });
-    await ctx.db.insert("runs", { missionId, ownerId: "owner", instanceId: projectId, templateId, agentName: "a", sessionKey: `s-${projectId}-${templateId}`, status: "running", createdAt: now, updatedAt: now });
+    // The Run started after everything the test seeds: tools read as of its start.
+    await ctx.db.insert("runs", { missionId, ownerId: "owner", instanceId: projectId, templateId, agentName: "a", sessionKey: `s-${projectId}-${templateId}`, status: "running", createdAt: now + HOUR, updatedAt: now });
   });
   return token;
 }

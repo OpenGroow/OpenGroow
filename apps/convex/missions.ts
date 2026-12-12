@@ -1,5 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -14,6 +14,7 @@ import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
 import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion.js";
 import { cycleHasEnded } from "./late_publication.js";
 import { assertCycleNotCancelled, cancelledCycleOf } from "./cycle_cancellation.js";
+import { missionDeletionRefusal } from "./cycle_history.js";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
 // `create` (initial run) and `rejectMission` (revision run with feedback) so the
@@ -592,6 +593,10 @@ export const deleteMission = mutation({
     // Validate instance ownership.
     const ownerId = await ownerIdFor(ctx, mission.instanceId);
     if (mission.ownerId !== ownerId) throw new Error("Forbidden");
+
+    // Cycle history is never deleted (ADR-108).
+    const refusal = await missionDeletionRefusal(ctx, mission);
+    if (refusal) throw new ConvexError(refusal);
 
     // Server-side eligibility guard: refuse while a Run is *live on the
     // Instance* — i.e. `dispatching` (exec command being enqueued) or `running`.
