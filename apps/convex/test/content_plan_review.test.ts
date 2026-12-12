@@ -187,3 +187,55 @@ describe("content_plan_review.planDetail", () => {
     expect(await owner().query(api.content_plan_review.planDetail, { planId })).toBeNull();
   });
 });
+
+describe("Unmet targets of an approved plan (ADR-108, issue #421)", () => {
+  /** A Mission of the content, in the given status, linked as its production. */
+  const produced = async (contentId: Id<"plannedContents">, status: string) =>
+    t.run(async (ctx) => {
+      const missionId = await ctx.db.insert("missions", {
+        ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "producer-cpv", type: "make_video", payload: {}, status, createdAt: 1, updatedAt: 1,
+      } as never);
+      await ctx.db.patch(contentId, { production: { startedAt: 1, missionId, trigger: "automatic" } });
+      return missionId;
+    });
+  const setCycle = (planId: Id<"contentPlans">, status: "active" | "closed") =>
+    t.run(async (ctx) => ctx.db.patch((await ctx.db.get(planId))!.strategicCycleId, { status }));
+  const unmetOf = async (planId: Id<"contentPlans">) =>
+    Object.fromEntries((await owner().query(api.content_plan_review.planDetail, { planId }))!.map((c) => [c.title, c.unmet ?? null]));
+
+  it("while the cycle runs: only a stopped Mission and a cancelled content are Unmet, with their reason", async () => {
+    const planId = await plan({ status: "approved" });
+    await content(planId, { title: "Waiting", status: "approved" });
+    await produced(await content(planId, { title: "Producing", status: "approved" }), "doing");
+    await produced(await content(planId, { title: "Stopped", status: "approved" }), "cancelled");
+    await content(planId, { title: "Cancelled", status: "cancelled" });
+    expect(await unmetOf(planId)).toEqual({
+      Waiting: null,
+      Producing: null,
+      Stopped: { reason: "stopped", message: "Its Mission was stopped." },
+      Cancelled: { reason: "cancelled", message: "Cancelled with its cycle." },
+    });
+  });
+
+  it("once the cycle is closed: every content not published is Unmet, with its reason", async () => {
+    const planId = await plan({ status: "approved" });
+    await content(planId, { title: "Never started", status: "approved" });
+    const deleted = await produced(await content(planId, { title: "Mission gone", status: "approved" }), "todo");
+    await t.run((ctx) => ctx.db.delete(deleted));
+    await produced(await content(planId, { title: "In review", status: "approved" }), "to_validate");
+    await produced(await content(planId, { title: "Failed", status: "approved" }), "failed");
+    await produced(await content(planId, { title: "Approved", status: "approved" }), "approved");
+    await produced(await content(planId, { title: "Published", status: "approved" }), "done");
+    await content(planId, { title: "Removed", status: "rejected" });
+    await setCycle(planId, "closed");
+    expect(await unmetOf(planId)).toEqual({
+      "Never started": { reason: "not_produced", message: "It was never produced." },
+      "Mission gone": { reason: "not_produced", message: "It was never produced." },
+      "In review": { reason: "not_approved", message: "Its deliverable was never approved." },
+      Failed: { reason: "not_approved", message: "Its deliverable was never approved." },
+      Approved: { reason: "not_published", message: "It was approved but not published within its cycle." },
+      Published: null,
+      Removed: null,
+    });
+  });
+});
