@@ -115,12 +115,12 @@ Closure stops nothing. A Mission of a `closed` cycle can still be produced and a
 
 - Removed: `analysisDays` and the rolling period, `planning_cycle.ts` and the completion coupling. The loop's Feedback coverage (is the collection working?) no longer uses a window: per (Mission type, destination) its state comes from the latest reading tried (succeeded: Measured; failed: Failing; none yet: Awaiting data), over the bounded scan it already reads. It always shows the date of that latest attempt, so an old success never reads as a collection still working. No parameter replaces `analysisDays`, and the Observation period is not involved.
 - When its Run starts, OpenGroow pins a deterministic **Cycle Report** with `cycleInputs: [{ cycleId, basis }]`:
-  - `evaluated`: mature, non-cancelled cycles whose evaluation data changed since their last evaluation. The change is read from a digest of the cycle's observation states and execution counts, so a Late publication turning `missed` makes it eligible again. A mature cycle without any successful observation is evaluated on its execution.
-  - `comparison`: up to 3 previous mature, already evaluated cycles of the same Configuration series.
+  - `evaluated`: mature, non-cancelled cycles whose evaluation data changed since their last evaluation. The change is read from a digest of the cycle's observation states and execution counts, so a Late publication turning `missed` makes it eligible again. A mature cycle without any successful observation, or without any Publication, is evaluated on its execution. Which cycles are candidates is not derived from a bounded scan: the cycle carries technical metadata (marker of change, list of its evaluations), see ADR-109. At most 5 are evaluated per Run, first evaluations before re-evaluations; none is lost.
+  - `comparison`: up to 3 previous mature, already evaluated cycles of the same Configuration series, found among the Project's latest 36 cycles.
   - `provisional`: recent cycles with day-7 observations only.
 - The Report holds the data as of the Run's start; a reading arriving during the Run is not evaluated by it.
 - The result must contain `cycleFindings: [{ cycleId, markdown, decisionAssessments }]` for every `evaluated` cycle (§11), or it is invalid (existing invalid-result retry). The Performance Report stays global.
-- The immutable Strategic Review stores its Cycle Report inputs with their digests, its findings and `strategicCycleId` (the cycle it prepared; absent for a standalone Run). No Strategic Evaluation entity. A cycle's detail shows the findings of the latest Review that evaluated it, with links to earlier ones.
+- The immutable Strategic Review stores its Cycle Report inputs with their digests, its findings and `strategicCycleId` (the cycle it prepared; absent for a standalone Run). No Strategic Evaluation entity. A cycle's detail shows the findings of its latest evaluation, with links to earlier ones, read from the technical list of evaluations kept on the cycle (ADR-109: metadata, findings are never duplicated).
 
 ## 9. The Engine, pages and analytics
 
@@ -272,7 +272,7 @@ Optional, never required: on Reject and Regenerate (stored on the draft they clo
 | Q10, Q12 | No carry-over; closure stops nothing; explicit Late publication. |
 | Q13 | 2-day tolerance; four terminal states; maturity, measurement coverage, comparability separate. |
 | Q15 | Snapshot at preparation and Regenerate; stale drafts refused, including a change during the Run. |
-| Q16, Q25 | No Strategic Evaluation entity; Cycle Report with `evaluated` / `comparison` / `provisional`; digest-based eligibility; data as of the Run's start; findings per evaluated cycle; latest applicable evaluation shown. |
+| Q16, Q25 | No Strategic Evaluation entity; Cycle Report with `evaluated` / `comparison` / `provisional`; digest-based eligibility, tracked by technical metadata on the cycle (ADR-109); data as of the Run's start; findings per evaluated cycle; latest evaluation shown. |
 | Q17 | Retry review / Plan without review, recorded. |
 | Q18 | Prepare next cycle; Regenerate draft; standalone Review; no recurrence on the two Jobs. |
 | Q19 | Setup Checklist kept; separate cycle start requirements from Configuration readiness. |
