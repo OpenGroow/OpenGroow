@@ -7,11 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrategicCyclesTab } from "../src/components/strategic-cycles-tab";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom has no PointerEvent, which Base UI controls dispatch.
+if (!("PointerEvent" in window)) Object.assign(window, { PointerEvent: MouseEvent });
 
 const useQueryMock = vi.fn();
 vi.mock("convex/react", () => ({ useQuery: (...args: unknown[]) => useQueryMock(...args) }));
 vi.mock("@convex/_generated/api", () => ({
-  api: { strategic_cycle_history: { list: "strategic_cycle_history.list", detail: "strategic_cycle_history.detail" } },
+  api: {
+    strategic_cycle_history: { list: "strategic_cycle_history.list", detail: "strategic_cycle_history.detail" },
+    strategic_cycle_performance: { forCycle: "performance.forCycle", trends: "performance.trends", compare: "performance.compare" },
+  },
 }));
 
 const DAY = 86_400_000;
@@ -48,6 +53,12 @@ const detail = {
   ],
 };
 
+const performanceStub = {
+  cycleId: "cycle-1", number: 1, status: "closed", series: { cycleDurationDays: 7, observationDays: 30 }, mature: true, coverage: null, targets: [],
+  execution: { planned: 4, created: 4, published: 3, late: 0 }, publications: 0, normalised: { publishedPerDay: 0, completionRate: null },
+  ages: [{ ageDays: 30, label: "mature", groups: [] }], adapters: [],
+};
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -68,6 +79,8 @@ beforeEach(() => {
     if (args === "skip") return undefined;
     if (ref === "strategic_cycle_history.list") return history;
     if (ref === "strategic_cycle_history.detail") return detail;
+    if (ref === "performance.forCycle") return { ...performanceStub };
+    if (ref === "performance.trends") return { series: null, availableSeries: [], cycles: [], provisional: [], cancelled: 0 };
     return undefined;
   });
 });
@@ -142,5 +155,33 @@ describe("a cycle's execution by decision", () => {
     useQueryMock.mockImplementation((ref: string) => (ref === "strategic_cycle_history.list" ? history : { ...detail, plan: null, decisions: [] }));
     await render("cycle-3");
     expect(document.body.textContent).toContain("no approved Content Plan");
+  });
+});
+
+describe("performance, trends and comparison", () => {
+  it("shows the cycle's performance in its detail", async () => {
+    await render("cycle-1");
+    expect(document.body.querySelector('[aria-label="Performance"]')!.textContent).toContain("No performance data");
+  });
+
+  it("switches from the history to the trends", async () => {
+    await render();
+    const trends = [...container.querySelectorAll("button")].find((b) => b.textContent === "Trends")!;
+    await act(async () => trends.click());
+    expect(container.textContent).toContain("No cycle has run yet");
+    expect(container.querySelector("li[data-cycle]")).toBeNull();
+  });
+
+  it("offers to compare cycles that ran, never a cancelled one", async () => {
+    useQueryMock.mockImplementation((ref: string) => (ref === "strategic_cycle_history.list" ? [cycle(4, "active"), ...history] : undefined));
+    await render();
+    expect(container.querySelector('li[data-cycle="cycle-2"] [role="checkbox"]')).toBeNull();
+    expect(container.querySelector('li[data-cycle="cycle-3"] [role="checkbox"]')).toBeNull();
+    const boxes = (id: string) => container.querySelector(`li[data-cycle="${id}"] [role="checkbox"]`) as HTMLElement;
+    expect(boxes("cycle-1")).not.toBeNull();
+    await act(async () => boxes("cycle-1").click());
+    expect(container.textContent).toContain("Select at least two cycles");
+    await act(async () => boxes("cycle-4").click());
+    expect(useQueryMock).toHaveBeenCalledWith("performance.compare", { cycleIds: ["cycle-1", "cycle-4"] });
   });
 });
