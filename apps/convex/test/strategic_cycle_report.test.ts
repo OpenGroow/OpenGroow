@@ -232,7 +232,13 @@ describe("the findings a Review result must carry", () => {
 
   it("imposes not_executed when none of the decision's contents was published", async () => {
     const { cycleId, run } = await evaluatedCycle();
-    await fails(run._id, { ...base, cycleFindings: [finding(cycleId, { d1: "supported", d2: "inconclusive" })] }, /none of the contents of C1-d2 was published, so its verdict is not_executed/);
+    // Whatever the Agent concluded about it, the justification is kept.
+    await complete(run._id, { ...base, cycleFindings: [finding(cycleId, { d1: "supported", d2: "contradicted" })] });
+    const [review] = await reviews();
+    expect(review!.cycleFindings[0]!.decisionAssessments).toEqual([
+      { decisionId: "d1", verdict: "supported", justification: "Views at day 30." },
+      { decisionId: "d2", verdict: "not_executed", justification: "Nothing was published." },
+    ]);
   });
 
   it("refuses supported and contradicted without a mature observation", async () => {

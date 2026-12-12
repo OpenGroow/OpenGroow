@@ -32,7 +32,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 /**
  * The findings of the cycles to evaluate: exactly one per `evaluated` cycle of the Cycle Report, each with one
  * assessment per non-`drop` decision of that cycle. The facts bind the verdict: a decision none of whose contents was
- * published is `not_executed`, and `supported` or `contradicted` need a mature observation to rest on.
+ * published is `not_executed` (imposed whatever verdict the Agent gave, its justification kept), and `supported` or `contradicted` need a mature observation to rest on.
  */
 export function parseCycleFindings(raw: unknown, report: readonly ReportCycle[]): { ok: true; value: CycleFinding[] } | { ok: false; message: string } {
   const evaluated = report.filter((cycle) => cycle.basis === "evaluated");
@@ -59,13 +59,13 @@ export function parseCycleFindings(raw: unknown, report: readonly ReportCycle[])
       if (!decision) return { ok: false, message: `${name}: ${item.decisionId} is not a decision to assess (a drop is not assessed).` };
       if (assessed.has(item.decisionId)) return { ok: false, message: `${name}: decision ${decision.ref} is assessed twice.` };
       assessed.add(item.decisionId);
-      const verdict = ASSESSMENT_VERDICTS.find((v) => v === item.verdict);
-      if (!verdict) return { ok: false, message: `${name}: the verdict of ${decision.ref} must be one of ${ASSESSMENT_VERDICTS.join(", ")}.` };
+      const given = ASSESSMENT_VERDICTS.find((v) => v === item.verdict);
+      if (!given) return { ok: false, message: `${name}: the verdict of ${decision.ref} must be one of ${ASSESSMENT_VERDICTS.join(", ")}.` };
       if (typeof item.justification !== "string" || item.justification.trim() === "") return { ok: false, message: `${name}: ${decision.ref} needs a justification citing the data it rests on.` };
       if (item.justification.length > STRATEGIC_REVIEW_LIMITS.justificationChars) return { ok: false, message: `${name}: the justification of ${decision.ref} is over ${STRATEGIC_REVIEW_LIMITS.justificationChars} characters.` };
-      if (decision.funnel.published === 0 && verdict !== "not_executed") {
-        return { ok: false, message: `${name}: none of the contents of ${decision.ref} was published, so its verdict is not_executed, not ${verdict}.` };
-      }
+      // Imposed by OpenGroow, not left to the Agent: whatever it concluded, a decision nothing of which was published
+      // was not executed. Its justification is kept.
+      const verdict = decision.funnel.published === 0 ? "not_executed" : given;
       if ((verdict === "supported" || verdict === "contradicted") && decision.funnel.measured === 0) {
         return { ok: false, message: `${name}: ${decision.ref} has no mature observation, so it cannot be ${verdict}; use inconclusive.` };
       }
