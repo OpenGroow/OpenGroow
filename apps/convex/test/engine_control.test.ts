@@ -93,6 +93,28 @@ describe("next action", () => {
   });
 });
 
+describe("preparation in progress", () => {
+  it("says the Strategic Review runs while the cycle waits for it", async () => {
+    await owner().mutation(api.strategic_cycles.prepare, { instanceId: INSTANCE });
+    const [cycle] = await cycles();
+    expect((await control())!.preparation).toEqual({ cycleId: cycle!._id, number: cycle!.number, step: "review" });
+  });
+
+  it("says Content Planning runs once its Run is queued", async () => {
+    await pauseReview();
+    await prepareCycle();
+    expect((await control())!.preparation).toMatchObject({ number: 1, step: "planning" });
+  });
+
+  it("says nothing before a preparation, once the draft waits, or after a failure", async () => {
+    expect((await control())!.preparation).toBeNull();
+    await pauseReview();
+    await prepareCycle();
+    await draftPlan();
+    expect((await control())!.preparation).toBeNull();
+  });
+});
+
 describe("first cycle", () => {
   it("is flagged until the Project has a cycle, which the Overview uses for its first-cycle entry", async () => {
     expect((await control())!.firstCycle).toBe(true);

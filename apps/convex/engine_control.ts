@@ -92,12 +92,24 @@ export async function nextActionOf(ctx: QueryCtx, instanceId: string, requiremen
   return (await hasCycles(ctx, instanceId)) ? { kind: "prepare_next", label: "Prepare next cycle" } : { kind: "first_plan", label: "Generate your first content plan" };
 }
 
+/**
+ * What a preparation is doing right now, for the page to say so while it works: the Strategic Review of the cycle,
+ * or its Content Planning Run once queued or in flight. Null with nothing running (a draft waits, a step failed).
+ */
+export async function preparationOf(ctx: QueryCtx, instanceId: string): Promise<{ cycleId: Id<"strategicCycles">; number: number; step: "review" | "planning" } | null> {
+  const next = await nextIterationOf(ctx, instanceId);
+  if (next?.status !== "preparing" || (await draftOfCycle(ctx, next._id))) return null;
+  if (next.review?.status === "running") return { cycleId: next._id, number: next.number, step: "review" };
+  const job = await chosenJobOf(ctx, instanceId, CONTENT_PLANNING_JOB_TYPE);
+  return (await planningBusy(ctx, job)) ? { cycleId: next._id, number: next.number, step: "planning" } : null;
+}
+
 /** The Engine's control reads of a Project: null for one the caller does not own. */
 export const get = query({
   args: { instanceId: v.string() },
   handler: async (ctx, { instanceId }) => {
     if ((await ownerIdsFor(ctx, instanceId)) === null) return null;
     const requirements = await startRequirementsOf(ctx, instanceId);
-    return { requirements, nextAction: await nextActionOf(ctx, instanceId, requirements), firstCycle: !(await hasCycles(ctx, instanceId)) };
+    return { requirements, nextAction: await nextActionOf(ctx, instanceId, requirements), preparation: await preparationOf(ctx, instanceId), firstCycle: !(await hasCycles(ctx, instanceId)) };
   },
 });

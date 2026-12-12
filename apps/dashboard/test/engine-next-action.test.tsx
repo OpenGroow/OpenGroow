@@ -107,6 +107,15 @@ describe("EngineNextAction", () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
+  it("says the preparation is in progress while nothing is left to do, step by step", async () => {
+    await render({ requirements: { blocking: [], recommended: [] }, nextAction: null, preparation: { number: 2, step: "review" } });
+    const progress = container.querySelector('[aria-label="Preparation in progress"]');
+    expect(progress?.textContent).toContain("Preparing cycle #2");
+    expect(progress?.textContent).toContain("Strategic Review");
+    await render({ requirements: { blocking: [], recommended: [] }, nextAction: null, preparation: { number: 2, step: "planning" } });
+    expect(container.querySelector('[aria-label="Preparation in progress"]')?.textContent).toContain("Content Planning is writing the draft");
+  });
+
   it("Generate your first content plan: prepares the first cycle", async () => {
     await render({ requirements: empty, nextAction: { kind: "first_plan", label: "Generate your first content plan" } });
     await click(button("Generate your first content plan"));

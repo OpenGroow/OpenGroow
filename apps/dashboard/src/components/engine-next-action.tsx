@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { ArrowRight, CalendarPlus, RefreshCw, RotateCcw } from "lucide-react";
+import { ArrowRight, CalendarPlus, LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -23,7 +23,8 @@ type NextAction =
   | { kind: "complete_setup" | "first_plan" | "retry_planning" | "prepare_next"; label: string }
   | { kind: "retry_review"; label: string; cycleId: string }
   | { kind: "review_plan" | "regenerate_draft"; label: string; planId: string };
-type Control = { requirements: Requirements; nextAction: NextAction | null; firstCycle?: boolean } | null | undefined;
+type Preparation = { number: number; step: "review" | "planning" };
+type Control = { requirements: Requirements; nextAction: NextAction | null; preparation?: Preparation | null; firstCycle?: boolean } | null | undefined;
 
 /** Asks The Engine page to open its Configuration: a link to a hash of the same page raises no `hashchange` in Next. */
 export const OPEN_CONFIGURATION = "engine:open-configuration";
@@ -95,6 +96,7 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
   const prepare = useMutation(api.strategic_cycles.prepare);
   const { pending, error, run } = useCycleAction();
   const [regenerating, setRegenerating] = useState(false);
+  if (control && !control.nextAction && control.preparation && from === "engine") return <PreparationProgress preparation={control.preparation} />;
   if (!control?.nextAction || (from === "overview" && control.firstCycle !== true)) return null;
   const { requirements, nextAction: action } = control;
   const blocked = requirements.blocking.length > 0;
@@ -128,6 +130,20 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
         </p>
       ) : null}
       {regenerating && action.kind === "regenerate_draft" ? <RegenerateDraftDialog planId={action.planId} onClose={() => setRegenerating(false)} /> : null}
+    </Card>
+  );
+}
+
+/** While a preparation works, the page says so: the Strategic Review first, then Content Planning writing the draft. */
+function PreparationProgress({ preparation }: { preparation: Preparation }) {
+  return (
+    <Card aria-label="Preparation in progress" role="status" className="h-fit w-full gap-2 px-6 py-5">
+      <h2 className="m-0 flex items-center gap-3 text-lg font-semibold text-tone-blue">
+        <LoaderCircle aria-hidden="true" className="size-7 animate-spin motion-reduce:animate-none" />
+        Preparing cycle #{preparation.number}
+      </h2>
+      <p className="m-0 text-lg">{preparation.step === "review" ? "The Strategic Review is analysing your cycles…" : "Content Planning is writing the draft…"}</p>
+      <p className="m-0 text-sm text-muted-foreground">It takes a few minutes. The draft then waits for your approval.</p>
     </Card>
   );
 }
