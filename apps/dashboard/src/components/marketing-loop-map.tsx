@@ -108,7 +108,7 @@ function Node({ view, position, headline, running, pressed, onSelect }: NodeProp
         {running ? (
           <>
             {/* The node's own border, drawn again over it and pulsing: one border, stronger, not a second ring around it. */}
-            <span aria-hidden="true" className={cn("pointer-events-none absolute -inset-[3px] animate-pulse rounded-full border-[3px] border-(--tone) motion-reduce:animate-none", text)} />
+            <span aria-hidden="true" className={cn("pointer-events-none absolute -inset-[3px] animate-loop-pulse border-[3px] border-(--tone) motion-reduce:animate-none", view.phase === "discover" ? "rounded-[19px]" : "rounded-full", text)} />
             <span className="sr-only">In progress</span>
           </>
         ) : null}

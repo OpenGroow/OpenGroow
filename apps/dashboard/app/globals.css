@@ -288,6 +288,15 @@
   transition: box-shadow 150ms, border-color 150ms;
 }
 
+/* The pulse of a running Marketing Loop node: its border, lit by a glow, fades out and back. */
+@keyframes loop-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 16px 2px var(--tone); }
+  50% { opacity: 0.05; box-shadow: 0 0 0 0 transparent; }
+}
+@utility animate-loop-pulse {
+  animation: loop-pulse 1.4s ease-in-out infinite;
+}
+
 /* A running node: its border is the pulsing copy drawn over it, so the static one steps aside (a same-colour border under a fading one hides the pulse). */
 button[data-running].loop-node {
   border-color: transparent !important;
