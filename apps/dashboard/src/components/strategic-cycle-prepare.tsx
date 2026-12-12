@@ -23,7 +23,8 @@ type NextCycle = {
 };
 type Cycles = { active: { number: number } | null; next: NextCycle | null } | null | undefined;
 
-function useAction() {
+/** The pending name and the refusal of the cycle actions of The Engine, shared by the Plan panel and the next action. */
+export function useCycleAction() {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function run(name: string, action: () => Promise<unknown>, fallback: string) {
@@ -40,13 +41,42 @@ function useAction() {
   return { pending, error, run };
 }
 
+/** "Retry review" and "Plan without review", the two ways out of a failed Strategic Review of a preparation. */
+export function ReviewFailedButtons({ cycleId, pending, run, retryLabel = "Retry review" }: {
+  cycleId: Id<"strategicCycles">;
+  pending: string | null;
+  run: (name: string, action: () => Promise<unknown>, fallback: string) => Promise<void>;
+  retryLabel?: string;
+}) {
+  const retryReview = useMutation(api.strategic_cycles.retryReview);
+  const planWithoutReview = useMutation(api.strategic_cycles.planWithoutReview);
+  return (
+    <>
+      <Button type="button" variant="accent" loading={pending === "retry"} onClick={() => void run("retry", () => retryReview({ cycleId }), "The review could not be retried.")}>
+        <RotateCcw aria-hidden="true" />
+        {retryLabel}
+      </Button>
+      <Button type="button" variant="outline" loading={pending === "plan"} onClick={() => void run("plan", () => planWithoutReview({ cycleId }), "The cycle could not be planned.")}>
+        Plan without review
+      </Button>
+    </>
+  );
+}
+
+/** What The Engine's next action already offers: the Plan panel then offers none of it a second time. */
+const OFFERED_BY_NEXT_ACTION = new Set(["first_plan", "prepare_next", "retry_planning", "retry_review"]);
+
+/**
+ * Prepares the next cycle ahead of time, while the active one runs. Whatever The Engine's next action offers
+ * (prepare, retry planning, retry review) is shown there, never twice.
+ */
 export function PrepareCycleButton({ instanceId }: { instanceId: string }) {
   const cycles = useQuery(api.strategic_cycles.current, { instanceId }) as Cycles;
   const prepare = useMutation(api.strategic_cycles.prepare);
-  const retryReview = useMutation(api.strategic_cycles.retryReview);
-  const planWithoutReview = useMutation(api.strategic_cycles.planWithoutReview);
-  const { pending, error, run } = useAction();
+  const control = useQuery(api.engine_control.get, { instanceId }) as { nextAction: { kind: string } | null } | null | undefined;
+  const { pending, error, run } = useCycleAction();
   if (!cycles) return null;
+  const offeredElsewhere = control?.nextAction ? OFFERED_BY_NEXT_ACTION.has(control.nextAction.kind) : false;
   const next = cycles.next;
   if (next && (next.status !== "preparing" || next.hasDraft)) return null;
   const alert = error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null;
@@ -61,20 +91,17 @@ export function PrepareCycleButton({ instanceId }: { instanceId: string }) {
         <p className="m-0 text-sm">
           The Strategic Review of Cycle #{next.number} failed{next.review.error ? `: ${next.review.error}` : "."}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="accent" loading={pending === "retry"} onClick={() => void run("retry", () => retryReview({ cycleId }), "The review could not be retried.")}>
-            <RotateCcw aria-hidden="true" />
-            Retry review
-          </Button>
-          <Button type="button" variant="outline" loading={pending === "plan"} onClick={() => void run("plan", () => planWithoutReview({ cycleId }), "The cycle could not be planned.")}>
-            Plan without review
-          </Button>
-        </div>
+        {offeredElsewhere ? null : (
+          <div className="flex flex-wrap gap-2">
+            <ReviewFailedButtons cycleId={cycleId} pending={pending} run={run} />
+          </div>
+        )}
         {alert}
       </div>
     );
   }
 
+  if (offeredElsewhere) return null;
   return (
     <div className="grid gap-2">
       <Button type="button" variant="accent" className="w-fit" loading={pending === "prepare"} onClick={() => void run("prepare", () => prepare({ instanceId }), "The next cycle could not be prepared.")}>
