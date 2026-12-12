@@ -1,5 +1,5 @@
 import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx } from "./_generated/server.js";
 import { isCycleDay } from "@opengroow/protocol/strategic-cycle";
@@ -12,7 +12,11 @@ import { channelOf, projectPublishers } from "./project_publishers.js";
 // Editing a draft Content Plan (ADR-086, issue #180). The user may change a title, a brief, a cycle day, the Recipe (another
 // one of the same Mission type, so Content Type and quota never change) and the Publish targets (only by removing), or remove
 // a proposal (it becomes `rejected`, kept for history). Each edit is revalidated by the same rules as persistence
-// (limits and dates from content_plan_rules, Recipe and Agent checks as in content_plans) and refused outside `draft`.
+// (limits and dates from content_plan_rules, Recipe and Agent checks as in content_plans) and refused outside `draft`;
+// an approved plan says it is immutable (ADR-108).
+
+export const APPROVED_PLAN_IMMUTABLE =
+  "An approved Content Plan cannot be changed: no content is added, removed or edited, and its times and Publish targets are fixed.";
 
 /** The proposal to edit, once ownership, the draft status of its plan and its own status are checked. */
 async function editableContent(ctx: MutationCtx, contentId: Doc<"plannedContents">["_id"]) {
@@ -20,6 +24,8 @@ async function editableContent(ctx: MutationCtx, contentId: Doc<"plannedContents
   if (!content) throw new Error("Planned Content not found.");
   await requireOwnedRow(ctx, content);
   const plan = await ctx.db.get(content.planId);
+  // Immutable once approved (ADR-108, issue #421): the plan engaged a Strategic Cycle and its production.
+  if (plan?.status === "approved") throw new ConvexError(APPROVED_PLAN_IMMUTABLE);
   if (!plan || plan.status !== "draft") throw new Error("Only the contents of a draft Content Plan can be edited.");
   if (content.status !== "proposed") throw new Error("This content was removed from the plan.");
   return { content, plan };

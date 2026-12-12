@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, Check, ChevronRight, FileText, X } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, CircleAlert, FileText, X } from "lucide-react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -13,9 +13,31 @@ import { periodLabel, type PlanHistoryView, type PlannedContentView } from "@/sr
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
 
 // One approved or rejected Content Plan of the History: a row that opens onto its rationale and its Planned
-// Contents, never edited (ADR-086); one not started yet can be cancelled (ADR-100). The contents are fetched only once the row is opened.
+// Contents, never edited (ADR-086, immutable once approved: ADR-108), with its Unmet targets. The contents are fetched only once the row is opened.
 
 const formatTimestamp = (timestamp: number) => new Date(timestamp).toLocaleDateString("en-US", { dateStyle: "medium" });
+
+/** The Unmet targets of an approved plan, each with why it was not published (ADR-108, issue #421); nothing when none. */
+function UnmetTargets({ contents }: { contents: PlannedContentView[] }) {
+  const unmet = contents.filter((content) => content.unmet);
+  if (unmet.length === 0) return null;
+  return (
+    <section aria-label="Unmet targets" className="grid min-w-0 gap-2">
+      <h3 className="m-0 flex items-center gap-2 text-sm font-semibold">
+        <CircleAlert aria-hidden="true" className="size-4 text-status-warning" />
+        Unmet targets
+      </h3>
+      <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+        {unmet.map((content) => (
+          <li key={content._id} className="break-words">
+            <span className="font-medium">{content.title}</span>
+            <span className="text-muted-foreground">: {content.unmet!.message}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function HistoryPlan({ plan }: { plan: PlanHistoryView }) {
   const [open, setOpen] = useState(false);
@@ -50,6 +72,7 @@ export function HistoryPlan({ plan }: { plan: PlanHistoryView }) {
             <WorkspaceMarkdown content={plan.rationale} />
           </section>
           <PlanDecisions decisions={plan.decisions} contents={contents ?? undefined} />
+          <UnmetTargets contents={contents ?? []} />
           {contents === undefined ? (
             <p className="m-0 text-sm text-muted-foreground">Loading…</p>
           ) : contents === null ? null : (

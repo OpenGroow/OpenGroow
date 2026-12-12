@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/opengroow/status-badge";
-import { CancelContent } from "@/src/components/content-plan-cancel";
 import { ContentEditForm } from "@/src/components/content-plan-edit";
 import { ContentProduction } from "@/src/components/content-plan-start";
 import { decisionLabel, decisionTone, formatDay, whenLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
@@ -19,7 +18,8 @@ import { PlatformLogo } from "@/src/components/platform-logo";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 
 // One Planned Content of a Content Plan in full (ADR-086), as the body of the content sheet: what is produced, where it is published, why, and its brief.
-// A draft proposal is edited or removed from its actions menu; an approved one shows its production (ADR-100).
+// A draft proposal is edited or removed from its actions menu; an approved one shows its production (ADR-100) and, when it
+// is an Unmet target, why. An approved plan is immutable (ADR-108): no content is edited, removed or cancelled alone.
 
 function Section({ icon, title, children }: { icon?: ReactNode; title: string; children: ReactNode }) {
   return (
@@ -64,7 +64,6 @@ export function ContentDetail({
   const cancelled = content.status === "cancelled";
   const decision = plan.decisions.find((entry) => entry.id === content.decisionId);
   const editable = !readOnly && !removed && content.status === "proposed";
-  const cancellable = content.status === "approved" && !content.production;
   const style = contentTypeStyle(content.contentType);
   const TypeIcon = style.icon;
 
@@ -120,7 +119,9 @@ export function ContentDetail({
           </span>
           {removed ? <StatusBadge tone="neutral" label="Removed" /> : null}
           {cancelled ? <StatusBadge tone="neutral" label="Cancelled" /> : null}
+          {content.unmet ? <StatusBadge tone="warning" label="Unmet" /> : null}
         </div>
+        {content.unmet ? <p className="m-0 text-sm text-muted-foreground">{content.unmet.message}</p> : null}
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       {editing ? (
@@ -173,7 +174,6 @@ export function ContentDetail({
         </>
       )}
       {content.status === "approved" ? <ContentProduction content={content} /> : null}
-      {cancellable ? <CancelContent contentId={content._id} title={content.title} /> : null}
     </div>
   );
 }

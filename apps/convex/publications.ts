@@ -17,6 +17,7 @@ import { publishDeclarationFor } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import { publisherMetaOf } from "./publisher_packages.js";
 import { assertValidPublishAt, effectivePublishAt } from "./publish_at.js";
+import { assertNotCycleMission, cycleMissionLock } from "./cycle_mission_lock.js";
 
 // Publications (ADR-069, docs/domain/publishing.md): the tracked outcome of
 // sending one Publishable to one Publish target. One row per (Mission, target).
@@ -83,6 +84,7 @@ export const setTargets = mutation({
     if (!mission) throw new Error("Mission not found");
     const ownerId = await ownerIdFor(ctx, mission.instanceId);
     if (mission.ownerId !== ownerId) throw new Error("Forbidden");
+    assertNotCycleMission(mission);
     if (mission.status !== "to_validate" && mission.status !== "approved") {
       throw new Error(`The Publish targets can only be changed during review, got: "${mission.status}"`);
     }
@@ -120,6 +122,7 @@ export const setPublishAt = mutation({
     if (!mission) throw new Error("Mission not found");
     const ownerId = await ownerIdFor(ctx, mission.instanceId);
     if (mission.ownerId !== ownerId) throw new Error("Forbidden");
+    assertNotCycleMission(mission);
     if (mission.status !== "to_validate" && mission.status !== "approved") {
       throw new Error(`The publication date can only be changed during review, got: "${mission.status}"`);
     }
@@ -202,6 +205,8 @@ export const reviewState = internalQuery({
           ? publishersOf(publishers, targets).every((p) => Boolean(p.apiKey))
           : publishers.some((p) => Boolean(p.apiKey)),
       ...optionalPublishAt(mission.payload),
+      // A Mission of a Strategic Cycle keeps its time and targets (issue #421): why the controls are locked.
+      ...(cycleMissionLock(mission) ? { locked: cycleMissionLock(mission) } : {}),
       // The day its Planned Content was planned for (ADR-100): shown when the Mission carries no publication date.
       ...(plannedContent ? { plannedAt: plannedClockOf(plannedContent, await projectTimezoneOf(ctx, plannedContent.instanceId)).plannedAt } : {}),
       publications: publications.map((p) => ({

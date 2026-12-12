@@ -17,7 +17,6 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "jobs.runNow": vi.fn(),
   "jobs.setFrequency": vi.fn(),
   "production_start.start": vi.fn(),
-  "planned_content_cancel.cancel": vi.fn(),
   "strategic_cycles.prepare": vi.fn(),
   "strategic_cycles.retryReview": vi.fn(),
   "strategic_cycles.planWithoutReview": vi.fn(),
@@ -40,7 +39,6 @@ vi.mock("@convex/_generated/api", () => ({
     publisher_packages: { list: "publisher_packages.list" },
     jobs: { runNow: "jobs.runNow", setFrequency: "jobs.setFrequency" },
     production_start: { start: "production_start.start" },
-    planned_content_cancel: { cancel: "planned_content_cancel.cancel" },
     strategic_cycles: {
       current: "strategic_cycles.current", prepare: "strategic_cycles.prepare",
       retryReview: "strategic_cycles.retryReview", planWithoutReview: "strategic_cycles.planWithoutReview",
