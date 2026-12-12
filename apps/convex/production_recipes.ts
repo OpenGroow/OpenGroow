@@ -287,37 +287,43 @@ export const duplicate = mutation({
 const idArgs = { instanceId: v.string(), recipeId: v.id("productionRecipes") };
 
 /**
- * The Planned Contents not produced yet that use a recipe: a proposal of the draft plan, or an approved content whose
- * date has not passed and whose production has not started. They hold only the recipe id, no Recipe Snapshot (the
- * snapshot is taken when a Mission is created), so they go with the recipe. A started content (ADR-100), a rejected or
- * cancelled one, or one dated in the past, stays as history.
+ * The Planned Contents of a recipe that its deletion touches. `drafts`: the proposals of a draft plan, which hold only
+ * the recipe id, so they go with it. `unstarted`: the approved contents whose date has not passed and whose production
+ * has not started; they are kept (cycle history, ADR-108), can no longer run, and become Unmet targets of their cycle.
+ * A started content (ADR-100), a rejected or cancelled one, or one dated in the past, is history and is untouched.
  */
-export async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
-  const [proposed, approved] = await Promise.all([
+async function plannedContentsOfRecipe(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
+  const [drafts, approved] = await Promise.all([
     ctx.db.query("plannedContents").withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
     ctx.db
       .query("plannedContents")
       .withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved").gte("publishAt", Date.now()))
       .collect(),
   ]);
-  return [...proposed, ...approved.filter((content) => !content.production)];
+  return { drafts, unstarted: approved.filter((content) => !content.production) };
 }
 
-/** What deleting a recipe also deletes, for the confirmation: the number of its Planned Contents not produced yet. */
+/**
+ * What deleting a recipe does, for the confirmation: the draft contents it deletes, the approved contents not started
+ * yet that will no longer run, and the Schedules it pauses.
+ */
 export const deletionImpact = query({
   args: idArgs,
   handler: async (ctx, args) => {
     if ((await readOwnerId(ctx, args.instanceId)) === null) return null;
     if (!(await ownedRecipe(ctx, args.instanceId, args.recipeId))) return null;
     const schedules = (await schedulesUsingRecipe(ctx, args.recipeId)).map((s) => ({ scheduleId: s._id, type: s.type }));
-    return { plannedContents: (await pendingPlannedContents(ctx, args.recipeId)).length, schedules };
+    const { drafts, unstarted } = await plannedContentsOfRecipe(ctx, args.recipeId);
+    return { draftContents: drafts.length, unstartedContents: unstarted.length, schedules };
   },
 });
 
 /**
- * Deletes a recipe, its versions and its Planned Contents not produced yet, in one transaction. Missions made with it
- * keep their Recipe Snapshot: they run, retry and resume from it, and their Publications stay attributed. The Recipe
- * Proposal that created it stays marked as created (it cannot create a second one).
+ * Deletes a recipe, its versions and the proposals of draft plans using it, in one transaction. Approved Planned
+ * Contents are kept (ADR-108): a started one has its Mission's Recipe Snapshot, an unstarted one is refused at
+ * Production Start and becomes an Unmet target. Missions made with it keep their Recipe Snapshot: they run, retry and
+ * resume from it, and their Publications stay attributed. The Recipe Proposal that created it stays marked as created
+ * (it cannot create a second one).
  */
 export const remove = mutation({
   args: idArgs,
@@ -328,7 +334,7 @@ export const remove = mutation({
     await markBundledRecipeDeleted(ctx, recipe);
     // The Schedules using it pause as "recipe unavailable" and cannot resume until a compatible recipe is set.
     for (const schedule of await schedulesUsingRecipe(ctx, a.recipeId)) await pauseForUnavailableRecipe(ctx, schedule);
-    for (const content of await pendingPlannedContents(ctx, a.recipeId)) await ctx.db.delete(content._id);
+    for (const content of (await plannedContentsOfRecipe(ctx, a.recipeId)).drafts) await ctx.db.delete(content._id);
     const versions = await ctx.db.query("productionRecipeVersions").withIndex("by_recipe_version", (q) => q.eq("recipeId", a.recipeId)).collect();
     for (const version of versions) await ctx.db.delete(version._id);
     await ctx.db.delete(a.recipeId);

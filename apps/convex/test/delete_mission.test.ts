@@ -1,6 +1,7 @@
 import { insertInstance } from "./instance_fixture";
 import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
+import { ConvexError } from "convex/values";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
@@ -362,5 +363,28 @@ describe("missions.deleteMission", () => {
 
     expect((await leftOf(t)).publications).toEqual([publicationId]);
     expect(await t.run((ctx) => ctx.db.get(missionId))).not.toBeNull();
+  });
+
+  it("refuses a Mission of a Strategic Cycle with the reason, and keeps its Runs and Publications", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const missionId = await seedMission(t, "done");
+    await seedRuns(t, missionId, 1);
+    const publicationId = await seedPublication(t, missionId);
+    await t.run(async (ctx) => {
+      const strategicCycleId = await ctx.db.insert("strategicCycles", {
+        ownerId: OWNER.subject, instanceId: INSTANCE_ID, number: 4, status: "closed", createdAt: 1,
+        configuration: { cycleDurationDays: 7, observationDays: 7, productionTargets: [], timezone: "UTC" },
+      });
+      await ctx.db.patch(missionId, { strategicCycleId });
+    });
+
+    const refusal = await t.withIdentity(OWNER).mutation(api.missions.deleteMission, { missionId }).catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(ConvexError);
+    expect((refusal as ConvexError<string>).data).toBe("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted.");
+    expect(await t.run((ctx) => ctx.db.get(missionId))).not.toBeNull();
+    expect(await t.run((ctx) => ctx.db.query("runs").collect())).toHaveLength(1);
+    expect((await leftOf(t)).publications).toEqual([publicationId]);
   });
 });

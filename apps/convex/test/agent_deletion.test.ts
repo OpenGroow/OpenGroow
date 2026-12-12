@@ -168,4 +168,102 @@ describe("deleteProjectAgent", () => {
     }
     expect(done).toBe(true);
   });
+
+  describe("cycle history (ADR-108)", () => {
+    const CYCLE_MISSION = "This Agent produced Missions of a Strategic Cycle: its history is kept, so it cannot be deleted. Deactivate it instead.";
+    const STRATEGY_RUN = "This Agent's Runs produced a Content Plan or a Strategic Review: its history is kept, so it cannot be deleted. Deactivate it instead.";
+
+    const insertCycle = (t: T) =>
+      t.run((ctx) =>
+        ctx.db.insert("strategicCycles", {
+          ownerId: OWNER.subject, instanceId: INSTANCE_ID, number: 1, status: "closed", createdAt: 1,
+          configuration: { cycleDurationDays: 7, observationDays: 7, productionTargets: [], timezone: "UTC" },
+        }),
+      );
+
+    /** A completed Run of the Agent, held by a Job like a Strategy Agent's. */
+    const insertJobRun = (t: T, templateId: string) =>
+      t.run(async (ctx) => {
+        const jobId = (await ctx.db.query("jobs").collect()).find((job) => job.templateId === templateId)!._id;
+        return ctx.db.insert("runs", {
+          jobId, ownerId: OWNER.subject, instanceId: INSTANCE_ID, templateId, agentName: "strategy", sessionKey: "s-job", status: "completed", createdAt: 1, updatedAt: 1,
+        });
+      });
+
+    /** Runs the deletion of an active Agent and checks it was refused before anything changed, deactivation included. */
+    async function expectRefused(t: T, message: string) {
+      await t.run(async (ctx) => {
+        const agent = (await ctx.db.query("projectAgents").collect()).find((row) => row.templateId === TEMPLATE_ID)!;
+        await ctx.db.patch(agent._id, { status: "active" });
+      });
+      const before = await counts(t);
+
+      const result = await t.withIdentity(OWNER).action(api.project_agents_node.deleteProjectAgent, { instanceId: INSTANCE_ID, templateId: TEMPLATE_ID });
+
+      expect(result).toEqual({ status: "error", errorMessage: message });
+      expect(await counts(t)).toEqual(before);
+      const agent = await t.run(async (ctx) => (await ctx.db.query("projectAgents").collect()).find((row) => row.templateId === TEMPLATE_ID));
+      expect(agent?.status).toBe("active");
+      await expect(t.mutation(internal.agent_deletion.purgeBatch, { instanceId: INSTANCE_ID, templateId: TEMPLATE_ID })).rejects.toThrow(message);
+    }
+
+    it("refuses an Agent with a Mission of a Strategic Cycle, before deactivating it", async () => {
+      const t = convexTest(schema, modules);
+      await seedInstance(t);
+      await seedTemplate(t, TEMPLATE_ID, { missions: 2 });
+      const strategicCycleId = await insertCycle(t);
+      await t.run(async (ctx) => {
+        const mission = (await ctx.db.query("missions").collect()).at(-1)!;
+        await ctx.db.patch(mission._id, { strategicCycleId });
+      });
+
+      await expectRefused(t, CYCLE_MISSION);
+    });
+
+    it("refuses an Agent whose Run produced a Content Plan", async () => {
+      const t = convexTest(schema, modules);
+      await seedInstance(t);
+      await seedTemplate(t, TEMPLATE_ID);
+      const strategicCycleId = await insertCycle(t);
+      const runId = await insertJobRun(t, TEMPLATE_ID);
+      await t.run((ctx) =>
+        ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, strategicCycleId, rationale: "r", decisions: [], status: "rejected", createdAt: 1 }),
+      );
+
+      await expectRefused(t, STRATEGY_RUN);
+    });
+
+    it("refuses an Agent whose Run produced a Strategic Review", async () => {
+      const t = convexTest(schema, modules);
+      await seedInstance(t);
+      await seedTemplate(t, TEMPLATE_ID);
+      const runId = await insertJobRun(t, TEMPLATE_ID);
+      await t.run((ctx) =>
+        ctx.db.insert("strategicReviews", {
+          ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, periodStart: 0, periodEnd: 1, report: "r", consolidatedMemory: "m",
+          references: { recipeIds: [], publicationIds: [] }, memoryChanged: false, createdAt: 1,
+        }),
+      );
+
+      await expectRefused(t, STRATEGY_RUN);
+    });
+
+    it("deletes an Agent when the cycle history belongs to another Agent", async () => {
+      const t = convexTest(schema, modules);
+      await seedInstance(t);
+      await seedTemplate(t, TEMPLATE_ID);
+      await seedTemplate(t, OTHER_TEMPLATE);
+      const strategicCycleId = await insertCycle(t);
+      const runId = await insertJobRun(t, OTHER_TEMPLATE);
+      await t.run(async (ctx) => {
+        await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, strategicCycleId, rationale: "r", decisions: [], status: "approved", createdAt: 1 });
+        const other = (await ctx.db.query("missions").collect()).find((mission) => mission.templateId === OTHER_TEMPLATE);
+        await ctx.db.patch(other!._id, { strategicCycleId });
+      });
+
+      const result = await t.withIdentity(OWNER).action(api.project_agents_node.deleteProjectAgent, { instanceId: INSTANCE_ID, templateId: TEMPLATE_ID });
+
+      expect(result).toEqual({ status: "deleted" });
+    });
+  });
 });

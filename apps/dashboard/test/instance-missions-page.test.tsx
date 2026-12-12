@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { ConvexError } from "convex/values";
 import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -155,7 +156,7 @@ describe("InstanceMissionsContent — mission list", () => {
 
   it("deletes the selected missions in one go, and keeps selected the ones the server refused", async () => {
     const deleteMission = vi.fn(async ({ missionId }: { missionId: string }) => {
-      if (missionId === "m-c") throw new Error("Cannot delete a mission while its run is in flight on the Project");
+      if (missionId === "m-c") throw new ConvexError("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted.");
     });
     useMutationMock.mockReturnValue(deleteMission);
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -182,6 +183,7 @@ describe("InstanceMissionsContent — mission list", () => {
     await press("Delete");
     expect(deleteMission).toHaveBeenCalledTimes(2);
     expect(alert).toHaveBeenCalledWith(expect.stringContaining("1 of 2"));
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted."));
     expect(document.body.textContent).toContain("1 selected");
   });
 
