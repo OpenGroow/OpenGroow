@@ -22,8 +22,8 @@ describe("a package declaring a strategy Job type", () => {
   });
 
   it("is refused naming the tool and the context provider the Strategic Review misses", () => {
-    expect(errorsOf("get_analytics_summary", "strategic-review-period")).toEqual([
-      'Template "@acme/strategy" is refused: the Job type "strategic_review" needs the Internal MCP tool get_analytics_summary and the context provider "strategic-review-period"',
+    expect(errorsOf("get_analytics_summary", "strategic-cycle-report")).toEqual([
+      'Template "@acme/strategy" is refused: the Job type "strategic_review" needs the Internal MCP tool get_analytics_summary and the context provider "strategic-cycle-report"',
     ]);
   });
 

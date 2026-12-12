@@ -240,7 +240,7 @@ describe("deleteProjectAgent", () => {
       const runId = await insertJobRun(t, TEMPLATE_ID);
       await t.run((ctx) =>
         ctx.db.insert("strategicReviews", {
-          ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, periodStart: 0, periodEnd: 1, report: "r", consolidatedMemory: "m",
+          ownerId: OWNER.subject, instanceId: INSTANCE_ID, runId, cycleInputs: [], cycleFindings: [], report: "r", consolidatedMemory: "m",
           references: { recipeIds: [], publicationIds: [] }, memoryChanged: false, createdAt: 1,
         }),
       );

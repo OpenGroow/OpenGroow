@@ -92,7 +92,7 @@ mcpServers:
 
 - Validation and installation refuse a `url`, `headers`, another transport, an unknown or duplicated tool, an empty list, and any other server next to it (the Agent token is written as the Authorization header of every declared server).
 - OpenGroow derives the URL from the deployment (`CONVEX_SITE_URL`, so it follows the published Convex site port) and generates the Agent token at each activation. The token only works while the Agent has a Run `running`, only for its own Project, and only for the declared tools. It never reaches the model.
-- Tools: `list_mission_types` (the Mission types the Project can activate, with descriptions, `contentType` (the nature of the content: video, image, carousel, article, or null when the type declares no publishing and cannot be planned), `platforms`, `sourceRequired` and `creative`; `list_production_recipes` also carries `contentType` and `sourceRequired`, and each recipe its `origin` (`bundled` or `custom`); `kind` only ever means creative or operational), `get_analytics_summary` (`days?` or `from?`/`to?`, `platform?`: Publications aggregated by adapter, platform, format and Mission type; `groupBy?` `recipe` with `recipeId?` groups them by Production Recipe instead, through each Mission's Recipe Snapshot, with `unattributed`, `scanLimited` and `partial`), `list_publications` (`days?` or `from?`/`to?`, `platform?`, `recipeId?`, `limit?`: each Publication with its Run, age, attribution (recipe, version, or `unattributed`), latest measurements and a status `data`, `no_data` or `unavailable`; `truncated`, `partial` and `unattributed` say what was cut or missed), `list_recent_missions` (`limit?`: Missions with status and outcome), `get_brand_core` and `list_production_recipes` (`days?`: the Project's Production Recipes with their Recipe usage by step, over the lifetime and the period, including recipes never published; `neverUsedEver` and `neverPublishedEver` are absent when the read was incomplete, `partial` and `truncated` say so) `list_sources` (`status?`, `produced?`, `limit?`: Sources with Replication Score and sub-scores, summary, Creative Family, selected and produced flags; not selected or produced first), `list_planned_contents` (`from?`/`to?` as `YYYY-MM-DD`, at most 92 days, `status?`, `limit?`: the editorial calendar, each entry with its `contentType`) `list_generation_sources` (`produced?`, `minReplicationScore?`, `sort?` `recent` or `score`, `limit?` max 25, `cursor?`), `get_source` and `get_production_recipe` (Recipe Generation, ADR-087, ADR-088: `list_generation_sources` and `get_source` work only while a generation runs for the Agent and read only the ready, non-excluded Sources the owner gave it; `list_sources` is refused then; `list_mission_types` also carries `creative`) and `get_strategic_memory` (the latest Strategic Memory with its period, references and date, or `exists: false`; never the Performance Report). The catalog is `apps/convex/internal_mcp/catalog.ts`; to add a tool, add its name to `INTERNAL_MCP_TOOL_NAMES` (`packages/agent-templates/src/internal-mcp.ts`) and its definition to the catalog.
+- Tools: `list_mission_types` (the Mission types the Project can activate, with descriptions, `contentType` (the nature of the content: video, image, carousel, article, or null when the type declares no publishing and cannot be planned), `platforms`, `sourceRequired` and `creative`; `list_production_recipes` also carries `contentType` and `sourceRequired`, and each recipe its `origin` (`bundled` or `custom`); `kind` only ever means creative or operational), `get_analytics_summary` (`cycleId`, required, and `platform?`: one Strategic Cycle's maturity and Measurement coverage, then per age (provisional at day 7, mature at its Observation period) the observations observed, pending, missed, unavailable or unsupported and the figures by adapter and platform; read as of the start of the Run, there is no free period), `list_publications` (`cycleId`, required, `platform?`, `limit?`: the cycle's Publications, each with its age, attribution (recipe, version, or `unattributed`) and its observations by age; `truncated` says what was cut), `list_recent_missions` (`limit?`: Missions with status and outcome), `get_brand_core` and `list_production_recipes` (`days?`: the Project's Production Recipes with their Recipe usage by step, over the lifetime and the period, including recipes never published; `neverUsedEver` and `neverPublishedEver` are absent when the read was incomplete, `partial` and `truncated` say so) `list_sources` (`status?`, `produced?`, `limit?`: Sources with Replication Score and sub-scores, summary, Creative Family, selected and produced flags; not selected or produced first), `list_planned_contents` (`from?`/`to?` as `YYYY-MM-DD`, at most 92 days, `status?`, `limit?`: the editorial calendar, each entry with its `contentType`) `list_generation_sources` (`produced?`, `minReplicationScore?`, `sort?` `recent` or `score`, `limit?` max 25, `cursor?`), `get_source` and `get_production_recipe` (Recipe Generation, ADR-087, ADR-088: `list_generation_sources` and `get_source` work only while a generation runs for the Agent and read only the ready, non-excluded Sources the owner gave it; `list_sources` is refused then; `list_mission_types` also carries `creative`) and `get_strategic_memory` (the latest Strategic Memory with its references and date, or `exists: false`; never the Performance Report). The catalog is `apps/convex/internal_mcp/catalog.ts`; to add a tool, add its name to `INTERNAL_MCP_TOOL_NAMES` (`packages/agent-templates/src/internal-mcp.ts`) and its definition to the catalog.
 
 ## Shared Source types: social publications (ADR-095)
 
@@ -191,7 +191,7 @@ mcpServers:
     internal:
       tools: [get_strategic_memory, get_analytics_summary, list_publications, list_production_recipes, list_sources]
 contextProviders:        # at Template level, not on a Mission type
-  - strategic-review-period
+  - strategic-cycle-report
   - strategic-cycle-plan
 jobTypes:
   - type: strategic_review
@@ -204,7 +204,7 @@ Installation, an offered update and `template:validate` refuse a package that mi
 
 | Job type | Required Internal MCP tools | Required context provider |
 | --- | --- | --- |
-| `strategic_review` | `get_strategic_memory`, `get_analytics_summary`, `list_publications`, `list_production_recipes` | `strategic-review-period` |
+| `strategic_review` | `get_strategic_memory`, `get_analytics_summary`, `list_publications`, `list_production_recipes` | `strategic-cycle-report` |
 | `content_planning` | `get_strategic_memory`, `list_production_recipes`, `list_sources` | `strategic-cycle-plan` |
 
 You may declare other Internal MCP tools (`get_brand_core`, `list_mission_types` and `list_planned_contents` help both Jobs), but no other MCP server (ADR-080). Both `agentsMd` files are listed in `workspace.files` of `CLAW.md`, at `jobs/strategic-review.md` and `jobs/content-planning.md`.
@@ -213,20 +213,30 @@ Each Run reads `jobs/<job>/run.md`, which carries what OpenGroow pinned when the
 
 ### `strategic_review` result (ADR-085)
 
-`run.md` gives the analysis period as `from` and `to` (epoch milliseconds): pass both, unchanged, to every analytics call. Read the previous memory with `get_strategic_memory`.
+`run.md` gives the **Cycle Report**, pinned when the Run started (ADR-108): the `evaluated` cycles (mature, not cancelled, whose observations or execution changed since their last evaluation), up to 3 earlier `comparison` cycles of the same series (cycle duration and Observation period) with their latest evaluation, and the `provisional` cycles (not mature: day-7 observations only), each with its decisions, execution and observations by age. There is no period: read a cycle's figures with `get_analytics_summary` or `list_publications` and its `cycleId`, as of the start of the Run. Read the previous memory with `get_strategic_memory`.
 
 ```json
-{ "report": "<Markdown>", "consolidatedMemory": "<Markdown>", "references": { "recipeIds": [], "publicationIds": [] } }
+{
+  "report": "<Markdown>",
+  "consolidatedMemory": "<Markdown>",
+  "references": { "recipeIds": [], "publicationIds": [] },
+  "cycleFindings": [{ "cycleId": "<id>", "markdown": "<what the cycle showed>", "decisionAssessments": [{ "decisionId": "d1", "verdict": "supported", "justification": "<the data it rests on>" }] }]
+}
 ```
+
+- `cycleFindings` has exactly one entry per `evaluated` cycle (an empty list when there is none), at most 8 000 characters of `markdown` each. Each entry assesses every decision of the cycle that is not a `drop`, once: `verdict` is `supported` (mature observations agree with what the decision aimed at, not proven causation), `contradicted`, `inconclusive` (too little mature evidence, or mixed) or `not_executed`, with a `justification` of at most 1 500 characters citing the data.
+- OpenGroow imposes `not_executed` when none of the decision's contents was published, and refuses `supported` and `contradicted` for a decision without a mature observation. A poorly executed or insufficiently measured decision is never judged a bad strategy. A `provisional` cycle gets no entry and no verdict.
+- The memory is knowledge, never a log of decisions or findings: they live in the Content Plan and in `cycleFindings`.
 
 - `report` is not empty, at most 40 000 characters.
 - `consolidatedMemory` is the whole memory after this Review, not a diff, at most 16 000 characters. It may be empty.
 - `references` lists ids of this Project's Production Recipes and Publications, at most 200 of each. An id the previous memory already referenced stays accepted after its entity is deleted.
 - A Review based on a memory that another Review has replaced meanwhile is refused and not retried.
+- A cycle is evaluated again when its data digest changes (a Late publication, a reading that turns `missed`); every evaluation is kept and the latest one is shown.
 
 ### `content_planning` result (ADR-086, ADR-108)
 
-Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its number, its duration in days, the Project's timezone, the Observation period, when day 1 falls if the plan is approved now and, per Content Type, the target for the whole cycle and the Publish targets. It also gives the earlier decisions: the reference plan (the latest approved plan of a non-cancelled cycle) with each decision's reference (`C4-d2`), its contents and its execution so far (Planned, Created, Published), and the latest cancelled plan after it, as context only. When the user rejected or regenerated earlier drafts of the same cycle with a note, a **User notes** section lists those notes (at most the 10 latest): they concern this cycle only.
+Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its number, its duration in days, the Project's timezone, the Observation period, when day 1 falls if the plan is approved now and, per Content Type, the target for the whole cycle and the Publish targets. It also gives the earlier decisions: the reference plan (the latest approved plan of a non-cancelled cycle) with each decision's reference (`C4-d2`), its contents and its execution so far (Planned, Created, Published), up to 2 recent cycles with their observations (labelled provisional when not mature), up to 3 latest evaluated cycles with the findings and decision assessments of their latest Review, and the latest cancelled plan after the reference, as context only. When the user rejected or regenerated earlier drafts of the same cycle with a note, a **User notes** section lists those notes (at most the 10 latest): they concern this cycle only.
 
 ```json
 {

@@ -10,7 +10,6 @@ import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
 import { ownerOfInstance } from "./projects.js";
 import { frequencyV } from "./validators.js";
 import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
-import { DEFAULT_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
 import { STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { hasRecurrence, isSingleJobType } from "@opengroow/protocol/marketing-loop";
@@ -178,7 +177,7 @@ export async function syncJobsWithAgentStatus(
       templateId: agent.templateId,
       type: declaration.type,
       state: chosen ? "paused" : "active",
-      config: declaration.type === STRATEGIC_REVIEW_JOB_TYPE ? { analysisDays: DEFAULT_ANALYSIS_DAYS } : {},
+      config: {},
       runtime: declaration.type === "source_ingestion" ? { cursorAt: now } : {},
       unit: frequency.unit,
       hour: frequency.hour,

@@ -14,8 +14,6 @@ import { runLogsHref, runTraceHref } from "@/src/lib/instance-path";
 import { formatCadence } from "@/src/components/instance-schedules-page";
 import { projectPagePath } from "@/src/lib/project-paths";
 import { hasRecurrence } from "@opengroow/protocol/marketing-loop";
-import { Input } from "@/components/ui/input";
-import { analysisDaysOf, isValidAnalysisDays, MAX_ANALYSIS_DAYS, MIN_ANALYSIS_DAYS } from "@opengroow/protocol/strategic-review-period";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";
@@ -297,11 +295,9 @@ function Outcome({ job }: { job: JobRow }) {
 
 function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
   const cancelRun = useAction(api.jobs_node.cancelRun);
-  const [editingPeriod, setEditingPeriod] = useState(false);
   const { stopping, stop: stopRun } = useStopRun((jobId: Id<"jobs">) => cancelRun({ jobId }));
   // The Strategic Review and Content Planning run when a Strategic Cycle is prepared, never on a recurrence (ADR-108).
   const recurring = hasRecurrence(job.type);
-  const analysisDays = job.type === "strategic_review" ? analysisDaysOf(job.config) : undefined;
 
   const image = JOB_IMAGES[job.type];
   const badge = STATUS_BADGES[statusOf(job)];
@@ -345,11 +341,6 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                     </span>
                   ) : null}
                 </p>
-                {analysisDays !== undefined ? (
-                  <p className="m-0 text-sm text-muted-foreground">
-                    Analyzes the last {analysisDays} {analysisDays === 1 ? "day" : "days"}
-                  </p>
-                ) : null}
                 <Outcome job={job} />
               </div>
             </div>
@@ -363,12 +354,6 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
                     <DropdownMenuItem onClick={() => void stopRun(job._id as Id<"jobs">)}>
                       <Square />
                       {stopping !== null ? "Stopping Run…" : "Stop current Run"}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {analysisDays !== undefined ? (
-                    <DropdownMenuItem onClick={() => setEditingPeriod((open) => !open)}>
-                      <CalendarDays />
-                      Edit analysis period
                     </DropdownMenuItem>
                   ) : null}
                   {job.workspaceKey !== undefined && job.latestRunId !== undefined ? (
@@ -389,63 +374,8 @@ function JobRowItem({ job, instanceId }: { job: JobRow; instanceId: string }) {
           </div>
         </div>
         <div className="px-6 py-5 empty:hidden">
-          {editingPeriod && analysisDays !== undefined ? (
-            <AnalysisPeriodForm jobId={job._id} current={analysisDays} onDone={() => setEditingPeriod(false)} />
-          ) : null}
         </div>
       </Card>
     </li>
-  );
-}
-
-const PERIOD_ERROR = `Enter a whole number of days between ${MIN_ANALYSIS_DAYS} and ${MAX_ANALYSIS_DAYS}.`;
-
-// The period is the Job's own setting (ADR-085), independent of its recurrence.
-function AnalysisPeriodForm({ jobId, current, onDone }: { jobId: string; current: number; onDone: () => void }) {
-  const setAnalysisDays = useMutation(api.strategic_review_jobs.setAnalysisDays);
-  const [value, setValue] = useState(String(current));
-  const [error, setError] = useState<string | null>(null);
-
-  async function save(): Promise<void> {
-    setError(null);
-    const days = value.trim() === "" ? NaN : Number(value);
-    if (!isValidAnalysisDays(days)) {
-      setError(PERIOD_ERROR);
-      return;
-    }
-    try {
-      await setAnalysisDays({ jobId: jobId as Id<"jobs">, analysisDays: days });
-      onDone();
-    } catch (err: unknown) {
-      setError(extractConvexErrorMessage(err, "Failed to save the analysis period."));
-    }
-  }
-
-  return (
-    <div className="grid gap-3 rounded-xl border border-border bg-card p-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
-          Analysis period (days)
-          <Input
-            name="analysisDays"
-            type="number"
-            min={MIN_ANALYSIS_DAYS}
-            max={MAX_ANALYSIS_DAYS}
-            step={1}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            className="w-28"
-          />
-        </label>
-        <Button type="button" onClick={() => void save()}>
-          Save
-        </Button>
-      </div>
-      {error ? (
-        <p role="alert" className="m-0 text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
   );
 }

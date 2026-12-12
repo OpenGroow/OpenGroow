@@ -48,11 +48,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const envelope = (over: Record<string, unknown> = {}) => ({ report: "Report", consolidatedMemory: "Memory", references: { recipeIds: [], publicationIds: [] }, ...over });
+const envelope = (over: Record<string, unknown> = {}) => ({ report: "Report", consolidatedMemory: "Memory", references: { recipeIds: [], publicationIds: [] }, cycleFindings: [], ...over });
 
 const insertJob = () =>
   t.run((ctx) => ctx.db.insert("jobs", {
-    ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: "strategic_review", state: "active", config: { analysisDays: 10 }, runtime: {},
+    ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: "strategic_review", state: "active", config: {}, runtime: {},
     unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: NOW + DAY, createdAt: NOW, updatedAt: NOW,
   }));
 
@@ -73,23 +73,24 @@ const getJob = (id: Id<"jobs">) => t.run((ctx) => ctx.db.get(id));
 const runsOf = (jobId: Id<"jobs">) => t.run(async (ctx) => (await ctx.db.query("runs").collect()).filter((run) => (run as { jobId?: Id<"jobs"> }).jobId === jobId));
 
 describe("strategic_review Run result: persistence", () => {
-  it("a valid result becomes a Review with the pinned period and base, and the Job succeeds", async () => {
+  it("a valid result becomes a Review with the pinned base and Cycle Report inputs, and the Job succeeds", async () => {
     const jobId = await insertJob();
     const runId = await startRun(jobId);
     const run = await getRun(runId);
     await complete(runId, envelope());
     const [review] = await reviews();
-    expect(review).toMatchObject({ runId, instanceId: INSTANCE, report: "Report", consolidatedMemory: "Memory", ...run!.strategicReview });
+    expect(review).toMatchObject({ runId, instanceId: INSTANCE, report: "Report", consolidatedMemory: "Memory", cycleInputs: [], cycleFindings: [] });
     expect(await getRun(runId)).toMatchObject({ status: "completed" });
     expect(await getJob(jobId)).toMatchObject({ lastOutcome: "succeeded" });
     expect((await getJob(jobId))!.runtime).not.toHaveProperty("inFlightRunId");
   });
 
-  it("ignores any identity, period or base the Agent puts in its result", async () => {
+  it("ignores any identity or base the Agent puts in its result", async () => {
     const runId = await startRun(await insertJob());
     const run = await getRun(runId);
-    await complete(runId, envelope({ runId: "x", periodStart: 1, periodEnd: 2, baseReviewId: "y" }));
-    expect((await reviews())[0]).toMatchObject({ runId, periodStart: run!.strategicReview!.periodStart, periodEnd: run!.strategicReview!.periodEnd });
+    await complete(runId, envelope({ runId: "x", baseReviewId: "y" }));
+    expect((await reviews())[0]).toMatchObject({ runId });
+    expect((await reviews())[0]).not.toHaveProperty("baseReviewId");
   });
 
   it("persisting the same Run again returns the same Review", async () => {
@@ -97,7 +98,7 @@ describe("strategic_review Run result: persistence", () => {
     await complete(runId, envelope());
     const [first] = await reviews();
     const again = await t.mutation(internal.strategic_reviews.persist, {
-      instanceId: INSTANCE, runId, periodStart: first.periodStart, periodEnd: first.periodEnd, envelope: envelope(),
+      instanceId: INSTANCE, runId, cycleReport: [], envelope: envelope(),
     });
     expect(again).toMatchObject({ ok: true, reviewId: first._id, created: false });
     expect(await reviews()).toHaveLength(1);
@@ -146,7 +147,7 @@ describe("strategic_review Run result: memory conflict", () => {
     const other = await t.run(async (ctx) => {
       const run = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "other", status: "completed", createdAt: NOW, updatedAt: NOW });
       return await ctx.db.insert("strategicReviews", {
-        ownerId: OWNER.subject, instanceId: INSTANCE, runId: run, periodStart: 1, periodEnd: 2, report: "r", consolidatedMemory: "newer",
+        ownerId: OWNER.subject, instanceId: INSTANCE, runId: run, cycleInputs: [], cycleFindings: [], report: "r", consolidatedMemory: "newer",
         references: { recipeIds: [], publicationIds: [] }, memoryChanged: true, createdAt: NOW + 1,
       });
     });
@@ -186,7 +187,7 @@ describe("strategic_review Run result: get_strategic_memory", () => {
       });
       const run = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "x", agentName: "a", sessionKey: `s-${createdAt}`, status: "completed", createdAt, updatedAt: createdAt });
       return await ctx.db.insert("strategicReviews", {
-        ownerId: OWNER.subject, instanceId: INSTANCE, runId: run, periodStart: 1, periodEnd: 2, report: "r", consolidatedMemory: memory,
+        ownerId: OWNER.subject, instanceId: INSTANCE, runId: run, cycleInputs: [], cycleFindings: [], report: "r", consolidatedMemory: memory,
         references: { recipeIds: [], publicationIds: [] }, memoryChanged: true, createdAt,
       });
     });
@@ -213,7 +214,7 @@ describe("strategic_review Run result: get_strategic_memory", () => {
       });
       await ctx.db.insert("runs", {
         jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "strategy", sessionKey: "other-run", status: "running",
-        strategicReview: { periodStart: 1, periodEnd: 2, baseReviewId: base }, createdAt: NOW, updatedAt: NOW,
+        strategicReview: { asOf: 1, cycleReport: [], baseReviewId: base }, createdAt: NOW, updatedAt: NOW,
       });
     });
     expect(await read()).toMatchObject({ exists: true, memory: "newer memory" });

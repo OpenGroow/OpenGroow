@@ -1,10 +1,11 @@
 import { decisionRef, parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
-import { executedPlanOf } from "./cycle_cancellation.js";
+import { executedPlanOf } from "./cycle_plan_reads.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
-import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
+import { latestEvaluations } from "./strategic_reviews.js";
+import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
 
 // The earlier Strategic decisions a preparation builds on (issue #419, PRD §11): the reference plan, the latest
 // approved plan of a non-cancelled cycle before the one being prepared, and the latest cancelled plan after it,
@@ -18,7 +19,7 @@ const MAX_PLAN_CONTENTS = CONTENT_PLAN_LIMITS.items;
 export type PlanOfCycle = { cycle: Doc<"strategicCycles">; plan: Doc<"contentPlans"> };
 
 /** The plan the cycle was approved with: still `approved`, or `cancelled` with its cycle (its decisions stay the Project's). */
-const approvedPlanOf = (ctx: QueryCtx, cycle: Doc<"strategicCycles">) => executedPlanOf(ctx, cycle._id);
+export const approvedPlanOf = (ctx: QueryCtx, cycle: Doc<"strategicCycles">) => executedPlanOf(ctx, cycle._id);
 
 /** How many cycles before the reference plan the planning context gives, for context. */
 const RECENT_CYCLES = 2;
@@ -141,4 +142,28 @@ export async function earlierPlanInfo(ctx: QueryCtx, { cycle, plan }: PlanOfCycl
       };
     }),
   };
+}
+
+/** How many evaluated cycles the planning context gives. */
+const EVALUATED_CYCLES = 3;
+
+/**
+ * The latest evaluated cycles before `cycle`, newest first, each with the findings and assessments of the latest
+ * Review that evaluated it. A cancelled cycle is never one: it was never read by a Review.
+ */
+export async function evaluatedPlansOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: number): Promise<EvaluatedPlanInfo[]> {
+  const evaluations = await latestEvaluations(ctx, cycle.instanceId);
+  const found: { cycle: Doc<"strategicCycles">; evaluation: EvaluatedPlanInfo["evaluation"] }[] = [];
+  for (const [cycleId, evaluation] of evaluations) {
+    const earlier = await ctx.db.get(cycleId);
+    if (!earlier || earlier.instanceId !== cycle.instanceId || earlier.number >= cycle.number || (earlier.status as string) === "cancelled") continue;
+    found.push({ cycle: earlier, evaluation: { markdown: evaluation.markdown, assessments: evaluation.decisionAssessments } });
+  }
+  const latest = found.sort((a, b) => b.cycle.number - a.cycle.number).slice(0, EVALUATED_CYCLES);
+  const infos: EvaluatedPlanInfo[] = [];
+  for (const { cycle: earlier, evaluation } of latest) {
+    const plan = await approvedPlanOf(ctx, earlier);
+    if (plan) infos.push({ ...(await earlierPlanInfo(ctx, { cycle: earlier, plan }, { asOf })), evaluation });
+  }
+  return infos;
 }

@@ -217,7 +217,7 @@ describe("Jobs and Recipe Generation", () => {
     };
 
     it("a Strategic Review inserts no Run and fails the Job with the reason", async () => {
-      const { jobId, run } = await jobWithRunInFlight("strategic_review", { strategicReview: { periodStart: NOW - 1, periodEnd: NOW } });
+      const { jobId, run } = await jobWithRunInFlight("strategic_review", { strategicReview: { asOf: NOW, cycleReport: [] } });
       await t.run((ctx) => failStrategicReviewRun(ctx, run, jobId, "timeout", true));
       await expectEndedWithoutRun(jobId);
     });

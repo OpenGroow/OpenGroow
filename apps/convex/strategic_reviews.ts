@@ -1,6 +1,8 @@
 import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import type { EarlierEvaluation } from "./strategic_cycle_report_rules.js";
+import { reportCycleV } from "./strategic_cycle_report_schema.js";
 import { REFERENCE_KEYS, normalizeMemory, parseEnvelope, type ReferenceKey } from "./strategic_review_rules.js";
 
 // Persistence of Strategic Reviews (ADR-085, issue #164). Rows are immutable:
@@ -22,6 +24,21 @@ export async function latestOf(ctx: QueryCtx, instanceId: string): Promise<Doc<"
   return await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId)).order("desc").first();
 }
 
+/** How many of the latest Reviews are read for the evaluations they hold. */
+const LOOKBACK_REVIEWS = 40;
+
+/** The latest evaluation of each cycle: the findings of the newest Review that evaluated it. Earlier ones stay in their Reviews. */
+export async function latestEvaluations(ctx: QueryCtx, instanceId: string): Promise<Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>> {
+  const reviews = await ctx.db.query("strategicReviews").withIndex("by_instance_created", (q) => q.eq("instanceId", instanceId)).order("desc").take(LOOKBACK_REVIEWS);
+  const found = new Map<Id<"strategicCycles">, EarlierEvaluation & { reviewId: Id<"strategicReviews">; createdAt: number }>();
+  for (const review of reviews) {
+    for (const finding of review.cycleFindings) {
+      if (!found.has(finding.cycleId)) found.set(finding.cycleId, { digest: finding.digest, markdown: finding.markdown, decisionAssessments: finding.decisionAssessments, reviewId: review._id, createdAt: review.createdAt });
+    }
+  }
+  return found;
+}
+
 /** One Review of a Project; null when it does not exist or belongs to another Project. */
 async function reviewOf(ctx: QueryCtx, instanceId: string, reviewId: Id<"strategicReviews">): Promise<Doc<"strategicReviews"> | null> {
   const review = await ctx.db.get(reviewId);
@@ -34,7 +51,7 @@ async function reviewOf(ctx: QueryCtx, instanceId: string, reviewId: Id<"strateg
  */
 export type StrategicMemoryReading =
   | { exists: false; message: string }
-  | { exists: true; reviewId: Id<"strategicReviews">; periodStart: number; periodEnd: number; memory: string; references: Omit<Doc<"strategicReviews">["references"], "familyIds">; createdAt: number };
+  | { exists: true; reviewId: Id<"strategicReviews">; memory: string; references: Omit<Doc<"strategicReviews">["references"], "familyIds">; createdAt: number };
 
 /** The pins of the strategic_review Run this Agent is running, if it has one (the token carries no Run). */
 async function pinsOfRunningStrategicReview(ctx: QueryCtx, instanceId: string, templateId: string): Promise<NonNullable<Doc<"runs">["strategicReview"]> | undefined> {
@@ -62,7 +79,7 @@ export async function readStrategicMemory(ctx: QueryCtx, scope: { instanceId: st
   // A Run pinned without a base reads no memory.
   const review = pins ? (pins.baseReviewId ? await reviewOf(ctx, scope.instanceId, pins.baseReviewId) : null) : await latestOf(ctx, scope.instanceId);
   if (!review) return { exists: false, message: "No Strategic Review exists for this Project yet: there is no Strategic Memory." };
-  return { exists: true, reviewId: review._id, periodStart: review.periodStart, periodEnd: review.periodEnd, memory: review.consolidatedMemory, references: { recipeIds: review.references.recipeIds, publicationIds: review.references.publicationIds }, createdAt: review.createdAt };
+  return { exists: true, reviewId: review._id, memory: review.consolidatedMemory, references: { recipeIds: review.references.recipeIds, publicationIds: review.references.publicationIds }, createdAt: review.createdAt };
 }
 
 /** The ids that do not resolve to an entity of this Project, unless the base already held them. */
@@ -88,9 +105,9 @@ const persistArgs = {
   instanceId: v.string(),
   runId: v.id("runs"),
   baseReviewId: v.optional(v.id("strategicReviews")),
-  periodStart: v.number(),
-  periodEnd: v.number(),
   strategicCycleId: v.optional(v.id("strategicCycles")),
+  // The Cycle Report the Run was pinned to: what its findings are checked against.
+  cycleReport: v.array(reportCycleV),
   envelope: v.any(),
 };
 export type PersistArgs = ObjectType<typeof persistArgs>;
@@ -100,8 +117,8 @@ export type PersistArgs = ObjectType<typeof persistArgs>;
  * Strategic Review, in one atomic mutation: (1) the Review already persisted
  * for this Run is returned (idempotent retry), (2) a base that is not the
  * Project's latest Review is a memory conflict, (3) the Review is inserted.
- * Nothing is written on a rejection. `periodStart`, `periodEnd` and
- * `baseReviewId` are the values pinned at dispatch, never read from the envelope.
+ * Nothing is written on a rejection. `baseReviewId`, `strategicCycleId` and the
+ * `cycleReport` are the values pinned when the Run started, never read from the envelope.
  */
 export const persist = internalMutation({
   args: persistArgs,
@@ -116,7 +133,7 @@ export async function persistStrategicReview(ctx: MutationCtx, args: PersistArgs
   const existing = await ctx.db.query("strategicReviews").withIndex("by_instance_run", (q) => q.eq("instanceId", args.instanceId).eq("runId", args.runId)).first();
   if (existing) return { ok: true, reviewId: existing._id, created: false, memoryChanged: existing.memoryChanged };
 
-  const parsed = parseEnvelope(args.envelope);
+  const parsed = parseEnvelope(args.envelope, args.cycleReport);
   if (!parsed.ok) return reject("invalid_result", parsed.message);
 
   const latest = await latestOf(ctx, args.instanceId);
@@ -124,7 +141,7 @@ export async function persistStrategicReview(ctx: MutationCtx, args: PersistArgs
     return reject("memory_conflict", "Another Strategic Review was persisted since this Run started; its memory was not based on the latest one.");
   }
 
-  const { report, consolidatedMemory, references: requested } = parsed.value;
+  const { report, consolidatedMemory, references: requested, cycleFindings } = parsed.value;
   const refs = {} as Record<ReferenceKey, string[]>;
   const problems: string[] = [];
   for (const key of REFERENCE_KEYS) {
@@ -141,8 +158,6 @@ export async function persistStrategicReview(ctx: MutationCtx, args: PersistArgs
     instanceId: args.instanceId,
     runId: args.runId,
     ...(latest ? { baseReviewId: latest._id } : {}),
-    periodStart: args.periodStart,
-    periodEnd: args.periodEnd,
     report,
     consolidatedMemory,
     references: {
@@ -151,6 +166,8 @@ export async function persistStrategicReview(ctx: MutationCtx, args: PersistArgs
     },
     memoryChanged,
     ...(args.strategicCycleId ? { strategicCycleId: args.strategicCycleId } : {}),
+    cycleInputs: args.cycleReport.map(({ cycleId, basis, digest }) => ({ cycleId, basis, digest })),
+    cycleFindings,
     createdAt: Date.now(),
   });
   return { ok: true, reviewId, created: true, memoryChanged };

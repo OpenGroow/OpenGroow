@@ -105,7 +105,7 @@ async function seed(): Promise<Fixture> {
     // A Strategic Review referencing a recipe and a Publication.
     const reviewRun = await ctx.db.insert("runs", { missionId: liveMission, ownerId: "owner", instanceId: PROJECT, templateId: TEMPLATE, agentName: "s", sessionKey: "review", status: "completed", createdAt: now, updatedAt: now });
     await ctx.db.insert("strategicReviews", {
-      ownerId: "owner", instanceId: PROJECT, runId: reviewRun, periodStart: 1, periodEnd: 2, report: "r", consolidatedMemory: "Memory",
+      ownerId: "owner", instanceId: PROJECT, runId: reviewRun, cycleInputs: [], cycleFindings: [], report: "r", consolidatedMemory: "Memory",
       references: { recipeIds: [recipeA], publicationIds: [produced.publicationId] }, memoryChanged: true, createdAt: now,
     });
     return { token, recipeA, recipeB, produced, legacy, unattributed };

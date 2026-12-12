@@ -62,8 +62,8 @@ export const handle = internalQuery({
     // Reading the Project's data is what the Run-only rule protects (ADR-080).
     const run = await runInProgress(ctx, agent.scope.instanceId, agent.scope.templateId);
     if (!run) return { kind: "refused", status: 403, message: "The Agent has no Run in progress" };
-    // Everything is read as of the Run's start: a reading taken or a Publication made later is not known to it.
-    const scope: InternalMcpScope = { ...agent.scope, asOf: run.createdAt };
+    // Everything is read as of the Run's start (a Strategic Review Run carries it, so a retry reads the same instant): a reading taken or a Publication made later is not known to it.
+    const scope: InternalMcpScope = { ...agent.scope, asOf: run.strategicReview?.asOf ?? run.createdAt };
 
     const name = args.toolName ?? "";
     const tool = agent.declaredTools.has(name) ? catalogTool(name) : undefined;

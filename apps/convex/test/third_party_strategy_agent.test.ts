@@ -83,10 +83,10 @@ describe("installing a third-party Strategy Agent", () => {
 
   it("refuses an offered update that drops what a Job needs", async () => {
     await install(strategy());
-    const next = edit(strategyWith((text) => text.replace("  - strategic-review-period\n", "")), "package.json", (text) => text.replace("0.0.1", "0.0.2"));
+    const next = edit(strategyWith((text) => text.replace("  - strategic-cycle-report\n", "")), "package.json", (text) => text.replace("0.0.1", "0.0.2"));
     await expect(
       t.mutation(internal.template_install_local.offerHubUpdate, { projectId: PROJECT, files: next, gitOrigin: GIT_ORIGIN }),
-    ).rejects.toThrow(/"strategic_review" needs the context provider "strategic-review-period"/);
+    ).rejects.toThrow(/"strategic_review" needs the context provider "strategic-cycle-report"/);
   });
 
   it("applies the same requirement on a self-hosted deployment", async () => {
@@ -149,7 +149,7 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
     await t.mutation(internal.strategic_review_jobs.tick, {});
     await t.mutation(internal.runs.markCompleted, {
       runId: await runningRunOf(jobs.review._id), result: SUCCESS,
-      strategicReviewEnvelope: { report: "Report", consolidatedMemory: "Memory", references: {} },
+      strategicReviewEnvelope: { report: "Report", consolidatedMemory: "Memory", references: {}, cycleFindings: [] },
     });
     expect(await t.run((ctx) => ctx.db.query("strategicReviews").collect())).toEqual([expect.objectContaining({ consolidatedMemory: "Memory" })]);
 

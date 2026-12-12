@@ -51,7 +51,7 @@ async function review(instanceId: string, fields: { createdAt: number; memory?: 
       status: "running", createdAt: now, updatedAt: now,
     });
     return await ctx.db.insert("strategicReviews", {
-      ownerId: OWNER.subject, instanceId, runId, periodStart: 1_000, periodEnd: 2_000,
+      ownerId: OWNER.subject, instanceId, runId, cycleInputs: [], cycleFindings: [],
       report: `Report ${fields.createdAt}`, consolidatedMemory: fields.memory ?? `Memory ${fields.createdAt}`,
       references: { recipeIds: [], publicationIds: [], ...fields.refs },
       memoryChanged: fields.memoryChanged ?? true, createdAt: fields.createdAt,
@@ -68,7 +68,7 @@ describe("strategic_memory.current", () => {
     await review(INSTANCE_ID, { createdAt: 10 });
     await review(INSTANCE_ID, { createdAt: 20, memory: "Latest memory" });
     const current = await owner().query(api.strategic_memory.current, { instanceId: INSTANCE_ID });
-    expect(current).toMatchObject({ consolidatedMemory: "Latest memory", periodStart: 1_000, periodEnd: 2_000, createdAt: 20 });
+    expect(current).toMatchObject({ consolidatedMemory: "Latest memory", createdAt: 20 });
   });
 
   it("never serves another Project's reviews or a stranger", async () => {

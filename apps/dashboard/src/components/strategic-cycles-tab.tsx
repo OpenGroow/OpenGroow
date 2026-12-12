@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { StatusBadge, type StatusTone } from "@/components/opengroow/status-badge";
 import { projectPagePath } from "@/src/lib/project-paths";
 import { decisionTone } from "@/src/components/content-plan-types";
+import { AssessmentLine, EvaluationPanel, type Assessment, type CycleEvaluation } from "@/src/components/strategic-cycle-evaluation";
 import { ComparisonView, PerformanceSection, TrendsView } from "@/src/components/strategic-cycle-performance";
 
 // The Strategic Cycles tab of The Engine (ADR-108, issue #426): the history of the Project's cycles, newest first, and
@@ -56,7 +57,8 @@ type CycleDetail = {
   cycle: CycleSummary;
   plan: { _id: string; status: string } | null;
   totals: Funnel;
-  decisions: Array<{ id: string; kind: StrategicDecisionKind; statement: string; funnel: Funnel; contents: ContentRow[] }>;
+  decisions: Array<{ id: string; kind: StrategicDecisionKind; statement: string; funnel: Funnel; contents: ContentRow[]; assessment: Assessment | null }>;
+  evaluation: CycleEvaluation | null;
 };
 
 const day = (at: number, timeZone: string) => new Date(at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone });
@@ -194,6 +196,7 @@ function CycleDetailView({ instanceId, cycleId }: { instanceId: string; cycleId:
             <FunnelSteps funnel={view.totals} />
           </section>
           <PerformanceSection cycleId={cycleId} />
+          <EvaluationPanel instanceId={instanceId} evaluation={view.evaluation} />
           {view.decisions.map((decision) => (
             <section key={decision.id} data-decision={decision.id} aria-label={decision.statement} className="grid gap-3 border-t border-border pt-4">
               <div className="grid gap-1">
@@ -201,6 +204,7 @@ function CycleDetailView({ instanceId, cycleId }: { instanceId: string; cycleId:
                 <p className="m-0 text-sm font-semibold break-words">{decision.statement}</p>
               </div>
               <FunnelSteps funnel={decision.funnel} />
+              {decision.assessment ? <AssessmentLine assessment={decision.assessment} /> : null}
               <ul className="m-0 grid list-none gap-2 p-0">
                 {decision.contents.map((content) => (
                   <ContentLine key={content._id} instanceId={instanceId} content={content} />

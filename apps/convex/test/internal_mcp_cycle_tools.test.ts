@@ -111,39 +111,21 @@ async function result(token: string, name: string, args: unknown = {}) {
 }
 
 describe("Tools read as of the Run's start", () => {
-  it("ignores a Publication published after the Run started", async () => {
+  it("a Strategic Review Run is read as of the instant its Run pinned, even when a retry starts later", async () => {
     const token = await seedAgent(PROJECT, 2);
+    const cycleId = await seedCycle();
     await seedPublishing();
-    await seedPublication({ ageDays: 5, name: "Before", readings: [{ afterDays: 1, metrics: { views: 10 } }] });
-    await seedPublication({ ageDays: 1, name: "After", readings: [] });
-    const out = (await result(token, "list_publications")).json();
-    expect(out.publications.map((p: { missionName: string }) => p.missionName)).toEqual(["Before"]);
-  });
-
-  it("ignores a reading taken after the Run started, in the list and in the summary", async () => {
-    const token = await seedAgent(PROJECT, 2);
-    await seedPublishing();
-    await seedPublication({ ageDays: 5, readings: [{ afterDays: 1, metrics: { views: 10 } }, { afterDays: 4, metrics: { views: 999 } }] });
-    const list = (await result(token, "list_publications")).json();
-    expect(list.publications[0].measurements[0].metrics.views).toBe(10);
-    const summary = (await result(token, "get_analytics_summary")).json();
-    expect(summary.adapters[0].groups[0].metrics.views).toBe(10);
-  });
-
-  it("ages Publications as of the Run's start, not as of the read", async () => {
-    const token = await seedAgent(PROJECT, 2);
-    await seedPublishing();
-    await seedPublication({ ageDays: 5.5, readings: [] });
-    expect((await result(token, "list_publications")).json().publications[0].ageDays).toBe(3);
-  });
-
-  it("clamps an explicit period to the Run's start", async () => {
-    const token = await seedAgent(PROJECT, 2);
-    await seedPublishing();
-    await seedPublication({ ageDays: 1, readings: [] });
-    const out = (await result(token, "list_publications", { from: Date.now() - 5 * DAY, to: Date.now() })).json();
-    expect(out.publications).toEqual([]);
-    expect(out.to).toBeLessThanOrEqual(Date.now() - 2 * DAY + 1000);
+    await seedPublication({ ageDays: 5, name: "Before", cycleId, readings: [] });
+    await seedPublication({ ageDays: 1, name: "After", cycleId, readings: [] });
+    const listed = (await result(token, "list_publications", { cycleId })).json();
+    expect(listed.publications.map((p: { missionName: string }) => p.missionName)).toEqual(["Before"]);
+    // The retry's own start is later, but it carries the instant of the Run it retries.
+    await t.run(async (ctx) => {
+      const run = (await ctx.db.query("runs").collect()).find((r) => r.status === "running")!;
+      await ctx.db.patch(run._id, { createdAt: Date.now(), strategicReview: { asOf: Date.now() - 2 * DAY, cycleReport: [] } });
+    });
+    const again = (await result(token, "list_publications", { cycleId })).json();
+    expect(again.publications.map((p: { missionName: string }) => p.missionName)).toEqual(["Before"]);
   });
 });
 
@@ -231,19 +213,12 @@ describe("Cycle filter", () => {
     }
   });
 
-  it("does not combine a cycle with a period or a recipe grouping", async () => {
+  it("requires a cycle", async () => {
     const token = await seedAgent(PROJECT);
-    const cycleId = await seedCycle();
-    expect((await result(token, "get_analytics_summary", { cycleId, days: 7 })).isError).toBe(true);
-    expect((await result(token, "get_analytics_summary", { cycleId, groupBy: "recipe" })).isError).toBe(true);
-    expect((await result(token, "list_publications", { cycleId, from: 1, to: 2 })).isError).toBe(true);
-  });
-
-  it("keeps the period arguments without a cycle", async () => {
-    const token = await seedAgent(PROJECT);
-    await seedPublishing();
-    await seedPublication({ ageDays: 20, readings: [] });
-    expect((await result(token, "list_publications", { days: 7 })).json().publications).toEqual([]);
-    expect((await result(token, "list_publications", { days: 30 })).json().publications).toHaveLength(1);
+    for (const name of ["get_analytics_summary", "list_publications"]) {
+      const out = await result(token, name, { days: 7 });
+      expect(out.isError).toBe(true);
+      expect(out.text).toMatch(/cycleId is required/);
+    }
   });
 });
