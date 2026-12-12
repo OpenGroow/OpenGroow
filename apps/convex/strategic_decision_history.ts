@@ -1,7 +1,7 @@
 import { decisionRef, parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
-import { executedPlanOf } from "./cycle_cancellation.js";
+import { executedPlanOf } from "./cycle_plan_reads.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
 import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
 import { latestEvaluations } from "./strategic_reviews.js";

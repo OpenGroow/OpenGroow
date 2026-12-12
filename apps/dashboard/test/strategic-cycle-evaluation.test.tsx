@@ -14,7 +14,10 @@ import { StrategicCyclesTab } from "../src/components/strategic-cycles-tab";
 const useQueryMock = vi.fn();
 vi.mock("convex/react", () => ({ useQuery: (...args: unknown[]) => useQueryMock(...args) }));
 vi.mock("@convex/_generated/api", () => ({
-  api: { strategic_cycle_history: { list: "strategic_cycle_history.list", detail: "strategic_cycle_history.detail" } },
+  api: {
+    strategic_cycle_history: { list: "strategic_cycle_history.list", detail: "strategic_cycle_history.detail" },
+    strategic_cycle_performance: { forCycle: "performance.forCycle", trends: "performance.trends", compare: "performance.compare" },
+  },
 }));
 
 const DAY = 86_400_000;
@@ -46,6 +49,9 @@ let detail: unknown;
 async function render() {
   await act(async () => root.render(<StrategicCyclesTab instanceId="instance-1" selectedId="cycle-1" onSelect={() => {}} />));
 }
+
+// jsdom has no PointerEvent, which Base UI controls dispatch.
+if (!("PointerEvent" in window)) Object.assign(window, { PointerEvent: MouseEvent });
 
 beforeEach(() => {
   container = document.createElement("div");

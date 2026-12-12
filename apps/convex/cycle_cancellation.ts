@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
+import { executedPlanOf } from "./cycle_plan_reads.js";
 import { cancelRunDoc } from "./runs.js";
 import { activateScheduledIfDue, type StrategicCycle } from "./strategic_cycle_records.js";
 
@@ -47,12 +48,6 @@ export async function cycleMissions(ctx: QueryCtx, cycleId: Id<"strategicCycles"
 
 export const publicationsOfMission = (ctx: QueryCtx, missionId: Id<"missions">) =>
   ctx.db.query("publications").withIndex("by_mission", (q) => q.eq("missionId", missionId)).take(PUBLICATIONS_PER_MISSION);
-
-/** The plan an approved cycle carries out, cancelled or not. */
-export async function executedPlanOf(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
-  const approved = await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", "approved")).first();
-  return approved ?? (await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", "cancelled")).first());
-}
 
 /** A Run that was live on the runtime when its Mission was stopped: its session must be killed there. */
 export type StoppedSession = { instanceId: string; sessionKey: string };
@@ -148,3 +143,5 @@ export async function cancellationPreviewOf(ctx: QueryCtx, cycle: StrategicCycle
     scheduledPosts,
   };
 }
+
+export { executedPlanOf };

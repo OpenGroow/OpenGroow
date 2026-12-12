@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../../_generated/api";
 import schema from "../../schema";
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import { insertInstance } from "../instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./template_registry.helpers";
 import { D1 } from "./decisions.helpers";
@@ -123,8 +123,25 @@ export async function manualReview(at: number): Promise<Id<"runs">> {
   return runningRun("strategic_review");
 }
 
-export const completeReview = (runId: Id<"runs">, consolidatedMemory = "Memory") =>
-  t.mutation(internal.runs.markCompleted, { runId, result: SUCCESS, strategicReviewEnvelope: { report: "Report", consolidatedMemory, references: {}, cycleFindings: [] } });
+/** The findings a Review owes for the cycles its Run was pinned to: a cautious assessment of each decision that is not a drop. */
+async function findingsOwed(runId: Id<"runs">) {
+  const run: Doc<"runs"> | null = await t.run((ctx) => ctx.db.get(runId));
+  return (run?.strategicReview?.cycleReport ?? [])
+    .filter((cycle) => cycle.basis === "evaluated")
+    .map((cycle) => ({
+      cycleId: cycle.cycleId,
+      markdown: `Findings of Cycle #${cycle.number}.`,
+      decisionAssessments: cycle.decisions
+        .filter((decision) => decision.kind !== "drop")
+        .map((decision) => ({ decisionId: decision.id, verdict: decision.funnel.published === 0 ? "not_executed" : "inconclusive", justification: "Evaluated on what was executed." })),
+    }));
+}
+
+export const completeReview = async (runId: Id<"runs">, consolidatedMemory = "Memory") =>
+  await t.mutation(internal.runs.markCompleted, {
+    runId, result: SUCCESS,
+    strategicReviewEnvelope: { report: "Report", consolidatedMemory, references: {}, cycleFindings: await findingsOwed(runId) },
+  });
 
 /** The planning tick, a minute later. */
 export async function startPlanning(): Promise<void> {
