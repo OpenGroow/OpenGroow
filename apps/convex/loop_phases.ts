@@ -82,7 +82,7 @@ export const get = query({
       readyCount,
       requiredCount: required.length,
       phases,
-      closed: isClosed(required, targets, coverage, feedback),
+      closed: isClosed(required, targets, coverage),
       coverage,
       coveragePartial: feedback.partial,
       nextReviewAt: await nextReviewAtOf(ctx, instanceId, review),

@@ -152,7 +152,7 @@ describe("the Feedback coverage of a format and destination", () => {
         });
       }
     });
-    expect(await view()).toMatchObject({ coveragePartial: true, closed: false });
+    expect((await view()).coveragePartial).toBe(true);
   });
 
   it("does not count a Publication that was never tried", async () => {
@@ -233,6 +233,18 @@ describe("the closed loop", () => {
     expect((await view()).closed).toBe(false);
     await closedLoop();
     expect(await view()).toMatchObject({ readiness: "ready", closed: true });
+  });
+
+  it("stays closed on a Project with more readings than the bounded scan: the newest ones decide (PRD strategic-cycles §8)", async () => {
+    const publication = await closedLoop();
+    await t.run(async (ctx) => {
+      for (let index = 0; index < SCAN_LIMIT; index++) {
+        await ctx.db.insert("performanceSnapshots", {
+          publicationId: publication as never, postSeries: 0, instanceId: INSTANCE, delayMs: DAY, takenAt: NOW - 365 * DAY - index, metrics: { views: 1 }, source: "adapter",
+        });
+      }
+    });
+    expect(await view()).toMatchObject({ readiness: "ready", coveragePartial: true, closed: true });
   });
 
   it("is not closed while a destination is not measured", async () => {
