@@ -43,7 +43,7 @@ type ContentRow = {
 /** The plan a cycle executes: its approved one (kept as `cancelled` when the cycle is, issue #422); drafts execute nothing. */
 async function planOfRecord(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
   const plans = await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId)).take(PLANS_PER_CYCLE);
-  return plans.find((plan) => plan.status === "approved" || (plan.status as string) === "cancelled") ?? null;
+  return plans.find((plan) => plan.status === "approved" || plan.status === "cancelled") ?? null;
 }
 
 function count(funnel: Funnel, row: ContentRow): void {
