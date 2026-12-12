@@ -17,6 +17,7 @@ import { PhaseAction, PhaseAttention } from "@/src/components/marketing-loop-pan
 import { PhaseResults } from "@/src/components/marketing-loop-results";
 import { StrategicReviewSchedule } from "@/src/components/marketing-loop-schedule";
 import { PrepareCycleButton } from "@/src/components/strategic-cycle-prepare";
+import { CancelCycleButtons } from "@/src/components/strategic-cycle-cancel";
 
 /** The most issues the panel lists: the rest is on the page that handles them. */
 const SHOWN = 3;
@@ -90,6 +91,7 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
           <>
             <PlanRing metrics={metrics} period={outcomes.plan.period} />
             <PrepareCycleButton instanceId={instanceId} />
+            <CancelCycleButtons instanceId={instanceId} />
           </>
         ) : phase === "discover" ? (
           <>

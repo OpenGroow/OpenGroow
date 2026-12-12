@@ -27,9 +27,9 @@ const HISTORY_LIMIT = 50;
 export async function planView(ctx: QueryCtx, plan: Doc<"contentPlans">) {
   const { _id, rationale, status, createdAt, approvedAt, rejectedAt } = plan;
   const cycle = await ctx.db.get(plan.strategicCycleId);
-  const dated = cycle?.startedAt !== undefined && cycle.expectedEndAt !== undefined && status === "approved";
+  const dated = cycle?.startedAt !== undefined && cycle.expectedEndAt !== undefined && (status === "approved" || status === "cancelled");
   return {
-    _id, rationale, status, createdAt, approvedAt, rejectedAt,
+    _id, rationale, status, createdAt, approvedAt, rejectedAt, cancelledAt: plan.cancelledAt,
     decisions: plan.decisions.map((d) => ({ ...d, ref: cycle ? decisionRef(cycle.number, d.id) : d.id })),
     cycle: cycle ? { id: cycle._id, number: cycle.number, status: cycle.status, durationDays: cycle.configuration.cycleDurationDays } : null,
     ...(dated ? { periodStart: localDateOf(cycle.startedAt!, cycle.configuration.timezone), periodEnd: localDateOf(cycle.expectedEndAt! - 1, cycle.configuration.timezone) } : {}),
@@ -165,7 +165,7 @@ export const history = query({
   handler: async (ctx, args) => {
     if ((await readOwnerId(ctx, args.instanceId)) === null) return [];
     const plans: Doc<"contentPlans">[] = [];
-    for (const status of ["approved", "rejected"] as const) {
+    for (const status of ["approved", "cancelled", "rejected"] as const) {
       plans.push(...(await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", args.instanceId).eq("status", status)).order("desc").take(HISTORY_LIMIT)));
     }
     plans.sort((a, b) => b.createdAt - a.createdAt);

@@ -8,9 +8,10 @@ import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { ownerIdFor, ownerIdsFor } from "./instance_ownership.js";
 import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { contentsOf } from "./content_plan_review.js";
-import { activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records.js";
+import { activateScheduledIfDue, activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records.js";
 import { assertNewRunAllowed } from "./template_runnable.js";
 import { cycleExecutionOf, type CycleExecution } from "./late_publication.js";
+import { cancelCycle, cancellationPreviewOf, type CancellationPreview } from "./cycle_cancellation.js";
 import { activeReviewJobOf, queuePlanning, queueReview, startPreparation } from "./strategic_cycle_preparation.js";
 
 // The lifecycle of a Strategic Cycle (ADR-108, issues #416, #417): "Prepare next cycle", or the renewal at J−2 local
@@ -175,6 +176,41 @@ export const tick = internalMutation({
       .withIndex("by_status_renewalAt", (q) => q.eq("status", "active").gte("renewalAt", 0).lte("renewalAt", now))
       .take(BATCH);
     for (const cycle of renewing) await renewCycle(ctx, cycle, now);
+    // A cycle scheduled after one that was cancelled starts by itself (a closing one activates its successor).
+    const starting = await ctx.db
+      .query("strategicCycles")
+      .withIndex("by_status_startedAt", (q) => q.eq("status", "scheduled").lte("startedAt", now))
+      .take(BATCH);
+    for (const cycle of starting) await activateScheduledIfDue(ctx, cycle.instanceId, now);
+  },
+});
+
+/**
+ * Cancels an `active` or `scheduled` cycle (issue #422): the cycle and its plan, the contents not started, the cycle's
+ * Missions (their live Run stopped) and their pending Publications, with an optional note for the next planning.
+ * Idempotent. Cancelling the active cycle leaves a scheduled one untouched. Posts already scheduled at a Publisher are
+ * not revoked.
+ */
+export const cancel = mutation({
+  args: { cycleId: v.id("strategicCycles"), note: v.optional(v.string()) },
+  handler: async (ctx, { cycleId, note }): Promise<{ alreadyCancelled: boolean }> => {
+    const cycle = await ctx.db.get(cycleId);
+    if (!cycle) throw new ConvexError("This Strategic Cycle does not exist.");
+    await ownerIdFor(ctx, cycle.instanceId);
+    const { alreadyCancelled, sessions } = await cancelCycle(ctx, cycle, userNoteOf(note), Date.now());
+    // The runtime is told after the commit; the Runs are already cancelled here, so a result arriving late is ignored.
+    if (sessions.length > 0) await ctx.scheduler.runAfter(0, internal.missions_node.stopSessions, { sessions });
+    return { alreadyCancelled };
+  },
+});
+
+/** What cancelling the cycle would stop, for the confirmation dialog; null for a cycle out of reach or that cannot be cancelled. */
+export const cancellationPreview = query({
+  args: { cycleId: v.id("strategicCycles") },
+  handler: async (ctx, { cycleId }): Promise<CancellationPreview | null> => {
+    const cycle = await ctx.db.get(cycleId);
+    if (!cycle || (await ownerIdsFor(ctx, cycle.instanceId)) === null) return null;
+    return await cancellationPreviewOf(ctx, cycle);
   },
 });
 

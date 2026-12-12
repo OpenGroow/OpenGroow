@@ -93,16 +93,17 @@ async function startRun() {
 }
 
 /** An earlier cycle of the Project with its approved plan made of `decisions`, one approved content each but `drop`. */
-async function seedApprovedCycle(number: number, status: "active" | "closed" | "cancelled", decisions: Decision[], observationDays = 30) {
+async function seedApprovedCycle(number: number, status: "active" | "closed" | "cancelled", decisions: Decision[], observationDays = 30, cancelNote?: string) {
   return await t.run(async (ctx) => {
     const strategicCycleId = await ctx.db.insert("strategicCycles", {
       ownerId: OWNER.subject, instanceId: INSTANCE, number, status, createdAt: NOW - 20 * DAY,
       configuration: { cycleDurationDays: 7, observationDays, productionTargets: [], timezone: "UTC" },
       approvedAt: NOW - 10 * DAY, startedAt: NOW - 3 * DAY, expectedEndAt: NOW + 4 * DAY,
+      ...(status === "cancelled" ? { cancelledAt: NOW - DAY, ...(cancelNote ? { cancelNote } : {}) } : {}),
     });
     const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW } as never);
     const planId = await ctx.db.insert("contentPlans", {
-      ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "Earlier plan", decisions, status: "approved", createdAt: NOW - 10 * DAY, approvedAt: NOW - 10 * DAY,
+      ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "Earlier plan", decisions, status: status === "cancelled" ? "cancelled" : "approved", createdAt: NOW - 10 * DAY, approvedAt: NOW - 10 * DAY,
     });
     for (const d of decisions.filter((entry) => entry.kind !== "drop")) {
       await ctx.db.insert("plannedContents", {
@@ -274,6 +275,21 @@ describe("the planning context", () => {
     const md = await runFile(await startRun());
     expect(md).toMatch(/### C1-d1 · Maintain/);
     expect(md).toMatch(/Cycle #2 was cancelled[\s\S]*context only[\s\S]*### C2-d4 · Adapt/);
+  });
+
+  it("gives the note left on a cancelled cycle with its plan, as context for the next planning", async () => {
+    await seedApprovedCycle(1, "closed", [decision("d1")]);
+    await seedApprovedCycle(2, "cancelled", [decision("d4", "adapt")], 30, "Wrong audience: restart from the newsletter");
+    const md = await runFile(await startRun());
+    expect(md).toMatch(/Cycle #2 was cancelled[\s\S]*context only[\s\S]*Wrong audience: restart from the newsletter[\s\S]*### C2-d4 · Adapt/);
+    expect(md).toMatch(/### C1-d1 · Maintain/);
+  });
+
+  it("does not take the plan of a cancelled cycle as the reference, nor lose its decisions to the Project", async () => {
+    await seedApprovedCycle(1, "cancelled", [decision("d1")]);
+    const runId = await startRun();
+    await complete(runId, { rationale: "r", decisions: [decision("n1", "adapt", ["C1-d1"])], items: [item("n1")] });
+    expect(await getRun(runId)).toMatchObject({ status: "completed" });
   });
 
   /** Publishes the first content of the cycle `daysAgo` days ago, with a reading taken `readings` days after. */

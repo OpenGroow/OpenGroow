@@ -58,6 +58,16 @@ export async function closeCycle(ctx: MutationCtx, cycle: StrategicCycle, now: n
   if (scheduled) await ctx.db.patch(scheduled._id, { status: "active" });
 }
 
+/**
+ * Starts the cycle scheduled after an active one that is no longer there (cancelled): once its own start has come,
+ * and only when no cycle is active. Idempotent.
+ */
+export async function activateScheduledIfDue(ctx: MutationCtx, instanceId: string, now: number): Promise<void> {
+  if (await activeCycleOf(ctx, instanceId)) return;
+  const scheduled = await cycleWithStatus(ctx, instanceId, "scheduled");
+  if (scheduled?.startedAt !== undefined && now >= scheduled.startedAt) await ctx.db.patch(scheduled._id, { status: "active" });
+}
+
 export type ConfigurationSnapshot = StrategicCycle["configuration"];
 
 /** The Project's strategic configuration as it is now, in the shape of a cycle's Configuration snapshot. */

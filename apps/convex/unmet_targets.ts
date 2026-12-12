@@ -30,7 +30,7 @@ export function unmetTargetOf(
   if (content.status === "cancelled") return unmet("cancelled");
   if (content.status !== "approved") return undefined;
   if (mission?.status === "done") return undefined;
-  if (mission?.status === "cancelled") return unmet("stopped");
+  if (mission?.status === "cancelled") return unmet(cycle?.status === "cancelled" ? "cancelled" : "stopped");
   const ended = cycle?.status === "closed" || cycle?.status === "cancelled";
   if (!ended) return undefined;
   if (!mission) return unmet("not_produced");

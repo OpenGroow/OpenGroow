@@ -31,7 +31,15 @@ export type EarlierObservations = {
   ages: { kind: "provisional" | "mature"; ageDays: number; observed: number; pending: number; missed: number; unavailable: number; unsupported: number }[];
 };
 
-export type EarlierPlanInfo = { /** What the analytics tools take as `cycleId`. */ cycleId: string; cycleNumber: number; cycleStatus: string; decisions: EarlierDecisionInfo[]; observations?: EarlierObservations };
+export type EarlierPlanInfo = {
+  /** What the analytics tools take as `cycleId`. */
+  cycleId: string;
+  cycleNumber: number;
+  cycleStatus: string;
+  decisions: EarlierDecisionInfo[]; observations?: EarlierObservations;
+  /** The optional note the user left when cancelling the cycle (issue #422). */
+  cancelNote?: string;
+};
 
 /** The most contents listed per decision. */
 export const CONTENTS_PER_DECISION = 8;
@@ -104,6 +112,7 @@ export function renderEarlierDecisions(reference: EarlierPlanInfo | null, cancel
       "",
       "Its plan is context only: not a performance reference, and its decisions need no position. A decision may still follow them.",
       "",
+      ...(cancelled.cancelNote ? [`The user left this note when cancelling it: ${singleLine(clip(cancelled.cancelNote, 2_000))}`, ""] : []),
       ...cancelled.decisions.flatMap(decisionLines),
     );
   }
