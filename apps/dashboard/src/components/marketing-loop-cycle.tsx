@@ -3,6 +3,8 @@
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { STATUS_DOTS } from "@/components/opengroow/status-badge";
+import { cn } from "@/lib/utils";
 import { formatDay } from "@/src/components/marketing-loop-metrics";
 
 // The current and the next Strategic Cycle of the Project (ADR-108, issue #430), read from its persisted cycles.
@@ -32,7 +34,17 @@ export function CycleHeader({ cycles }: { cycles: EngineCycles }) {
   if (!cycles) return null;
   const { active, next } = cycles;
   const nextLine = next ? <p className="m-0 text-xs text-muted-foreground">Next cycle #{next.number} · {nextState(next)}</p> : null;
-  if (!active) return <div className="grid gap-1"><p className="m-0 flex w-fit items-center gap-2.5 rounded-full border border-border bg-card/60 px-4 py-2 text-sm"><span aria-hidden="true" className="size-2.5 rounded-full bg-status-paused" />No cycle yet</p>{nextLine}</div>;
+  if (!active) {
+    // Between cycles the badge says where the next one stands, not that nothing exists.
+    const label = next ? `Cycle #${next.number} · ${nextState(next)}` : "No cycle yet";
+    const tone = !next ? "neutral" : next.status === "scheduled" ? "active" : next.hasDraft ? "info" : "progress";
+    return (
+      <p className="m-0 flex w-fit items-center gap-2.5 rounded-full border border-border bg-card/60 px-4 py-2 text-sm">
+        <span aria-hidden="true" className={cn("size-2.5 rounded-full", STATUS_DOTS[tone])} />
+        {label}
+      </p>
+    );
+  }
   const { startedAt, expectedEndAt } = active;
   const dated = startedAt !== undefined && expectedEndAt !== undefined;
   const length = dated ? daysBetween(startedAt, expectedEndAt) : 0;
