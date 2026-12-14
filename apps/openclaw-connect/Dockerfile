@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 
 WORKDIR /app
 RUN corepack enable
@@ -20,7 +20,7 @@ RUN --mount=type=cache,id=opengroow-pnpm-store,target=/pnpm/store --mount=type=c
     pnpm_config_store_dir=/pnpm/store pnpm_config_cache_dir=/pnpm/cache \
     pnpm --config.inject-workspace-packages=true --filter @opengroow/openclaw-connect --prod deploy /prod
 
-FROM node:22-bookworm-slim AS base
+FROM node:24-bookworm-slim AS base
 
 WORKDIR /app
 RUN npm install --global pnpm@11.9.0

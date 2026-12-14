@@ -78,7 +78,7 @@ async function loadGatewayCaller() {
       const distDir = resolveOpenClawDistDir();
       const candidates = fs
         .readdirSync(distDir)
-        .filter((name) => name.startsWith("call-") && name.endsWith(".js"))
+        .filter((name) => name.startsWith("call-") && name.endsWith(".mjs"))
         .sort();
 
       for (const candidate of candidates) {
@@ -123,6 +123,24 @@ async function approveGatewayDevicePairing(requestId, options = {}) {
   });
 }
 
+/**
+ * Calls a method of the running Gateway with operator rights: what replaces the
+ * `openclaw` commands that are offline-only while a Gateway runs.
+ */
+async function callGatewayAsOperator(method, params, options = {}) {
+  const callGateway = await loadGatewayCaller();
+  return callGateway({
+    url: options.url ?? process.env.OPENCLAW_GATEWAY_INTERNAL_URL ?? DEFAULT_GATEWAY_URL,
+    token: process.env.OPENCLAW_GATEWAY_TOKEN?.trim() || undefined,
+    method,
+    params,
+    timeoutMs: options.timeoutMs ?? DEFAULT_GATEWAY_CALL_TIMEOUT_MS,
+    clientName: "gateway-client",
+    mode: "backend",
+    scopes: ["operator.admin"],
+  });
+}
+
 async function readGatewayDefaultModel(options = {}) {
   const callGateway = await loadGatewayCaller();
   const result = await callGateway({
@@ -140,6 +158,7 @@ async function readGatewayDefaultModel(options = {}) {
 
 module.exports = {
   approveGatewayDevicePairing,
+  callGatewayAsOperator,
   readGatewayDefaultModel,
   withGatewayToken,
   resolveOpenClawBinaryAndEnv,

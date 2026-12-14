@@ -26,6 +26,11 @@ class FakeChild extends EventEmitter {
   kill = vi.fn();
 }
 
+// Shape of the Gateway's `models.authStatus` answer.
+function openAiProfiles(...profiles: Array<{ profileId: string; type: string }>) {
+  return { providers: [{ provider: "openai", profiles }] };
+}
+
 function makeWorkflow(overrides: Record<string, unknown> = {}) {
   let currentTime = 10_000;
   const timers: Array<{ delay: number; callback: () => void; cleared: boolean }> = [];
@@ -44,15 +49,13 @@ function makeWorkflow(overrides: Record<string, unknown> = {}) {
     if (args.includes("models.providers.openai.models") && args.includes("get")) {
       throw new Error("model catalog is not configured");
     }
-    if (args.includes("models") && args.includes("auth") && args.includes("list")) {
-      return {
-        stdout: JSON.stringify({ profiles: [{ id: "openai:default", type: "oauth" }] }),
-        stderr: "",
-      };
-    }
     return { stdout: "", stderr: "" };
   });
+  const callGateway = vi.fn(async (_method: string, _params: unknown): Promise<unknown> => (
+    openAiProfiles({ profileId: "openai:default", type: "oauth" })
+  ));
   const workflow = createAuthWorkflow({
+    callGateway,
     authSessionsPath: "/tmp/auth-sessions.json",
     fs,
     now: () => currentTime,
@@ -264,12 +267,7 @@ describe("createAuthWorkflow", () => {
     });
 
     it("rejects activation when the provider has no saved credential", async () => {
-      const { workflow } = makeWorkflow({
-        runCommandCapture: vi.fn().mockResolvedValue({
-          stdout: JSON.stringify({ profiles: [] }),
-          stderr: "",
-        }),
-      });
+      const { workflow } = makeWorkflow({ callGateway: vi.fn().mockResolvedValue(openAiProfiles()) });
       const result = await (workflow as any).activate({ provider: "openai" });
       expect(result.status).toBe(400);
       expect(result.body.error).toMatch(/No linked credential found/);
@@ -277,7 +275,7 @@ describe("createAuthWorkflow", () => {
 
     it("surfaces a failure to read saved credentials as a 500", async () => {
       const { workflow } = makeWorkflow({
-        runCommandCapture: vi.fn().mockRejectedValue(new Error("gateway unreachable")),
+        callGateway: vi.fn().mockRejectedValue(new Error("gateway unreachable")),
       });
       const result = await (workflow as any).activate({ provider: "openai" });
       expect(result.status).toBe(500);
@@ -287,21 +285,17 @@ describe("createAuthWorkflow", () => {
 
   describe("orderActivate", () => {
     it("switches a provider to its API-key credential and reorders auth.order", async () => {
-      const runCommandCapture = vi.fn(async (_command: string, args: string[]) => {
-        if (args.includes("list")) {
-          return {
-            stdout: JSON.stringify({
-              profiles: [
-                { id: "openai:oauth", type: "oauth" },
-                { id: "openai:apikey", type: "api_key" },
-              ],
-            }),
-            stderr: "",
-          };
-        }
-        return { stdout: "", stderr: "" };
-      });
-      const { workflow } = makeWorkflow({ runCommandCapture });
+      // `openclaw models auth list|order set` are offline-only while a Gateway
+      // runs (OpenClaw 2026.12.11): the Gateway is asked instead.
+      const callGateway = vi.fn(async (method: string) =>
+        method === "models.authStatus"
+          ? openAiProfiles(
+              { profileId: "openai:oauth", type: "oauth" },
+              { profileId: "openai:apikey", type: "api_key" },
+            )
+          : {},
+      );
+      const { workflow } = makeWorkflow({ callGateway });
 
       const result = await (workflow as any).orderActivate({
         provider: "openai",
@@ -315,11 +309,11 @@ describe("createAuthWorkflow", () => {
         model: "openai/gpt-5.5",
         profileId: "openai:apikey",
       });
-      expect(runCommandCapture).toHaveBeenCalledWith(
-        "openclaw",
-        ["models", "auth", "order", "set", "--provider", "openai", "openai:apikey", "openai:oauth"],
-        expect.any(Number),
-      );
+      expect(callGateway).toHaveBeenCalledWith("models.authOrderSet", {
+        provider: "openai",
+        profileIds: ["openai:apikey", "openai:oauth"],
+        agentId: "main",
+      });
     });
 
     it("rejects an invalid kind before touching the runner", async () => {

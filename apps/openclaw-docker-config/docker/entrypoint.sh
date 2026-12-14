@@ -76,19 +76,20 @@ node /opt/openclaw-control/optional-plugins.js
 ###############################################################################
 # Enforce config invariants on every start. The seed above is no-clobber, so
 # volumes created before a default existed never receive it.
-#  - heartbeat off: OpenClaw heartbeat polls run their own model turns and
-#    leak into mission sessions.
+#  - exec exit notifications off: an exec that ends (backgrounded, or on a
+#    paired node) otherwise wakes its conversation with a turn of its own,
+#    which lands in the mission session.
+#  - tool search off: OpenClaw would otherwise hide MCP tools behind
+#    `tool_search`, while Template instructions call them by name.
 #  - no agents.defaults.models: a leftover allowlist entry (e.g. mimo-v2.5
 #    from an earlier Xiaomi setup) makes runs request that model instead of
 #    agents.defaults.model.primary, so only the active Provider must apply.
 ###############################################################################
 echo "[entrypoint] Enforcing config invariants ..."
-openclaw config set --json agents.defaults.heartbeat.every '"0m"' \
-  || echo "[entrypoint] WARNING: failed to disable heartbeat — continuing"
-# The interval alone is not enough: an exec that ends (backgrounded, or on a
-# paired node) still requests a heartbeat, which lands in the mission session.
 openclaw config set --json tools.exec.notifyOnExit false \
   || echo "[entrypoint] WARNING: failed to disable exec exit notifications — continuing"
+openclaw config set --json tools.toolSearch false \
+  || echo "[entrypoint] WARNING: failed to disable tool search — continuing"
 openclaw config unset agents.defaults.models \
   || echo "[entrypoint] WARNING: failed to unset agents.defaults.models — continuing"
 

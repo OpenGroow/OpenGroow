@@ -2,7 +2,9 @@ const fsPromisesDefault = require("node:fs/promises");
 const { randomUUID } = require("node:crypto");
 const { spawn: spawnDefault } = require("node:child_process");
 const { dirname } = require("node:path");
+const { callGatewayAsOperator } = require("./control-socket-openclaw");
 const {
+  AUTH_AGENT_ID,
   appendRecentAuthScreen,
   buildAuthLoginShellCommand,
   defaultModelForAuthProvider,
@@ -70,6 +72,7 @@ function createAuthWorkflow(options = {}) {
   const clearTimer = options.clearTimer ?? clearTimeout;
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const runCommandCapture = options.runCommandCapture;
+  const callGateway = options.callGateway ?? callGatewayAsOperator;
   const log = options.log ?? (() => {});
   const warn = options.warn ?? log;
   const authSessionsPath = options.authSessionsPath ?? null;
@@ -696,13 +699,12 @@ function createAuthWorkflow(options = {}) {
     return ok({ provider, model });
   }
 
+  // `openclaw models auth list` and `order set` are offline-only while a
+  // Gateway runs, so both go through the Gateway itself.
   async function listAuthProfilesForProvider(provider) {
-    const { stdout } = await command(
-      "openclaw",
-      ["models", "auth", "list", "--provider", provider, "--json"],
-    );
-    const parsed = JSON.parse(stdout || "{}");
-    return Array.isArray(parsed.profiles) ? parsed.profiles : [];
+    const status = await callGateway("models.authStatus", { agentId: AUTH_AGENT_ID });
+    const profiles = status?.providers?.find((entry) => entry?.provider === provider)?.profiles;
+    return Array.isArray(profiles) ? profiles.map(({ profileId, type }) => ({ id: profileId, type })) : [];
   }
 
   async function orderActivate(body = {}) {
@@ -726,7 +728,7 @@ function createAuthWorkflow(options = {}) {
       return failure(400, `No saved ${kind === "apikey" ? "API-key" : "OAuth subscription"} credential found for provider "${provider}". Link or configure it first.`);
     }
     try {
-      await command("openclaw", ["models", "auth", "order", "set", "--provider", provider, ...target.order]);
+      await callGateway("models.authOrderSet", { provider, profileIds: target.order, agentId: AUTH_AGENT_ID });
       await setAgentsDefaultModelPrimary(model);
     } catch (error) {
       return failure(500, `Failed to switch provider "${provider}" to its ${kind} credential: ${toErrorMessage(error)}`);

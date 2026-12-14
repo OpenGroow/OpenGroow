@@ -17,3 +17,6 @@ allowBuilds:
   tree-sitter: false
   tree-sitter-bash: false
   tree-sitter-json: false
+minimumReleaseAgeExclude:
+  - '@openclaw/ai@2026.12.11'
+  - openclaw@2026.12.11

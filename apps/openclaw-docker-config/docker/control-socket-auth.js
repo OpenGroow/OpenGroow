@@ -60,8 +60,7 @@ function modelCatalogEntryForAuthProvider(provider) {
   return { id: modelId, name: modelId };
 }
 
-// `openclaw models auth list --provider <id> --json` reports each saved
-// credential's store type ("api_key" | "oauth" | "token") — a different
+// The Gateway's `models.authStatus` reports each saved credential's store type ("api_key" | "oauth" | "token") — a different
 // vocabulary from the config-side `auth.profiles.<id>.mode` string
 // ("api-key") that handleAiConfig writes. This maps our dashboard's
 // (provider, kind) Provider identity (see GLOSSARY.md, #280) to that store
@@ -72,7 +71,7 @@ const AUTH_PROFILE_TYPES_BY_KIND = {
   subscription: ["oauth", "token"],
 };
 
-// Given the saved profiles for one provider (from `models auth list --json`)
+// Given the saved profiles for one provider (from `models.authStatus`)
 // and which kind of credential the dashboard wants active, finds that
 // profile and returns an `auth.order.<provider>` list with it moved first —
 // the rest keep their relative order as a failover chain. Returns null when
@@ -190,6 +189,7 @@ function buildAuthLoginShellCommand(provider) {
 }
 
 module.exports = {
+  AUTH_AGENT_ID,
   appendRecentAuthScreen,
   buildAuthLoginShellCommand,
   defaultModelForAuthProvider,

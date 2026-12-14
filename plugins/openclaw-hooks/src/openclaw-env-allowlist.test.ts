@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 describe("OpenClaw shell-wrapper env allowlist", () => {
   it("still allows LC_* variables", () => {
     const docs = readFileSync(
-      fileURLToPath(new URL("../node_modules/openclaw/docs/nodes/index.md", import.meta.url)),
+      fileURLToPath(new URL("../node_modules/openclaw/docs/nodes/node-host.md", import.meta.url)),
       "utf8",
     );
     const rule = docs.split("\n").find((line) => line.includes("shell wrappers") && line.includes("allowlist"));
