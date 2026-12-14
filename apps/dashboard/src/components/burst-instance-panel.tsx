@@ -965,10 +965,8 @@ export function BurstInstancePanel({ instanceId }: BurstInstancePanelProps) {
                           model={aiModels[instanceKey] ?? ""}
                           onProviderChange={(prov) => {
                             setAiProviders((prev) => ({ ...prev, [instanceKey]: prov }));
-                            setAiModels((prev) => ({
-                              ...prev,
-                              [instanceKey]: prov === "anthropic" ? "anthropic/claude-sonnet-4-5" : "openai/gpt-4o"
-                            }));
+                            // A model of the previous provider cannot carry over.
+                            setAiModels((prev) => ({ ...prev, [instanceKey]: "" }));
                           }}
                           onApiKeyChange={(value) =>
                             setAiApiKeys((prev) => ({ ...prev, [instanceKey]: value }))

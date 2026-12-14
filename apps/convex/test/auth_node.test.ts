@@ -6,6 +6,8 @@ import schema from "../schema";
 import {
   RUNTIME_AUTH_ACTIVATE,
   RUNTIME_AUTH_ACTIVATE_RESULT,
+  RUNTIME_AUTH_START,
+  RUNTIME_AUTH_START_RESULT,
   RUNTIME_AUTH_STATUS,
   RUNTIME_AUTH_STATUS_RESULT,
   buildRuntimeResultEventId,
@@ -141,6 +143,48 @@ async function simulateAuthActivateResult(
   });
 }
 
+describe("auth_node.startAuth", () => {
+  it("asks the Instance to sign in on the model the user chose", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+
+    const answered = vi.waitFor(async () => {
+      const cmd = await t.run((ctx) =>
+        ctx.db.query("commands").filter((q) => q.eq(q.field("type"), RUNTIME_AUTH_START)).first(),
+      );
+      if (!cmd) throw new Error("no sign-in command yet");
+      await t.run(async (ctx) => {
+        await ctx.db.insert("events", {
+          instanceId: cmd.instanceId,
+          eventId: buildRuntimeResultEventId(cmd._id),
+          type: RUNTIME_AUTH_START_RESULT,
+          payload: { commandId: cmd._id, instanceId: cmd.instanceId, ok: true, data: { sessionId: "s-1", status: "running", logs: [] } },
+          ts: Date.now(),
+          createdAt: Date.now(),
+        });
+      });
+      return cmd;
+    });
+    const [result, command] = await Promise.all([
+      t.action(api.auth_node.startAuth, { instanceId: INSTANCE_ID, provider: "openai", model: "openai/model-1" }),
+      answered,
+    ]);
+
+    expect(result.status).toBe(200);
+    expect(command.payload).toEqual({ provider: "openai", model: "openai/model-1" });
+  });
+
+  it("starts nothing without a model", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+
+    const result = await t.action(api.auth_node.startAuth, { instanceId: INSTANCE_ID, provider: "openai", model: " " });
+
+    expect(result).toMatchObject({ status: 400, error: "model is required" });
+    expect(await t.run((ctx) => ctx.db.query("commands").collect())).toEqual([]);
+  });
+});
+
 describe("auth_node.updateSubscriptionModel", () => {
   it("upserts the subscription Provider with the new model and marks it in use", async () => {
     const t = convexTest(schema, modules);
@@ -238,30 +282,6 @@ describe("auth_node.activateSubscriptionProvider", () => {
       provider: "openai",
       model: "openai/gpt-5.5-mini",
     });
-  });
-
-  it("omits model from the RUNTIME_AUTH_ACTIVATE payload when none is stored", async () => {
-    const t = convexTest(schema, modules);
-    await seedInstance(t);
-
-    const [result] = await Promise.all([
-      t.action(api.auth_node.activateSubscriptionProvider, {
-        instanceId: INSTANCE_ID,
-        provider: "openai",
-      }),
-      simulateAuthActivateResult(t, { provider: "openai", model: "openai/gpt-5.5" }),
-    ]);
-
-    expect(result).toMatchObject({ status: 200 });
-
-    const command = await t.run(async (ctx) => {
-      const commands = await ctx.db
-        .query("commands")
-        .filter((q) => q.eq(q.field("type"), RUNTIME_AUTH_ACTIVATE))
-        .collect();
-      return commands[commands.length - 1] ?? null;
-    });
-    expect(command?.payload).toEqual({ provider: "openai" });
   });
 });
 

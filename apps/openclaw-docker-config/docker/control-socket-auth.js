@@ -6,19 +6,6 @@ const AUTH_WAITING_INPUT_ECHO_GRACE_MS = 1500;
 // docs/concepts/oauth.md). Older "openai-codex" ids are legacy state that
 // openclaw's own `doctor --fix` repairs to "openai"; do not reintroduce it.
 //
-// Mirrors OPENAI_CODEX_DEFAULT_MODEL from the openclaw CLI (openai/gpt-5.5
-// as of 2026.6.9) — the model the CLI itself falls back to for a linked
-// ChatGPT/Codex OAuth subscription. Kept here so handleAiConfig's
-// api-key path and the OAuth completion path agree on the same value.
-const AUTH_PROVIDER_DEFAULT_MODEL = {
-  openai: "openai/gpt-5.5",
-};
-
-function defaultModelForAuthProvider(provider) {
-  const normalized = typeof provider === "string" ? provider.trim() : "";
-  return AUTH_PROVIDER_DEFAULT_MODEL[normalized] ?? null;
-}
-
 // A ChatGPT/Codex OAuth subscription resolves to the "openai" provider id,
 // but the runtime routes it through the separate "codex" plugin (native
 // Codex app-server runtime). `openclaw onboard`'s old guided flow used to
@@ -45,19 +32,15 @@ function pluginIdForAuthProvider(provider) {
 // (confirmed against a live gateway — `openclaw models list` succeeding is
 // not sufficient evidence the model actually works). handleAiConfig's
 // api-key path always writes this catalog entry; the OAuth path never did.
-// Derives the { id, name } pair straight from AUTH_PROVIDER_DEFAULT_MODEL's
-// "provider/model" value so the two stay in sync by construction.
-function modelCatalogEntryForAuthProvider(provider) {
-  const model = defaultModelForAuthProvider(provider);
-  if (!model) {
+// Derives the { id, name } pair from the model the user chose, qualified as
+// "<provider>/<model>". Null when the model is not one of that provider's.
+function modelCatalogEntryForAuthProvider(provider, model) {
+  const prefix = `${provider}/`;
+  if (!provider || typeof model !== "string" || !model.startsWith(prefix)) {
     return null;
   }
-  const separatorIndex = model.indexOf("/");
-  if (separatorIndex < 0) {
-    return null;
-  }
-  const modelId = model.slice(separatorIndex + 1);
-  return { id: modelId, name: modelId };
+  const modelId = model.slice(prefix.length);
+  return modelId ? { id: modelId, name: modelId } : null;
 }
 
 // The Gateway's `models.authStatus` reports each saved credential's store type ("api_key" | "oauth" | "token") — a different
@@ -192,7 +175,6 @@ module.exports = {
   AUTH_AGENT_ID,
   appendRecentAuthScreen,
   buildAuthLoginShellCommand,
-  defaultModelForAuthProvider,
   isAuthWaitingInputMessage,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
