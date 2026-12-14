@@ -10,7 +10,9 @@ import type { Doc } from "./_generated/dataModel.js";
 export async function missionDeletionRefusal(ctx: QueryCtx, mission: Doc<"missions">): Promise<string | null> {
   if (mission.strategicCycleId === undefined) return null;
   const cycle = await ctx.db.get(mission.strategicCycleId);
-  return `This Mission belongs to Strategic Cycle${cycle ? ` #${cycle.number}` : ""}: its history is kept, so it cannot be deleted.`;
+  // How to redo it instead; nothing of a cancelled cycle restarts.
+  const restart = cycle && cycle.status !== "cancelled" ? " To produce it again, retry it from the Mission page." : "";
+  return `This Mission belongs to Strategic Cycle${cycle ? ` #${cycle.number}` : ""}: its history is kept, so it cannot be deleted.${restart}`;
 }
 
 /**

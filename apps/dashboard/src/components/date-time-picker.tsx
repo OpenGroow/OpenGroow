@@ -121,3 +121,84 @@ export function DateTimePicker({
     </Popover>
   );
 }
+
+const dayFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+/**
+ * The same choice as `DateTimePicker`, as two fields side by side: the day (calendar) and the time. A time typed
+ * before any day is kept and used when the day is picked.
+ */
+export function DateTimeFields({
+  value,
+  onChange,
+  onError,
+  disabled,
+}: {
+  value: number | undefined;
+  onChange: (ms: number) => void;
+  onError?: (message: string | null) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [time, setTime] = useState<string | null>(null);
+  const day = value === undefined ? undefined : new Date(value);
+  const shownTime = time ?? (value !== undefined ? timeOf(value) : nextFullHour());
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  function apply(date: Date, atTime: string) {
+    const ms = combine(date, atTime);
+    if (ms <= Date.now()) {
+      onError?.("publishAt must be in the future");
+      return;
+    }
+    onError?.(null);
+    onChange(ms);
+  }
+
+  return (
+    <div className="flex gap-3">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              data-testid="publish-at"
+              disabled={disabled}
+              className="flex-1 justify-start gap-2 font-normal"
+            />
+          }
+        >
+          <CalendarIcon className="text-muted-foreground" />
+          <span className={day ? undefined : "text-muted-foreground"}>{day ? dayFormatter.format(day) : "Pick a date"}</span>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-3">
+          <Calendar
+            mode="single"
+            selected={day}
+            onSelect={(picked) => {
+              if (!picked) return;
+              apply(picked, shownTime);
+              setOpen(false);
+            }}
+            disabled={{ before: today }}
+            defaultMonth={day}
+          />
+        </PopoverContent>
+      </Popover>
+      <Input
+        type="time"
+        aria-label="Time"
+        data-testid="publish-at-time"
+        disabled={disabled}
+        value={shownTime}
+        onChange={(e) => {
+          setTime(e.target.value);
+          if (day && e.target.value) apply(day, e.target.value);
+        }}
+        className="w-32"
+      />
+    </div>
+  );
+}

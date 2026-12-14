@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, CalendarDays, Check, ChevronRight, CircleAlert, FileText, RefreshCw, X } from "lucide-react";
+import { Ban, CalendarDays, Check, ChevronDown, ChevronRight, CircleAlert, FileText, RefreshCw, X } from "lucide-react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -68,12 +68,17 @@ export function HistoryPlan({ plan }: { plan: PlanHistoryView }) {
       </button>
       {open ? (
         <div className="grid min-w-0 gap-4 border-t border-border p-5">
-          <section aria-label="Rationale" className="grid min-w-0 gap-2 break-words">
-            <h3 className="m-0 flex items-center gap-2 text-sm font-semibold">
-              <FileText aria-hidden="true" className="size-4 text-primary" />
-              Strategic rationale
-            </h3>
-            <WorkspaceMarkdown content={plan.rationale} />
+          <section aria-label="Rationale" className="min-w-0 break-words">
+            <details className="group min-w-0">
+              <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                <FileText aria-hidden="true" className="size-4 text-primary" />
+                Strategic rationale
+                <ChevronDown aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
+              </summary>
+              <div className="mt-2 min-w-0">
+                <WorkspaceMarkdown content={plan.rationale} />
+              </div>
+            </details>
           </section>
           <PlanDecisions decisions={plan.decisions} contents={contents ?? undefined} />
           <UnmetTargets contents={contents ?? []} />

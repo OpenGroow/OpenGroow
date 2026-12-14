@@ -26,7 +26,7 @@ function matches(content: PlannedContentView, filters: Filters): boolean {
 }
 
 export function PlanContents({ contents, plan, readOnly = false }: { contents: PlannedContentView[]; plan: PlanCycle; readOnly?: boolean }) {
-  const [view, setView] = useState<View>("list");
+  const [view, setView] = useState<View>("calendar");
   const [filters, setFilters] = useState<Filters>({ format: ALL, target: ALL, decision: ALL });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const ordered = useMemo(() => byPublication(contents), [contents]);
@@ -43,13 +43,13 @@ export function PlanContents({ contents, plan, readOnly = false }: { contents: P
     <div className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="View" className="flex gap-1">
-          <Button type="button" size="sm" variant="outline" aria-pressed={view === "list"} onClick={() => setView("list")}>
-            <List aria-hidden="true" />
-            List
-          </Button>
           <Button type="button" size="sm" variant="outline" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
             <CalendarDays aria-hidden="true" />
             Calendar
+          </Button>
+          <Button type="button" size="sm" variant="outline" aria-pressed={view === "list"} onClick={() => setView("list")}>
+            <List aria-hidden="true" />
+            List
           </Button>
         </div>
         <div className="flex flex-wrap gap-2 sm:ml-auto">

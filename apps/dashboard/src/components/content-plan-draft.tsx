@@ -83,8 +83,9 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
           </ul>
         ) : null}
         <PlanRationale rationale={draft.rationale} />
-        <PlanDecisions decisions={draft.decisions} contents={draft.contents} />
       </Card>
+      {/* Outside the sticky summary: long decisions would cover the contents scrolling under it. */}
+      <PlanDecisions decisions={draft.decisions} contents={draft.contents} />
       <section aria-label="Planned contents" className="grid min-w-0 gap-3">
         <h3 className="m-0 text-lg font-semibold">
           Planned contents <span className="text-sm font-normal text-muted-foreground tabular-nums">{kept.length}</span>

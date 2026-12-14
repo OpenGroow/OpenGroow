@@ -373,7 +373,60 @@ describe("missions.retryMission", () => {
 
     await expect(
       t.withIdentity(OWNER).mutation(api.missions.retryMission, { missionId, sourceRunId: runId }),
-    ).rejects.toThrow(/not failed/i);
+    ).rejects.toThrow(/cannot be retried/);
+  });
+
+  it("retries a stopped Mission", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedActiveAgent(t);
+    const { missionId, runId } = await seedFailedMissionWithRun(t);
+    await t.run((ctx) => ctx.db.patch(missionId, { status: "cancelled" }));
+
+    const result = await t.withIdentity(OWNER).mutation(api.missions.retryMission, { missionId, sourceRunId: runId });
+
+    expect(await t.run((ctx) => ctx.db.get(missionId))).toMatchObject({ status: "doing" });
+    expect(await t.run((ctx) => ctx.db.get(result.runId))).toMatchObject({ missionId, status: "pending" });
+  });
+
+  it.each(["to_validate", "approved"] as const)("redoes a %s Mission, dropping its failed Publications", async (status) => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedActiveAgent(t);
+    const { missionId, runId } = await seedFailedMissionWithRun(t);
+    const publicationId = await t.run(async (ctx) => {
+      await ctx.db.patch(missionId, { status, lastIntermediateResult: { id: "old" } });
+      return ctx.db.insert("publications", { missionId, instanceId: INSTANCE_ID, target: "github:blog", status: "failed", createdAt: 1, updatedAt: 1 });
+    });
+
+    await t.withIdentity(OWNER).mutation(api.missions.retryMission, { missionId, sourceRunId: runId });
+
+    const mission = await t.run((ctx) => ctx.db.get(missionId));
+    expect(mission).toMatchObject({ status: "doing" });
+    expect(mission?.lastIntermediateResult).toBeUndefined();
+    expect(await t.run((ctx) => ctx.db.get(publicationId))).toBeNull();
+  });
+
+  it.each(["pending", "scheduled", "published"] as const)("does not redo a Mission with a %s Publication", async (status) => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedActiveAgent(t);
+    const { missionId, runId } = await seedFailedMissionWithRun(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(missionId, { status: "approved" });
+      await ctx.db.insert("publications", { missionId, instanceId: INSTANCE_ID, target: "github:blog", status, createdAt: 1, updatedAt: 1 });
+    });
+
+    await expect(t.withIdentity(OWNER).mutation(api.missions.retryMission, { missionId, sourceRunId: runId })).rejects.toThrow(/cannot be retried/);
+  });
+
+  it("refuses the latest Recipe of a Mission that has none", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedActiveAgent(t);
+    const { missionId, runId } = await seedFailedMissionWithRun(t);
+
+    await expect(t.withIdentity(OWNER).mutation(api.missions.retryMission, { missionId, sourceRunId: runId, latestRecipe: true })).rejects.toThrow(/no Recipe/);
   });
 
   it("throws when caller is not the instance owner", async () => {

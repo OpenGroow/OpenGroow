@@ -153,7 +153,7 @@ describe("Production Recipes UI", () => {
   });
 
   const REC = (over: Record<string, unknown>) => ({ _id: "rec-1", createdAt: 1, templateId: "@example/video-demo", missionType: "create_letter_video", name: "Reaction clip", description: "A reaction", latestVersion: 1, ...over });
-  const names = () => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li a')).map((a) => a.textContent);
+  const names = () => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li a [data-testid="recipe-name"]')).map((a) => a.textContent);
   const change = async (label: string, value: string) => {
     const select = container.querySelector(`[aria-label="${label}"]`)!.closest('[data-slot="native-select-wrapper"]')!.querySelector("select") as HTMLSelectElement;
     await act(async () => {
