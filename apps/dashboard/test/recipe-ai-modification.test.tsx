@@ -63,13 +63,20 @@ describe("Modify with AI in the Recipe Editor", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Edit");
+    await chooseAction("Edit");
   });
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
   });
 
+  // Edit sits in the page's "More actions" menu.
+  const chooseAction = async (label: string) => {
+    await act(async () => (document.body.querySelector('[aria-label="More actions"]') as HTMLElement).click());
+    const item = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent?.trim() === label);
+    expect(item, `menu item ${label}`).toBeDefined();
+    await act(async () => item!.click());
+  };
   const press = async (label: string) => {
     const button = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
     expect(button, `button ${label}`).toBeDefined();

@@ -130,6 +130,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
               {account ? <span className="inline-flex min-w-0 items-center gap-1"><AtSign aria-hidden="true" className="size-3.5" /><span className="truncate">{account}</span></span> : null}
               <span className="inline-flex min-w-0 items-center gap-1"><Link2 aria-hidden="true" className="size-3.5" />{isWebUrl(origin) ? <a href={origin} target="_blank" rel="noreferrer" title={origin} className="hover:underline">Original post</a> : <span className="truncate">{origin}</span>}</span>
             </div>
+            {caption ? <p className="m-0 whitespace-pre-wrap break-words text-sm text-muted-foreground">{caption}</p> : null}
             {hashtags.length > 0 ? <div className="flex flex-wrap gap-1.5">{hashtags.map((tag, index) => <Badge key={`${tag}-${index}`} variant="outline">{tag.startsWith("#") ? tag : `#${tag}`}</Badge>)}</div> : null}
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
               {source.status !== "ready" ? <SourceStatusPill status={source.status} /> : null}
@@ -168,6 +169,7 @@ export function SourceDetailContent({ instanceId, sourceId }: { instanceId: stri
                 id="creative"
                 title="Creative intelligence"
                 titleIcon={<IconChip icon={Lightbulb} tone="violet" />}
+                action={creativeTopFields.length > 0 ? <MarketingEditButton label="Creative intelligence" editing={editingCreative} pending={creativeTopFields.some((field) => pendingCorrections.has(field))} onClick={() => setEditingCreative((current) => !current)} /> : null}
               >
                 {creativeMechanic ? <SchemaFields value={creativeMechanic} schema={analysisSchema as JsonSchema | null} /> : null}
                 {creativeMetadata ? <CreativeMetadataRow value={creativeMetadata} schema={analysisSchema as JsonSchema | null} /> : null}
