@@ -241,7 +241,8 @@ export function ChannelSelect({
   );
 }
 
-function parsePayload(text: string): Record<string, unknown> | null {
+/** The payload as an object; null when the text is not a JSON object. */
+export function parsePayload(text: string): Record<string, unknown> | null {
   if (!text.trim()) return {};
   try {
     const parsed: unknown = JSON.parse(text);
@@ -249,6 +250,21 @@ function parsePayload(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** The payload text with `patch` applied; an `undefined` value or an empty channel list removes its key. */
+export function patchPayload(payload: Record<string, unknown>, patch: Record<string, unknown>): string {
+  const next: Record<string, unknown> = { ...payload, ...patch };
+  for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+  if (Array.isArray(next.publishTargets) && next.publishTargets.length === 0) delete next.publishTargets;
+  return Object.keys(next).length === 0 ? "" : JSON.stringify(next, null, 2);
+}
+
+/** The channels chosen in a payload. */
+export function publishTargetsOf(payload: Record<string, unknown> | null): string[] {
+  return Array.isArray(payload?.publishTargets)
+    ? (payload.publishTargets as unknown[]).filter((t): t is string => typeof t === "string")
+    : [];
 }
 
 /**
@@ -279,17 +295,12 @@ export function PublishChannelPicker({
   const installed = useInstalledPublishers();
   const [dateError, setDateError] = useState<string | null>(null);
   const payload = parsePayload(payloadText);
-  const selected = Array.isArray(payload?.publishTargets)
-    ? (payload.publishTargets as unknown[]).filter((t): t is string => typeof t === "string")
-    : [];
+  const selected = publishTargetsOf(payload);
   const publishAt = typeof payload?.publishAt === "number" ? payload.publishAt : undefined;
 
   function write(patch: Record<string, unknown>) {
     if (!payload) return;
-    const next: Record<string, unknown> = { ...payload, ...patch };
-    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
-    if (Array.isArray(next.publishTargets) && next.publishTargets.length === 0) delete next.publishTargets;
-    onChange(Object.keys(next).length === 0 ? "" : JSON.stringify(next, null, 2));
+    onChange(patchPayload(payload, patch));
   }
 
   if (project === undefined) return null;

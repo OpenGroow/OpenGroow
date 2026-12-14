@@ -228,6 +228,25 @@ describe("one Mission per content", () => {
   });
 });
 
+describe("retry with the latest Recipe", () => {
+  it("is offered once a newer version exists, and replaces the Recipe Snapshot", async () => {
+    await start(await content());
+    const [{ _id: missionId }] = (await missions()) as [{ _id: Id<"missions"> }];
+    const [run] = await t.run((ctx) => ctx.db.query("runs").collect()).then((runs) => runs.filter((r) => r.missionId === missionId));
+    const view = () => owner().query(api.missions.get, { missionId });
+    expect(await view()).toMatchObject({ latestRecipeVersion: null });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId, version: 3, instructions: "instructions 3", constraints: [], createdAt: NOW });
+      await ctx.db.patch(missionId, { status: "failed" });
+    });
+    expect(await view()).toMatchObject({ latestRecipeVersion: 3 });
+
+    await owner().mutation(api.missions.retryMission, { missionId, sourceRunId: run!._id, latestRecipe: true });
+
+    expect(await view()).toMatchObject({ status: "doing", latestRecipeVersion: null, recipeSnapshot: { version: 3, instructions: "instructions 3" } });
+  });
+});
+
 describe("what the dashboard reads", () => {
   const detail = async () => (await owner().query(api.content_plan_review.planDetail, { planId }))![0]!;
 

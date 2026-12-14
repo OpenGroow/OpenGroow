@@ -6,11 +6,13 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
+import { RadioCard, RadioCardMark, RadioGroup } from "@/components/ui/radio-group";
+import { RecipeCardFace } from "@/src/components/recipe-list";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { IssueList, type Issue } from "@/src/components/recipe-technical-editor";
 
 type RecipeId = Id<"productionRecipes">;
-type OfferedRecipe = { _id: RecipeId; name: string; latestVersion?: number; selectable?: boolean };
+type OfferedRecipe = { _id: RecipeId; name: string; latestVersion?: number; selectable?: boolean; description?: string; imageUrl?: string };
 
 /** A recipe listed by the server but not selectable: its latest version lacks a current validation. */
 const isSelectable = (r: OfferedRecipe): boolean => r.selectable !== false;
@@ -89,6 +91,47 @@ export function RecipeField(props: {
       </label>
       <UnavailableRecipes instanceId={props.instanceId} recipes={unavailable} />
     </div>
+  );
+}
+
+/** The recipe choice of Create Mission: one card per selectable recipe, or the reason none can be chosen. */
+export function RecipeCards(props: {
+  instanceId: string;
+  recipes: readonly OfferedRecipe[] | undefined;
+  unavailable: readonly OfferedRecipe[];
+  value: RecipeId | "";
+  onChange: (id: RecipeId) => void;
+  title: React.ReactNode;
+}) {
+  const { recipes, value, onChange, unavailable, title } = props;
+  return (
+    <section className="grid gap-3">
+      <h3 className="m-0">{title}</h3>
+      <div className="grid gap-3 sm:pl-9">
+        {!recipes ? (
+          <p className="m-0 text-sm text-muted-foreground">Loading recipes…</p>
+        ) : recipes.length === 0 ? (
+          <Card className="px-4 py-3 text-muted-foreground">
+            This Mission type needs a Production Recipe and none is available. Update the Template or create a recipe first.
+          </Card>
+        ) : (
+          <RadioGroup
+            aria-label="Production recipe"
+            value={value}
+            onValueChange={(next) => onChange(next as RecipeId)}
+            className="grid-cols-2 sm:grid-cols-[repeat(auto-fill,11rem)]"
+          >
+            {recipes.map((r) => (
+              <RadioCard key={r._id} value={r._id} data-testid={`recipe-card-${r._id}`} className="group/tile aspect-square overflow-hidden">
+                <RecipeCardFace recipeId={r._id} imageUrl={r.imageUrl} name={r.name} description={r.description} />
+              <RadioCardMark className="absolute top-2 right-2" />
+            </RadioCard>
+            ))}
+          </RadioGroup>
+        )}
+        <UnavailableRecipes instanceId={props.instanceId} recipes={unavailable} />
+      </div>
+    </section>
   );
 }
 

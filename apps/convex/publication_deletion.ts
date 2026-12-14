@@ -29,3 +29,13 @@ export async function deletePublication(ctx: MutationCtx, publicationId: Id<"pub
   await ctx.db.delete(publicationId);
   return deleted + 1;
 }
+
+/**
+ * The Publications of a Mission whose result may be produced again, or null when one is being sent, scheduled or
+ * published. To delete with the replaced result: kept, they would send its media again.
+ */
+export async function unsentPublications(ctx: MutationCtx, missionId: Id<"missions">): Promise<Doc<"publications">[] | null> {
+  // A Mission has one Publication per target it publishes to: a handful.
+  const publications = await ctx.db.query("publications").withIndex("by_mission", (q) => q.eq("missionId", missionId)).take(100);
+  return publications.every((publication) => publication.status === "failed" || publication.status === "cancelled") ? publications : null;
+}

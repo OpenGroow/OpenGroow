@@ -18,6 +18,9 @@ type Props = {
   /** Whether the "Extra options" JSON is open; owned by the parent, which closes it on a type change. */
   rawMode: boolean;
   onRawModeChange: (rawMode: boolean) => void;
+  /** Shown between the declared fields and "Extra options". */
+  children?: React.ReactNode;
+  className?: string;
 };
 
 type Payload = Record<string, unknown>;
@@ -45,13 +48,14 @@ function split(payload: Payload, managed: ReadonlySet<string>): { managedPart: P
  * options — the keys no field and no other control of the form edits. Shared
  * by Mission creation and Schedule creation/editing so the two never drift.
  */
-export function MissionPayloadEditor({ fields, reservedKeys, payloadText, onChange, rawMode, onRawModeChange }: Props) {
+export function MissionPayloadEditor({ fields, reservedKeys, payloadText, onChange, rawMode, onRawModeChange, children, className }: Props) {
   const hasFields = !!fields && fields.length > 0;
   const managed = new Set([...(fields ?? []).map((field) => field.key), ...(reservedKeys ?? [])]);
 
   return (
-    <div className="grid gap-2">
+    <div className={cn("grid gap-2", className)}>
       {hasFields ? <MissionPayloadFields fields={fields} payloadText={payloadText} onChange={onChange} /> : null}
+      {children}
       <Button
         variant="ghost"
         size="sm"

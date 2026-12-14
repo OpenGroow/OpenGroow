@@ -1,6 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
@@ -8,10 +8,11 @@ import { activeProjectAgent, assertMissionCreatable } from "./mission_validation
 import { indexingOutcomeV } from "./indexing.js";
 import { findLiveRunForMission } from "./runs.js";
 import { currentTemplateVersion, getTemplateRegistry } from "./template_registry.js";
-import { recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg } from "./mission_recipe.js";
+import { buildRecipeSnapshot, recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg, type RecipeSnapshot } from "./mission_recipe.js";
+import { latestVersion } from "./production_recipe_reads.js";
 import { normalizeMissionBrief } from "./mission_brief.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
-import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion.js";
+import { deletePublication, PUBLICATION_IN_FLIGHT, unsentPublications } from "./publication_deletion.js";
 import { cycleHasEnded } from "./late_publication.js";
 import { assertCycleNotCancelled, cancelledCycleOf } from "./cycle_cancellation.js";
 import { markCycleOfMission } from "./strategic_cycle_evaluation.js";
@@ -254,9 +255,17 @@ export const get = query({
     if (!mission) return null;
     const ownerId = await readOwnerId(ctx, mission.instanceId);
     if (ownerId !== mission.ownerId) return null;
-    return mission;
+    // A Mission of a cancelled Strategic Cycle never restarts (issue #422): the screen offers no Retry for it.
+    return { ...mission, cycleCancelled: (await cancelledCycleOf(ctx, mission.strategicCycleId)) !== null, latestRecipeVersion: await newerRecipeVersion(ctx, mission) };
   },
 });
+
+/** The latest version of the Mission's Recipe when it is newer than the one the Mission froze. */
+async function newerRecipeVersion(ctx: QueryCtx, mission: Doc<"missions">): Promise<number | null> {
+  const snapshot = mission.recipeSnapshot;
+  const latest = snapshot && (await latestVersion(ctx, snapshot.recipeId))?.version;
+  return snapshot && latest !== undefined && latest > snapshot.version ? latest : null;
+}
 
 export const getByIdInternal = internalQuery({
   args: { missionId: v.id("missions") },
@@ -457,6 +466,8 @@ export const retryMission = mutation({
   args: {
     missionId: v.id("missions"),
     sourceRunId: v.id("runs"),
+    /** Replaces the Recipe Snapshot by the latest version of the same Recipe before the new Run. */
+    latestRecipe: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const mission = await ctx.db.get(args.missionId);
@@ -466,10 +477,15 @@ export const retryMission = mutation({
     const ownerId = await ownerIdFor(ctx, mission.instanceId);
     if (mission.ownerId !== ownerId) throw new Error("Forbidden");
 
-    if (mission.status !== "failed" && mission.status !== "blocked") {
-      throw new Error(
-        "Mission is not failed or blocked — only failed or blocked missions can be retried",
-      );
+    if (mission.status === "todo" || mission.status === "doing" || mission.status === "done") {
+      throw new Error(`A Mission that is "${mission.status}" cannot be retried`);
+    }
+    // A produced result, or a new Recipe version, is produced from scratch: only while nothing has left for a Publisher.
+    const redo = mission.status === "to_validate" || mission.status === "approved" || args.latestRecipe === true;
+    if (redo) {
+      const publications = await unsentPublications(ctx, args.missionId);
+      if (!publications) throw new ConvexError("This Mission cannot be retried: a Publication of it is being sent, scheduled or published.");
+      for (const publication of publications) await deletePublication(ctx, publication._id);
     }
 
     // Inherit humanFeedback from the source run if present.
@@ -479,13 +495,31 @@ export const retryMission = mutation({
     }
     const humanFeedback = sourceRun?.humanFeedback;
 
+    let recipeSnapshot: RecipeSnapshot | undefined;
+    if (args.latestRecipe) {
+      const { instanceId, templateId, type, templateVersion } = mission;
+      if (!mission.recipeSnapshot) throw new ConvexError("This Mission has no Recipe.");
+      try {
+        recipeSnapshot = await buildRecipeSnapshot(ctx, { instanceId, templateId, type, pinnedVersion: templateVersion, recipe: { recipeId: mission.recipeSnapshot.recipeId } });
+      } catch (error) {
+        // Why the latest version cannot be used, shown as is.
+        throw new ConvexError(error instanceof Error ? error.message : String(error));
+      }
+    }
+
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId,
       ...(humanFeedback !== undefined ? { humanFeedback } : {}),
     });
 
-    await ctx.db.patch(args.missionId, { status: "doing", updatedAt: Date.now() });
+    await ctx.db.patch(args.missionId, {
+      status: "doing",
+      updatedAt: Date.now(),
+      ...(recipeSnapshot ? { recipeSnapshot } : {}),
+      // The new Run must not take the earlier production for done.
+      ...(redo ? { lastIntermediateResult: undefined, lastRetryableFailure: undefined, retryableFailureCount: undefined } : {}),
+    });
 
     return { runId };
   },

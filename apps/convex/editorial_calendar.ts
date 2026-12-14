@@ -7,7 +7,7 @@ import { channelOf, projectPublishers } from "./project_publishers.js";
 import { projectTimezoneOf } from "./project_timezone.js";
 
 // The Editorial Calendar read (ADR-086, issue #182): the approved Planned Contents of every Content Plan of a Project
-// within a date range. Owner-scoped and read-only. Nothing is stored for the calendar: it is the contents by date.
+// within a date range. Owner-scoped. Nothing is stored for the calendar: it is the contents by date.
 
 const MAX_CONTENTS = 500;
 const DAY_MS = 86_400_000;
@@ -46,6 +46,7 @@ export const range = query({
       const recipe = recipeDocs[i];
       return [id, recipe && recipe.instanceId === args.instanceId ? recipe.templateId : undefined] as const;
     }));
+    const missions = new Map(await Promise.all(rows.flatMap((row) => (row.production ? [row.production.missionId] : [])).map(async (id) => [id, await ctx.db.get(id)] as const)));
     const items = rows.map((row) => {
       const { _id, planId, title, brief, plannedAt, rationale, publishTargets } = row;
       const plan = plans.get(planId) ?? null;
@@ -58,7 +59,13 @@ export const range = query({
         return found ? { target, label: channelLabel(found.channel), service: found.channel.channelService, adapter: found.publisher.adapter } : { target, label: target };
       });
       const planInfo = plan && { cycleNumber: plan.cycleNumber, periodStart: plan.periodStart, periodEnd: plan.periodEnd };
-      return { _id, planId, contentType: row.contentType, title, brief, plannedAt, decision, rationale, publishTargets, targets, plan: planInfo, templateId: templates.get(row.recipeId) };
+      const mission = row.production ? missions.get(row.production.missionId) : null;
+      // What the content's production needs (ADR-100), and where its Mission stands.
+      const production = {
+        instanceId: row.instanceId, status: row.status, production: row.production, startError: row.startError, publicationAt: row.publishAt,
+        missionDeleted: row.production !== undefined && !mission, missionStatus: mission?.status ?? null,
+      };
+      return { ...production, _id, planId, contentType: row.contentType, title, brief, plannedAt, decision, rationale, publishTargets, targets, plan: planInfo, templateId: templates.get(row.recipeId) };
     });
     // `truncated`: the range holds more contents than are returned, so the calendar must say it shows only part of it.
     return { items, truncated };

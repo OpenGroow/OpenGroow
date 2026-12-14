@@ -293,7 +293,7 @@ describe("every downstream entry point refuses a cancelled cycle", () => {
     const missionId = await startMission(s.t, s.cycleId, s.contentIds[0]!, { status: "failed" });
     const runId = await runOf(s, missionId, "failed");
     await cancel(s, s.cycleId);
-    await expect(s.owner.mutation(api.missions.retryMission, { missionId, sourceRunId: runId })).rejects.toThrow(/not failed or blocked|cancelled/);
+    await expect(s.owner.mutation(api.missions.retryMission, { missionId, sourceRunId: runId })).rejects.toThrow(/cancelled/);
     // Defense in depth: even a Mission put back to failed, in a cancelled cycle, is not retried.
     await s.t.run((ctx) => ctx.db.patch(missionId, { status: "failed" }));
     await expect(s.owner.mutation(api.missions.retryMission, { missionId, sourceRunId: runId })).rejects.toThrow(/Cycle #1 was cancelled/);

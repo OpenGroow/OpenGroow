@@ -67,6 +67,7 @@ vi.mock("@convex/_generated/api", () => ({
     mission_strategic_context: { forMission: "mission_strategic_context.forMission" },
     runs: { listByMission: "runs.listByMission" },
     project_agents: { get: "project_agents.get" },
+    template_images: { agentImages: "template_images.agentImages" },
   },
 }));
 
@@ -720,6 +721,20 @@ describe("MissionDetailContent", () => {
     });
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+  ])("on a stopped Mission whose cycle is cancelled: %s, offers Retry: %s", async (cycleCancelled, offered) => {
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return { ...BASE_MISSION, status: "cancelled", cycleCancelled };
+      if (key === "runs.listByMission") return [BASE_RUN];
+      return undefined;
+    });
+    await render("instance-1", "mission-1");
+
+    expect(document.body.querySelector("[aria-label='Retry mission']") !== null).toBe(offered);
+  });
+
   // ── Delete control ──────────────────────────────────────────────────────────
 
   it.each(["todo", "to_validate", "approved", "done", "failed"] as const)(
@@ -812,6 +827,24 @@ describe("MissionDetailContent", () => {
   });
 
   // ── Stop control ─────────────────────────────────────────────────────────
+
+  it("shows the Agent at work, with the time spent on the live Run, only while doing", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1700000084000);
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return { ...BASE_MISSION, status: "doing" };
+      if (key === "runs.listByMission") return [{ ...BASE_RUN, status: "running", completedAt: undefined, result: undefined }];
+      return undefined;
+    });
+
+    await act(async () => {
+      root.render(<MissionDetailContent instanceId="instance-1" missionId="mission-1" />);
+    });
+
+    const working = document.querySelector('[data-testid="agent-working"]');
+    expect(working?.textContent).toContain("is working…");
+    expect(working?.textContent).toContain("01:24 elapsed");
+    vi.mocked(Date.now).mockRestore();
+  });
 
   it("shows a Stop button only when status is doing", async () => {
     const nonDoingStatuses = [

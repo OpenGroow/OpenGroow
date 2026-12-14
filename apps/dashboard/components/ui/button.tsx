@@ -22,6 +22,8 @@ const buttonVariants = cva(
         glow: "bg-primary text-primary-foreground glow-primary hover:bg-primary/90",
         accent:
           "border-primary/40 bg-primary/10 text-foreground hover:bg-primary/20 hover:glow-primary",
+        // A button shaped as a neutral card (image and text), no selection colour.
+        card: "overflow-hidden rounded-xl border-border bg-card text-left whitespace-normal hover:bg-muted",
         // A selectable tile (the Loop phases): its tone comes from a presentation module.
         tile: "flex-col rounded-full border-[3px] border-border bg-card whitespace-normal hover:bg-muted",
       },

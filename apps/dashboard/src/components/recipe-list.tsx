@@ -54,6 +54,24 @@ export function RecipeCover({ recipeId, imageUrl, className }: { recipeId: strin
   );
 }
 
+/**
+ * The inside of a square recipe card, the same on the Recipes page and in Create Mission: the cover fills it, the name
+ * and description sit at its foot. The card carries `group/tile`: hovered or focused, the whole text is shown.
+ */
+export function RecipeCardFace({ recipeId, imageUrl, name, description, children }: { recipeId: string; imageUrl?: string; name: string; description?: string; children?: React.ReactNode }) {
+  const whole = "group-hover/tile:whitespace-normal group-focus-within/tile:whitespace-normal";
+  return (
+    <>
+      <RecipeCover recipeId={recipeId} imageUrl={imageUrl} className="size-full" />
+      <span className="absolute inset-x-0 bottom-0 grid max-h-full justify-items-start overflow-y-auto bg-gradient-to-t from-background via-background/85 to-transparent px-3 pt-8 pb-2 group-hover/tile:via-background/95 group-hover/tile:to-background/80">
+        <span data-testid="recipe-name" className={cn("w-full truncate text-sm font-semibold text-foreground", whole)}>{name}</span>
+        {description ? <span className={cn("w-full truncate text-xs text-muted-foreground", whole)}>{description}</span> : null}
+        {children}
+      </span>
+    </>
+  );
+}
+
 /** Origin badge used on the recipe detail page. Recipe cards omit badges for a cleaner gallery. */
 export function RecipeOriginBadge({ recipe }: { recipe: { origin?: RecipeOrigin } }) {
   return <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{recipeOriginLabel(recipe.origin)}</span>;
@@ -64,18 +82,13 @@ function RecipeCard({ recipe, instanceId, incompatible }: { recipe: RecipeRow; i
   const href = `/projects/${encodeURIComponent(instanceId)}/recipes/${encodeURIComponent(recipe._id)}`;
   return (
     <li className="min-w-0">
-      <Card className="relative flex h-full min-w-0 flex-col overflow-hidden p-0 transition-colors hover:bg-surface-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
-        <RecipeCover recipeId={recipe._id} imageUrl={recipe.imageUrl} className="aspect-square w-full shrink-0 rounded-none" />
-        <div className="grid min-w-0 flex-1 content-start gap-1 p-2.5">
-          <div className="flex min-w-0 items-start gap-2">
-            <Link href={href} className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-['']">
-              {recipe.name}
-            </Link>
-          </div>
-          <p className="m-0 line-clamp-2 text-xs text-muted-foreground">{recipe.description}</p>
-          {incompatible ? <Badge variant="outline" size="xs" className="w-fit">No compatible Agent</Badge> : null}
-        </div>
-      </Card>
+      <Link href={href} className="group/tile block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Card className="relative aspect-square overflow-hidden p-0">
+          <RecipeCardFace recipeId={recipe._id} imageUrl={recipe.imageUrl} name={recipe.name} description={recipe.description}>
+            {incompatible ? <Badge variant="outline" size="xs" className="w-fit">No compatible Agent</Badge> : null}
+          </RecipeCardFace>
+        </Card>
+      </Link>
     </li>
   );
 }
@@ -198,7 +211,7 @@ export function RecipeList({ instanceId }: { instanceId: string }) {
                       </Button>
                     ) : null}
                   </header>
-                  <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                  <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-[repeat(auto-fill,11rem)]">
                     {shown.map((recipe) => (
                       <RecipeCard key={recipe._id} recipe={recipe} instanceId={instanceId} incompatible={targets !== undefined && targetOf(recipe) === undefined} />
                     ))}
