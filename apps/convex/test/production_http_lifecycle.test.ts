@@ -37,7 +37,10 @@ const modules = {
   "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../project_templates.ts": () => import("../project_templates.js"),
+  "../schedules.ts": () => import("../schedules.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
 };
 
 const PROJECT = "http-production-project";

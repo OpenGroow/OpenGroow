@@ -58,6 +58,8 @@ export type NativeMcpOptions = {
   produceStatus?: number;
   /** The tools `tools/list` serves (a server that changed). */
   tools?: NativeTool[];
+  /** `tools/list` answers with this HTTP status: the schema cannot be read. */
+  listStatus?: number;
   /** Where each job stands at its n-th poll (default: completed at once). */
   outcome?: (jobId: string, poll: number) => "running" | "completed" | "failed";
   /** Replaces the failure object of the recorded failed poll answer. */
@@ -96,7 +98,7 @@ export function stubNativeProductionMcp(shape: NativeShape, options: NativeMcpOp
   let authorization: string | undefined;
   const server = fakeMcpFetch(
     async (rpc): Promise<FakeAnswer> => {
-      if (rpc.method === "tools/list") return { result: { tools: options.tools ?? shape.tools } };
+      if (rpc.method === "tools/list") return options.listStatus ? httpAnswer(options.listStatus) : { result: { tools: options.tools ?? shape.tools } };
       const { name, arguments: args } = rpc.params as { name: string; arguments: Json };
       calls.push({ tool: name, args, authorization });
       let result: Json;

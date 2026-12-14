@@ -7,6 +7,12 @@ export const RECIPE_WITHDRAWN = "recipe_withdrawn" as const;
 export const RECIPE_UNAVAILABLE = "recipe unavailable" as const;
 
 /**
+ * The fixed values of the recipe of a Schedule do not satisfy the production tool, as confirmed on a freshly read schema
+ * (ADR-110). The recipe is kept: the user resumes the Schedule.
+ */
+export const RECIPE_INCOMPATIBLE = "recipe incompatible" as const;
+
+/**
  * The Schedule belonged to a former video Template (or used a Freeform Recipe it provisioned) that the migration to the
  * Video Agent retired. Never cleared by a recipe change: the owner creates a new Schedule on the new Agent.
  */

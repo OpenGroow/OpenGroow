@@ -19,11 +19,11 @@ export type Endpoint = {
 };
 
 /** Resolve only native production here: other MCP consumers keep their existing endpoint contract. */
-export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, target: { instanceId: string; templateId: string }, serverName: string, apiKey?: string, options: { deadline?: number; peer?: string; expected?: { tool: string; fingerprint?: string | null }; pin?: { tool: string; fingerprint: string; executionJson: string } } = {}): Endpoint {
+export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, target: { instanceId: string; templateId: string }, serverName: string, apiKey?: string, options: { deadline?: number; peer?: string; contract?: { tool: string; executionJson: string } } = {}): Endpoint {
   const server = template.manifest.httpServers?.find((candidate) => candidate.name === serverName);
   const schemaOf = async (tool: string) => {
     const schemaJson = await ctx.runQuery(internal.mcp_tool_schemas.effectiveToolSchemaJson, { ...target, server: serverName, tool });
-    return schemaJson === null ? undefined : JSON.parse(schemaJson) as { input?: unknown; executionJson?: string; fingerprint: string };
+    return schemaJson === null ? undefined : JSON.parse(schemaJson) as { input?: unknown; executionJson?: string };
   };
   if (!server) {
     const { mcpUrl, headers } = resolveTemplateMcpEndpoint(template, serverName, apiKey);
@@ -39,10 +39,8 @@ export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, targ
     peer: () => undefined,
     close: async () => undefined,
     call: async (tool, args) => {
-      const cached = await schemaOf(tool);
-      const expected = options.pin ?? options.expected;
-      if (expected?.tool === tool && (!expected.fingerprint || cached?.fingerprint !== expected.fingerprint)) throw new McpToolError("The OpenAPI execution contract changed before submission", { envelope: { errorCategory: "contract", isRetryable: false } });
-      const executionJson = options.pin?.tool === tool ? options.pin.executionJson : cached?.executionJson;
+      // The operation the arguments were checked against, when the caller holds it; else the stored one.
+      const executionJson = options.contract?.tool === tool ? options.contract.executionJson : (await schemaOf(tool))?.executionJson;
       if (!executionJson) throw new Error(`OpenAPI operation "${tool}" has no cached execution contract; refresh the Agent's tools`);
       if (deadline - Date.now() <= 5_000) throw new McpToolError("The HTTP production call budget expired before sending", { envelope: { errorCategory: "external_api", isRetryable: true } });
       return callOpenApiOperation({ ...server, ...(apiKey === undefined ? {} : { apiKey }), remainingBudgetMs: deadline - Date.now() }, executionJson, args);

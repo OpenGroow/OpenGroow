@@ -36,8 +36,10 @@ const modules = {
   "../production_recipes.ts": () => import("../production_recipes.js"),
   "../bundled_recipes.ts": () => import("../bundled_recipes.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
-  "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../schedules.ts": () => import("../schedules.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
+  "../recipe_save_node.ts": () => import("../recipe_save_node.js"),
   "../project_templates.ts": () => import("../project_templates.js"),
   "../migrations.ts": () => import("../migrations.js"),
 };

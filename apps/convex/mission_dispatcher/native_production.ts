@@ -115,6 +115,23 @@ export function isUncertainSubmission(err: unknown): boolean {
   return !(err instanceof McpToolError && err.envelope !== undefined);
 }
 
+/** A refusal the service gave before starting anything: the protocol's invalid arguments, or its `validation` category. */
+export function isArgumentsRefusal(err: unknown): boolean {
+  return err instanceof McpToolError && err.sent !== false && (err.rpcCode === INVALID_PARAMS || err.envelope?.errorCategory === "validation");
+}
+
+/**
+ * Whether a failed call may come from a stale tool schema (ADR-110): an arguments refusal, an HTTP 400 or 422, or a tool
+ * error that does not say what it is. An error that identifies itself (technical, authentication, quota) does not.
+ */
+export function mayComeFromSchema(err: unknown): boolean {
+  if (!(err instanceof McpToolError) || err.sent === false) return false;
+  if (err.rpcCode !== undefined) return err.rpcCode === INVALID_PARAMS;
+  if (err.status !== undefined) return !err.stalePeer && (err.status === 400 || err.status === 422);
+  if (err.envelope?.errorCategory !== undefined) return err.envelope.errorCategory === "validation";
+  return err.kind === "tool_error" && err.envelope?.isRetryable !== true;
+}
+
 /**
  * What to do with the JSON Pointer issues the production service gave for the arguments: when every issue is at or under a
  * generated value the Agent writes again (within the budget); an issue anywhere else is in a fixed part of the Recipe, which

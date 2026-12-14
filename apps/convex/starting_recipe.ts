@@ -4,7 +4,7 @@ import { applyTechnicalRecipeChanges } from "@opengroow/agent-templates/recipe-c
 import { getTemplateRegistry } from "./template_registry.js";
 import { latestVersion } from "./production_recipe_reads.js";
 import { requireCustom, requireOwnedRecipe, requireValidTarget, versionContent } from "./production_recipes.js";
-import { productionOf } from "./recipe_validation_reads.js";
+import { productionOf } from "./production_declaration.js";
 import type { StartingRecipePin } from "./recipe_generation_shared.js";
 
 // The Starting Recipe of a Recipe Generation (ADR-104): pinned at the start (recipe, version, name and description), read

@@ -17,8 +17,10 @@ import { schemaFingerprint } from "../mcp_tool_schemas";
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
-  "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../project_templates.ts": () => import("../project_templates.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
+  "../recipe_save_node.ts": () => import("../recipe_save_node.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../schedules.ts": () => import("../schedules.js"),
@@ -97,7 +99,7 @@ async function setup(tools: Tool[] = recorded) {
 }
 
 const save = (owner: ReturnType<T["withIdentity"]>, recipeId: Id<"productionRecipes">, technicalRecipe: Record<string, unknown> = GOOD) =>
-  owner.action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe, instructions: "Write a calm hook.", constraints: [] });
+  owner.action(api.recipe_save_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe, instructions: "Write a calm hook.", constraints: [] });
 const versions = (t: T, recipeId: Id<"productionRecipes">) => t.run((ctx) => ctx.db.query("productionRecipeVersions").collect().then((rows) => rows.filter((r) => r.recipeId === recipeId)));
 const records = (t: T, recipeId: Id<"productionRecipes">) => t.run((ctx) => ctx.db.query("recipeVersionValidations").collect().then((rows) => rows.filter((r) => r.recipeId === recipeId)));
 const fingerprintOf = (tool: Tool) => schemaFingerprint(JSON.stringify(tool.inputSchema), tool.outputSchema ? JSON.stringify(tool.outputSchema) : undefined);

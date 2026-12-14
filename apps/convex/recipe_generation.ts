@@ -172,8 +172,8 @@ export async function failRecipeGenerationRun(ctx: MutationCtx, run: Doc<"runs">
   await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}` });
 }
 
-/** What the validation action needs: the Starting Recipe's target and pinned Technical Recipe, or null once deleted. */
-export const startingRecipeForValidation = internalQuery({
+/** What the checking action needs: the Starting Recipe's target and pinned Technical Recipe, or null once deleted. */
+export const startingRecipeForCheck = internalQuery({
   args: { runId: v.id("runs") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
@@ -248,8 +248,8 @@ export async function settleRecipeGenerationRun(
   run: Doc<"runs">,
   result: RunResult,
   envelope: unknown,
-  /** The result of local schema validation in the action that persists the proposal. */
-  recipeValidation?: { issues?: string[]; unavailable?: string },
+  /** The result of the schema check in the action that persists the proposal. */
+  recipeCheck?: { issues?: string[]; unavailable?: string },
 ): Promise<void> {
   if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") return;
   if (!("recipeGeneration" in run) || !run.recipeGeneration) return;
@@ -265,13 +265,13 @@ export async function settleRecipeGenerationRun(
   const parsed = envelope === undefined ? ({ ok: false, errors: ["The Run returned no Recipe Generation result."] as string[] } as const) : parseRecipeResult(envelope);
   const checked = parsed.ok && parsed.kind === "proposal" ? await proposalProblems(ctx, run, run.recipeGeneration.sourceIds ?? [], pin, starting, parsed.proposal) : undefined;
   const errors: string[] = checked ? checked.problems : parsed.ok ? [] : parsed.errors;
-  if (recipeValidation?.unavailable && errors.length === 0) {
+  if (recipeCheck?.unavailable && errors.length === 0) {
     // Not the Agent's fault: no retry, nothing stored.
-    await ctx.db.patch(run._id, { status: "failed", errorMessage: `validation_unavailable: ${recipeValidation.unavailable}`, completedAt: now, updatedAt: now });
+    await ctx.db.patch(run._id, { status: "failed", errorMessage: `production_unavailable: ${recipeCheck.unavailable}`, completedAt: now, updatedAt: now });
     await failRecipeGenerationRun(ctx, run);
     return;
   }
-  if (recipeValidation?.issues?.length) errors.push(...recipeValidation.issues);
+  if (recipeCheck?.issues?.length) errors.push(...recipeCheck.issues);
   if (!parsed.ok || errors.length > 0) {
     await ctx.db.patch(run._id, { status: "failed", errorMessage: `invalid_result: ${errors.join(" ")}`, completedAt: now, updatedAt: now });
     await failRecipeGenerationRun(ctx, run, errors);

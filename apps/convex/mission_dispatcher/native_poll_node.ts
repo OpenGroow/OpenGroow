@@ -143,7 +143,7 @@ export async function pollNativeProductionJob(
   };
   const { jobId } = run.mcpJob;
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { peer: run.mcpPeer, expected: { tool: production.produceTool, fingerprint: run.productionFingerprint } });
+  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { peer: run.mcpPeer });
   const call = (tool: string, args: unknown) => endpoint.call(tool, substituteJobId(args, jobId) as Record<string, unknown>);
 
   const readJob = async (): Promise<PollDecision> => {

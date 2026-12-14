@@ -4,7 +4,6 @@ import type { QueryCtx } from "./_generated/server.js";
 import { isRecipeTarget } from "./production_recipe_rules.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { isVersionUsable, latestValidation, productionOf } from "./recipe_validation_reads.js";
 
 // The recipe argument of `missions.create` and the Recipe Snapshot it produces
 // (issue #137, ADR-083). Every check runs before anything is written, so a
@@ -38,7 +37,7 @@ type MissionRecipeArgs = {
  */
 export async function assertRecipeCompatible(
   ctx: QueryCtx,
-  args: MissionRecipeArgs & { recipeId: Id<"productionRecipes">; version?: number | undefined },
+  args: MissionRecipeArgs & { recipeId: Id<"productionRecipes"> },
 ): Promise<Doc<"productionRecipes">> {
   const recipe = await ownedRecipe(ctx, args.instanceId, args.recipeId);
   if (!recipe) throw new Error("Production Recipe not found");
@@ -51,27 +50,13 @@ export async function assertRecipeCompatible(
       `Mission type "${args.type}" is not creative in the Template version this Mission is pinned to${args.pinnedVersion ? ` (${args.pinnedVersion})` : ""}: it takes no Production Recipe`,
     );
   }
-  await assertVersionUsable(ctx, recipe, template.manifest, args.version);
   return recipe;
-}
-
-/**
- * For a Mission type that declares `production` (ADR-092), the version used (the latest by default) must have an
- * accepted validation record: a version without a native validation is selected by no Mission, Schedule or Planned Content.
- */
-async function assertVersionUsable(ctx: QueryCtx, recipe: Doc<"productionRecipes">, manifest: Parameters<typeof productionOf>[0], version: number | undefined) {
-  if (!productionOf(manifest, recipe.missionType)) return;
-  const number = version ?? (await latestVersion(ctx, recipe._id))?.version;
-  if (number !== undefined && (await isVersionUsable(ctx, recipe._id, number))) return;
-  throw new Error(
-    `Version ${number ?? "?"} of this Production Recipe is not validated against the production tool schema: it cannot be used until it is (save it again from the Recipe Editor, or validate it)`,
-  );
 }
 
 /** Copies a version of a compatible recipe into a Recipe Snapshot. */
 export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs & { recipe: RecipeArg }): Promise<RecipeSnapshot> {
   const { recipe: arg } = args;
-  const recipe = await assertRecipeCompatible(ctx, { ...args, recipeId: arg.recipeId, version: arg.version });
+  const recipe = await assertRecipeCompatible(ctx, { ...args, recipeId: arg.recipeId });
   const version =
     arg.version === undefined
       ? await latestVersion(ctx, recipe._id)
@@ -80,10 +65,6 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
           .withIndex("by_recipe_version", (q) => q.eq("recipeId", recipe._id).eq("version", arg.version!))
           .unique();
   if (!version) throw new Error(`Production Recipe has no version ${arg.version ?? ""}`.trim());
-  // Version 4 (ADR-094, #283): the Effective Tool Schema the version was validated against, pinned for the submission.
-  const validated = await latestValidation(ctx, recipe._id, version.version);
-  const fingerprint = validated?.status === "accepted" ? validated.fingerprint : undefined;
-
   return {
     recipeId: recipe._id,
     recipeName: recipe.name,
@@ -91,7 +72,6 @@ export async function buildRecipeSnapshot(ctx: QueryCtx, args: MissionRecipeArgs
     ...(version.prompt === undefined ? {} : { prompt: version.prompt }),
     // A full copy (ADR-092), so the snapshot still reads when the recipe is deleted and a later Version changes nothing.
     ...(version.technicalRecipe === undefined ? {} : { technicalRecipe: structuredClone(version.technicalRecipe) }),
-    ...(fingerprint === undefined ? {} : { fingerprint }),
     instructions: version.instructions,
     constraints: version.constraints,
   };

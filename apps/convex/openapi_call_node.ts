@@ -14,8 +14,8 @@ export type OpenApiEndpoint = {
   remainingBudgetMs?: number;
 };
 
-function failure(message: string, retryable: boolean, afterSeconds?: number, submissionUncertain = false): McpToolError {
-  return new McpToolError(message, { envelope: { errorCategory: "external_api", isRetryable: retryable, submissionUncertain, ...(afterSeconds === undefined ? {} : { retry: { afterSeconds } }) } });
+function failure(message: string, retryable: boolean, afterSeconds?: number, submissionUncertain = false, status?: number): McpToolError {
+  return new McpToolError(message, { ...(status === undefined ? {} : { status }), envelope: { errorCategory: "external_api", isRetryable: retryable, submissionUncertain, ...(afterSeconds === undefined ? {} : { retry: { afterSeconds } }) } });
 }
 
 /** A single HTTP operation; retry and submission uncertainty remain owned by the native engine. */
@@ -69,7 +69,9 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
         if (!response.ok) {
           const retryAfter = response.headers.get("retry-after");
           const seconds = retryAfter === null ? undefined : /^\d+$/.test(retryAfter) ? Number(retryAfter) : Math.max(0, Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000));
-          throw failure(`HTTP production operation failed (${response.status})\n${await report()}`, response.status === 408 || response.status === 429 || response.status >= 500, seconds !== undefined && Number.isFinite(seconds) ? Math.min(seconds, 3600) : undefined, contract.method === "post" && (response.status === 408 || response.status >= 500));
+          throw failure(`HTTP production operation failed (${response.status})\n${await report()}`, response.status === 408 || response.status === 429 || response.status >= 500, seconds !== undefined && Number.isFinite(seconds) ? Math.min(seconds, 3600) : undefined, contract.method === "post" && (response.status === 408 || response.status >= 500),
+            // The statuses that may come from a stale contract are told apart: the schema is then read again (ADR-110).
+            response.status === 400 || response.status === 422 ? response.status : undefined);
         }
         if (!(response.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) throw failure(`HTTP production response must be JSON\n${await report()}`, false, undefined, contract.method === "post");
         let body: unknown;

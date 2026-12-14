@@ -10,7 +10,7 @@ import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_r
 import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
-import { latestValidation, productionOf } from "./recipe_validation_reads.js";
+import { productionOf } from "./production_declaration.js";
 import type { RecipeOrigin } from "./recipe_origin.js";
 import { recipeImageReader } from "./template_image_store.js";
 
@@ -129,11 +129,6 @@ export const originOf = (recipe: Doc<"productionRecipes">): { origin: RecipeOrig
   origin: recipe.bundledId === undefined ? "custom" : "bundled",
 });
 
-async function selectableOf(ctx: QueryCtx, recipe: Doc<"productionRecipes">, latest: Doc<"productionRecipeVersions"> | null, needsValidation: boolean) {
-  if (!needsValidation) return true;
-  return latest !== null && (await latestValidation(ctx, recipe._id, latest.version))?.status === "accepted";
-}
-
 function recipeView(recipe: Doc<"productionRecipes">) {
   return {
     ...originOf(recipe),
@@ -143,16 +138,6 @@ function recipeView(recipe: Doc<"productionRecipes">) {
     missionType: recipe.missionType,
     name: recipe.name,
     description: recipe.description,
-  };
-}
-
-/** A version with its validation: the latest validation record, and whether it makes the version usable. */
-async function versionWithValidation(ctx: QueryCtx, version: Doc<"productionRecipeVersions">) {
-  const record = await latestValidation(ctx, version.recipeId, version.version);
-  return {
-    ...versionView(version),
-    validation: record ? { status: record.status, fingerprint: record.fingerprint, validatedAt: record.validatedAt, issues: record.issues } : null,
-    usable: record?.status === "accepted",
   };
 }
 
@@ -230,7 +215,7 @@ export const saveVersion = mutation({
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
     if (template && !isTemplateVersionRunnable(template.manifest)) throw new Error(outdatedTemplateMessage(recipe.templateId));
     if (template && productionOf(template.manifest, recipe.missionType)) {
-      throw new Error("A recipe for a production Mission type is saved with local schema validation: use the Recipe Editor");
+      throw new Error("A recipe for a production Mission type is checked against the tool schema on save: use the Recipe Editor");
     }
     return await appendVersion(ctx, recipe, cleanContent(args));
   },
@@ -274,12 +259,7 @@ export const duplicate = mutation({
       description: source.description,
     });
     const recipe = (await ctx.db.get(recipeId))!;
-    const version = await appendVersion(ctx, recipe, cleanContent(latest));
-    // The copy has the source's Technical Recipe but not its validation: an action validates it (no MCP call here).
-    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, source.templateId);
-    if (latest.technicalRecipe !== undefined && template && productionOf(template.manifest, source.missionType)) {
-      await ctx.scheduler.runAfter(0, internal.recipe_validation_node.validateVersion, { recipeId, version });
-    }
+    await appendVersion(ctx, recipe, cleanContent(latest));
     return { recipeId };
   },
 });
@@ -372,7 +352,6 @@ export const listForMissionType = query({
       .take(RECIPE_LIST_CAP);
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
     if (!template || !isTemplateVersionRunnable(template.manifest)) return [];
-    const needsValidation = productionOf(template.manifest, args.missionType) !== undefined;
     const imageOf = recipeImageReader(ctx, args.instanceId);
     return await Promise.all(
       recipes.map(async (recipe) => {
@@ -384,7 +363,6 @@ export const listForMissionType = query({
           name: recipe.name,
           description: recipe.description,
           latestVersion: latest?.version ?? 0,
-          selectable: await selectableOf(ctx, recipe, latest, needsValidation),
         };
       }),
     );
@@ -404,10 +382,9 @@ export const get = query({
     return {
       ...recipeView(recipe),
       ...(await recipeImageReader(ctx, args.instanceId)(recipe)),
-      // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
+      // Whether its Mission type is produced through the MCP: it is then edited as a Technical Recipe.
       production,
-      selectable: !!template && isTemplateVersionRunnable(template.manifest) && await selectableOf(ctx, recipe, latest, production),
-      latest: latest ? await versionWithValidation(ctx, latest) : null,
+      latest: latest ? versionView(latest) : null,
     };
   },
 });

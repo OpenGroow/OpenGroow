@@ -23,8 +23,11 @@ const modules = {
   "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
   "../project_agents_node.ts": () => import("../project_agents_node.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
-  "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../project_templates.ts": () => import("../project_templates.js"),
+  "../schedules.ts": () => import("../schedules.js"),
+  "../recipe_save_node.ts": () => import("../recipe_save_node.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
 };
 const DRAFT_07 = "http://json-schema.org/draft-07/schema#";
 const DRAFT_2020 = "https://json-schema.org/draft/2020-12/schema";

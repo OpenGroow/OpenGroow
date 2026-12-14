@@ -3,8 +3,8 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import Ajv2020 from "ajv/dist/2020.js";
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
-import { withIdempotencyKey } from "./mission_dispatcher/native_production.js";
-import { findMarkers } from "@opengroow/agent-templates/recipe-markers";
+import { idempotencyPointer, withIdempotencyKey } from "./mission_dispatcher/native_production.js";
+import { findMarkers, markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
 
 // Ajv validation of a Technical Recipe against an Effective Tool Schema (ADR-094, #282). This file is "use node": Ajv builds
 // its validators with `new Function`, which the Convex default runtime does not allow, so no query or mutation may import it.
@@ -208,3 +208,15 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
     ajv.removeSchema(schema);
   }
 }
+
+/**
+ * The one check of a Recipe's fixed values and marker positions (ADR-110): on saving a Custom Recipe, before the Agent
+ * runs and before a submission. `idempotencyArgument` is the argument OpenGroow injects at submission.
+ */
+export function checkFixedValues(schema: unknown, technicalRecipe: Record<string, unknown>, idempotencyArgument: string | undefined): SchemaCheck {
+  const ambiguity = markerLiteralAmbiguity(schema, technicalRecipe);
+  if (ambiguity) return { ok: false, kind: "rejected", issues: [{ path: ambiguity.pointer, problem: ambiguity.message }] };
+  return checkRecipeAgainstSchema(schema, technicalRecipe, { injected: idempotencyArgument === undefined ? [] : [idempotencyPointer(idempotencyArgument)] });
+}
+
+export const listIssues = (issues: readonly RecipeIssue[]) => issues.map((issue) => `${issue.path} ${issue.problem}`).join("; ");

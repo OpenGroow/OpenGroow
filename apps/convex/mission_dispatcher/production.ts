@@ -15,10 +15,10 @@ export function productionVersionRefusal(manifest: AgentTemplate["manifest"]) {
   };
 }
 
-/** Native production snapshots and persisted jobs identify the schema they were validated against. */
+/** A persisted job identifies the tool schema its arguments were checked against. */
 export const MISSING_PRODUCTION_FINGERPRINT = {
   code: "production_version_unsupported",
-  message: "This production has no native tool schema fingerprint. Validate the Recipe with the current Template and create a new Mission.",
+  message: "This production has no native tool schema fingerprint. Create a new Mission with the current Template.",
 };
 
 /** The `production` declaration of a Mission type, or undefined when it has none. */
