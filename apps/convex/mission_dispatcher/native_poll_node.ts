@@ -6,6 +6,7 @@ import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
 import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
 import { boundReport, MAX_REPORT_CHARS } from "../mcp_error_report.js";
+import { judgeResubmission, type ResubmissionStop } from "./native_production_node.js";
 import { productionEndpoint, productionArtifactUrl, type Endpoint } from "./production_endpoint_node.js";
 import { loadProjectAgentApiKey, type JobRun } from "./awaiting_job.js";
 import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production.js";
@@ -229,8 +230,15 @@ async function decideFailedJob(
   if (now < notBefore) return timedOut ? { type: "markFailed", code: "timeout", message: final.message } : { type: "wait" };
 
   const attempt = state.jobAttempts + 1;
+  const args = withIdempotencyKey(state.manifest as Record<string, unknown>, production.idempotency.argument, productionAttemptKey(run._id, attempt));
+  const stopped = (stop: ResubmissionStop, answered?: string): PollDecision => {
+    if (stop.type === "wait") return { type: "wait" };
+    if (stop.type === "refused") return { ...final, message: `${final.message}\nThe new attempt was not sent. ${stop.reason}` };
+    return { type: "markFailed", code: stop.code, message: answered === undefined ? stop.message : boundReport(`${stop.message}\nThe refusal of the service: ${answered}`, 2 * MAX_REPORT_CHARS) };
+  };
+  const stop = await judgeResubmission(ctx, run, production, args);
+  if (stop) return stopped(stop);
   try {
-    const args = withIdempotencyKey(state.manifest as Record<string, unknown>, production.idempotency.argument, productionAttemptKey(run._id, attempt));
     const jobId = jobIdOf(await endpoint.call(production.produceTool, args), production.async!.jobId);
     if (jobId === undefined) return contractError(`the answer of "${production.produceTool}" holds no job id at ${production.async!.jobId}`);
     await ctx.runMutation(internal.runs.replaceProductionJob, { runId: run._id, previousJobId: run.mcpJob.jobId, jobId, attempt });
@@ -243,7 +251,10 @@ async function decideFailedJob(
       if (seconds !== undefined) await ctx.runMutation(internal.runs.deferProductionCall, { runId: run._id, notBefore: Date.now() + boundedRetryDelayMs(seconds) });
       return timedOut ? final : { type: "wait" };
     }
-    // The new attempt was refused: the Run keeps the failure of the job, with that refusal.
-    return { ...final, message: boundReport(`${final.message}\nThe new attempt was refused: ${err instanceof Error ? err.message : String(err)}`, 2 * MAX_REPORT_CHARS) };
+    // The new attempt was refused: the Run keeps the failure of the job, with that refusal, unless the schema explains it.
+    const answered = err instanceof Error ? err.message : String(err);
+    const refused = await judgeResubmission(ctx, run, production, args, { error: err });
+    if (refused) return stopped(refused, answered);
+    return { ...final, message: boundReport(`${final.message}\nThe new attempt was refused: ${answered}`, 2 * MAX_REPORT_CHARS) };
   }
 }

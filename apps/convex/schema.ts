@@ -306,9 +306,6 @@ export const startingRecipePinV = v.object({
  */
 export const technicalRecipeV = v.record(v.string(), v.any());
 
-/** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
-export const validationIssuesV = v.optional(v.array(v.any()));
-
 export default defineSchema({
   ...publisherTables,
   ...analyticsTables,

@@ -364,7 +364,7 @@ export const retireRecipeCatalogue = migrations.define({
   },
 });
 
-/** Native Recipe Versions carry their contract identity on the validation record. */
+/** A Recipe Version carries no contract identity of its own (ADR-110). */
 export const retireRecipeVersionTag = migrations.define({
   table: "productionRecipeVersions",
   migrateOne: async (ctx, row) => {

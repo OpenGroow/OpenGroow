@@ -251,3 +251,54 @@ describe("a schema that cannot be read again", () => {
     await expectNotPaused(ctx);
   });
 });
+
+describe("the resubmission of a failed job", () => {
+  const retryable: NativeMcpOptions = { outcome: () => "failed", failure: { ...(shape.answers.poll.failed.failure as Json), isRetryable: true } };
+  const poll = (ctx: Setup) => ctx.t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
+  /** A submitted job that failed retryable and whose delay is over: the next poll sends the stored arguments again. */
+  async function failedJob() {
+    const ctx = await run({ mcp: { ...retryable } });
+    await poll(ctx);
+    await ctx.t.run(async (c) => c.db.patch(ctx.runId, { production: { ...(await c.db.get(ctx.runId))!.production!, retryNotBefore: Date.now() - 1 } }));
+    return ctx;
+  }
+  const incompatible = async (ctx: Setup) => {
+    const failed = await runOf(ctx.t, ctx.runId);
+    expect(failure(failed)).toEqual({ status: "failed", code: "recipe_invalid" });
+    expect(failed.errorMessage).toContain("/mustHaveNewArgument");
+    expect(await scheduleOf(ctx)).toMatchObject({ status: "paused", pausedReason: "recipe incompatible" });
+  };
+
+  it("sends nothing when the stored schema now refuses the fixed values, confirmed on a fresh one", async () => {
+    const ctx = await failedJob();
+    await discover(ctx.t, shape, STRICTER);
+    ctx.mcp.options.tools = STRICTER;
+    await poll(ctx);
+
+    expect(ctx.mcp.called(produceTool)).toHaveLength(1);
+    expect(discoveryCalls(ctx)).toBe(1);
+    await incompatible(ctx);
+  });
+
+  it("judges a refusal of the service on a schema read again", async () => {
+    const ctx = await failedJob();
+    ctx.mcp.options.produceRefusal = { why: "Unknown arguments" };
+    ctx.mcp.options.tools = STRICTER;
+    await poll(ctx);
+
+    expect(ctx.mcp.called(produceTool)).toHaveLength(2);
+    expect(discoveryCalls(ctx)).toBe(1);
+    await incompatible(ctx);
+  });
+
+  it("keeps the failure of the job when the fresh schema accepts the values", async () => {
+    const ctx = await failedJob();
+    ctx.mcp.options.produceRefusal = { why: "Unknown arguments" };
+    await poll(ctx);
+
+    const failed = await runOf(ctx.t, ctx.runId);
+    expect(failure(failed)).toEqual({ status: "failed", code: "external_job_failed" });
+    expect(failed.errorMessage).toContain("Unknown arguments");
+    await expectNotPaused(ctx);
+  });
+});

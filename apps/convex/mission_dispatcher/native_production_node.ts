@@ -67,14 +67,62 @@ function judgeArguments(schema: StoredToolSchema, args: Record<string, unknown>,
   return { ok: false, kind: "generated", issues };
 }
 
-/** The fixed values are confirmed incompatible: the Run fails naming them and the Schedules using the Recipe pause. */
-async function failIncompatible(ctx: ActionCtx, runId: Id<"runs">, tool: string, issues: RecipeIssue[], outcome: string): Promise<void> {
+/** The fixed values are confirmed incompatible: the Schedules using the Recipe pause; returns how the Run fails. */
+async function incompatible(ctx: ActionCtx, runId: Id<"runs">, tool: string, issues: RecipeIssue[], outcome: string) {
   const listed = listIssues(issues);
   await ctx.runMutation(internal.schedules.pauseForIncompatibleRun, { runId, detail: listed });
-  await ctx.runMutation(internal.runs.markFailed, {
-    runId, code: "recipe_invalid",
+  return {
+    code: "recipe_invalid",
     message: `The fixed values of the Recipe do not satisfy the schema of "${tool}": ${listed}. ${outcome} Change the Recipe, then retry.`,
-  });
+  };
+}
+
+const failIncompatible = async (ctx: ActionCtx, runId: Id<"runs">, tool: string, issues: RecipeIssue[], outcome: string): Promise<void> => {
+  await ctx.runMutation(internal.runs.markFailed, { runId, ...(await incompatible(ctx, runId, tool, issues, outcome)) });
+};
+
+/** How a resubmission ends instead of going on, or `wait` while another tick reads the schema. */
+export type ResubmissionStop = { type: "wait" } | { type: "failed"; code: string; message: string } | { type: "refused"; reason: string };
+
+/**
+ * The stored arguments of a failed job, about to be sent again (`refusal` absent) or just refused by the service: they are
+ * held to the same rules as a first submission (ADR-110). Undefined when nothing in the schema stands against them.
+ */
+export async function judgeResubmission(
+  ctx: ActionCtx,
+  run: { _id: Id<"runs">; instanceId: string; templateId: string },
+  production: MissionTypeProduction,
+  args: Record<string, unknown>,
+  refusal?: { error: unknown },
+): Promise<ResubmissionStop | undefined> {
+  if (refusal && !mayComeFromSchema(refusal.error)) return undefined;
+  const target = { instanceId: run.instanceId, templateId: run.templateId, server: production.server, tool: production.produceTool };
+  const stored = await storedToolSchema(ctx, target);
+  if (stored === null) {
+    return { type: "failed", code: "production_unavailable", message: `The schema of tool "${target.tool}" of server "${target.server}" is not known: refresh the tools of this Agent, then retry` };
+  }
+  const inputs = await ctx.runQuery(internal.mission_dispatcher.loadProductionInputs, { runId: run._id });
+  const generated = generateMarkers(inputs?.recipeSnapshot?.technicalRecipe ?? {}).map((marker) => marker.pointer);
+  const check = (schema: StoredToolSchema) => judgeArguments(schema, args, generated);
+  let verdict: Verdict;
+  if (refusal) {
+    const reread = await rereadForRun(ctx, run._id, target);
+    if (reread.type === "busy") return { type: "wait" };
+    if (reread.type === "unavailable") return { type: "failed", code: "production_unavailable", message: reread.message };
+    verdict = check(reread.schema);
+  } else {
+    const checked = await confirmedCheck(ctx, run._id, target, stored, check);
+    if (checked.type === "busy") return { type: "wait" };
+    if (checked.type === "unavailable") return { type: "failed", code: "production_unavailable", message: checked.message };
+    verdict = checked.verdict;
+  }
+  if (verdict.ok) return undefined;
+  if (verdict.kind === "error") return { type: "failed", code: "production_unavailable", message: verdict.message };
+  if (verdict.kind === "fixed") {
+    return { type: "failed", ...(await incompatible(ctx, run._id, target.tool, verdict.issues, refusal ? "The new attempt was refused." : "Nothing was sent again.")) };
+  }
+  // A generated value: the job's own failure stands, and a plain service refusal says enough by itself.
+  return refusal ? undefined : { type: "refused", reason: `The stored arguments no longer satisfy the schema of "${target.tool}": ${listIssues(verdict.issues)}` };
 }
 
 const writeAgain = (ctx: ActionCtx, runId: Id<"runs">, issues: RecipeIssue[], state: { parent: RunParent; retryableFailureCount: number }) =>

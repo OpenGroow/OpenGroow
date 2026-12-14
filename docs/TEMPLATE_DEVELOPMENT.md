@@ -380,7 +380,7 @@ Recipes group arguments by location: `{ body: { subject: "Example" } }` for a JS
 
 Use the Agent's secure `apiKey` for header API-key or bearer authentication. An ordinary declared `x-api-key` header is also recognized. Authentication headers are injected at execution and excluded from Recipe schemas. `headers` is for non-secret technical configuration; never put credential values in a Template. No credential is stored in the execution descriptor or Production Manifest.
 
-Calls default to 30 seconds. Transient errors use the native engine's bounded retry policy and honor `Retry-After`. Declare `production.idempotency.argument` only when the service guarantees idempotence; a JSON Pointer such as `/body/requestId` selects a grouped argument. An uncertain POST without declared idempotency is not sent again automatically. Schema and execution descriptor changes invalidate Recipe validation; revalidate before a new submission.
+Calls default to 30 seconds. Transient errors use the native engine's bounded retry policy and honor `Retry-After`. Declare `production.idempotency.argument` only when the service guarantees idempotence; a JSON Pointer such as `/body/requestId` selects a grouped argument. An uncertain POST without declared idempotency is not sent again automatically. A changed contract fails no Mission by itself: a call follows the address and method the service declares today, within the declared destinations and operations. An HTTP 400 or 422 refusal reads the contract again, as for an MCP (see "Schema refresh").
 
 An Artifact Output must be an HTTP(S) URL. When the API returns a relative web path, configure `publicBaseUrl` so the URL resolves to media reachable from both the Review browser and Publisher runtime.
 
@@ -444,7 +444,7 @@ The snippet above is abbreviated (a real profile also declares `category`, `labe
 
 #### Schema refresh and fingerprint history (#275)
 
-OpenGroow reads the tool schemas of a version 4 production server again, with `tools/list`, when the Agent is activated, when a Template update is applied, and on a manual refresh (action `mcp_tool_refresh.refreshProductionTools`). All three are actions: no mutation calls an MCP. Activation and update only log a failure; the manual refresh returns it.
+OpenGroow reads the tool schemas of a version 4 production server again, with `tools/list`, when the Agent is activated, when a Template update is applied, on a manual refresh (action `mcp_tool_refresh.refreshProductionTools`), and after a refusal that may come from the schema (ADR-110: once per Run, and when a Recipe is saved; `rereadToolSchema`, one tool, Schema Overrides applied). All of them are actions: no mutation calls an MCP. Activation and update only log a failure; the manual refresh returns it. The stored schema has no expiry, and a re-read that fails leaves it and the discovery state as they were.
 
 - **Scope of the manual refresh: one Agent** (a Project and a Template). The cache is keyed that way, the Agent owns the Template and its `apiKey`, and an update concerns one Template. The refresh sends the Agent's `apiKey` as a Bearer token for that call only; no credential is ever stored. A per-Project refresh is a loop over Agents and is not offered.
 - The effective schema is computed in one place, with the Schema Overrides of the installed package files applied (`applyOverrides`); the native schema and its fingerprint stay recorded beside it.

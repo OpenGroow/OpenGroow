@@ -102,6 +102,12 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
       });
       return { runId, missionId };
     });
+    // The stored schema a resubmission is checked against, as the install leaves it.
+    await t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
+      instanceId: PROJECT, templateId: shape.templateId,
+      discovered: [{ server: shape.server, tools: shape.tools.map((tool) => ({ name: tool.name, inputSchemaJson: JSON.stringify(tool.inputSchema) })) }],
+      states: [{ server: shape.server, state: "ready", declarationDigest: "digest" }],
+    });
     return { t, mcp, runId, missionId };
   }
   const poll = (t: T) => t.action(internal.mission_dispatcher_node.pollExternalJobs, {});

@@ -191,7 +191,7 @@ What a Recipe Generation returns, stored on its Run and never in the catalogue: 
 
 ### Recipe Version
 
-One immutable save of a **Production Recipe**: a **Technical Recipe** and **Creative Instructions** (free-form `instructions`, a list of `constraints`; versions written before ADR-092 may also hold a verbatim `prompt`). Editing a recipe appends the next version; a saved version is never modified, in any of its parts. Its local validation against the Effective Tool Schema is a separate, append-only record, and a version is usable only when its latest record is accepted.
+One immutable save of a **Production Recipe**: a **Technical Recipe** and **Creative Instructions** (free-form `instructions`, a list of `constraints`; versions written before ADR-092 may also hold a verbatim `prompt`). Editing a recipe appends the next version; a saved version is never modified, in any of its parts. A version carries no validation verdict and any version can be selected (ADR-110): a Custom Recipe is checked against the Effective Tool Schema when it is saved, and the fixed values of any Recipe are checked when a Run is dispatched, before its Agent works.
 
 
 ### Recipe Snapshot
@@ -379,7 +379,11 @@ Retired term (ADR-101): the percentile-ranked engagement sub-score of the Replic
 
 ### Effective Tool Schema
 
-The discovered tool schema or its declared override. The native production engine validates against the effective input schema and pins the fingerprint. Discovery records the origin and fingerprint history per Agent. A schema change marks affected validations stale and requires validation of the pinned arguments before submission.
+The discovered tool schema or its declared override. It is read at install and at Template update, stored per Agent without expiry, with its origin and fingerprint history; a Run that meets no refusal makes no discovery call. A schema change by itself blocks and pauses nothing (ADR-110).
+
+- **Checks**: a Custom Recipe on save; the fixed values of a Recipe before the Agent runs, whatever created the Mission; the complete final arguments before any submission. The Run records the fingerprint of the schema its arguments were checked against.
+- **One re-read per Run**: a refusal that may come from the schema (local or from the service) reads it again, stores it and evaluates again, with the Schema Overrides applied. Technical, authentication and quota errors do not. A Recipe is never declared incompatible on a copy that may be stale; when the schema cannot be read, the Run fails because the production service is unavailable.
+- **Incompatibility**: fixed values refused by a freshly read schema fail the Run and pause the active Schedules that use that Recipe, with the reason. The user resumes them.
 
 The following definitions describe the planned composition of multiple productions. The current engine executes a single native production and uses its declared Artifact Output in Review.
 
