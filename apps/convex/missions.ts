@@ -1,6 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
+import { type QueryCtx, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
@@ -58,6 +58,16 @@ async function dispatchRun(
   await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}` });
 
   return runId;
+}
+
+/** The human feedback the latest Run of a Mission carried: a resume is the same revision going on, so it keeps it. */
+async function feedbackToCarry(ctx: QueryCtx, missionId: Id<"missions">): Promise<{ humanFeedback?: string }> {
+  const latest = await ctx.db
+    .query("runs")
+    .withIndex("by_mission", (q) => q.eq("missionId", missionId))
+    .order("desc")
+    .first();
+  return latest?.humanFeedback !== undefined ? { humanFeedback: latest.humanFeedback } : {};
 }
 
 // A resume comes from a background poll, with nobody to show a refusal to: when the Mission's Template version is
@@ -394,6 +404,7 @@ export const resumeMission = internalMutation({
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId: mission.ownerId,
+      ...(await feedbackToCarry(ctx, args.missionId)),
     });
 
     await ctx.db.patch(args.missionId, {
@@ -437,6 +448,7 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId: mission.ownerId,
+      ...(await feedbackToCarry(ctx, args.missionId)),
     });
 
     await ctx.db.patch(args.missionId, {

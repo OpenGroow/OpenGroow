@@ -53,6 +53,12 @@ describe("the expected schema of a generated value", () => {
     expect(expectedSchemaAt(schema, { element: { text: gen() } }, "/element/text")).toEqual({ anyOf: [{ type: "string" }, { type: "number" }] });
   });
 
+  it("carries only the definitions the fragment reaches, through other definitions too", () => {
+    const $defs = { A: { $ref: "#/$defs/B" }, B: { type: "string" }, Unused: { type: "number" } };
+    const root = { $defs, properties: { a: { $ref: "#/$defs/A" }, b: { type: "boolean" } } };
+    expect(expectedSchemaAt(root, { a: gen() }, "/a")).toEqual({ $ref: "#/$defs/A", $defs: { A: $defs.A, B: $defs.B } });
+  });
+
   it("keeps a local $ref into $defs interpretable by carrying the definitions", () => {
     const schema = {
       $defs: { Line: { type: "string", minLength: 1 }, Block: { type: "object", properties: { line: { $ref: "#/$defs/Line" } } } },
@@ -60,7 +66,7 @@ describe("the expected schema of a generated value", () => {
       properties: { block: { $ref: "#/$defs/Block" } },
     };
     const recipe = { block: { line: gen() } };
-    expect(expectedSchemaAt(schema, recipe, "/block/line")).toEqual({ $ref: "#/$defs/Line", $defs: schema.$defs });
+    expect(expectedSchemaAt(schema, recipe, "/block/line")).toEqual({ $ref: "#/$defs/Line", $defs: { Line: schema.$defs.Line } });
     // A marker at a location the $ref resolves through: the definition is followed.
     const wholeBlock = expectedSchemaAt(schema, { block: gen() }, "/block");
     expect(wholeBlock).toMatchObject({ $ref: "#/$defs/Block", $defs: schema.$defs });
