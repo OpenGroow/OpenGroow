@@ -382,7 +382,7 @@ describe("missions.deleteMission", () => {
     const refusal = await t.withIdentity(OWNER).mutation(api.missions.deleteMission, { missionId }).catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(ConvexError);
-    expect((refusal as ConvexError<string>).data).toBe("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted.");
+    expect((refusal as ConvexError<string>).data).toBe("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted. To produce it again, retry it from the Mission page.");
     expect(await t.run((ctx) => ctx.db.get(missionId))).not.toBeNull();
     expect(await t.run((ctx) => ctx.db.query("runs").collect())).toHaveLength(1);
     expect((await leftOf(t)).publications).toEqual([publicationId]);

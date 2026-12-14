@@ -1,38 +1,20 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { AutoPublishToggle, supportsAutoPublish } from "./auto-publish-toggle";
 import { COLUMNS, columnForMission, MissionKanbanBoard } from "./mission-kanban-board";
-import { MissionPayloadEditor } from "./mission-payload-editor";
-import { RecipeField, useRecipeChoice } from "./production-recipe-select";
-import { MissionBriefField } from "./mission-brief-field";
-import { PublishChannelPicker } from "./publish-channel-picker";
+import { CreateMissionDialog } from "./create-mission-dialog";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
-import {
-  missionTypesForManifest,
-  visibleMissionTypes,
-} from "@/src/utils/mission-types";
-import { validateMissionPayload } from "@convex/template_manifest_contract";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { NoProviderNotice } from "@/src/components/no-provider-notice";
-import { OutdatedTemplateNotice, isTemplateOutdated } from "@/src/components/outdated-template-notice";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { CountTile } from "@/components/opengroow/count-tile";
 import { SearchField } from "@/components/opengroow/filter-bar";
-import { ListChecks, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ListChecks, Plus, Trash2 } from "lucide-react";
 import { refusalMessage } from "@/src/lib/convex-error";
 
 type Props = {
@@ -40,9 +22,6 @@ type Props = {
 };
 
 const DONE_PAGE_SIZE = 5;
-
-// Payload keys the PublishChannelPicker edits: never shown in the extra-options JSON.
-const PUBLISH_PICKER_KEYS = ["publishTargets", "publishAt"];
 
 export function InstanceMissionsPage({ params }: Props) {
   const { instanceId } = use(params);
@@ -59,24 +38,13 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
     status: doneStatus,
     loadMore: loadMoreDone,
   } = usePaginatedQuery(api.missions.listDoneByInstance, { instanceId }, { initialNumItems: DONE_PAGE_SIZE });
-  const createMission = useMutation(api.missions.create);
   const deleteMission = useMutation(api.missions.deleteMission);
 
-  // Agents that only run Jobs (e.g. `source`) declare `jobTypes` but no
-  // `missionTypes`: there is nothing to create a Mission for.
+  // An Agent whose Template declares no Mission type (the Source agent runs Jobs, the Recipe Agent generates
+  // recipes) has nothing to create a Mission for.
   const runningAgents = agents?.filter((a) => a.status === "active") ?? [];
-  const activeAgents = runningAgents.filter((a) => {
-    const manifest = manifests.find((m) => m.id === a.templateId);
-    return !(manifest?.jobTypes?.length && !manifest.missionTypes?.length);
-  });
+  const activeAgents = runningAgents.filter((a) => manifests.find((m) => m.id === a.templateId)?.missionTypes?.length);
 
-  const [templateId, setTemplateId] = useState("");
-  const [name, setName] = useState("");
-  const [type, setType] = useState("");
-  const [payloadText, setPayloadText] = useState("");
-  const [rawPayloadMode, setRawPayloadMode] = useState(false);
-  const [autoPublish, setAutoPublish] = useState(false);
-  const [brief, setBrief] = useState("");
   // `?create=1` opens Create Mission at once, as the Overview's Create mission does.
   const searchParams = useSearchParams();
   const [createOpen, setCreateOpen] = useState(() => searchParams?.get("create") === "1");
@@ -85,54 +53,6 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
-
-  const effectiveTemplateId = templateId || activeAgents[0]?.templateId || "";
-  const effectiveManifest = manifests.find((m) => m.id === effectiveTemplateId);
-  // An outdated Template starts nothing new (ADR-091): the form says why and cannot be submitted.
-  const templateOutdated = isTemplateOutdated(effectiveManifest);
-  const hiddenMissionTypes = activeAgents.find((a) => a.templateId === effectiveTemplateId)?.hiddenMissionTypes;
-  const declaredMissionTypes = effectiveManifest ? missionTypesForManifest(effectiveManifest) : [];
-  const missionTypes = visibleMissionTypes(declaredMissionTypes, hiddenMissionTypes);
-  // Every declared type is hidden: do not fall back to the free-text Type
-  // input, it would let the user submit exactly the types that were hidden.
-  const allTypesHidden = declaredMissionTypes.length > 0 && missionTypes.length === 0;
-  // Re-seed the type/payload when the Agent's deny-list changes while the form
-  // is mounted, so a type that just became hidden cannot stay selected.
-  const hiddenKey = (hiddenMissionTypes ?? []).join("\u0000");
-  // Manifests load after the Agent list: re-seed once the declared types arrive.
-  const declaredKey = declaredMissionTypes.map((t) => t.type).join("\u0000");
-  const payloadFields = missionTypes.find((t) => t.type === type)?.fields;
-  // A creative Mission type requires a Production Recipe (ADR-091): nothing is preselected, there is no fallback to
-  // another one and no empty choice.
-  const isCreative = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.kind === "creative";
-  const { offeredRecipes, unavailableRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
-    instanceId,
-    templateId: effectiveTemplateId,
-    type: type.trim(),
-    isCreative,
-    enabled: createOpen,
-  });
-  const autoPublishAllowed = supportsAutoPublish(manifests, effectiveTemplateId, type.trim());
-  // A Mission type that declares `publish` groups channels, Auto-publish and the
-  // date in one "Publish" card; others keep the standalone toggle.
-  const publishDecl = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.publish;
-  const declaresPublish = publishDecl !== undefined;
-
-  useEffect(() => {
-    // When the agent changes, default to its first known mission type (and its
-    // payload). Unknown templates have no preset, so the type falls back to a
-    // free-text input with an empty payload.
-    const [firstType] = missionTypes;
-    setType(firstType?.type ?? "");
-    setRecipeId("");
-    setPayloadText(firstType?.payload ?? "");
-    // A new template may not support autoPublish for its default mission
-    // type — reset rather than carry a stale toggle across templates.
-    setAutoPublish(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveTemplateId, hiddenKey, declaredKey]);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   function stopSelecting() {
     setSelecting(false);
@@ -179,74 +99,6 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
     window.alert(`${failed.length} of ${ids.length} missions could not be deleted.\n${[...reasons].join("\n")}`);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-
-    let payload: unknown = {};
-    if (payloadText.trim()) {
-      try {
-        payload = JSON.parse(payloadText) as unknown;
-      } catch {
-        setError("Payload must be valid JSON.");
-        return;
-      }
-    }
-
-    const selectedTemplateId = templateId || activeAgents[0]?.templateId;
-    if (!selectedTemplateId) {
-      setError("No active agent available.");
-      return;
-    }
-    if (!type.trim()) {
-      setError("Type is required.");
-      return;
-    }
-    const payloadError = validateMissionPayload({
-      missionTypes: declaredMissionTypes,
-      type: type.trim(),
-      payload,
-    });
-    if (payloadError) {
-      setError(payloadError);
-      return;
-    }
-
-    if (recipeMissing) {
-      setError("This Mission type needs a Production Recipe: choose one.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await createMission({
-        instanceId,
-        templateId: selectedTemplateId,
-        type: type.trim(),
-        payload,
-        name: name.trim(),
-        // Only sent when opted in — an unchecked box leaves the field absent
-        // rather than persisting an explicit `false`.
-        ...(autoPublishAllowed && autoPublish ? { autoPublish: true } : {}),
-        // The recipe is frozen on the Mission at its latest version (ADR-083).
-        ...(chosenRecipeId ? { recipe: { recipeId: chosenRecipeId } } : {}),
-        ...(brief.trim() ? { brief: brief.trim() } : {}),
-      });
-      setBrief("");
-      setCreateOpen(false);
-      setName("");
-      setRecipeId("");
-      setAutoPublish(false);
-      const [firstType] = missionTypes;
-      setType(firstType?.type ?? "");
-      setPayloadText(firstType?.payload ?? "");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create mission.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   return (
     <div className="grid gap-8">
       <PageHeader
@@ -275,154 +127,16 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
         </div>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-h-[90vh] w-[min(92vw,48rem)] overflow-y-auto">
-          <DialogHeader>
-            <div className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"
-              >
-                <Sparkles className="size-5" />
-              </span>
-              <div className="grid gap-0.5">
-                <DialogTitle>Create Mission</DialogTitle>
-                <DialogDescription className="text-sm">
-                  Turn an idea into an automated content workflow for your agent.
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-
-        {agents === undefined || manifestsLoading ? (
-          <p className="text-sm text-muted-foreground">Loading agents…</p>
-        ) : activeAgents.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {runningAgents.length === 0
-              ? "No active agents. Activate an agent first."
-              : "No active agent supports Missions: the active agents only run Jobs."}
-          </p>
-        ) : (
-          <form onSubmit={(e) => { void handleSubmit(e); }} className="grid gap-4">
-            {templateOutdated ? <OutdatedTemplateNotice names={[effectiveManifest?.name ?? effectiveTemplateId]} /> : null}
-            <div className="grid gap-4 md:grid-cols-2">
-            <label className="grid gap-1.5">
-              <span className="text-sm font-semibold text-muted-foreground">
-                Agent
-              </span>
-              <NativeSelect
-                value={effectiveTemplateId}
-                onChange={(e) => setTemplateId(e.target.value)}
-              >
-                {activeAgents.map((a) => (
-                  <option key={a.templateId} value={a.templateId}>
-                    {manifests.find((m) => m.id === a.templateId)?.name ?? a.templateId}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-
-            <label className="grid gap-1.5">
-              <span className="text-sm font-semibold text-muted-foreground">
-                Type
-              </span>
-              {allTypesHidden ? (
-                <p className="m-0 text-sm text-muted-foreground">
-                  Every Mission type of this agent is hidden. Unhide one in the agent&apos;s settings.
-                </p>
-              ) : missionTypes.length > 0 ? (
-                <NativeSelect
-                  value={type}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setType(next);
-                    setRecipeId("");
-                    setRawPayloadMode(false);
-                    // Pre-fill the payload with the selected type's default.
-                    const option = missionTypes.find((t) => t.type === next);
-                    if (option) setPayloadText(option.payload);
-                  }}
-                >
-                  {missionTypes.map((t) => (
-                    <option key={t.type} value={t.type}>
-                      {t.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              ) : (
-                <Input
-                  type="text"
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  placeholder="e.g. seo.audit"
-                  required
-                />
-              )}
-            </label>
-            </div>
-
-            <div className="grid items-center gap-4 md:grid-cols-2">
-            <label className="grid gap-1.5">
-              <span className="text-sm font-semibold text-muted-foreground">
-                Name{" "}
-                <span className="font-normal">(optional)</span>
-              </span>
-              <Input
-                type="text"
-                name="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-              {autoPublishAllowed && !declaresPublish && (
-                <AutoPublishToggle checked={autoPublish} onChange={setAutoPublish} />
-              )}
-            </div>
-
-            {declaresPublish ? (
-              <PublishChannelPicker
-                instanceId={instanceId}
-                payloadText={payloadText}
-                kind={publishDecl?.kind}
-                platforms={publishDecl?.platforms}
-                onChange={setPayloadText}
-                autoPublish={autoPublishAllowed ? { checked: autoPublish, onChange: setAutoPublish } : undefined}
-              />
-            ) : null}
-
-            <MissionPayloadEditor
-              fields={payloadFields}
-              reservedKeys={declaresPublish ? PUBLISH_PICKER_KEYS : undefined}
-              payloadText={payloadText}
-              onChange={setPayloadText}
-              rawMode={rawPayloadMode}
-              onRawModeChange={setRawPayloadMode}
-            />
-
-            {isCreative ? <RecipeField instanceId={instanceId} recipes={offeredRecipes} unavailable={unavailableRecipes} value={chosenRecipeId} onChange={setRecipeId} /> : null}
-
-            <MissionBriefField value={brief} onChange={setBrief} />
-
-            {error ? (
-              <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-
-            <Button
-              size="lg"
-              type="submit"
-              loading={submitting}
-              disabled={allTypesHidden || templateOutdated || recipeMissing}
-              className="w-fit justify-self-end"
-            >
-              <Sparkles />
-              {submitting ? "Creating…" : "Create Mission"}
-            </Button>
-          </form>
-        )}
-        </DialogContent>
-      </Dialog>
+      <CreateMissionDialog
+        instanceId={instanceId}
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        manifests={manifests}
+        loading={agents === undefined || manifestsLoading}
+        agents={activeAgents}
+        hasRunningAgents={runningAgents.length > 0}
+        agentImages={agentImages}
+      />
 
       <section className="grid gap-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-end">

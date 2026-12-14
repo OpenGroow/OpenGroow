@@ -95,6 +95,11 @@ describe("ContentPlansContent", () => {
     await act(async () => {
       root.render(<ContentPlansContent instanceId="instance-1" />);
     });
+    await showList();
+  }
+  /** The calendar is the default view: most assertions read the compact rows of the list. */
+  async function showList(): Promise<void> {
+    for (const button of Array.from(document.querySelectorAll("button")).filter((b) => b.textContent === "List")) await click(button);
   }
   const text = () => document.body.textContent ?? "";
   async function click(el: Element) {
@@ -230,6 +235,14 @@ describe("ContentPlansContent", () => {
     expect(text()).toContain("No content matches these filters.");
   });
 
+  it("shows the calendar by default, its tab first", async () => {
+    useQueryMock.mockImplementation((key: string) => (key === "content_plan_review.current" ? makeDraft() : key === "content_plan_review.history" ? [] : undefined));
+    await act(async () => { root.render(<ContentPlansContent instanceId="instance-1" />); });
+    const tabs = Array.from(document.querySelectorAll("[aria-label='View'] button"));
+    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("aria-pressed")])).toEqual([["Calendar", "true"], ["List", "false"]]);
+    expect(document.querySelector("ol[aria-label='Calendar']")).not.toBeNull();
+  });
+
   it("shows the cycle as a calendar, each content on its day, and opens one in the detail panel", async () => {
     await render({ draft: makeDraft({ contents: [makeContent(), makeContent({ _id: "pc-2", title: "Carousel test", contentType: "carousel", cycleDay: 5 })] }) });
     await click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Calendar")!);
@@ -285,6 +298,7 @@ describe("ContentPlansContent", () => {
     await render({ draft: null, history: [row], detail: [makeContent({ _id: "h-1", status: "approved", plannedAt: "2030-03-06" })] });
     expect(document.querySelector("li[data-plan='p-1']")!.textContent).toContain("Cycle #1, Mar 5, 2030 to Mar 11, 2030");
     await click(document.querySelector("li[data-plan='p-1'] button[aria-expanded]") as HTMLButtonElement);
+    await showList();
     expect(document.querySelector("section[aria-label='Day 2 · Wednesday, Mar 6']")).not.toBeNull();
     expect((await openContent("h-1")).textContent).toContain("Mar 6, 2030 · 09:00");
   });
@@ -310,6 +324,7 @@ describe("ContentPlansContent", () => {
   describe("history rows", () => {
     const row = { _id: "p-1", cycle: { id: "cycle-1", number: 1, status: "closed", durationDays: 7 }, periodStart: "2030-02-19", periodEnd: "2030-02-25", rationale: "## Past strategy\n\nWhy then.", decisions: DECISIONS, status: "approved", createdAt: Date.UTC(2030, 1, 18), counts: { total: 2, approved: 1, rejected: 1 } };
     const toggle = () => document.querySelector("li[data-plan='p-1'] button[aria-expanded]") as HTMLButtonElement;
+    const openRow = async () => { await click(toggle()); await showList(); };
     const detail = [makeContent({ _id: "h-1", title: "Kept one", status: "approved" }), makeContent({ _id: "h-2", title: "Dropped one", status: "rejected" })];
 
     it("stays closed and does not fetch the plan until the row is opened", async () => {
@@ -321,7 +336,7 @@ describe("ContentPlansContent", () => {
 
     it("opens on click, showing the rationale and the contents read-only, with removed ones marked", async () => {
       await render({ draft: null, history: [row], detail });
-      await click(toggle());
+      await openRow();
       expect(toggle().getAttribute("aria-expanded")).toBe("true");
       expect(useQueryMock).toHaveBeenCalledWith("content_plan_review.planDetail", { planId: "p-1" });
       expect(text()).toContain("Past strategy");
@@ -344,7 +359,7 @@ describe("ContentPlansContent", () => {
       ];
       const open = async () => {
         await render({ draft: null, history: [row], detail: contents });
-        await click(toggle());
+        await openRow();
       };
 
       it("offers no cancellation, edit or removal of a content", async () => {
@@ -373,7 +388,7 @@ describe("ContentPlansContent", () => {
 
       it("shows no Unmet targets section when every target is met so far", async () => {
         await render({ draft: null, history: [row], detail: [contents[0]] });
-        await click(toggle());
+        await openRow();
         expect(document.querySelector("[aria-label='Unmet targets']")).toBeNull();
       });
     });
@@ -395,7 +410,7 @@ describe("ContentPlansContent", () => {
       });
       const open = async () => {
         await render({ draft: null, history: [row], detail: contents });
-        await click(toggle());
+        await openRow();
       };
 
       it("is offered on an approved content without a Mission, and links the Mission otherwise", async () => {
@@ -432,7 +447,7 @@ describe("ContentPlansContent", () => {
           approved({ _id: "s-5", publicationAt: past, status: "cancelled" }),
         ];
         await render({ draft: null, history: [row], detail: missed });
-        await click(toggle());
+        await openRow();
         const flagged: boolean[] = [];
         for (const id of ["s-1", "s-2", "s-3", "s-5"]) {
           await openContent(id);
@@ -454,8 +469,8 @@ describe("ContentPlansContent", () => {
 
     it("closes again on a second click", async () => {
       await render({ draft: null, history: [row], detail });
-      await click(toggle());
-      await click(toggle());
+      await openRow();
+      await openRow();
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
       expect(text()).not.toContain("Kept one");
     });

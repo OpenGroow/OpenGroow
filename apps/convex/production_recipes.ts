@@ -373,11 +373,13 @@ export const listForMissionType = query({
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
     if (!template || !isTemplateVersionRunnable(template.manifest)) return [];
     const needsValidation = productionOf(template.manifest, args.missionType) !== undefined;
+    const imageOf = recipeImageReader(ctx, args.instanceId);
     return await Promise.all(
       recipes.map(async (recipe) => {
         const latest = await latestVersion(ctx, recipe._id);
         return {
           ...originOf(recipe),
+          ...(await imageOf(recipe)),
           _id: recipe._id,
           name: recipe.name,
           description: recipe.description,

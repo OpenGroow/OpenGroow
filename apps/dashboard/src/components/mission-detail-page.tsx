@@ -1,5 +1,6 @@
 "use client";
 
+import { AgentWorking } from "@/src/components/agent-working";
 import { useUrlTab } from "@/src/lib/use-url-tab";
 import Link from "next/link";
 import { use, useState } from "react";
@@ -25,7 +26,7 @@ import { PublicationList } from "./publication-list";
 import { MissionReviewContent } from "./mission-review-page";
 import { MissionStrategy } from "./mission-strategy";
 import { titleCase } from "@/src/lib/mission-type";
-import { Bot, Calendar, Code, Ellipsis, FileText, Layers, ListTree, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
+import { Bot, Calendar, Code, Ellipsis, FileText, Layers, ListTree, RefreshCw, RotateCcw, Trash2, type LucideIcon } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Props = {
@@ -239,13 +240,14 @@ export function MissionDetailContent({
   const retryMission = useMutation(api.missions.retryMission);
   const setAutoPublish = useMutation(api.missions.setAutoPublish);
   const cancelMission = useAction(api.missions_node.cancelMission);
+  const agentImages = useQuery(api.template_images.agentImages, { projectId: instanceId });
   const [isRetrying, setIsRetrying] = useState(false);
   const { stopping, stop } = useStopRun((id: Id<"missions">) => cancelMission({ missionId: id }), "Failed to stop mission");
   const [tab, setTab] = useUrlTab<"overview" | "runs">(["overview", "runs"], "overview");
 
   async function handleDelete(): Promise<void> {
-    const confirmed = window.confirm("Permanently delete this mission and all its runs?");
-    if (!confirmed) return;
+    // A Mission of a Strategic Cycle is always refused: nothing to confirm, the refusal alone is shown.
+    if (!mission?.strategicCycleId && !window.confirm("Permanently delete this mission and all its runs?")) return;
     try {
       await deleteMission({ missionId: missionId as Id<"missions"> });
       router.push(`/projects/${encodeURIComponent(instanceId)}/missions`);
@@ -301,20 +303,27 @@ export function MissionDetailContent({
 
   const showDelete = mission.status !== "doing";
   const showStop = mission.status === "doing";
-  const showRetry = mission.status === "failed" || mission.status === "blocked";
+  const stopped = mission.status === "cancelled";
+  const redo = mission.status === "to_validate" || mission.status === "approved";
+  const showRetry = mission.status === "failed" || mission.status === "blocked" || ((stopped || redo) && !mission.cycleCancelled);
+  const latestRecipeVersion = showRetry ? mission.latestRecipeVersion : null;
   const blocked = blockedExternalResult(mission);
   const mostRecentRun = sortedRuns[0];
 
   const autoPublishAllowed = supportsAutoPublish(manifests, mission.templateId, mission.type);
   const autoPublishEditable = mission.status === "todo" || mission.status === "doing";
 
-  async function handleRetry(): Promise<void> {
+  async function handleRetry(latestRecipe = false): Promise<void> {
     if (!mostRecentRun) return;
+    // Stop does not cancel an External Job already handed off (ADR-026).
+    if (stopped && !window.confirm("Retry this stopped mission? An external job it had started was not cancelled and may run twice.")) return;
+    if (redo && !window.confirm("Retry this mission? Its content is produced again from scratch and will need a new validation.")) return;
     setIsRetrying(true);
     try {
       await retryMission({
         missionId: missionId as Id<"missions">,
         sourceRunId: mostRecentRun._id,
+        ...(latestRecipe ? { latestRecipe: true } : {}),
       });
     } catch (error: unknown) {
       window.alert(extractConvexErrorMessage(error, "Failed to retry mission"));
@@ -341,9 +350,19 @@ export function MissionDetailContent({
       }
     : undefined;
 
+  const working = mission.status === "doing";
   const notices =
-    failureError !== undefined || blocked !== undefined ? (
+    working || failureError !== undefined || blocked !== undefined ? (
       <>
+        {working && (
+          <AgentWorking
+            name={agentName}
+            category={manifest?.category}
+            image={agentImages?.[mission.templateId]}
+            since={mostRecentRun && mostRecentRun.completedAt === undefined ? mostRecentRun.createdAt : undefined}
+          />
+        )}
+
         {/* What happened — only for failed missions */}
         {failureError !== undefined && (
           <section className="grid gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-6">
@@ -461,7 +480,7 @@ export function MissionDetailContent({
                 {stopping !== null ? "Stopping…" : "Stop"}
               </Button>
             )}
-            {/* The "more actions" menu: Delete today, room for other actions later. */}
+            {/* The "more actions" menu. */}
             {showDelete && (
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -469,7 +488,13 @@ export function MissionDetailContent({
                 >
                   <Ellipsis />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent>
+                <DropdownMenuContent className="w-auto">
+                  {latestRecipeVersion ? (
+                    <DropdownMenuItem disabled={isRetrying} onClick={() => void handleRetry(true)}>
+                      <RotateCcw />
+                      Retry with latest Recipe
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem
                     className="text-status-error"
                     data-delete-mission={missionId}
