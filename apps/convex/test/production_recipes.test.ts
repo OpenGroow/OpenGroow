@@ -268,7 +268,7 @@ describe("production_recipes", () => {
     const { t, owner, recipeId } = await setup();
     await customRecipe(t, "Other Template", { templateId: "@example/video-b", missionType: "create_letter_video" });
     const offered = await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, ...TARGET });
-    expect(offered).toEqual([{ selectable: true, _id: recipeId, name: "Recipe A", description: "d", latestVersion: 1, origin: "custom" }]);
+    expect(offered).toEqual([{ _id: recipeId, name: "Recipe A", description: "d", latestVersion: 1, origin: "custom" }]);
     expect(await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, templateId: TARGET.templateId, missionType: "create_letter_only_video" })).toEqual([]);
     expect(await t.withIdentity(STRANGER).query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, ...TARGET })).toEqual([]);
   });

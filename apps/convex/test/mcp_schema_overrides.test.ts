@@ -5,6 +5,7 @@ import schema from "../schema";
 import { getTemplateRegistry } from "../template_registry";
 import { readEffectiveToolSchema, schemaFingerprint } from "../mcp_tool_schemas";
 import { applyOverrides } from "../mcp_schema_overrides";
+import { rereadToolSchema } from "../mcp_tool_refresh";
 import { insertInstance } from "./instance_fixture";
 import { stubToolsListMcp } from "./helpers/fake_tools_list_mcp.helpers";
 import { SHAPES, serveShape, shapeFiles, toolOf, type McpShape } from "./helpers/mcp_shapes.helpers";
@@ -20,6 +21,7 @@ const modules = {
   "../project_agents_node.ts": () => import("../project_agents_node.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../project_templates.ts": () => import("../project_templates.js"),
   "../schedules.ts": () => import("../schedules.js"),
   "../recipe_save_node.ts": () => import("../recipe_save_node.js"),
@@ -124,6 +126,31 @@ describe.each(SHAPES)("Schema Overrides at install: $label", (shape: McpShape) =
     expect(error.data.code).toBe("mcp_tool_missing");
     expect(error.data.message).toContain(shape.produceTool);
     expect(await t.run((ctx) => getTemplateRegistry(ctx).resolve(PROJECT, shape.templateId))).toBeFalsy();
+  });
+});
+
+describe.each(SHAPES)("Schema Overrides after a schema re-read: $label", (shape: McpShape) => {
+  const TOOL = toolOf(shape, shape.produceTool);
+
+  it.each(["input", "output"] as const)("stay applied when the %s side alone is overridden, the other side following the server", async (side) => {
+    const served = shape.tools;
+    const fake = stubToolsListMcp({ tools: served });
+    const t = await seed();
+    const other = side === "input" ? "output" : "input";
+    const files = shapeFiles(shape, { withOverrides: true, editProfile: (p) => p.replace(new RegExp(`\\n {8}${other}: schemas/.*\\.json`), "") });
+    await addFromGit(t, files);
+    const overridden = (await effective(t, shape))[side];
+    // The service changed both of its schemas since the install.
+    const changed = { ...TOOL, inputSchema: { ...(TOOL.inputSchema as Record<string, unknown>), title: "Second edition" }, outputSchema: { type: "object", title: "Second edition" } };
+    Object.assign(fake.options, { tools: served.map((tool) => (tool.name === shape.produceTool ? changed : tool)) });
+
+    expect(await t.action((ctx) => rereadToolSchema(ctx, { instanceId: PROJECT, templateId: shape.templateId, server: shape.server, tool: shape.produceTool }))).toEqual({ ok: true });
+
+    const after = await effective(t, shape);
+    expect(after[side]).toEqual(overridden);
+    expect(after[`${side}Origin`]).toBe("override");
+    expect(after[other]).toEqual(side === "input" ? changed.outputSchema : changed.inputSchema);
+    expect(after.fingerprint).toBe(await schemaFingerprint(JSON.stringify(after.input), JSON.stringify(after.output)));
   });
 });
 

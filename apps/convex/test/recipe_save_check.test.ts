@@ -7,12 +7,12 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { httpAnswer, stubFakeMcp } from "./helpers/fake_mcp_server.helpers";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
-import { schemaFingerprint } from "../mcp_tool_schemas";
 
-// Version 4 Recipe validation (ADR-094, #282): the Recipe of a native-MCP Mission type is validated locally by Ajv against the
-// Effective Tool Schema in the discovery cache. No MCP is called (fetch is stubbed to fail), the verdict carries the schema
-// fingerprint, a schema change makes it stale and pauses the Schedules, a revalidation resumes them.
+// Saving a Custom Recipe of a native-MCP Mission type (ADR-110): its Technical Recipe is checked against the stored tool
+// schema without any MCP call; a refusal is confirmed on a freshly read one. No verdict is stored, and nothing else is
+// blocked or paused for a Recipe.
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -55,17 +55,17 @@ const template = (kind: string = "video") =>
   } as never);
 
 let restore: () => void;
-let fetchSpy: ReturnType<typeof vi.fn<any[], unknown>>;
+/** What the service lists today; `undefined`: it cannot be read. */
+let served: Tool[] | undefined;
+let mcp: ReturnType<typeof stubFakeMcp>;
+const discoveryCalls = () => mcp.methods().filter((method) => method === "tools/list").length;
 function register(kind?: string) {
   restore?.();
   restore = installTemplateRegistry([INSTANCE], [template(kind)]);
 }
 beforeEach(() => {
-  // No MCP is reachable: a version 4 validation that called one would fail.
-  fetchSpy = vi.fn<any[], unknown>(async () => {
-    throw new Error("no network in this test");
-  });
-  vi.stubGlobal("fetch", fetchSpy);
+  served = recorded;
+  mcp = stubFakeMcp(() => (served ? { result: { tools: served } } : httpAnswer(503)));
   register();
 });
 afterEach(() => {
@@ -101,25 +101,19 @@ async function setup(tools: Tool[] = recorded) {
 const save = (owner: ReturnType<T["withIdentity"]>, recipeId: Id<"productionRecipes">, technicalRecipe: Record<string, unknown> = GOOD) =>
   owner.action(api.recipe_save_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe, instructions: "Write a calm hook.", constraints: [] });
 const versions = (t: T, recipeId: Id<"productionRecipes">) => t.run((ctx) => ctx.db.query("productionRecipeVersions").collect().then((rows) => rows.filter((r) => r.recipeId === recipeId)));
-const records = (t: T, recipeId: Id<"productionRecipes">) => t.run((ctx) => ctx.db.query("recipeVersionValidations").collect().then((rows) => rows.filter((r) => r.recipeId === recipeId)));
-const fingerprintOf = (tool: Tool) => schemaFingerprint(JSON.stringify(tool.inputSchema), tool.outputSchema ? JSON.stringify(tool.outputSchema) : undefined);
+const storedInput = (t: T) => t.run(async (ctx) => (await ctx.db.query("mcpToolSchemas").collect()).find((row) => row.tool === "produce_video")!.effectiveInputSchemaJson);
+
+const stricter = (): Tool[] => recorded.map((tool) => (tool.name === "produce_video" ? { ...tool, inputSchema: { ...tool.inputSchema, required: [...(tool.inputSchema.required as string[]), "title"] } } : tool));
 
 describe("saving a Recipe of a version 4 Mission type", () => {
-  it("accepts fixed values valid against the recorded schema, with the fingerprint, without any MCP call, and stores the Recipe as written", async () => {
+  it("accepts fixed values valid against the stored schema without any MCP call, and stores the Recipe as written", async () => {
     const { t, owner, recipeId } = await setup();
-    const result = await save(owner, recipeId);
-    const fingerprint = await fingerprintOf(produce);
-    expect(result).toMatchObject({ ok: true, version: 2, fingerprint });
-    expect(result).not.toHaveProperty("schemaVersion");
-    expect(fetchSpy).not.toHaveBeenCalled();
-    const stored = (await versions(t, recipeId)).find((v) => v.version === 2)!;
-    expect(stored.technicalRecipe).toEqual(GOOD);
-    expect(stored.schemaVersion).toBeUndefined();
-    expect(await records(t, recipeId)).toEqual([expect.objectContaining({ version: 2, status: "accepted", fingerprint })]);
-    expect((await records(t, recipeId))[0]).not.toHaveProperty("schemaVersion");
+    expect(await save(owner, recipeId)).toEqual({ ok: true, version: 2 });
+    expect(discoveryCalls()).toBe(0);
+    expect((await versions(t, recipeId)).find((v) => v.version === 2)!.technicalRecipe).toEqual(GOOD);
   });
 
-  it("refuses an invalid Recipe with JSON Pointer paths, and inserts nothing", async () => {
+  it("refuses an invalid Recipe with JSON Pointer paths, confirmed on a fresh schema, and inserts nothing", async () => {
     const { t, owner, recipeId } = await setup();
     const result = await save(owner, recipeId, { canvas: { aspectRatio: "5:1" }, scenes: [{ ...SCENE, layout: { type: "nope" } }] });
     expect(result).toMatchObject({ ok: false, kind: "rejected" });
@@ -127,8 +121,23 @@ describe("saving a Recipe of a version 4 Mission type", () => {
     expect(paths).toContain("/canvas/aspectRatio");
     expect(paths.some((path) => path.startsWith("/scenes/0/layout"))).toBe(true);
     expect(await versions(t, recipeId)).toHaveLength(1);
-    expect(await records(t, recipeId)).toEqual([]);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(discoveryCalls()).toBe(1);
+  });
+
+  it("saves a Recipe the stored copy refused when the fresh schema accepts it, and keeps that schema", async () => {
+    const { t, owner, recipeId } = await setup(stricter());
+    expect(await save(owner, recipeId)).toEqual({ ok: true, version: 2 });
+    expect(discoveryCalls()).toBe(1);
+    expect(await storedInput(t)).not.toContain('"title"]');
+  });
+
+  it("concludes nothing when the schema cannot be read again: the service is unavailable and the stored schema is kept", async () => {
+    const { t, owner, recipeId } = await setup(stricter());
+    const before = await storedInput(t);
+    served = undefined;
+    expect(await save(owner, recipeId)).toMatchObject({ ok: false, kind: "unavailable", message: expect.stringContaining("unavailable") });
+    expect(await storedInput(t)).toBe(before);
+    expect(await versions(t, recipeId)).toHaveLength(1);
   });
 
   it("accepts generate markers without generated values, and refuses a wrong fixed value next to them", async () => {
@@ -142,13 +151,14 @@ describe("saving a Recipe of a version 4 Mission type", () => {
 
   it("refuses a marker where the schema also accepts the literal marker shape", async () => {
     const open: Tool = { name: "produce_video", inputSchema: { type: "object", properties: { prompt: {} } }, outputSchema: { type: "object" } };
+    served = [open];
     const { t, owner, recipeId } = await setup([open]);
     const result = await save(owner, recipeId, { prompt: { type: "generate", prompt: "write it" } });
     expect(result).toMatchObject({ ok: false, kind: "rejected", message: expect.stringContaining("ambiguous") });
     expect(await versions(t, recipeId)).toHaveLength(1);
   });
 
-  it.each(["image", "carousel"])("validates a recipe targeting a native %s", async (kind) => {
+  it.each(["image", "carousel"])("checks a recipe targeting a native %s", async (kind) => {
     register(kind);
     const { owner, recipeId } = await setup();
     expect(await save(owner, recipeId)).toMatchObject({ ok: true });
@@ -160,101 +170,44 @@ describe("saving a Recipe of a version 4 Mission type", () => {
     const result = await save(owner, recipeId);
     expect(result).toMatchObject({ ok: false, kind: "rejected", message: expect.stringContaining('kind "audio"') });
     expect(await versions(t, recipeId)).toHaveLength(1);
-    expect(await records(t, recipeId)).toEqual([]);
   });
 
-  it("says the schema is not discovered, and records nothing, when the cache holds no schema for the produce tool", async () => {
-    const { t, owner, recipeId } = await setup([recorded.find((tool) => tool.name !== "produce_video")!]);
+  it("says the schema is not discovered when the cache holds no schema for the produce tool", async () => {
+    const { owner, recipeId } = await setup([recorded.find((tool) => tool.name !== "produce_video")!]);
     expect(await save(owner, recipeId)).toMatchObject({ ok: false, kind: "unavailable", message: expect.stringContaining("not been discovered") });
-    expect(await records(t, recipeId)).toEqual([]);
   });
 });
 
-describe("the verdict follows the schema", () => {
-  const changed = (): Tool[] => recorded.map((tool) => (tool.name === "produce_video" ? { ...tool, inputSchema: { ...tool.inputSchema, description: "A new revision of the contract" } } : tool));
-
-  async function withSchedule() {
-    const ctx = await setup();
-    expect(await save(ctx.owner, ctx.recipeId)).toMatchObject({ ok: true });
-    const { scheduleId } = await ctx.owner.mutation(api.schedules.create, {
-      instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, frequency: DAILY, timezone: "UTC", recipeId: ctx.recipeId,
-    } as never);
-    return { ...ctx, scheduleId };
-  }
-
-  it("goes stale when the effective schema changes, pausing the Schedules; a revalidation resumes them", async () => {
-    const { t, owner, recipeId, scheduleId } = await withSchedule();
-    await discover(t, changed());
-    const rows = await records(t, recipeId);
-    expect(rows.map((r) => r.status)).toEqual(["accepted", "stale"]);
-    expect(rows[1]!.fingerprint).toBe(await fingerprintOf(changed().find((tool) => tool.name === "produce_video")!));
-    expect(rows[1]!.fingerprint).not.toBe(rows[0]!.fingerprint);
-    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "paused", pausedReason: "recipe unavailable" });
-    expect((await owner.query(api.production_recipes.get, { instanceId: INSTANCE, recipeId }))?.latest).toMatchObject({ version: 2, usable: false });
-
-    expect(await owner.action(api.recipe_validation_node.revalidate, { instanceId: INSTANCE, recipeId, version: 2 })).toMatchObject({ ok: true });
-    expect((await records(t, recipeId)).map((r) => r.status)).toEqual(["accepted", "stale", "accepted"]);
-    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "active" });
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it("stays accepted when the same schema is discovered again", async () => {
-    const { t, recipeId, scheduleId } = await withSchedule();
-    await discover(t);
-    expect((await records(t, recipeId)).map((r) => r.status)).toEqual(["accepted"]);
-    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "active" });
-  });
-
-  it("a revalidation against a schema that now refuses the Recipe records a rejection with its issues and the fingerprint", async () => {
-    const { t, owner, recipeId } = await withSchedule();
-    const stricter = recorded.map((tool) => (tool.name === "produce_video" ? { ...tool, inputSchema: { ...tool.inputSchema, required: [...(tool.inputSchema.required as string[]), "title"] } } : tool));
-    await discover(t, stricter);
-    expect(await owner.action(api.recipe_validation_node.revalidate, { instanceId: INSTANCE, recipeId, version: 2 })).toMatchObject({ ok: false, kind: "rejected" });
-    const latest = (await records(t, recipeId)).at(-1)!;
-    expect(latest).toMatchObject({ status: "rejected", issues: [expect.objectContaining({ path: "/title" })] });
-    expect(latest.fingerprint).toBeDefined();
-  });
-});
-
-describe("the Recipe Snapshot of a Mission (#283)", () => {
-  it("requires a native verdict even before the migration processes a proprietary acceptance", async () => {
+describe("a Recipe carries no verdict", () => {
+  it("is used by a Schedule and a Mission without any validation step, Bundled or Custom", async () => {
     const { t, owner, recipeId } = await setup();
-    await t.run((ctx) => ctx.db.insert("recipeVersionValidations", {
-      instanceId: INSTANCE, recipeId, version: 1, schemaVersion: "1", status: "accepted", validatedAt: 1,
-    }));
-    expect((await owner.query(api.production_recipes.get, { instanceId: INSTANCE, recipeId }))?.latest).toMatchObject({
-      usable: false, validation: { status: "stale" },
+    const bundled = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE, name: "Bundled", description: "", bundledId: "reel" });
+      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId: id, version: 1, technicalRecipe: GOOD, instructions: "i", constraints: [], createdAt: Date.now() });
+      return id;
     });
-    await expect(owner.mutation(api.missions.create, {
-      instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, recipe: { recipeId },
-    } as never)).rejects.toThrow(/not validated/);
+    for (const id of [recipeId, bundled]) {
+      await expect(owner.mutation(api.schedules.create, { instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, frequency: DAILY, timezone: "UTC", recipeId: id } as never)).resolves.toBeTruthy();
+    }
+    expect(discoveryCalls()).toBe(0);
   });
 
-  it("pins the fingerprint of the Effective Tool Schema the version was validated against", async () => {
+  it("copies the Technical Recipe into the Recipe Snapshot of a Mission, with no schema fingerprint", async () => {
     const { t, owner, recipeId } = await setup();
     await save(owner, recipeId);
     const { missionId } = await owner.mutation(api.missions.create, { instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, recipe: { recipeId } } as never);
     const snapshot = (await t.run((ctx) => ctx.db.get(missionId)))?.recipeSnapshot;
-    expect(snapshot).toMatchObject({ version: 2, technicalRecipe: GOOD, fingerprint: await fingerprintOf(produce) });
+    expect(snapshot).toMatchObject({ version: 2, technicalRecipe: GOOD });
+    expect(snapshot).not.toHaveProperty("fingerprint");
+  });
+
+  it("keeps its Schedules active when the schema changes", async () => {
+    const { t, owner, recipeId } = await setup();
+    const { scheduleId } = await owner.mutation(api.schedules.create, { instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, frequency: DAILY, timezone: "UTC", recipeId } as never);
+    await discover(t, stricter());
+    expect(await t.run((ctx) => ctx.db.get(scheduleId))).toMatchObject({ status: "active" });
   });
 });
-
-describe("a Bundled Recipe of a version 4 Mission type", () => {
-  it("becomes usable through the local validation alone, so a Schedule can use it", async () => {
-    const { t, owner } = await setup();
-    const { recipeId, version } = await t.run(async (ctx) => {
-      const id = await ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE, name: "Bundled", description: "", bundledId: "reel" });
-      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId: id, version: 1, technicalRecipe: GOOD, instructions: "i", constraints: [], createdAt: Date.now() });
-      return { recipeId: id, version: 1 };
-    });
-    const create = () => owner.mutation(api.schedules.create, { instanceId: INSTANCE, templateId: TEMPLATE, type: TYPE, payload: {}, frequency: DAILY, timezone: "UTC", recipeId } as never);
-    await expect(create()).rejects.toThrow(/not validated/);
-    await t.action(internal.recipe_validation_node.validateVersion, { recipeId, version });
-    await expect(create()).resolves.toBeTruthy();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-});
-
 
 describe("the Recipe Editor input schema", () => {
   it("exposes the native schema only to the project owner and preserves its JSON Schema keywords", async () => {
@@ -262,8 +215,8 @@ describe("the Recipe Editor input schema", () => {
     const target = { instanceId: INSTANCE, templateId: TEMPLATE, missionType: TYPE };
     const schema = await owner.query(api.mcp_tool_schemas.effectiveInputSchema, target);
     expect(JSON.parse(schema!.schemaJson)).toEqual(produce.inputSchema);
-    expect(schema!.fingerprint).toBe(await fingerprintOf(produce));
+    expect(schema!.fingerprint).toEqual(expect.stringContaining("sha256:"));
     expect(await t.withIdentity({ subject: "stranger" }).query(api.mcp_tool_schemas.effectiveInputSchema, target)).toBeNull();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(discoveryCalls()).toBe(0);
   });
 });

@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
+import { stubFakeMcp } from "./helpers/fake_mcp_server.helpers";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
@@ -68,6 +69,8 @@ const owner = () => t.withIdentity(OWNER);
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  // A refusal is confirmed on a freshly read schema (ADR-110): the service lists the same tool.
+  stubFakeMcp(() => ({ result: { tools: [{ name: "produce_video", inputSchema: TOOL_SCHEMA }] } }));
   restore = installTemplateRegistry([INSTANCE], templates());
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
@@ -249,7 +252,7 @@ describe("the changes of an adaptation", () => {
       await ctx.db.delete(row!._id);
     });
     await persist(runId, proposal());
-    expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("validation_unavailable") });
+    expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("production_unavailable") });
     expect(await runs()).toHaveLength(1);
   });
 
@@ -354,8 +357,6 @@ describe("saving a modification", () => {
     const versions = await versionsOf(recipeId);
     expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
     expect(versions[2]).toMatchObject({ technicalRecipe: { style: { tone: "bold" } }, instructions: "Be calm.", constraints: ["No brand names"] });
-    const validations = await t.run((ctx) => ctx.db.query("recipeVersionValidations").collect());
-    expect(validations.find((r) => r.recipeId === recipeId && r.version === 3)).toMatchObject({ status: "accepted" });
     expect(await getRun(runId)).toMatchObject({ recipeId });
   });
 

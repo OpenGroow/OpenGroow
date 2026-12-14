@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { checkRecipeAgainstSchema } from "../recipe_schema_check_node";
 
 // Ajv validation of a Technical Recipe against an Effective Tool Schema (ADR-094, #282). Pure: the Convex action wiring is
-// tested in recipe_validation_native.test.ts. The recorded schemas are the real answer of a native video MCP.
+// tested in recipe_save_check.test.ts. The recorded schemas are the real answer of a native video MCP.
 
 type Tool = { name: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown> };
 const pages = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures/mcp/recordings/native-video.json"), "utf8")) as { tools: Tool[] }[];

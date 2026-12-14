@@ -59,7 +59,7 @@ function production(version = "1.0.0", edit: Record<string, (text: string) => st
   return files;
 }
 
-// Discovery and revalidation are driven explicitly in these tests.
+// Nothing scheduled runs by itself in these tests.
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 
@@ -81,21 +81,6 @@ const update = (t: T, files: PackageFile[]) =>
     const offered = await offerTemplateUpdate(ctx, { projectId: PROJECT, files, origin: "hub" });
     await applyStagedUpdate(ctx, PROJECT, offered.templateId, offered.version);
   });
-
-/** Complete discovery and validate newly provisioned versions before creating a production Mission. */
-async function accept(t: T) {
-  await t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
-    instanceId: PROJECT,
-    templateId: TEMPLATE,
-    discovered: [{ server: "video-mcp", tools: [{ name: "produce_clip", inputSchemaJson: JSON.stringify({ type: "object" }) }] }],
-  });
-  const owner = t.withIdentity(OWNER);
-  for (const version of await versionRows(t)) {
-    if (version.technicalRecipe !== undefined) {
-      expect(await owner.action(api.recipe_validation_node.revalidate, { instanceId: PROJECT, recipeId: version.recipeId, version: version.version })).toMatchObject({ ok: true });
-    }
-  }
-}
 
 const versionRows = (t: T) => t.run((ctx) => ctx.db.query("productionRecipeVersions").collect());
 const recipeNamed = async (owner: ReturnType<T["withIdentity"]>, name: string) =>
@@ -133,32 +118,6 @@ describe("provisioning a Technical Recipe", () => {
     expect(await versionRows(t)).toHaveLength(3);
   });
 
-  it("validates an unchanged Bundled Recipe from v3 after native discovery", async () => {
-    const { t, owner } = await setup();
-    const recipe = await recipeNamed(owner, "Quick clip");
-    await t.run(async (ctx) => {
-      const current = await ctx.db.query("installedTemplates").first();
-      await ctx.db.patch(current!._id, { manifest: { ...current!.manifest, schemaVersion: 3 } });
-      await ctx.db.insert("recipeVersionValidations", {
-        instanceId: PROJECT, recipeId: recipe._id, version: 1, status: "accepted", schemaVersion: "2", validatedAt: 1,
-      });
-    });
-
-    await update(t, production("1.1.0"));
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await owner.query(api.production_recipes.get, { instanceId: PROJECT, recipeId: recipe._id })).toMatchObject({ selectable: false });
-
-    await t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
-      instanceId: PROJECT, templateId: TEMPLATE,
-      discovered: [{ server: "video-mcp", tools: [{ name: "produce_clip", inputSchemaJson: JSON.stringify({ type: "object" }) }] }],
-    });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-
-    expect(await owner.query(api.production_recipes.get, { instanceId: PROJECT, recipeId: recipe._id }))
-      .toMatchObject({ selectable: true, latest: { version: 1 } });
-    expect(await versionRows(t)).toHaveLength(3);
-  });
-
   it("adds exactly one Version when only the Technical Recipe changes, and leaves Version 1 byte for byte as it was", async () => {
     const { t, owner } = await setup();
     const before = await versionRows(t);
@@ -189,11 +148,9 @@ describe("the Recipe Snapshot of a Mission", () => {
   it("holds a full copy of the Technical Recipe and the Creative Instructions, with every former field", async () => {
     const { t, owner } = await setup();
     const quick = await recipeNamed(owner, "Quick clip");
-    await accept(t);
     const { missionId } = await createClip(owner, quick._id);
     const mission = await t.run((ctx) => ctx.db.get(missionId));
     expect(mission?.recipeSnapshot).toEqual({
-      fingerprint: expect.stringMatching(/^sha256:/),
       recipeId: quick._id,
       recipeName: "Quick clip",
       version: 1,
@@ -206,11 +163,9 @@ describe("the Recipe Snapshot of a Mission", () => {
   it("is not changed by a later Version of the recipe", async () => {
     const { t, owner } = await setup();
     const quick = await recipeNamed(owner, "Quick clip");
-    await accept(t);
     const { missionId } = await createClip(owner, quick._id);
     await update(t, production("1.1.0", { [QUICK]: (text) => text.replace("durationSeconds: 8", "durationSeconds: 12") }));
     expect((await t.run((ctx) => ctx.db.get(missionId)))?.recipeSnapshot).toMatchObject({ version: 1, technicalRecipe: QUICK_TECHNICAL_RECIPE });
-    await accept(t);
     const next = await createClip(owner, quick._id);
     expect((await t.run((ctx) => ctx.db.get(next.missionId)))?.recipeSnapshot).toMatchObject({
       version: 2,
@@ -236,10 +191,9 @@ describe("Recipe Versions are immutable", () => {
     const { t, owner } = await setup();
     const first = await versionRows(t);
     const quick = await recipeNamed(owner, "Quick clip");
-    await accept(t);
     await owner.mutation(api.missions.create, { instanceId: PROJECT, templateId: TEMPLATE, type: "make_clip", payload: {}, recipe: { recipeId: quick._id } } as never);
     const { recipeId: copy } = await owner.mutation(api.production_recipes.duplicate, { instanceId: PROJECT, recipeId: quick._id });
-    // A production recipe is edited through the validating action (recipe_validation_native.test.ts), never this mutation.
+    // A production recipe is edited through the validating action (recipe_save_check.test.ts), never this mutation.
     await expect(owner.mutation(api.production_recipes.saveVersion, { instanceId: PROJECT, recipeId: copy, instructions: "Changed.", constraints: [] })).rejects.toThrow(/Recipe Editor/);
     await update(t, production("1.1.0", { [QUICK]: (text) => text.replace("durationSeconds: 8", "durationSeconds: 12") }));
     await update(t, production("1.2.0", { [QUICK]: (text) => text.replace("Quick clip", "Quick clip, renamed") }));

@@ -384,6 +384,7 @@ export const get = query({
       ...(await recipeImageReader(ctx, args.instanceId)(recipe)),
       // Whether its Mission type is produced through the MCP: it is then edited as a Technical Recipe.
       production,
+      selectable: !!template && isTemplateVersionRunnable(template.manifest),
       latest: latest ? versionView(latest) : null,
     };
   },
@@ -427,7 +428,7 @@ export const listVersions = query({
       .withIndex("by_recipe_version", (q) => q.eq("recipeId", args.recipeId))
       .order("desc")
       .take(VERSION_LIST_CAP);
-    return await Promise.all(versions.map((version) => versionWithValidation(ctx, version)));
+    return versions.map(versionView);
   },
 });
 

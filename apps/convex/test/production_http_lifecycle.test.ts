@@ -9,7 +9,6 @@ import { discoverOpenApiTools } from "../openapi_contract";
 import { installPostiz } from "./postiz_fixture";
 import { insertInstance } from "./instance_fixture";
 vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
-import { schemaFingerprint } from "../mcp_tool_schemas";
 
 const modules = {
   "../missions_node.ts": () => import("../missions_node.js"),
@@ -66,21 +65,19 @@ let restore = () => {};
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { restore(); vi.unstubAllGlobals(); vi.clearAllTimers(); vi.useRealTimers(); });
 
-async function setup(options: { droppedPost?: boolean; retryAfter?: string; jobError?: string } = {}) {
+async function setup(options: { droppedPost?: boolean; retryAfter?: string; jobError?: string; refusePost?: number; served?: typeof spec } = {}) {
   const t = convexTest(schema, modules);
   restore = installTemplateRegistry([PROJECT], [fixtureTemplate(TEMPLATE, {
     schemaVersion: 4, mcpServers: [], httpServers: [{ name: "http-video", url: "https://video.example.com", openapiUrl: "/openapi.json", publicBaseUrl: "https://media.example.com" }],
     missionTypes: [{ type: "render_video", kind: "creative", label: "Render", payload: "{}", agentsMd: "render.md", production, publish: { kind: "video" }, review: { kind: "video", service: "workspace", actions: [{ key: "approve", label: "Approve", requiredStatus: "to_validate", transition: "approved" }, { key: "publish", label: "Publish", requiredStatus: "approved", transition: "done" }] } }],
   } as never)]);
   const tools = discoverOpenApiTools(spec, ["createVideo", "getVideo"]);
-  const produce = tools.find((tool) => tool.name === "createVideo")!;
-  const fingerprint = await schemaFingerprint(produce.inputSchemaJson, produce.outputSchemaJson, produce.executionJson);
   await t.mutation(internal.mcp_tool_schemas.recordDiscovery, { instanceId: PROJECT, templateId: TEMPLATE, discovered: [{ server: "http-video", tools }], states: [{ server: "http-video", state: "ready", declarationDigest: "example-digest" }] });
   const seeded = await t.run(async (ctx) => {
     const now = Date.now();
     await ctx.db.insert("projectAgents", { instanceId: PROJECT, templateId: TEMPLATE, workspaceKey: "http-workspace", openclawAgentName: "video", status: "active", mcpServerKeys: [], config: { apiKey: API_KEY }, createdAt: now, updatedAt: now });
     const recipeId = await ctx.db.insert("productionRecipes", { instanceId: PROJECT, templateId: TEMPLATE, missionType: "render_video", name: "Garden", description: "" });
-    const missionId = await ctx.db.insert("missions", { ownerId: "example-owner", instanceId: PROJECT, templateId: TEMPLATE, type: "render_video", payload: {}, status: "todo", recipeSnapshot: { recipeId, recipeName: "Garden", version: 1, technicalRecipe: recipe, fingerprint, instructions: "Produce a short clip", constraints: [] }, createdAt: now, updatedAt: now });
+    const missionId = await ctx.db.insert("missions", { ownerId: "example-owner", instanceId: PROJECT, templateId: TEMPLATE, type: "render_video", payload: {}, status: "todo", recipeSnapshot: { recipeId, recipeName: "Garden", version: 1, technicalRecipe: recipe, instructions: "Produce a short clip", constraints: [] }, createdAt: now, updatedAt: now });
     const runId = await ctx.db.insert("runs", { missionId, ownerId: "example-owner", instanceId: PROJECT, templateId: TEMPLATE, agentName: "video", sessionKey: `http-${missionId}`, status: "pending", createdAt: now, updatedAt: now });
     return { missionId, runId, recipeId };
   });
@@ -91,7 +88,9 @@ async function setup(options: { droppedPost?: boolean; retryAfter?: string; jobE
     if (!url.startsWith("https://video.example.com/")) throw new Error("Unexpected destination");
     const method = init?.method ?? "GET";
     calls.push({ url, method, authorization: new Headers(init?.headers).get("authorization"), body: init?.body as string | undefined });
+    if (url === "https://video.example.com/openapi.json") return Response.json(options.served ?? spec);
     if (method === "POST") {
+      if (options.refusePost) return Response.json({ message: "Refused" }, { status: options.refusePost });
       if (options.droppedPost) throw new TypeError("Lost response after submission");
       return Response.json({ data: { task_id: "job-1" } });
     }
@@ -100,7 +99,7 @@ async function setup(options: { droppedPost?: boolean; retryAfter?: string; jobE
     if (options.retryAfter && polls === 1) return Response.json({ message: "Busy" }, { status: 429, headers: { "Retry-After": options.retryAfter } });
     return Response.json({ data: { task_id: "job-1", state: polls === 1 ? "running" : "complete", videos: ["/tasks/job-1/final.mp4"] } });
   });
-  return { t, calls, tools, fingerprint, ...seeded };
+  return { t, calls, tools, ...seeded };
 }
 
 async function submit(t: T, runId: Id<"runs">) {
@@ -166,19 +165,37 @@ describe("native HTTP production lifecycle", () => {
   });
 });
 
-it("stales a Recipe validation when its operation route changes with identical schemas", async () => {
-  const { t, recipeId, tools, fingerprint } = await setup();
-  await t.run(async (ctx) => {
-    await ctx.db.insert("productionRecipeVersions", { instanceId: PROJECT, recipeId, version: 1, technicalRecipe: recipe, instructions: "Example", constraints: [], createdAt: Date.now() });
-    await ctx.db.insert("recipeVersionValidations", { instanceId: PROJECT, recipeId, version: 1, status: "accepted", fingerprint, validatedAt: Date.now() - 100, issues: [] });
-  });
-  const changedSpec = structuredClone(spec);
-  const changedTools = discoverOpenApiTools({ ...changedSpec, paths: { "/v2/videos": changedSpec.paths["/videos"], "/videos/{task_id}": changedSpec.paths["/videos/{task_id}"] } }, ["createVideo", "getVideo"]);
-  expect(changedTools[0]!.inputSchemaJson).toBe(tools[0]!.inputSchemaJson);
-  await t.mutation(internal.mcp_tool_schemas.recordDiscovery, { instanceId: PROJECT, templateId: TEMPLATE, discovered: [{ server: "http-video", tools: changedTools }], states: [{ server: "http-video", state: "ready", declarationDigest: "changed-route" }] });
-  const verdicts = await t.run((ctx) => ctx.db.query("recipeVersionValidations").collect());
-  expect(verdicts.map((verdict) => verdict.status)).toEqual(["accepted", "stale"]);
-  expect(verdicts[1]!.fingerprint).not.toBe(fingerprint);
+it("follows the current route of the service: a changed contract fails nothing by itself", async () => {
+  const { t, calls, runId } = await setup();
+  const moved = discoverOpenApiTools({ ...spec, paths: { "/v2/videos": spec.paths["/videos"], "/videos/{task_id}": spec.paths["/videos/{task_id}"] } }, ["createVideo", "getVideo"]);
+  await t.mutation(internal.mcp_tool_schemas.recordDiscovery, { instanceId: PROJECT, templateId: TEMPLATE, discovered: [{ server: "http-video", tools: moved }], states: [{ server: "http-video", state: "ready", declarationDigest: "changed-route" }] });
+  await submit(t, runId);
+  expect((await runOf(t, runId))!.status).toBe("awaiting_job");
+  expect(calls.filter((call) => call.method === "POST").map((call) => call.url)).toEqual(["https://video.example.com/v2/videos"]);
+});
+
+/** The contract the service serves today also demands a `title`. */
+const stricter = (() => {
+  const served = structuredClone(spec);
+  served.paths["/videos"].post.requestBody.content["application/json"]!.schema = { type: "object", required: ["subject", "title"], properties: { subject: { type: "string" } } };
+  return served;
+})();
+
+it.each([400, 422])("reads the contract again on an HTTP %i, and judges the refusal on the fresh one", async (status) => {
+  const { t, calls, runId } = await setup({ refusePost: status, served: stricter });
+  await submit(t, runId);
+  const failed = (await runOf(t, runId))!;
+  expect(failed.errorMessage).toMatch(/^recipe_invalid: /);
+  expect(failed.errorMessage).toContain("/body/title");
+  expect(calls.filter((call) => call.url.endsWith("/openapi.json"))).toHaveLength(1);
+  expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+});
+
+it("reads no contract again on an HTTP 401", async () => {
+  const { t, calls, runId } = await setup({ refusePost: 401, served: stricter });
+  await submit(t, runId);
+  expect((await runOf(t, runId))!.errorMessage).toMatch(/^production_failed: /);
+  expect(calls.filter((call) => call.url.endsWith("/openapi.json"))).toEqual([]);
 });
 
 it("publishes the REST Artifact through the standard Publisher using the same public URL", async () => {

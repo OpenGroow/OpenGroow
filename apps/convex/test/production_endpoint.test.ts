@@ -7,30 +7,22 @@ import { callOpenApiOperation } from "../openapi_call_node";
 vi.mock("../openapi_call_node", () => ({ callOpenApiOperation: vi.fn(async () => ({ structuredContent: {}, content: [], isError: false })) }));
 afterEach(() => { vi.clearAllMocks(); });
 const template = { manifest: { httpServers: [{ name: "api", url: "https://example.com", callTimeout: 500 }] } } as unknown as AgentTemplate;
-it("refuses a refreshed operation before sending stale validated arguments", async () => {
-  const ctx = { runQuery: vi.fn(async () => JSON.stringify({ fingerprint: "new", executionJson: "new descriptor" })) } as unknown as ActionCtx;
-  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { pin: { tool: "submit", fingerprint: "old", executionJson: "old descriptor" } });
-  await expect(endpoint.call("submit", {})).rejects.toThrow("changed");
-  expect(callOpenApiOperation).not.toHaveBeenCalled();
+it("calls the operation the arguments were checked against", async () => {
+  const ctx = { runQuery: vi.fn(async () => JSON.stringify({ executionJson: "stored descriptor" })) } as unknown as ActionCtx;
+  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { contract: { tool: "submit", executionJson: "checked descriptor" } });
+  await endpoint.call("submit", {});
+  expect(vi.mocked(callOpenApiOperation).mock.calls[0]![1]).toBe("checked descriptor");
 });
 it("limits production calls to a shared deadline below the submission lease", async () => {
   const ctx = { runQuery: vi.fn(async () => JSON.stringify({ fingerprint: "same", executionJson: "pinned descriptor" })) } as unknown as ActionCtx;
-  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { deadline: Date.now() + 100_000, pin: { tool: "submit", fingerprint: "same", executionJson: "pinned descriptor" } });
+  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { deadline: Date.now() + 100_000, contract: { tool: "submit", executionJson: "pinned descriptor" } });
   await endpoint.call("submit", {});
   expect(vi.mocked(callOpenApiOperation).mock.calls[0][0].remainingBudgetMs).toBeLessThanOrEqual(100_000);
   expect(vi.mocked(callOpenApiOperation).mock.calls[0][1]).toBe("pinned descriptor");
 });
-it("refuses a failed-job resubmission when the persisted fingerprint differs from the current route contract", async () => {
-  const ctx = { runQuery: vi.fn(async () => JSON.stringify({ fingerprint: "new", executionJson: "changed route" })) } as unknown as ActionCtx;
-  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { expected: { tool: "submit", fingerprint: "persisted" } });
-  await expect(endpoint.call("submit", {})).rejects.toThrow("changed");
-  expect(callOpenApiOperation).not.toHaveBeenCalled();
-});
-it("uses the verified descriptor for a failed-job resubmission", async () => {
-  const query = vi.fn(async () => JSON.stringify({ fingerprint: "persisted", executionJson: "verified route" }));
-  const ctx = { runQuery: query } as unknown as ActionCtx;
-  const endpoint = productionEndpoint(ctx, template, { instanceId: "project", templateId: "example" }, "api", undefined, { expected: { tool: "submit", fingerprint: "persisted" } });
+it("otherwise follows the current contract of the service", async () => {
+  const query = vi.fn(async () => JSON.stringify({ executionJson: "current route" }));
+  const endpoint = productionEndpoint({ runQuery: query } as unknown as ActionCtx, template, { instanceId: "project", templateId: "example" }, "api");
   await endpoint.call("submit", {});
-  expect(query).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(callOpenApiOperation).mock.calls[0][1]).toBe("verified route");
+  expect(vi.mocked(callOpenApiOperation).mock.calls[0]![1]).toBe("current route");
 });
