@@ -4,7 +4,7 @@ import { internalMutation, internalQuery, mutation, query, type MutationCtx, typ
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { boundReport, filterSecrets, filterSecretsInValue, MAX_REPORT_CHARS } from "./mcp_error_report.js";
+import { boundReport, filterSecrets, filterSecretsInValue, MAX_REPORT_CHARS, MAX_FAILURE_CHARS } from "./mcp_error_report.js";
 import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
 import { indexingOutcomeV } from "./indexing.js";
 import { findLiveRunForMission } from "./runs.js";
@@ -476,7 +476,7 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
     await ctx.db.patch(args.missionId, {
       lastRetryableFailure: {
         jobType: args.jobType,
-        error: boundReport(filterSecrets(args.error, []), 2 * MAX_REPORT_CHARS),
+        error: boundReport(filterSecrets(args.error, []), MAX_FAILURE_CHARS),
         ...(args.details !== undefined ? { details: boundedDetails(args.details) } : {}),
       },
       retryableFailureCount: (mission.retryableFailureCount ?? 0) + 1,

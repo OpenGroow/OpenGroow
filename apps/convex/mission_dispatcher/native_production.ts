@@ -5,9 +5,32 @@ import { INVALID_PARAMS, McpToolError, classifyMcpFailure } from "../mcp_errors.
 import { decideProductionFailure, type ProductionFailureDecision } from "./production.js";
 import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import { fenceFor } from "./context_providers.js";
+import { errorMessage } from "./error_message.js";
+import type { McpToolResult } from "../mcp_client.js";
+import type { RecipeIssue } from "../recipe_issues.js";
 
 // The pure parts of the native production pipeline (ADR-094, #283, #286): the Production Manifest of a version 4 Mission type
 // is the complete native arguments of the produce tool. Nothing here calls an MCP or reads the database.
+
+/**
+ * What the Effective Tool Schema says of arguments. `fixed`: the Recipe's own values are refused; `generated`: only what
+ * the Agent wrote is; `key`: only the idempotency key OpenGroow injects is, which is nothing of the Recipe.
+ */
+export type SchemaVerdict =
+  | { ok: true }
+  | { ok: false; kind: "error"; message: string }
+  | { ok: false; kind: "fixed" | "generated" | "key"; issues: RecipeIssue[] };
+
+/** How a resubmission ends instead of going on, or `wait` while another tick reads the schema. */
+export type ResubmissionStop = { type: "wait" } | { type: "failed"; code: string; message: string } | { type: "refused"; reason: string };
+
+/** A production server as one tick of the pipeline calls it: over MCP, one connection for all its calls. */
+export type Endpoint = {
+  call: (tool: string, args: Record<string, unknown>) => Promise<McpToolResult>;
+  /** What the next poll gives back so that the protocol is not negotiated again. */
+  peer: () => string | undefined;
+  close: () => Promise<void>;
+};
 
 /** The JSON Pointer of the idempotency argument: the declaration may name a top-level argument or give a pointer. */
 export function idempotencyPointer(argument: string): string {
@@ -170,7 +193,7 @@ export function decideNativeSubmitFailure(
     return {
       type: "fail",
       code: "submission_unknown",
-      message: `The production service gave no usable answer to the submission (${err instanceof Error ? err.message : String(err)}), and this production declares no idempotency: it may have started. It is not submitted again automatically. Check the production service, then retry the Mission to start a new Run.`,
+      message: `The production service gave no usable answer to the submission (${errorMessage(err)}), and this production declares no idempotency: it may have started. It is not submitted again automatically. Check the production service, then retry the Mission to start a new Run.`,
     };
   }
   if (err instanceof McpToolError && err.sent !== false) {

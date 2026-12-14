@@ -11,7 +11,7 @@ import { failContentPlanningRun, settleContentPlanningRun } from "./content_plan
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { failStrategicReviewRun, settleStrategicReviewRun, STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
 import { runParent, type RunParentRecord } from "./run_parent.js";
-import { boundReport, filterSecrets, MAX_REPORT_CHARS } from "./mcp_error_report.js";
+import { boundReport, filterSecrets, MAX_FAILURE_CHARS } from "./mcp_error_report.js";
 import { exclusiveResourcesOf } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import type { RetryFeedback } from "./source_jobs/retry_feedback.js";
@@ -317,6 +317,14 @@ export const setMcpPeer = internalMutation({
   },
 });
 
+/** Keeps, or forgets, the last error of a poll that is to be tried again. */
+export const setLastPollError = internalMutation({
+  args: { runId: v.id("runs"), error: v.optional(v.string()) },
+  handler: async (ctx, { runId, error }) => {
+    if (await ctx.db.get(runId)) await ctx.db.patch(runId, { lastPollError: error });
+  },
+});
+
 export const markAwaitingJob = internalMutation({
   args: {
     runId: v.id("runs"),
@@ -604,7 +612,7 @@ export const markFailed = internalMutation({
     }
     const now = Date.now();
     // Already filtered where the server answered (ADR-110); filtered again and bounded here, for every writer.
-    const errorMessage = boundReport(filterSecrets(`${args.code}: ${args.message}`, []), 2 * MAX_REPORT_CHARS);
+    const errorMessage = boundReport(filterSecrets(`${args.code}: ${args.message}`, []), MAX_FAILURE_CHARS);
     await ctx.db.patch(args.runId, {
       status: "failed",
       completedAt: now,

@@ -2,6 +2,12 @@
 // the whole answer, secrets removed, then bounded. Pure, and bundled in both Convex runtimes.
 
 export const MAX_REPORT_CHARS = 8_000;
+/** The bound of a whole failure message: what OpenGroow says about it, then up to a full report. */
+export const MAX_FAILURE_CHARS = 2 * MAX_REPORT_CHARS;
+/** How much of one answer is read. The report cuts far below: this only bounds the memory. */
+export const CAPTURE_LIMIT = 200_000;
+/** Headers that are no secret: every other value sent to the server is removed from what it echoes. */
+const PUBLIC_HEADERS = /^(accept|content-type|user-agent|mcp-protocol-version)$/i;
 
 const REDACTED = "[redacted]";
 
@@ -45,6 +51,19 @@ export function boundReport(text: string, max: number = MAX_REPORT_CHARS): strin
 
 /** One HTTP answer as it was received. `truncated`: only its beginning was read. */
 export type ServerAnswer = { status?: number; statusText?: string; headers?: Record<string, string>; body: string; truncated?: boolean };
+
+/** The keys and tokens a request sends, to be removed from anything the server says. */
+export function secretsOf(url: string, headers: Record<string, string>): string[] {
+  const sent = Object.entries(headers).filter(([name]) => !PUBLIC_HEADERS.test(name)).flatMap(([, value]) => [value, value.replace(/^(Bearer|Basic|Token)\s+/i, "")]);
+  const target = URL.canParse(url) ? new URL(url) : undefined;
+  return [...sent, ...(target ? [decodeURIComponent(target.password), ...target.searchParams.values()] : [])].filter((secret) => secret.length >= 6);
+}
+
+export function headersOf(headers: Headers): Record<string, string> {
+  const kept: Record<string, string> = {};
+  headers.forEach((value, name) => (kept[name] = value));
+  return kept;
+}
 
 /** The headers that say something about a failure; the others are transport noise. */
 const KEPT_HEADERS = ["retry-after", "www-authenticate", "location"];

@@ -446,6 +446,29 @@ describe("pollExternalJobs — publish.resource", () => {
     });
   });
 
+  it.each([
+    ["the status tool", { get_video: () => media }],
+    ["the resource tool", { get_run_status: () => ({ status: "completed" }) }],
+  ])("says what the service last answered when %s keeps failing until the Run times out", async (_label, answering) => {
+    const t = convexTest(schema, modules);
+    const { runId } = await seed(t);
+    const answers: Record<string, () => unknown> = answering;
+    vi.stubGlobal("fetch", mcpAnswering(async (_url, init) => {
+      const { params } = JSON.parse(init.body as string) as { params: { name: string } };
+      const answer = answers[params.name];
+      if (!answer) throw new TypeError("Render farm is down");
+      return { ok: true, json: async () => ({ result: { content: [{ type: "text", text: JSON.stringify(answer()) }] } }) };
+    }));
+
+    await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
+    await t.run((ctx) => ctx.db.patch(runId, { dispatchedAt: 1 }));
+    await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
+
+    const run = (await t.run((ctx) => ctx.db.get(runId)))!;
+    expect(run.errorMessage).toContain("timeout: Run exceeded");
+    expect(run.errorMessage).toContain("Render farm is down");
+  });
+
   it("does not call the resource tool while the job is still running", async () => {
     const t = convexTest(schema, modules);
     const { runId } = await seed(t);

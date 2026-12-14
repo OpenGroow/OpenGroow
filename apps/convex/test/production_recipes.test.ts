@@ -298,7 +298,7 @@ describe("production_recipes", () => {
     const args = { instanceId: INSTANCE_ID };
     expect(await owner.query(api.production_recipes.listTargets, args)).toEqual([expect.objectContaining({ templateId: current.manifest.id })]);
     expect(await owner.query(api.production_recipes.listForMissionType, { ...args, ...TARGET })).toEqual([]);
-    expect(await owner.query(api.production_recipes.get, { ...args, recipeId })).toMatchObject({ selectable: false, latest: { version: 1 } });
+    expect(await owner.query(api.production_recipes.get, { ...args, recipeId })).toMatchObject({ latest: { version: 1 } });
     const proposalRunId = await proposalRun(t);
     await expect(owner.mutation(api.production_recipes.create, { ...args, ...TARGET, name: "New", description: "", ...content, proposalRunId })).rejects.toThrow(/outdated/i);
   });

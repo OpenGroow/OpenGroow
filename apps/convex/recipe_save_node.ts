@@ -6,16 +6,11 @@ import { internal } from "./_generated/api.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { isNativeProduction, productionOf } from "./production_declaration.js";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
-import { checkFixedValues, listIssues, type RecipeIssue } from "./recipe_schema_check_node.js";
+import { checkFixedValues, listIssues } from "./recipe_schema_check_node.js";
+import type { SaveRefusal } from "./recipe_issues.js";
 import { technicalRecipeV } from "./schema.js";
-import { rereadToolSchema } from "./mcp_tool_refresh.js";
-import { storedToolSchema } from "./mission_dispatcher/schema_reread_node.js";
+import { confirmedCheck, rereadSchema, storedToolSchema } from "./mission_dispatcher/schema_reread_node.js";
 import { artifactOutputProblem } from "./mission_dispatcher/native_poll.js";
-
-export type SaveRefusal =
-  | { ok: false; kind: "rejected"; message: string; issues: RecipeIssue[] }
-  /** The schema is not known or cannot be read: nothing is concluded about the Recipe. */
-  | { ok: false; kind: "unavailable" | "error"; message: string };
 
 type Target = { instanceId: string; templateId: string; missionType: string };
 
@@ -30,18 +25,13 @@ export async function refusalForTarget(ctx: ActionCtx, target: Target, technical
   const outputProblem = artifactOutputProblem(production, target.missionType);
   if (outputProblem) return { ok: false, kind: "rejected", message: outputProblem, issues: [{ path: "/", problem: outputProblem }] };
   const tool = { instanceId: target.instanceId, templateId: target.templateId, server: production.server, tool: production.produceTool };
-  let schema = await storedToolSchema(ctx, tool);
-  if (schema === null) {
+  const stored = await storedToolSchema(ctx, tool);
+  if (stored === null) {
     return { ok: false, kind: "unavailable", message: `The schema of tool "${production.produceTool}" of server "${production.server}" has not been discovered yet: refresh the tools of this Agent, then save again` };
   }
-  const argument = production.idempotency?.argument;
-  let check = checkFixedValues(schema.input, technicalRecipe, argument);
-  if (!check.ok) {
-    const read = await rereadToolSchema(ctx, tool);
-    if (!read.ok) return { ok: false, kind: "unavailable", message: read.message };
-    schema = (await storedToolSchema(ctx, tool))!;
-    check = checkFixedValues(schema.input, technicalRecipe, argument);
-  }
+  const checked = await confirmedCheck(stored, (schema) => checkFixedValues(schema.input, technicalRecipe, production.idempotency?.argument), () => rereadSchema(ctx, tool));
+  if (checked.type === "unavailable") return { ok: false, kind: "unavailable", message: checked.message };
+  const check = checked.verdict;
   if (check.ok) return null;
   if (check.kind === "error") return { ok: false, kind: "error", message: check.message };
   return {

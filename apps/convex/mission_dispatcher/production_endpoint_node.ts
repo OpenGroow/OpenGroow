@@ -6,17 +6,10 @@ import { internal } from "../_generated/api.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 import { callOpenApiOperation } from "../openapi_call_node.js";
 import { McpToolError } from "../mcp_errors.js";
-import { openMcpConnection, type McpToolResult } from "../mcp_client.js";
+import { openMcpConnection } from "../mcp_client.js";
+import type { Endpoint } from "./native_production.js";
 
 const MCP_PRODUCTION_TIMEOUT_MS = 30_000;
-
-/** A production server as one tick of the pipeline calls it: over MCP, one connection for all its calls. */
-export type Endpoint = {
-  call: (tool: string, args: Record<string, unknown>) => Promise<McpToolResult>;
-  /** What the next tick gives back so that the protocol is not negotiated again. */
-  peer: () => string | undefined;
-  close: () => Promise<void>;
-};
 
 /** Resolve only native production here: other MCP consumers keep their existing endpoint contract. */
 export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, target: { instanceId: string; templateId: string }, serverName: string, apiKey?: string, options: { deadline?: number; peer?: string; contract?: { tool: string; executionJson: string } } = {}): Endpoint {

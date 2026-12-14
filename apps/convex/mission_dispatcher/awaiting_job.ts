@@ -18,6 +18,8 @@ export type AwaitingJobRun = {
   productionFingerprint?: string | null;
   // What the MCP client negotiated with the job's server, given back so a tick does not negotiate again.
   mcpPeer?: string;
+  // The last error of a poll that is to be tried again.
+  lastPollError?: string;
   // The Template version the parent Mission is pinned to (#651); absent on
   // Missions created before pinning (built-in Template) and on Job Runs.
   templateVersion?: string;
@@ -55,4 +57,11 @@ export async function loadProjectAgentApiKey(
   );
   const apiKey = projectAgent?.config?.apiKey;
   return typeof apiKey === "string" && apiKey.length > 0 ? apiKey : undefined;
+}
+
+/** Ends one tick's use of a connection: what it negotiated is kept for the next poll. */
+export async function keepPeerAndClose(ctx: ActionCtx, run: AwaitingJobRun, connection: { peer(): string | undefined; close(): Promise<void> }): Promise<void> {
+  const peer = connection.peer();
+  if (peer !== run.mcpPeer) await ctx.runMutation(internal.runs.setMcpPeer, { runId: run._id, peer });
+  await connection.close();
 }

@@ -134,6 +134,7 @@ export const listRunsToReconcile = internalQuery({
           resultReadCommandId: r.resultReadCommandId,
           mcpJob: r.mcpJob,
           ...(r.mcpPeer === undefined ? {} : { mcpPeer: r.mcpPeer }),
+          ...(r.lastPollError === undefined ? {} : { lastPollError: r.lastPollError }),
           ...(r.production ? { productionFingerprint: r.production.fingerprint ?? null } : {}),
           missionType: mission?.type ?? r.mcpJob?.missionType ?? "",
           missionPayload: mission?.payload,

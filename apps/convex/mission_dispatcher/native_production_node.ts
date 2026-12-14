@@ -10,8 +10,12 @@ import type { RunParent } from "../run_parent.js";
 import { productionEndpoint } from "./production_endpoint_node.js";
 import type { McpToolResult } from "../mcp_client.js";
 import { loadProjectAgentApiKey } from "./awaiting_job.js";
-import { checkFixedValues, checkRecipeAgainstSchema, listIssues, type RecipeIssue } from "../recipe_schema_check_node.js";
-import { confirmedCheck, rereadForRun, storedToolSchema, type StoredToolSchema } from "./schema_reread_node.js";
+import { listIssues } from "../recipe_schema_check_node.js";
+import type { RecipeIssue } from "../recipe_issues.js";
+import type { StoredToolSchema } from "../mcp_tool_schemas.js";
+import { confirmedCheck, rereadForRun, storedToolSchema } from "./schema_reread_node.js";
+import { failIncompatible, judgeArguments, judgeFixed, keyRefused } from "./native_judgement_node.js";
+import { errorMessage } from "./error_message.js";
 import { productionAttemptKey, productionVersionRefusal } from "./production.js";
 import { getTemplateRegistry, runTemplateVersion } from "../template_registry.js";
 import { applyProductionDecision, handleProductionSubmitFailure } from "./production_submit_failure_node.js";
@@ -21,12 +25,13 @@ import {
   isArgumentsRefusal,
   jobIdOf,
   mayComeFromSchema,
+  type SchemaVerdict,
   recipeReferenceProblem,
   renderNativeProductionSection,
   resolveGeneratedValues,
   withIdempotencyKey,
 } from "./native_production.js";
-import { artifactOutputProblem } from "./native_poll.js";
+import { artifactOutputProblem, PRODUCTION_CONTRACT_ERROR } from "./native_poll.js";
 import { expectedSchemaAt } from "./expected_schema.js";
 
 type ProductionDispatch = { type: "ready"; section: string } | { type: "failed" };
@@ -41,88 +46,6 @@ function nativeProductionRefusal(production: MissionTypeProduction, missionType:
     return { code: "production_unavailable", message: `Mission type "${missionType}" declares no asynchronous lifecycle (async.jobId): only job-based productions can be run for now. Nothing was submitted.` };
   }
   return undefined;
-}
-
-type Verdict =
-  | { ok: true }
-  | { ok: false; kind: "error"; message: string }
-  /** `fixed`: the Recipe's own values are refused; `generated`: only what the Agent wrote is. */
-  | { ok: false; kind: "fixed" | "generated"; issues: RecipeIssue[] };
-
-function judgeFixed(schema: StoredToolSchema, recipe: Record<string, unknown>, argument: string | undefined): Verdict {
-  const check = checkFixedValues(schema.input, recipe, argument);
-  if (check.ok) return check;
-  return check.kind === "error" ? check : { ok: false, kind: "fixed", issues: check.issues };
-}
-
-/** Complete arguments, fixed and generated values alike. */
-function judgeArguments(schema: StoredToolSchema, args: Record<string, unknown>, generated: readonly string[]): Verdict {
-  const check = checkRecipeAgainstSchema(schema.input, args, { resolved: true, generated });
-  if (check.ok) return check;
-  if (check.kind === "error") return check;
-  if (generated.length === 0) return { ok: false, kind: "fixed", issues: check.issues };
-  // An issue in a fixed part (the stand-in check of the fixed part is lenient around unions) is the Recipe's.
-  if (check.attribution && check.attribution.fixed.length > 0) return { ok: false, kind: "fixed", issues: check.attribution.fixed };
-  const issues = check.attribution && check.attribution.generated.length > 0 ? check.attribution.generated : check.issues;
-  return { ok: false, kind: "generated", issues };
-}
-
-/** The fixed values are confirmed incompatible: the Schedules using the Recipe pause; returns how the Run fails. */
-async function incompatible(ctx: ActionCtx, runId: Id<"runs">, tool: string, issues: RecipeIssue[], outcome: string) {
-  const listed = listIssues(issues);
-  await ctx.runMutation(internal.schedules.pauseForIncompatibleRun, { runId, detail: listed });
-  return {
-    code: "recipe_invalid",
-    message: `The fixed values of the Recipe do not satisfy the schema of "${tool}": ${listed}. ${outcome} Change the Recipe, then retry.`,
-  };
-}
-
-const failIncompatible = async (ctx: ActionCtx, runId: Id<"runs">, tool: string, issues: RecipeIssue[], outcome: string): Promise<void> => {
-  await ctx.runMutation(internal.runs.markFailed, { runId, ...(await incompatible(ctx, runId, tool, issues, outcome)) });
-};
-
-/** How a resubmission ends instead of going on, or `wait` while another tick reads the schema. */
-export type ResubmissionStop = { type: "wait" } | { type: "failed"; code: string; message: string } | { type: "refused"; reason: string };
-
-/**
- * The stored arguments of a failed job, about to be sent again (`refusal` absent) or just refused by the service: they are
- * held to the same rules as a first submission (ADR-110). Undefined when nothing in the schema stands against them.
- */
-export async function judgeResubmission(
-  ctx: ActionCtx,
-  run: { _id: Id<"runs">; instanceId: string; templateId: string },
-  production: MissionTypeProduction,
-  args: Record<string, unknown>,
-  refusal?: { error: unknown },
-): Promise<ResubmissionStop | undefined> {
-  if (refusal && !mayComeFromSchema(refusal.error)) return undefined;
-  const target = { instanceId: run.instanceId, templateId: run.templateId, server: production.server, tool: production.produceTool };
-  const stored = await storedToolSchema(ctx, target);
-  if (stored === null) {
-    return { type: "failed", code: "production_unavailable", message: `The schema of tool "${target.tool}" of server "${target.server}" is not known: refresh the tools of this Agent, then retry` };
-  }
-  const inputs = await ctx.runQuery(internal.mission_dispatcher.loadProductionInputs, { runId: run._id });
-  const generated = generateMarkers(inputs?.recipeSnapshot?.technicalRecipe ?? {}).map((marker) => marker.pointer);
-  const check = (schema: StoredToolSchema) => judgeArguments(schema, args, generated);
-  let verdict: Verdict;
-  if (refusal) {
-    const reread = await rereadForRun(ctx, run._id, target);
-    if (reread.type === "busy") return { type: "wait" };
-    if (reread.type === "unavailable") return { type: "failed", code: "production_unavailable", message: reread.message };
-    verdict = check(reread.schema);
-  } else {
-    const checked = await confirmedCheck(ctx, run._id, target, stored, check);
-    if (checked.type === "busy") return { type: "wait" };
-    if (checked.type === "unavailable") return { type: "failed", code: "production_unavailable", message: checked.message };
-    verdict = checked.verdict;
-  }
-  if (verdict.ok) return undefined;
-  if (verdict.kind === "error") return { type: "failed", code: "production_unavailable", message: verdict.message };
-  if (verdict.kind === "fixed") {
-    return { type: "failed", ...(await incompatible(ctx, run._id, target.tool, verdict.issues, refusal ? "The new attempt was refused." : "Nothing was sent again.")) };
-  }
-  // A generated value: the job's own failure stands, and a plain service refusal says enough by itself.
-  return refusal ? undefined : { type: "refused", reason: `The stored arguments no longer satisfy the schema of "${target.tool}": ${listIssues(verdict.issues)}` };
 }
 
 const writeAgain = (ctx: ActionCtx, runId: Id<"runs">, issues: RecipeIssue[], state: { parent: RunParent; retryableFailureCount: number }) =>
@@ -164,7 +87,7 @@ export async function dispatchProductionContext(
   if (stored === null) {
     return await fail("production_unavailable", `The schema of tool "${production.produceTool}" of server "${production.server}" is not known: refresh the tools of this Agent, then retry`);
   }
-  const checked = await confirmedCheck(ctx, runId, target, stored, (schema) => judgeFixed(schema, recipe, production.idempotency?.argument));
+  const checked = await confirmedCheck(stored, (schema) => judgeFixed(schema, recipe, production.idempotency?.argument), () => rereadForRun(ctx, runId, target));
   if (checked.type !== "checked") return await fail("production_unavailable", checked.type === "unavailable" ? checked.message : "The tool schema is being read: retry.");
   const { verdict } = checked;
   if (!verdict.ok) {
@@ -217,8 +140,8 @@ export async function submitProduction(
   const generated = generateMarkers(recipe).map((marker) => marker.pointer);
 
   /** Whether the arguments may go on; when not, the Run has been settled (or is left to the tick that reads the schema). */
-  const passes = async (check: (schema: StoredToolSchema) => Verdict): Promise<boolean> => {
-    const checked = await confirmedCheck(ctx, runId, target, effective!, check);
+  const passes = async (check: (schema: StoredToolSchema) => SchemaVerdict): Promise<boolean> => {
+    const checked = await confirmedCheck(effective!, check, () => rereadForRun(ctx, runId, target));
     if (checked.type === "busy") return false;
     if (checked.type === "unavailable") {
       await fail("production_unavailable", checked.message);
@@ -229,6 +152,7 @@ export async function submitProduction(
     if (verdict.ok) return true;
     if (verdict.kind === "error") await fail("production_unavailable", verdict.message);
     else if (verdict.kind === "fixed") await failIncompatible(ctx, runId, production.produceTool, verdict.issues, "Nothing was submitted.");
+    else if (verdict.kind === "key") await fail(PRODUCTION_CONTRACT_ERROR, `${keyRefused(production, verdict.issues)} Nothing was submitted.`);
     else if (stored) await fail("production_content_invalid", `The arguments stored for this Run no longer satisfy the schema of "${production.produceTool}": ${listIssues(verdict.issues)}. Retry the Mission to start a new Run.`);
     else await writeAgain(ctx, runId, verdict.issues, state);
     return false;
@@ -239,10 +163,11 @@ export async function submitProduction(
   const stored = await ctx.runQuery(internal.runs_native_production.nativeProductionState, { runId });
   let key: string | undefined;
   let args: Record<string, unknown>;
+  const wholeCheck = (schema: StoredToolSchema) => judgeArguments(schema, args, generated, declaredIdempotency?.argument);
   if (stored) {
     key = stored.idempotencyKey;
     args = stored.arguments;
-    if (!(await passes((schema) => judgeArguments(schema, args, generated)))) return;
+    if (!(await passes(wholeCheck))) return;
   } else {
     key = declaredIdempotency ? productionAttemptKey(run._id, 1) : undefined;
     const keyed = (values: Record<string, unknown>) =>
@@ -259,7 +184,7 @@ export async function submitProduction(
       ), state);
     }
     args = keyed(resolved.arguments);
-    if (generated.length > 0 && !(await passes((schema) => judgeArguments(schema, args, generated)))) return;
+    if (!(await passes(wholeCheck))) return;
   }
 
   // The exact arguments, the key and the fingerprint are persisted before any call.
@@ -284,13 +209,14 @@ export async function submitProduction(
   } catch (err) {
     if (mayComeFromSchema(err)) {
       // The stored schema may be stale: what the service refused is judged on a fresh one.
-      const answered = err instanceof Error ? err.message : String(err);
+      const answered = errorMessage(err);
       const reread = await rereadForRun(ctx, runId, target);
       if (reread.type === "unavailable") return await fail("production_unavailable", `${reread.message}\nThe refusal of the service: ${answered}`);
-      const verdict = reread.type === "fresh" ? judgeArguments(reread.schema, args, generated) : undefined;
+      const verdict = reread.type === "fresh" ? wholeCheck(reread.schema) : undefined;
       if (verdict && !verdict.ok && verdict.kind === "fixed") {
         return await failIncompatible(ctx, runId, production.produceTool, verdict.issues, `The production service refused the arguments: ${answered}\n`);
       }
+      if (verdict && !verdict.ok && verdict.kind === "key") return await fail(PRODUCTION_CONTRACT_ERROR, `${keyRefused(production, verdict.issues)}\nThe refusal of the service: ${answered}`);
       // Only a certain refusal lets the Agent write again: after a plain error, paid work may have started.
       if (verdict && !verdict.ok && verdict.kind === "generated" && isArgumentsRefusal(err)) return await writeAgain(ctx, runId, verdict.issues, state);
     }

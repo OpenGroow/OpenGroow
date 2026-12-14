@@ -1,3 +1,4 @@
+import { errorMessage } from "./error_message.js";
 import { z } from "zod";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
 import { publishableDraftSchema } from "../publishable.js";
@@ -49,17 +50,13 @@ export type ProductionFailureDecision =
   // Everything else, and any budget spent: the Run fails with an explicit code, the Agent never runs again.
   | { type: "fail"; code: string; message: string };
 
-/** The whole failure: the shared envelope classifies it, it never stands for it. */
-function describeFailure(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /** Applies the bounded retry policy to transport and service failures. */
 export function decideProductionFailure(
   err: unknown,
   state: { submitAttempts: number },
 ): ProductionFailureDecision {
-  const reason = describeFailure(err);
+  // The whole failure: the shared envelope classifies it, it never stands for it.
+  const reason = errorMessage(err);
   switch (classifyMcpFailure(err)) {
     case "transient": {
       const budget = decideBoundedRetry({ attempts: state.submitAttempts - 1 }, { maxAttempts: MAX_PRODUCTION_SUBMIT_ATTEMPTS });

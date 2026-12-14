@@ -11,6 +11,14 @@ import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
 // Two operations: `storeNativeTools` after a discovery, `readEffectiveToolSchema` for every reader. The
 // Schema Overrides (#274, `applyOverrides`) set the effective schema and its origin; the refresh (#275) calls the store again.
 
+/** The stored Effective Tool Schema of one tool, as a Run or a save reads it. */
+export type StoredToolSchema = { input: unknown; fingerprint: string; executionJson?: string };
+
+export type ToolSchemaTarget = { instanceId: string; templateId: string; server: string; tool: string };
+
+/** `fresh`: the schema just read. `unavailable`: it cannot be read. `busy`: another tick is reading it. */
+export type Reread = { type: "fresh"; schema: StoredToolSchema } | { type: "unavailable"; message: string } | { type: "busy" };
+
 export const nativeToolV = v.object({
   name: v.string(),
   executionJson: v.optional(v.string()),

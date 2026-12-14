@@ -8,7 +8,8 @@ import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-
 import { technicalRecipeV } from "./schema.js";
 import { parseRecipeResult } from "./recipe_proposal.js";
 import { applyTechnicalRecipeChanges, isSameContent } from "@opengroow/agent-templates/recipe-changes";
-import { refusalForTarget, type SaveRefusal } from "./recipe_save_node.js";
+import { refusalForTarget } from "./recipe_save_node.js";
+import type { SaveRefusal } from "./recipe_issues.js";
 import { versionContent } from "./production_recipes.js";
 
 /**

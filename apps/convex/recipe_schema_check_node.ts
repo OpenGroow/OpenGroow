@@ -5,6 +5,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import { idempotencyPointer, withIdempotencyKey } from "./mission_dispatcher/native_production.js";
 import { findMarkers, markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
+import type { RecipeIssue } from "./recipe_issues.js";
 
 // Ajv validation of a Technical Recipe against an Effective Tool Schema (ADR-094, #282). This file is "use node": Ajv builds
 // its validators with `new Function`, which the Convex default runtime does not allow, so no query or mutation may import it.
@@ -14,7 +15,6 @@ import { findMarkers, markerLiteralAmbiguity } from "@opengroow/agent-templates/
 // default); validation NEVER modifies the data (no coercion, no removed property, no default applied); formats are not
 // asserted (an unknown `format` of a third-party schema must not make a Recipe unusable).
 
-export type RecipeIssue = { path: string; problem: string };
 export type SchemaCheck =
   | { ok: true }
   /** The Recipe does not satisfy the schema: every issue names the JSON Pointer of the value. */
@@ -140,8 +140,9 @@ function describeError(error: ErrorObject): RecipeIssue {
  * the schema offers no way to find a stand-in the check stays on the lenient side: the complete arguments are validated
  * again by the production action once the generated values exist.
  *
- * `injected` are JSON Pointers of arguments OpenGroow adds at submission (the idempotency key): a schema that requires one
- * does not make the Recipe invalid for not holding it.
+ * `injected` are JSON Pointers of arguments OpenGroow adds at submission (the idempotency key): they are not values of the
+ * Recipe. A schema that requires one does not make the Recipe invalid for not holding it, and nothing it says about the
+ * value set there is reported.
  */
 export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, options: { injected?: readonly string[]; resolved?: boolean; generated?: readonly string[] } = {}): SchemaCheck {
   if (typeof schema !== "object" || schema === null) return { ok: false, kind: "error", message: "The Effective Tool Schema is not a JSON Schema object" };
@@ -187,11 +188,16 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
       if (!changed) break;
     }
 
-    const kept = errors.filter((error) => !underMarker(error.instancePath));
-    const concerned = kept.length !== errors.length;
-    // A union that no branch satisfied because of a marker: its own errors (and those of its branches) are noise.
+    const injected = (error: ErrorObject) => {
+      const { path } = describeError(error);
+      return (options.injected ?? []).some((pointer) => path === pointer || path.startsWith(`${pointer}/`));
+    };
+    const kept = errors.filter((error) => !underMarker(error.instancePath) && !injected(error));
+    // Whether a union may have failed because of what was just left out.
+    const concerned = errors.some((error) => underMarker(error.instancePath) || (injected(error) && BRANCH.test(error.schemaPath)));
+    // A union that no branch satisfied because of a marker or an injected value: its own errors (and those of its branches) are noise.
     const reported = concerned
-      ? kept.filter((error) => !(COMBINATORS.has(error.keyword) && isAncestor(error.instancePath)) && !/\/(oneOf|anyOf)\/\d+\//.test(error.schemaPath))
+      ? kept.filter((error) => !(COMBINATORS.has(error.keyword) && (isAncestor(error.instancePath) || (options.injected ?? []).some((pointer) => error.instancePath === "" || pointer.startsWith(`${error.instancePath}/`)))) && !/\/(oneOf|anyOf)\/\d+\//.test(error.schemaPath))
       : kept;
     const issues0 = reported.map((error) => ({ error, issue: describeError(error) }));
     if (issues0.length === 0) return { ok: true };

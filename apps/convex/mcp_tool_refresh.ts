@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import { action, internalAction, type ActionCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { getTemplateRegistry } from "./template_registry.js";
+import type { ToolSchemaTarget } from "./mcp_tool_schemas.js";
+import { errorMessage } from "./mission_dispatcher/error_message.js";
 import { discoverServers, readyTools, toServerState, type DiscoveryFailure, type ServerOutcome } from "./template_tool_discovery.js";
 
 // Refreshing the native tool schema cache of an Agent (ADR-094, #275). Discovery runs again on activation, on a Template
@@ -49,7 +51,7 @@ export async function refreshAgentTools(ctx: ActionCtx, args: { instanceId: stri
  */
 export async function rereadToolSchema(
   ctx: ActionCtx,
-  target: { instanceId: string; templateId: string; server: string; tool: string },
+  target: ToolSchemaTarget,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const { server, tool, ...agent } = target;
   const unreadable = (reason: string) => ({ ok: false as const, message: `The production service is unavailable: the schema of tool "${tool}" of server "${server}" could not be read. ${reason}`.trim() });
@@ -61,7 +63,7 @@ export async function rereadToolSchema(
     await ctx.runMutation(internal.mcp_tool_schemas.recordDiscovery, { ...agent, discovered: readyTools(outcomes), states: outcomes.map(toServerState) });
     return { ok: true };
   } catch (error) {
-    return unreadable(error instanceof Error ? error.message : "Unknown error");
+    return unreadable(errorMessage(error));
   }
 }
 

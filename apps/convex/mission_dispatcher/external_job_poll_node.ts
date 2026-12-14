@@ -23,7 +23,8 @@ import { validateTerminalRunResult } from "./blocker_codes.js";
 import { parentMissionId, type RunParent } from "../run_parent.js";
 import { mergePublishResource, publishResourceCall } from "./publish_resource.js";
 import { MISSING_PRODUCTION_FINGERPRINT, productionDeclarationFor, productionVersionRefusal } from "./production.js";
-import { loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
+import { keepPeerAndClose, loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
+import { forgetPollError, keepPollError, withPollError } from "./poll_error.js";
 import { pollNativeProductionJob } from "./native_poll_node.js";
 import type { PollDecision } from "./external_job_polling.js";
 
@@ -31,8 +32,7 @@ const MCP_CALL_TIMEOUT_MS = 30_000;
 
 export class TransientExternalJobPollError extends Error {
   constructor(cause: unknown) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    super(message);
+    super(errorMessage(cause));
     this.name = "TransientExternalJobPollError";
   }
 }
@@ -214,9 +214,7 @@ export async function withExternalJobConnection<T>(
   try {
     return await work(connection);
   } finally {
-    const peer = connection.peer();
-    if (peer !== run.mcpPeer) await ctx.runMutation(internal.runs.setMcpPeer, { runId: run._id, peer });
-    await connection.close();
+    await keepPeerAndClose(ctx, run, connection);
   }
 }
 
@@ -440,6 +438,11 @@ export async function pollExternalJobRun(
     });
     return;
   }
+  /** Leaves the Run waiting with what the service said, or fails it when its time is up. */
+  const retryLater = async (error: unknown): Promise<PollDecision | undefined> => {
+    await keepPollError(ctx, run, error);
+    return opts.timedOut ? { type: "markFailed", code: "timeout", message: withPollError(`Run exceeded ${opts.maxMs} ms`, run) } : undefined;
+  };
   // The status call and, once the job completed, the `publish.resource` call share the connection.
   const decision = await withExternalJobConnection(ctx, run, endpoint, async (connection): Promise<PollDecision | undefined> => {
     let job: ExternalJobPollResult;
@@ -449,7 +452,7 @@ export async function pollExternalJobRun(
       if (err instanceof TransientExternalJobPollError) {
         // The service was unreachable. Leave the run in awaiting_job so a
         // later tick retries; the timeout is the only safety net.
-        return opts.timedOut ? { type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` } : undefined;
+        return await retryLater(err);
       }
       // Non-transient poll failure (e.g. bad response shape, 4xx from service).
       await ctx.runMutation(internal.runs.markFailed, {
@@ -475,12 +478,14 @@ export async function pollExternalJobRun(
       opts.timedOut,
     );
     try {
-      return await attachPublishResource(polled, { ctx, template, contract, run, jobId, connection });
+      const attached = await attachPublishResource(polled, { ctx, template, contract, run, jobId, connection });
+      await forgetPollError(ctx, run);
+      return attached;
     } catch (err) {
       if (!(err instanceof TransientExternalJobPollError)) throw err;
       // The MCP was unreachable: the Run stays `awaiting_job`, the next tick
       // polls and fetches again. The timeout is the only safety net.
-      return opts.timedOut ? { type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` } : undefined;
+      return await retryLater(err);
     }
   });
   if (decision === undefined) return;

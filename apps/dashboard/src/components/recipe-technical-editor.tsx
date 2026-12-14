@@ -36,7 +36,7 @@ type Modification = { proposalRunId: string; name: string; description: string }
 
 const lines = (text: string): string[] => text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
 
-export function IssueList({ issues }: { issues: Issue[] }) {
+function IssueList({ issues }: { issues: Issue[] }) {
   if (issues.length === 0) return null;
   return (
     <ul aria-label="Issues" className="m-0 grid list-none gap-1 p-0 text-sm text-destructive">

@@ -249,6 +249,27 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
     const run = await runOf(t, runId);
     expect(run.status).toBe("failed");
     expect(code(run)).toBe("timeout");
+    expect(run.errorMessage).toContain("fetch failed");
+  });
+
+  it("keeps what the service last answered when a later tick makes no call, and forgets it once the service answers", async () => {
+    const { t, runId } = await setup({ outcome: () => "running" });
+    const server = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Render farm is down", { status: 503 })));
+    await poll(t);
+    expect((await runOf(t, runId)).lastPollError).toContain("Render farm is down");
+
+    vi.stubGlobal("fetch", server);
+    await poll(t);
+    expect((await runOf(t, runId)).lastPollError).toBeUndefined();
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Render farm is down", { status: 503 })));
+    await poll(t);
+    await t.run(async (ctx) => ctx.db.patch(runId, { dispatchedAt: 1, production: { ...(await ctx.db.get(runId))!.production!, callRetryNotBefore: Date.now() + 60_000 } }));
+    await poll(t);
+    const run = await runOf(t, runId);
+    expect(code(run)).toBe("timeout");
+    expect(run.errorMessage).toContain("Render farm is down");
   });
 
   it("takes the Artifact Output from the terminal poll answer when no result tool is declared", async () => {
@@ -299,6 +320,22 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
 
       await poll(t);
       expect((await runOf(t, runId)).status).toBe("completed");
+    });
+
+    it("never sends the new attempt again after an HTTP 400, whatever was negotiated before", async () => {
+      const { t, mcp, runId } = await setup(failed({ isRetryable: true }));
+      await poll(t);
+      expect((await runOf(t, runId)).mcpPeer).toBeDefined();
+      await settle(t, runId);
+      mcp.options.produceStatus = 400;
+      await poll(t);
+      await poll(t);
+
+      expect(mcp.called(shape.production.produceTool)).toHaveLength(1);
+      const run = await runOf(t, runId);
+      expect(run.status).toBe("failed");
+      expect(code(run)).toBe("external_job_failed");
+      expect(run.errorMessage).toContain("HTTP 400");
     });
 
     it("is retried a bounded number of times", async () => {

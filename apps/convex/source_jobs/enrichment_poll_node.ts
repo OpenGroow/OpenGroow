@@ -12,6 +12,7 @@ import { declaredEnrichment } from "../source_enrichment.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 import { getTemplateRegistry } from "../template_registry.js";
 import { errorMessage } from "../mission_dispatcher/error_message.js";
+import { forgetPollError, keepPollError, withPollError } from "../mission_dispatcher/poll_error.js";
 
 type EnrichmentOutcome =
   | { kind: "completed"; output: Record<string, unknown> }
@@ -97,11 +98,13 @@ async function pollAnalysis(
   } catch (err) {
     if (err instanceof TransientExternalJobPollError) {
       // Unreachable service: leave the Run awaiting; the timeout is the safety net.
-      return opts.timedOut ? failed(`Enrichment exceeded ${opts.maxMs} ms`) : undefined;
+      await keepPollError(ctx, run, err);
+      return opts.timedOut ? failed(withPollError(`Enrichment exceeded ${opts.maxMs} ms`, run)) : undefined;
     }
     return failed(`External job status poll failed: ${errorMessage(err)}`);
   }
 
+  await forgetPollError(ctx, run);
   const decision = decideSourceEnrichmentPoll(job, contract, { maxMs: opts.maxMs }, opts.timedOut);
   if (decision.type === "wait") return undefined;
   if (decision.type === "failed") {

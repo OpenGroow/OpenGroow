@@ -221,6 +221,8 @@ const runSharedFields = {
   schemaReread: v.optional(v.object({ startedAt: v.number(), done: v.boolean() })),
   // What the MCP client negotiated with the server of this Run's job, reused by the polls that follow (ADR-110).
   mcpPeer: v.optional(v.string()),
+  // The last error of a poll that is to be tried again, filtered and bounded: part of the failure if the Run times out.
+  lastPollError: v.optional(v.string()),
   status: runStatusV,
   dispatchedAt: v.optional(v.number()),
   dispatchCommandId: v.optional(v.id("commands")),

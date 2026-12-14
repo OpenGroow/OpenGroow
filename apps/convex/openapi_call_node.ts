@@ -5,7 +5,7 @@ import Swagger from "swagger-client";
 import type { OpenApiExecution } from "./openapi_contract.js";
 import { McpToolError } from "./mcp_errors.js";
 import type { McpToolResult } from "./mcp_client.js";
-import { serverReport } from "./mcp_error_report.js";
+import { CAPTURE_LIMIT, headersOf, secretsOf, serverReport } from "./mcp_error_report.js";
 
 export type OpenApiEndpoint = {
   url: string; headers?: Record<string, string>; apiKey?: string;
@@ -59,11 +59,11 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
         }
         /** The whole answer of the server, without the credentials sent to it (ADR-110). */
         const report = async () => {
-          const answered: Record<string, string> = {};
-          response.headers.forEach((value, name) => (answered[name] = value));
-          const sent: string[] = endpoint.apiKey ? [endpoint.apiKey] : [];
-          requestHeaders.forEach((value, name) => { if (!/^(accept|content-type)$/i.test(name)) sent.push(value, value.replace(/^Bearer\s+/i, "")); });
-          return serverReport({ status: response.status, headers: answered, body: (await response.text().catch(() => "")).slice(0, 200_000) }, sent);
+          const body = await response.text().catch(() => "");
+          return serverReport(
+            { status: response.status, statusText: response.statusText, headers: headersOf(response.headers), body: body.slice(0, CAPTURE_LIMIT), truncated: body.length > CAPTURE_LIMIT },
+            secretsOf(endpoint.url, headersOf(requestHeaders)),
+          );
         };
         if (response.status >= 300 && response.status < 400) throw failure(`HTTP production redirect refused\n${await report()}`, false, undefined, contract.method === "post");
         if (!response.ok) {

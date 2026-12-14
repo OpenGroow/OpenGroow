@@ -4,7 +4,8 @@
 
 import { Client, StreamableHTTPClientTransport, type PriorDiscovery, type Tool } from "@modelcontextprotocol/client";
 import { McpToolError, type McpErrorEnvelope, type McpFailureInfo } from "./mcp_errors.js";
-import { boundReport, eventDataOf, filterSecrets, filterSecretsInValue, serverReport, type ServerAnswer } from "./mcp_error_report.js";
+import { boundReport, CAPTURE_LIMIT, eventDataOf, filterSecrets, filterSecretsInValue, headersOf, secretsOf, serverReport, type ServerAnswer } from "./mcp_error_report.js";
+import { errorMessage } from "./mission_dispatcher/error_message.js";
 
 export type McpContentBlock = { type: string; text?: string; [key: string]: unknown };
 
@@ -24,7 +25,10 @@ export type McpConnectionOptions = {
   headers?: Record<string, string>;
   /** The budget of one operation, connection included. */
   timeoutMs: number;
-  /** What an earlier connection to this server negotiated (`peer()`): the negotiation is then not repeated. */
+  /**
+   * What an earlier connection to this server negotiated (`peer()`): the negotiation is then not repeated. For reads only:
+   * an HTTP 400 is then taken for a stale negotiation, which a submission must never be.
+   */
   peer?: string;
 };
 
@@ -39,11 +43,6 @@ export type McpConnection = {
 
 const CLIENT_INFO = { name: "opengroow", version: "1" };
 const MAX_LIST_PAGES = 50;
-/** How much of one answer is kept. The report cuts far below: this only bounds the memory. */
-const CAPTURE_LIMIT = 200_000;
-/** Headers that are no secret: every other value sent to the server is removed from what it echoes. */
-const PUBLIC_HEADERS = /^(accept|content-type|user-agent|mcp-protocol-version)$/i;
-
 /** One request the SDK sent, and what came back. `read` resolves once the answer is wholly kept. */
 type Exchange = ServerAnswer & { method?: string; thrown?: string; read: Promise<void> };
 
@@ -71,8 +70,7 @@ function responseOf(exchange: Exchange): RpcMessage | undefined {
 function keep(response: Response, exchange: Exchange): Response {
   exchange.status = response.status;
   exchange.statusText = response.statusText;
-  exchange.headers = {};
-  response.headers.forEach((value, name) => (exchange.headers![name] = value));
+  exchange.headers = headersOf(response.headers);
   if (!response.body) return response;
   const [forSdk, forReport] = response.body.tee();
   const stream = (exchange.headers["content-type"] ?? "").includes("text/event-stream");
@@ -97,13 +95,6 @@ function keep(response: Response, exchange: Exchange): Response {
     })();
   });
   return new Response(forSdk, { status: response.status, statusText: response.statusText, headers: response.headers });
-}
-
-/** The keys and tokens this connection sends, to be removed from anything the server says. */
-function secretsOf(url: string, headers: Record<string, string>): string[] {
-  const sent = Object.entries(headers).filter(([name]) => !PUBLIC_HEADERS.test(name)).flatMap(([, value]) => [value, value.replace(/^(Bearer|Basic|Token)\s+/i, "")]);
-  const target = URL.canParse(url) ? new URL(url) : undefined;
-  return [...sent, ...(target ? [decodeURIComponent(target.password), ...target.searchParams.values()] : [])].filter((secret) => secret.length >= 6);
 }
 
 function toResult(answer: { structuredContent?: unknown; content?: unknown; isError?: boolean }): McpToolResult {
@@ -154,7 +145,7 @@ export function openMcpConnection(url: string, options: McpConnectionOptions): M
     const last = own ?? made.filter((exchange) => !exchange.method?.startsWith("notifications/")).at(-1);
     // An answer that never ends must not hold the failure back.
     await Promise.race([last?.read, new Promise((resolve) => setTimeout(resolve, 200))]);
-    const message = filterSecrets(error instanceof Error ? error.message : String(error), secrets);
+    const message = filterSecrets(errorMessage(error), secrets);
     const code = (error as { code?: unknown } | null)?.code;
     const response = last ? responseOf(last) : undefined;
     const rpc = isRecord(response?.error) ? response.error : undefined;

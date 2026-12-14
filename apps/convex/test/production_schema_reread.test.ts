@@ -302,3 +302,34 @@ describe("the resubmission of a failed job", () => {
     await expectNotPaused(ctx);
   });
 });
+
+describe("the idempotency key OpenGroow injects", () => {
+  const { argument } = shape.production.idempotency;
+  const constrained = (key: Json) => changed(({ $schema, ...schema }) => ({ $schema, type: "object", allOf: [schema, { properties: { [argument]: key } }] }));
+
+  it("is not a fixed value of the Recipe: a key the schema refuses fails the Run without pausing anything", async () => {
+    const tools = constrained({ maxLength: 1 });
+    const ctx = await run({ stored: tools, mcp: { tools } });
+
+    const failed = await runOf(ctx.t, ctx.runId);
+    expect(failure(failed)).toEqual({ status: "failed", code: "production_contract_error" });
+    expect(failed.errorMessage).toContain(`/${argument}`);
+    expect(ctx.mcp.calls).toEqual([]);
+    await expectNotPaused(ctx);
+  });
+
+  it("is judged the same way for a failed job's next key", async () => {
+    // The first key is the Run id; the key of a new attempt holds a ":".
+    const tools = constrained({ not: { pattern: ":" } });
+    const ctx = await run({ stored: tools, mcp: { tools, outcome: () => "failed", failure: { ...(shape.answers.poll.failed.failure as Json), isRetryable: true } } });
+    await ctx.t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
+    await ctx.t.run(async (c) => c.db.patch(ctx.runId, { production: { ...(await c.db.get(ctx.runId))!.production!, retryNotBefore: Date.now() - 1 } }));
+    await ctx.t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
+
+    const failed = await runOf(ctx.t, ctx.runId);
+    expect(failure(failed)).toEqual({ status: "failed", code: "external_job_failed" });
+    expect(failed.errorMessage).toContain("idempotency key");
+    expect(ctx.mcp.called(produceTool)).toHaveLength(1);
+    await expectNotPaused(ctx);
+  });
+});
