@@ -74,6 +74,13 @@ describe("Recipe Editor of a production recipe", () => {
     container.remove();
   });
 
+  // Edit sits in the page's "More actions" menu.
+  const chooseAction = async (label: string) => {
+    await act(async () => (document.body.querySelector('[aria-label="More actions"]') as HTMLElement).click());
+    const item = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent?.trim() === label);
+    expect(item, `menu item ${label}`).toBeDefined();
+    await act(async () => item!.click());
+  };
   const press = async (label: string) => {
     const button = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
     expect(button, `button ${label}`).toBeDefined();
@@ -89,7 +96,7 @@ describe("Recipe Editor of a production recipe", () => {
   const submit = async () => act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
   const open = async () => {
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Edit");
+    await chooseAction("Edit");
   };
   const saveButton = () => Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Validate and save") as HTMLButtonElement;
 
@@ -202,7 +209,7 @@ describe("Recipe Editor of a production recipe", () => {
     recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     expect(container.textContent).toContain("Not validated yet");
-    await press("Complete the technical part");
+    await chooseAction("Complete the technical part");
     expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
   });
 
@@ -211,7 +218,7 @@ describe("Recipe Editor of a production recipe", () => {
     sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: { scenes: [{ layout: "split" }] } }];
     actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, fingerprint: "sha256:example" });
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Complete the technical part");
+    await chooseAction("Complete the technical part");
     expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
     const select = document.body.querySelector("#recipe-bundled-source") as HTMLSelectElement;
     expect(select.textContent).toContain("Bundled reel (v3)");

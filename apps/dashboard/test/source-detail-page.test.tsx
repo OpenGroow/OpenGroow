@@ -219,7 +219,7 @@ describe("SourceDetailContent", () => {
     expect(performance).toContain("5% rate");
     expect(performance).toContain("1.25% rate");
     expect(performance).toContain("0% rate");
-    expect(performance).toContain("SavesUnknown");
+    expect(performance).toContain("Saves—Unknown");
     expect(performance).not.toContain("Engagement rate");
     expect(section?.querySelector("time")?.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(Date.UTC(2026, 0, 15)));
     expect(section?.querySelectorAll("svg")).toHaveLength(5);
@@ -233,7 +233,7 @@ describe("SourceDetailContent", () => {
     await render({ source: makeSource({ performance: {} }), analysisSchema: null });
     expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
     await render({ source: makeSource({ performance: { likes: 1 } }), analysisSchema: null });
-    expect(document.querySelector("[aria-labelledby='performance']")?.textContent).toContain("Total viewsUnknown");
+    expect(document.querySelector("[aria-labelledby='performance']")?.textContent).toContain("Total views—Unknown");
     await render({ source: makeSource(), analysisSchema: null });
     expect(document.querySelector("[aria-labelledby='performance']")).toBeNull();
   });
