@@ -120,8 +120,8 @@ const unescape = (token: string) => token.replace(/~1/g, "/").replace(/~0/g, "~"
 
 /**
  * The schema expected at `pointer` of `recipe` (a Technical Recipe, markers included) under `root` (the Effective Tool Schema
- * of the produce tool), or `undefined` when the location cannot be followed. The `$defs`/`definitions` of the root are kept
- * when the fragment still refers to them, so that the fragment stays interpretable on its own.
+ * of the produce tool), or `undefined` when the location cannot be followed. Only the `$defs`/`definitions` entries
+ * the fragment reaches are kept, so that it stays interpretable on its own without carrying the whole tool schema.
  */
 export function expectedSchemaAt(root: unknown, recipe: unknown, pointer: string): unknown {
   if (!isRecord(root)) return undefined;
@@ -156,11 +156,27 @@ export function expectedSchemaAt(root: unknown, recipe: unknown, pointer: string
   }
   const single = (alt: Json[]): Json => (alt.length === 1 ? alt[0]! : { allOf: alt });
   const fragment = current.length === 1 ? single(current[0]!) : { anyOf: current.map(single) };
-  const text = JSON.stringify(fragment);
-  if (!text.includes('"$ref":"#')) return fragment;
-  const defs: Json = {};
-  if (isRecord(root.$defs)) defs.$defs = root.$defs;
-  if (isRecord(root.definitions)) defs.definitions = root.definitions;
-  if (Object.keys(defs).length === 0) return fragment;
-  return { ...fragment, ...defs };
+  const defs = referencedDefinitions(fragment, root);
+  return Object.keys(defs).length === 0 ? fragment : { ...fragment, ...defs };
+}
+
+/** The entries of the root's `$defs`/`definitions` that `fragment` reaches, directly or through another entry: no other. */
+function referencedDefinitions(fragment: Json, root: Json): Record<string, Json> {
+  const kept: Record<string, Json> = {};
+  const queue: unknown[] = [fragment];
+  while (queue.length > 0) {
+    const value = queue.pop();
+    if (Array.isArray(value)) queue.push(...value);
+    if (!isRecord(value)) continue;
+    queue.push(...Object.values(value));
+    const match = typeof value.$ref === "string" ? /^#\/(\$defs|definitions)\/([^/]+)/.exec(value.$ref) : null;
+    if (!match) continue;
+    const [, section, token] = match;
+    const name = unescape(token!);
+    const source = root[section!];
+    if (!isRecord(source) || !(name in source) || (kept[section!] && name in kept[section!]!)) continue;
+    (kept[section!] ??= {})[name] = source[name];
+    queue.push(source[name]);
+  }
+  return kept;
 }

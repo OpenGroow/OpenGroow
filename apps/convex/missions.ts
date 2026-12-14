@@ -61,6 +61,16 @@ async function dispatchRun(
   return runId;
 }
 
+/** The human feedback the latest Run of a Mission carried: a resume is the same revision going on, so it keeps it. */
+async function feedbackToCarry(ctx: QueryCtx, missionId: Id<"missions">): Promise<{ humanFeedback?: string }> {
+  const latest = await ctx.db
+    .query("runs")
+    .withIndex("by_mission", (q) => q.eq("missionId", missionId))
+    .order("desc")
+    .first();
+  return latest?.humanFeedback !== undefined ? { humanFeedback: latest.humanFeedback } : {};
+}
+
 // A resume comes from a background poll, with nobody to show a refusal to: when the Mission's Template version is
 // outdated (ADR-091) no new Run starts, and the Mission ends as failed instead of waiting forever for a Run.
 async function stopOnOutdatedTemplate(ctx: MutationCtx, mission: Doc<"missions">): Promise<boolean> {
@@ -403,6 +413,7 @@ export const resumeMission = internalMutation({
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId: mission.ownerId,
+      ...(await feedbackToCarry(ctx, args.missionId)),
     });
 
     await ctx.db.patch(args.missionId, {
@@ -446,6 +457,7 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId: mission.ownerId,
+      ...(await feedbackToCarry(ctx, args.missionId)),
     });
 
     await ctx.db.patch(args.missionId, {
