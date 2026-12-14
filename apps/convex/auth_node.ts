@@ -57,6 +57,7 @@ export const startAuth = action({
     serverId: v.optional(v.number()),
     ipv4: v.optional(v.string()),
     provider: v.optional(v.string()),
+    model: v.string(),
   },
   handler: async (ctx, args) => {
     const instanceId = args.instanceId?.trim();
@@ -67,12 +68,17 @@ export const startAuth = action({
           "instanceId is required once the runtime is expected to be operational",
       };
     }
+    const model = args.model.trim();
+    if (!model) {
+      return { status: 400, error: "model is required" };
+    }
     return await dispatchRuntimeAuthCommand(
       ctx,
       instanceId,
       RUNTIME_AUTH_START,
       {
         provider: args.provider?.trim() || "openai",
+        model,
       },
     );
   },
@@ -210,14 +216,14 @@ export const activateSubscriptionProvider = action({
   args: {
     instanceId: v.string(),
     provider: v.string(),
-    model: v.optional(v.string()),
+    model: v.string(),
   },
   handler: async (ctx, args) => {
     const instanceId = args.instanceId.trim();
     const provider = args.provider.trim();
-    const model = args.model?.trim();
-    if (!instanceId || !provider) {
-      return { status: 400, error: "instanceId and provider are required" };
+    const model = args.model.trim();
+    if (!instanceId || !provider || !model) {
+      return { status: 400, error: "instanceId, provider, and model are required" };
     }
 
     const result = await dispatchAuthActivateCommand(
@@ -225,7 +231,7 @@ export const activateSubscriptionProvider = action({
       instanceId,
       RUNTIME_AUTH_ACTIVATE,
       RUNTIME_AUTH_ACTIVATE_RESULT,
-      { provider, ...(model ? { model } : {}) },
+      { provider, model },
     );
     if (!result.ok) {
       return { status: result.status, error: result.error };
@@ -247,10 +253,9 @@ export const activateSubscriptionProvider = action({
 
 // Changes which model an already-linked OAuth subscription Provider uses,
 // without repeating the OAuth exchange — the subscription-side equivalent of
-// editing an apikey Provider's model via requestAiConfigSet. Passing an
-// explicit `model` overrides handleAuthActivate's hardcoded per-provider
-// default and, like requestAiConfigSet's existing behaviour for apikey
-// Providers, also activates it (see providers-page-content.tsx).
+// editing an apikey Provider's model via requestAiConfigSet. Like that path
+// for apikey Providers, it also activates the Provider (see
+// providers-page-content.tsx).
 export const updateSubscriptionModel = action({
   args: {
     instanceId: v.string(),

@@ -17,9 +17,8 @@ export type RuntimeAuthCommandPayload = {
   provider?: string;
   input?: string;
   enter?: boolean;
-  // RUNTIME_AUTH_ACTIVATE only: overrides the provider's hardcoded default
-  // model when reactivating — lets the dashboard change a linked
-  // subscription's model without repeating the OAuth exchange.
+  // RUNTIME_AUTH_START and RUNTIME_AUTH_ACTIVATE: the model the user chose,
+  // qualified as "<provider>/<model>". No model is ever picked for them.
   model?: string;
 };
 
@@ -52,6 +51,7 @@ export type RuntimeAuthOrderActivateResultPayload = {
 export type RuntimeAuthStartCommandPayload = {
   commandId?: string;
   provider?: string;
+  model: string;
 };
 
 export type RuntimeAuthStatusCommandPayload = {

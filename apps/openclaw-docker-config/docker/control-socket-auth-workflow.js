@@ -7,7 +7,6 @@ const {
   AUTH_AGENT_ID,
   appendRecentAuthScreen,
   buildAuthLoginShellCommand,
-  defaultModelForAuthProvider,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
   pluginIdForAuthProvider,
@@ -115,11 +114,12 @@ function createAuthWorkflow(options = {}) {
     session.updatedAtMs = now();
   }
 
-  function createSession(provider) {
+  function createSession(provider, model) {
     const timestamp = now();
     return {
       id: randomUUID(),
       provider,
+      model,
       status: "queued",
       logs: [],
       authUrl: undefined,
@@ -161,6 +161,7 @@ function createAuthWorkflow(options = {}) {
     return {
       sessionId: session.id,
       provider: session.provider,
+      model: session.model,
       status: session.status,
       logs: Array.isArray(session.logs) ? [...session.logs] : [],
       authUrl: session.authUrl,
@@ -185,6 +186,7 @@ function createAuthWorkflow(options = {}) {
     return {
       id: sessionId,
       provider,
+      model: typeof record.model === "string" ? record.model : "",
       status: typeof record.status === "string" ? record.status : "failed",
       logs: Array.isArray(record.logs)
         ? record.logs.map(normalizeAuthLogLine).filter(Boolean)
@@ -388,7 +390,7 @@ function createAuthWorkflow(options = {}) {
       provider: session.provider,
       model:
         session.status === "succeeded" && session.primaryModelActivated
-          ? defaultModelForAuthProvider(session.provider)
+          ? session.model
           : undefined,
       status: session.status,
       logs: [...session.logs],
@@ -443,20 +445,24 @@ function createAuthWorkflow(options = {}) {
     }
   }
 
-  async function ensureAuthProviderModelRegistered(provider) {
-    const entry = modelCatalogEntryForAuthProvider(provider);
+  async function ensureAuthProviderModelRegistered(provider, model) {
+    const entry = modelCatalogEntryForAuthProvider(provider, model);
     if (!entry) {
       return;
     }
     const modelsPath = `models.providers.${provider}.models`;
+    let registered = [];
     try {
       const { stdout } = await command(
         "openclaw",
         ["config", "get", modelsPath, "--json"],
       );
       const parsed = JSON.parse(stdout || "[]");
-      if (Array.isArray(parsed) && parsed.some((existing) => existing?.id === entry.id)) {
-        return;
+      if (Array.isArray(parsed)) {
+        if (parsed.some((existing) => existing?.id === entry.id)) {
+          return;
+        }
+        registered = parsed;
       }
     } catch {
       // The path may not exist yet.
@@ -464,21 +470,17 @@ function createAuthWorkflow(options = {}) {
     try {
       await command(
         "openclaw",
-        ["config", "set", "--json", modelsPath, JSON.stringify([entry])],
+        ["config", "set", "--json", modelsPath, JSON.stringify([...registered, entry])],
       );
-      log(`auth session succeeded for provider=${provider}; registered ${modelsPath}=${entry.id}`);
+      log(`auth: provider=${provider}; registered ${modelsPath}=${entry.id}`);
     } catch (error) {
       warn(`failed to register model catalog entry for provider=${provider}: ${toErrorMessage(error)}`);
     }
   }
 
-  async function applyAuthProviderPrimaryModel(provider) {
+  async function applyAuthProviderPrimaryModel(provider, model) {
     await ensureAuthProviderPluginEnabled(provider);
-    await ensureAuthProviderModelRegistered(provider);
-    const model = defaultModelForAuthProvider(provider);
-    if (!model) {
-      return false;
-    }
+    await ensureAuthProviderModelRegistered(provider, model);
     try {
       await setAgentsDefaultModelPrimary(model);
       log(`auth session succeeded for provider=${provider}; set agents.defaults.model.primary=${model}`);
@@ -504,12 +506,15 @@ function createAuthWorkflow(options = {}) {
     }
   }
 
-  async function startInteractiveSession(provider) {
-    if (!isValidAuthProviderId(provider)) {
-      throw new Error(`Invalid provider id "${provider}"`);
-    }
+  // No model is ever picked for the user: it comes with every request that
+  // makes a subscription the one in use.
+  function modelRequired(provider) {
+    return failure(400, `model must be "${provider}/<model>"`);
+  }
+
+  async function startInteractiveSession(provider, model) {
     terminateActiveSessions("Previous authorization flow cancelled in favor of a new one.");
-    const session = createSession(provider);
+    const session = createSession(provider, model);
     updateState(session, "running", undefined, "interactive auth started");
     sessionStore.set(session.id, session);
     void scheduleSave();
@@ -544,7 +549,7 @@ function createAuthWorkflow(options = {}) {
         updateState(session, "failed", session.error, "child closed after failure");
       } else if (typeof code === "number" && code === 0) {
         session.awaitingResume = false;
-        session.primaryModelActivated = await applyAuthProviderPrimaryModel(provider);
+        session.primaryModelActivated = await applyAuthProviderPrimaryModel(provider, session.model);
         updateState(session, "succeeded", undefined, "auth completed");
         pushLogLine(session, `[auth] completed ${provider}`);
       } else {
@@ -616,7 +621,14 @@ function createAuthWorkflow(options = {}) {
     if (!provider) {
       throw new Error("provider is required");
     }
-    const session = await startInteractiveSession(provider);
+    if (!isValidAuthProviderId(provider)) {
+      throw new Error(`Invalid provider id "${provider}"`);
+    }
+    const model = typeof body.model === "string" ? body.model.trim() : "";
+    if (!modelCatalogEntryForAuthProvider(provider, model)) {
+      return modelRequired(provider);
+    }
+    const session = await startInteractiveSession(provider, model);
     return ok(snapshot(session));
   }
 
@@ -676,10 +688,9 @@ function createAuthWorkflow(options = {}) {
     if (!provider) {
       return failure(400, "provider is required");
     }
-    const explicitModel = typeof body.model === "string" ? body.model.trim() : "";
-    const model = explicitModel || defaultModelForAuthProvider(provider);
-    if (!model) {
-      return failure(400, `No default model known for provider "${provider}". Link it via the OAuth flow first.`);
+    const model = typeof body.model === "string" ? body.model.trim() : "";
+    if (!modelCatalogEntryForAuthProvider(provider, model)) {
+      return modelRequired(provider);
     }
     let profiles;
     try {
@@ -690,6 +701,7 @@ function createAuthWorkflow(options = {}) {
     if (profiles.length === 0) {
       return failure(400, `No linked credential found for provider "${provider}". Link it via the OAuth flow first.`);
     }
+    await ensureAuthProviderModelRegistered(provider, model);
     try {
       await setAgentsDefaultModelPrimary(model);
     } catch (error) {

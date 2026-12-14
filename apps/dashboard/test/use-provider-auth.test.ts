@@ -98,10 +98,10 @@ describe("useProviderAuth", () => {
     await harness.mount();
 
     await act(async () => {
-      await harness.getResult().startAuth("openai");
+      await harness.getResult().startAuth("openai", "openai/model-1");
     });
 
-    expect(startAuth).toHaveBeenCalledWith({ instanceId: "inst-1", provider: "openai" });
+    expect(startAuth).toHaveBeenCalledWith({ instanceId: "inst-1", provider: "openai", model: "openai/model-1" });
     expect(harness.getResult().job.id).toBe("job-1");
 
     // First poll fires immediately once polling starts.
@@ -136,7 +136,7 @@ describe("useProviderAuth", () => {
     await harness.mount();
 
     await act(async () => {
-      await harness.getResult().startAuth("openai");
+      await harness.getResult().startAuth("openai", "openai/model-1");
     });
     await act(async () => {
       await Promise.resolve();
@@ -166,7 +166,7 @@ describe("useProviderAuth", () => {
     await harness.mount();
 
     await act(async () => {
-      await harness.getResult().startAuth("openai");
+      await harness.getResult().startAuth("openai", "openai/model-1");
     });
     await act(async () => {
       await Promise.resolve();
@@ -191,7 +191,7 @@ describe("useProviderAuth", () => {
     await harness.mount();
 
     await act(async () => {
-      await harness.getResult().startAuth("openai");
+      await harness.getResult().startAuth("openai", "openai/model-1");
     });
     await act(async () => {
       await Promise.resolve();

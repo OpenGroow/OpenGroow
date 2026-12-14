@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useProviderAuth, type ProviderAuthActions } from "@/src/hooks/use-provider-auth";
+import { qualifyModelForProvider } from "@/src/components/instance-workspace.utils";
 import { preClass } from "./styles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,11 +36,26 @@ export function InstanceAuthSection({
     sendAuthInput,
     cancelAuth,
   } = useProviderAuth(instance.openclawId, actions);
+  const [model, setModel] = useState("");
 
   return (
     <>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <Button variant="outline" size="sm"  type="button" onClick={() => void startAuth("openai")}>
+        <Input
+          className="w-auto"
+          style={{ minWidth: 220 }}
+          aria-label="Subscription model"
+          placeholder="openai/<model id>"
+          value={model}
+          onChange={(event) => setModel(event.target.value)}
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          type="button"
+          disabled={!model.trim()}
+          onClick={() => void startAuth("openai", qualifyModelForProvider("openai", model))}
+        >
           Start OAuth (openai)
         </Button>
       </div>
