@@ -9,7 +9,7 @@ import {
   type RuntimeMcpServersRemoveResultPayload,
   type RuntimeOpenClawExecResultPayload,
 } from "@opengroow/protocol";
-import { getTemplateRegistry } from "../template_registry.js";
+import { getTemplateRegistry, skipUnreadable } from "../template_registry.js";
 import {
   internalMcpServerKey,
   internalMcpDenyGlob,
@@ -39,7 +39,7 @@ export async function internalMcpAgentsOf(
   const agents: InternalMcpAgent[] = [];
   for (const agent of active) {
     if (agent.templateId === options.exclude) continue;
-    const template = await registry.resolve(instanceId, agent.templateId);
+    const template = await skipUnreadable(registry.resolve(instanceId, agent.templateId));
     if (!template || !usesInternalMcp(template)) continue;
     const internal = resolveMcpServers(template).internal;
     const token = typeof agent.config?.apiKey === "string" ? agent.config.apiKey : "";

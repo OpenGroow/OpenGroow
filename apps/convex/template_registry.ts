@@ -81,6 +81,20 @@ function withMcpUrlOverrides(registry: TemplateRegistry, reader: SnapshotReader)
   };
 }
 
+/** An installed package the current manifest reader refuses: it was installed before a format change. */
+export class UnreadableTemplateError extends Error {}
+
+/** `undefined` for an unreadable Template, so that one of them never takes the Project's others down with it. */
+export async function skipUnreadable<T>(read: Promise<T>): Promise<T | undefined> {
+  try {
+    return await read;
+  } catch (error) {
+    if (!(error instanceof UnreadableTemplateError)) throw error;
+    console.warn(error.message);
+    return undefined;
+  }
+}
+
 /** Rebuilds the Template from its stored package files (the adapter already accepted them at install). */
 function templateOf(snapshot: TemplateSnapshot): AgentTemplate {
   const converted = clawPackageToTemplate(toClawFiles(snapshot.files));
@@ -89,7 +103,7 @@ function templateOf(snapshot: TemplateSnapshot): AgentTemplate {
   if (snapshot.retiredManifest) {
     return { manifest: snapshot.retiredManifest, agentsMd: snapshot.files.find((file) => file.path === "workspace/AGENTS.md")?.content ?? "" };
   }
-  throw new Error(`Installed Template is unreadable: ${converted.reason}`);
+  throw new UnreadableTemplateError(`Installed Template is unreadable: ${converted.reason}`);
 }
 
 /**
@@ -120,8 +134,8 @@ function projectRegistry(reader: SnapshotReader): TemplateRegistry {
       return found ? await templateOfFound(found) : undefined;
     },
     async list(projectId, options) {
-      const installed = await Promise.all((await reader.listCurrent(projectId)).map(templateOfFound));
-      return installed.filter((template) => isTemplateVisible(template.manifest, options));
+      const installed = await Promise.all((await reader.listCurrent(projectId)).map((found) => skipUnreadable(templateOfFound(found))));
+      return installed.filter((template) => template !== undefined).filter((template) => isTemplateVisible(template.manifest, options));
     },
   };
 }
