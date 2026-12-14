@@ -54,7 +54,7 @@ export function IssueList({ issues }: { issues: Issue[] }) {
 }
 
 export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, missionType, initial, open, onOpenChange, onSaved }: Props) {
-  const saveVersion = useAction(api.recipe_validation_node.saveVersion);
+  const saveVersion = useAction(api.recipe_save_node.saveVersion);
   const saveModification = useAction(api.recipe_generation_node.saveModification);
   const [modification, setModification] = React.useState<Modification | null>(null);
   const schema = useQuery(api.mcp_tool_schemas.effectiveInputSchema, open ? { instanceId, templateId, missionType } : "skip");
@@ -134,7 +134,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
         <DialogHeader>
           <DialogTitle>Edit Production Recipe</DialogTitle>
           <DialogDescription>
-            Saving validates the Technical Recipe against the production tool’s input schema and creates a new version.
+            Saving checks the Technical Recipe against the production tool’s input schema and creates a new version.
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" noValidate onSubmit={handleSubmit}>
@@ -250,7 +250,7 @@ export function TechnicalRecipeEditorDialog({ instanceId, recipeId, templateId, 
               Cancel
             </Button>
             <Button type="submit" disabled={disabled}>
-              Validate and save
+              Check and save
             </Button>
           </DialogFooter>
         </form>
