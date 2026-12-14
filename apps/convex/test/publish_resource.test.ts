@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { internal } from "../_generated/api";
@@ -375,15 +376,16 @@ describe("pollExternalJobs — publish.resource", () => {
       calls.push({ tool: params.name, args: params.arguments });
       const handler = tools[params.name];
       if (!handler) throw new Error(`unexpected tool ${params.name}`);
-      return {
-        ok: true,
-        status: 200,
-        statusText: "OK",
-        headers: { get: () => "application/json" },
-        json: async () => ({ result: { content: [{ type: "text", text: JSON.stringify(handler()) }], isError: false } }),
-      };
+      // A handler that throws is a tool that fails.
+      let result;
+      try {
+        result = { content: [{ type: "text", text: JSON.stringify(handler()) }], isError: false };
+      } catch (err) {
+        result = { content: [{ type: "text", text: (err as Error).message }], isError: true };
+      }
+      return { ok: true, json: async () => ({ result }) };
     });
-    vi.stubGlobal("fetch", mockFetch);
+    vi.stubGlobal("fetch", mcpAnswering(mockFetch));
     return calls;
   }
 
@@ -530,9 +532,7 @@ describe("pollExternalJobs — publish.resource reads what the job produced (res
         description: "d",
       },
     };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url: string, init: RequestInit) => {
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn(async (_url: string, init: RequestInit) => {
         const { params } = JSON.parse(init.body as string) as { params: { name: string; arguments: Record<string, unknown> } };
         calls.push({ tool: params.name, args: params.arguments });
         return {
@@ -542,8 +542,7 @@ describe("pollExternalJobs — publish.resource reads what the job produced (res
           headers: { get: () => "application/json" },
           json: async () => ({ result: { content: [{ type: "text", text: JSON.stringify(answers[params.name]) }], isError: false } }),
         };
-      }),
-    );
+      })));
 
     await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
 

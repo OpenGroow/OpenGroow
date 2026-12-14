@@ -215,6 +215,10 @@ const runSharedFields = {
   agentName: v.string(),
   sessionKey: v.string(),
   humanFeedback: v.optional(v.string()),
+  // The whole error of the failed Run a manual Retry comes from, for the Agent (ADR-110).
+  previousError: v.optional(v.string()),
+  // What the MCP client negotiated with the server of this Run's job, reused by the polls that follow (ADR-110).
+  mcpPeer: v.optional(v.string()),
   status: runStatusV,
   dispatchedAt: v.optional(v.number()),
   dispatchCommandId: v.optional(v.id("commands")),

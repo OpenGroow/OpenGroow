@@ -4,7 +4,8 @@
 import Swagger from "swagger-client";
 import type { OpenApiExecution } from "./openapi_contract.js";
 import { McpToolError } from "./mcp_errors.js";
-import type { McpToolResult } from "./mcp_node.js";
+import type { McpToolResult } from "./mcp_client.js";
+import { serverReport } from "./mcp_error_report.js";
 
 export type OpenApiEndpoint = {
   url: string; headers?: Record<string, string>; apiKey?: string;
@@ -56,13 +57,21 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
         } catch {
           throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production network failure", true, undefined, contract.method === "post");
         }
-        if (response.status >= 300 && response.status < 400) throw failure("HTTP production redirect refused", false, undefined, contract.method === "post");
+        /** The whole answer of the server, without the credentials sent to it (ADR-110). */
+        const report = async () => {
+          const answered: Record<string, string> = {};
+          response.headers.forEach((value, name) => (answered[name] = value));
+          const sent: string[] = endpoint.apiKey ? [endpoint.apiKey] : [];
+          requestHeaders.forEach((value, name) => { if (!/^(accept|content-type)$/i.test(name)) sent.push(value, value.replace(/^Bearer\s+/i, "")); });
+          return serverReport({ status: response.status, headers: answered, body: (await response.text().catch(() => "")).slice(0, 200_000) }, sent);
+        };
+        if (response.status >= 300 && response.status < 400) throw failure(`HTTP production redirect refused\n${await report()}`, false, undefined, contract.method === "post");
         if (!response.ok) {
           const retryAfter = response.headers.get("retry-after");
           const seconds = retryAfter === null ? undefined : /^\d+$/.test(retryAfter) ? Number(retryAfter) : Math.max(0, Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000));
-          throw failure(`HTTP production operation failed (${response.status})`, response.status === 408 || response.status === 429 || response.status >= 500, seconds !== undefined && Number.isFinite(seconds) ? Math.min(seconds, 3600) : undefined, contract.method === "post" && (response.status === 408 || response.status >= 500));
+          throw failure(`HTTP production operation failed (${response.status})\n${await report()}`, response.status === 408 || response.status === 429 || response.status >= 500, seconds !== undefined && Number.isFinite(seconds) ? Math.min(seconds, 3600) : undefined, contract.method === "post" && (response.status === 408 || response.status >= 500));
         }
-        if (!(response.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) throw failure("HTTP production response must be JSON", false, undefined, contract.method === "post");
+        if (!(response.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) throw failure(`HTTP production response must be JSON\n${await report()}`, false, undefined, contract.method === "post");
         let body: unknown;
         try { body = await response.json(); } catch { throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production response was invalid JSON", controller.signal.aborted, undefined, contract.method === "post"); }
         return { status: response.status, body, obj: body, headers: {} };

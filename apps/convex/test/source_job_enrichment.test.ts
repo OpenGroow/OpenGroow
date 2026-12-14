@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { insertInstance } from "./instance_fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
@@ -142,7 +143,7 @@ function mockJobStatus(payload: Record<string, unknown>) {
     ok: true, status: 200, statusText: "OK", headers: { get: () => "application/json" },
     json: async () => ({ result: { content: [{ type: "text", text: JSON.stringify(payload) }], isError: false } }),
   });
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", mcpAnswering(fetchMock));
   return fetchMock;
 }
 

@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { insertInstance } from "./instance_fixture";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { convexTest } from "convex-test";
@@ -328,7 +329,7 @@ describe("activateProjectAgent", () => {
     // Default fetch mock for the seo/video statusCheck MCP tool call
     // (issue #320, ADR-034): reports the Project as fully configured.
     // Tests that need specific behaviour override this stub inline.
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(configuredStatusCheckResponse()));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(configuredStatusCheckResponse())));
   });
 
   afterEach(() => {
@@ -1233,7 +1234,7 @@ describe("activateProjectAgent", () => {
     await seedInstance(t);
 
     const fetchMock = vi.fn().mockResolvedValue(configuredStatusCheckResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", mcpAnswering(fetchMock));
 
     waitForRuntimeEvent
       .mockResolvedValueOnce({
@@ -1264,14 +1265,9 @@ describe("activateProjectAgent", () => {
 
     expect(result.status).toBe("active");
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ Authorization: "Bearer key-xyz" }),
-        body: expect.stringContaining('"get_project_status"'),
-      }),
-    );
+    const [, sent] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(sent.headers).get("authorization")).toBe("Bearer key-xyz");
+    expect(sent).toMatchObject({ method: "POST", body: expect.stringContaining('"get_project_status"') });
 
     const record = await t.withIdentity(TEST_USER).query(api.project_agents.get, {
       instanceId: INSTANCE_ID,
@@ -1287,15 +1283,12 @@ describe("activateProjectAgent", () => {
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();
     await seedInstance(t);
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(
         notConfiguredStatusCheckResponse(
           "Finish setting up your GitHub publisher",
           "https://article-mcp.example/dashboard/proj-1",
         ),
-      ),
-    );
+      )));
 
     // The statusCheck gate runs right after workspace creation and before the
     // MCP merge / workspace content provisioning — a `not_configured` result
@@ -1330,16 +1323,13 @@ describe("activateProjectAgent", () => {
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();
     await seedInstance(t);
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue({
         ok: false,
         status: 401,
         statusText: "Unauthorized",
         headers: JSON_RESPONSE_HEADERS,
         json: async () => ({}),
-      }),
-    );
+      })));
 
     waitForRuntimeEvent.mockResolvedValueOnce({
       status: 200, found: true, type: RUNTIME_WORKSPACE_CREATE_RESULT,
@@ -1374,7 +1364,7 @@ describe("activateProjectAgent", () => {
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();
     await seedInstance(t);
 
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(configuredStatusCheckResponse()));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(configuredStatusCheckResponse())));
 
     waitForRuntimeEvent
       .mockResolvedValueOnce({
@@ -1540,7 +1530,7 @@ describe("activateProjectAgent", () => {
     });
 
     const fetchMock = vi.fn().mockResolvedValue(configuredStatusCheckResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", mcpAnswering(fetchMock));
 
     waitForRuntimeEvent
       .mockResolvedValueOnce({
@@ -1571,10 +1561,8 @@ describe("activateProjectAgent", () => {
 
     expect(result.status).toBe("active");
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer new-api-key" }) }),
-    );
+    expect(fetchMock.mock.calls[0]![0]).toEqual(expect.any(String));
+    expect(new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers).get("authorization")).toBe("Bearer new-api-key");
 
     const record = await t.withIdentity(TEST_USER).query(api.project_agents.get, {
       instanceId: INSTANCE_ID,
@@ -1600,7 +1588,7 @@ describe("activateProjectAgent", () => {
       config: { apiKey: "old-key" },
       hiddenMissionTypes: ["internal_linking"],
     });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(configuredStatusCheckResponse()));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(configuredStatusCheckResponse())));
 
     waitForRuntimeEvent
       .mockResolvedValueOnce({
@@ -1644,7 +1632,7 @@ describe("retryProjectAgentStatusCheck (issue #320, ADR-034)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("ACTIVATION_BROKER_TIMEOUT_MS", "5000");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(configuredStatusCheckResponse()));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(configuredStatusCheckResponse())));
   });
 
   afterEach(() => {
@@ -1672,7 +1660,7 @@ describe("retryProjectAgentStatusCheck (issue #320, ADR-034)", () => {
     });
 
     const fetchMock = vi.fn().mockResolvedValue(configuredStatusCheckResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", mcpAnswering(fetchMock));
 
     waitForRuntimeEvent
       .mockResolvedValueOnce({
@@ -1700,10 +1688,8 @@ describe("retryProjectAgentStatusCheck (issue #320, ADR-034)", () => {
     expect(result.status).toBe("active");
     // Status check re-run once with the stored key (no re-prompt).
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer key-stored" }) }),
-    );
+    expect(fetchMock.mock.calls[0]![0]).toEqual(expect.any(String));
+    expect(new Headers((fetchMock.mock.calls[0]![1] as RequestInit).headers).get("authorization")).toBe("Bearer key-stored");
 
     const commands = await t.run(async (ctx) => ctx.db.query("commands").collect());
     // The MCP servers were merged with the stored apiKey's Authorization header.
@@ -1742,12 +1728,9 @@ describe("retryProjectAgentStatusCheck (issue #320, ADR-034)", () => {
       config: { apiKey: "key-stored" },
     });
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(
         notConfiguredStatusCheckResponse("Still finishing GitHub publisher", "https://article-mcp.example/dashboard/proj-9"),
-      ),
-    );
+      )));
 
     const result = await t.withIdentity(TEST_USER).action(api.project_agents_node.retryProjectAgentStatusCheck, {
       instanceId: INSTANCE_ID,
@@ -1771,7 +1754,7 @@ describe("retryProjectAgentStatusCheck (issue #320, ADR-034)", () => {
     const t = convexTest(schema, modules);
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();
     const fetchMock = vi.fn().mockResolvedValue(configuredStatusCheckResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", mcpAnswering(fetchMock));
     await seedInstance(t);
     await seedProjectAgent(t, { status: "error", workspaceKey: "ws-nokey", mcpServerKeys: [], config: undefined });
 
@@ -1793,11 +1776,11 @@ describe("refreshProjectAgent", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("ACTIVATION_BROKER_TIMEOUT_MS", "5000");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue({
       ok: true,
       headers: JSON_RESPONSE_HEADERS,
       json: async () => ({ result: { content: [] } }),
-    }));
+    })));
   });
 
   afterEach(() => {
@@ -2161,6 +2144,8 @@ describe("refreshProjectAgent", () => {
   });
 
   it("does not call MCP merge, default file deletion, template activation, or fetch", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
     const t = convexTest(schema, modules);
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();
     await seedInstance(t);
@@ -2183,7 +2168,7 @@ describe("refreshProjectAgent", () => {
     });
 
     expect(result.status).toBe("refreshed");
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
 
     const commands = await t.run(async (ctx) => ctx.db.query("commands").collect());
     expect(commands.map((command) => command.type)).toEqual([
@@ -2976,7 +2961,7 @@ describe("deactivateProjectAgent", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("ACTIVATION_BROKER_TIMEOUT_MS", "5000");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(configuredStatusCheckResponse()));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(configuredStatusCheckResponse())));
   });
 
   afterEach(() => {
@@ -3681,11 +3666,11 @@ describe("reconfigureProjectAgent", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("ACTIVATION_BROKER_TIMEOUT_MS", "5000");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({}),
-    }));
+    })));
   });
 
   afterEach(() => {
@@ -3962,7 +3947,7 @@ describe("addProjectAgent (#655)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("ACTIVATION_BROKER_TIMEOUT_MS", "5000");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(configuredStatusCheckResponse()));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue(configuredStatusCheckResponse())));
   });
 
   afterEach(() => {

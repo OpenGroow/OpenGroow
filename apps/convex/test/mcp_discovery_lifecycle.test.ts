@@ -102,7 +102,7 @@ describe("an authenticated MCP, installed before its credentials", () => {
     expect(await refresh(t)).toMatchObject({ status: "ok" });
     expect(await status(owner)).toMatchObject({ applicable: true, usable: true, servers: [{ server: SERVER, state: "ready" }] });
     expect((await cacheRows(t)).map((row) => row.tool).sort()).toEqual(shape.tools.map((tool) => tool.name).sort());
-    expect(fake.calls.at(-1)!.headers.Authorization).toBe(`Bearer ${KEY}`);
+    expect(fake.calls.at(-1)!.headers.authorization).toBe(`Bearer ${KEY}`);
     const stored = JSON.stringify(await t.run(async (ctx) => [await ctx.db.query("mcpToolSchemas").collect(), await ctx.db.query("mcpToolSchemaHistory").collect(), await ctx.db.query("mcpDiscoveryStates").collect()]));
     expect(stored).not.toContain(KEY);
   });

@@ -134,7 +134,7 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
     it("sends the Agent's apiKey to the server and never stores it", async () => {
       const { t, fake, owner } = await setup();
       await refresh(owner);
-      expect(fake.calls[0]!.headers.Authorization).toBe("Bearer agent-key-123");
+      expect(fake.calls[0]!.headers.authorization).toBe("Bearer agent-key-123");
       expect(JSON.stringify([await rows(t), await t.run((ctx) => ctx.db.query("mcpToolSchemaHistory").collect())])).not.toContain("agent-key-123");
     });
 

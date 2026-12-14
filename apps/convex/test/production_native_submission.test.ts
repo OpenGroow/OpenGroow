@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { RUNTIME_OPENCLAW_EXEC, RUNTIME_OPENCLAW_EXEC_RESULT, RUNTIME_WORKSPACE_FILE_READ, RUNTIME_WORKSPACE_FILE_READ_RESULT, buildRuntimeResultEventId } from "@opengroow/protocol";
 import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { insertInstance } from "./instance_fixture";
 import { NATIVE_SHAPES, stubNativeProductionMcp, type NativeMcpOptions, type NativeShape, type NativeTool } from "./helpers/native_production_mcp.helpers";
 import { schemaFingerprint } from "../mcp_tool_schemas";
 
@@ -229,17 +230,15 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     expect(context).toContain("Write a calm hook.");
     await agentWrites(t, runId, AGENT_RESULT);
 
-    const { produceTool, validateTool, idempotency } = shape.production;
+    const { produceTool, idempotency } = shape.production;
     const sent = calls.called(produceTool);
     expect(sent).toHaveLength(1);
     const key = sent[0]!.args[idempotency.argument];
     expect(key).toBe(runId);
     expect(sent[0]!.args).toEqual({ ...shape.recipe, [idempotency.argument]: runId });
     expect(sent[0]!.authorization).toBe(`Bearer ${API_KEY}`);
-    // validateTool ran before submission with the very same arguments; its normalised answer was not used as arguments.
-    expect(calls.calls.map((c) => c.tool)).toEqual([validateTool, produceTool]);
-    expect(calls.called(validateTool)[0]!.args).toEqual(sent[0]!.args);
-    expect(sent[0]!.args).not.toEqual(shape.answers.validate.resolved);
+    // The production tool is the only one called: it checks its own arguments (ADR-110).
+    expect(calls.calls.map((c) => c.tool)).toEqual([produceTool]);
     // Persisted before the call, and equal to what was sent.
     expect(storedWhenSubmitted).toEqual(sent[0]!.args);
     const run = await runOf(t, runId);
@@ -256,6 +255,42 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     return ctx;
   }
   const idempotencyKeyOf = (args: Json) => args[shape.production.idempotency.argument];
+
+  it("fails the Run with the whole error of a plain tool error, sends nothing again, and a manual Retry gives it to the Agent", async () => {
+    // Not the shared envelope: fields of the service's own, one echoing the Agent's key, one far too long to keep whole.
+    const answer = { why: "The render farm said no", diagnostics: { frame: 12, seen: `key ${API_KEY}`, log: "x".repeat(40_000) } };
+    const { t, mcp, runId, missionId } = await submitted({ mcp: { produceRefusal: answer } });
+    await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    for (const part of ["The render farm said no", "frame", "[cut:"]) expect(run.errorMessage).toContain(part);
+    expect(run.errorMessage).not.toContain(API_KEY);
+    expect(run.errorMessage!.length).toBeLessThan(20_000);
+    expect(mcp.called(shape.production.produceTool)).toHaveLength(1);
+    expect(await execCommands(t)).toHaveLength(1);
+
+    const now = new Date().toISOString();
+    await t.run((ctx) => insertInstance(ctx, { jobId: "job-instance", status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: now, updatedAt: now, openclawId: PROJECT, userId: OWNER }));
+    await t.withIdentity({ subject: OWNER, tokenIdentifier: OWNER }).mutation(api.missions.retryMission, { missionId, sourceRunId: runId });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    const exec = (await execCommands(t)).at(-1)!;
+    // The Run file carries what is particular to this Run.
+    const context = (exec.payload as { filesToWrite: Array<{ filePath: string; content: string }> }).filesToWrite.find((file) => file.filePath.includes("/runs/"))!.content;
+    expect(context).toContain("## Previous Run Failed");
+    expect(context).toContain("The render farm said no");
+    expect(context).not.toContain(API_KEY);
+  });
+
+  it("keeps the code, message and data of a JSON-RPC error on the Run", async () => {
+    const { t, runId } = await submitted({ mcp: { produceRpcError: { code: -32000, message: "Queue closed", data: { opensAt: "09:00" } } } });
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    for (const part of ["-32000", "Queue closed", "opensAt", "09:00"]) expect(run.errorMessage).toContain(part);
+  });
 
   it("fails the Run recipe_invalid, without an Agent retry and before any MCP call, when the fixed arguments fail the schema", async () => {
     const { t, mcp, runId, missionId } = await submitted({ snapshot: { technicalRecipe: shape.badRecipe } });
@@ -278,12 +313,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     expect(run.errorMessage).toContain("/extra");
   });
 
-  it("does not submit when validateTool refuses, and a certain refusal of the production tool is recipe_invalid, not retried", async () => {
-    const refused = await submitted({ mcp: { validateRefusal: shape.answers.validationRefusal } });
-    expect(refused.mcp.called(shape.production.produceTool)).toEqual([]);
-    expect(failure(await runOf(refused.t, refused.runId))).toEqual({ status: "failed", code: "recipe_invalid" });
-    vi.unstubAllGlobals();
-
+  it("fails recipe_invalid on a certain refusal of the production tool, without retry", async () => {
     const produced = await submitted({ mcp: { produceRefusal: shape.answers.validationRefusal } });
     await produced.t.action(internal.mission_dispatcher_node.reconcileRuns, {});
     expect(produced.mcp.called(shape.production.produceTool)).toHaveLength(1);
@@ -590,12 +620,11 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("gene
     await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
     await agentWrites(t, runId, result(scenario.values));
 
-    const { produceTool, validateTool, idempotency } = shape.production;
+    const { produceTool, idempotency } = shape.production;
     const sent = mcp.called(produceTool);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.args).toEqual({ ...scenario.resolved, [idempotency.argument]: runId });
-    expect(mcp.calls.map((call) => call.tool)).toEqual([validateTool, produceTool]);
-    expect(mcp.called(validateTool)[0]!.args).toEqual(sent[0]!.args);
+    expect(mcp.calls.map((call) => call.tool)).toEqual([produceTool]);
     expect(storedWhenSubmitted).toEqual(sent[0]!.args);
     const run = await runOf(t, runId);
     expect(run.status).toBe("awaiting_job");
@@ -681,11 +710,12 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("gene
       expect((await runOf(ctx.t, ctx.runId)).status).not.toBe("failed");
     });
 
-    it("also from validateTool, whose path is at a generated value", async () => {
-      const pointer = scenario.invalid.pointer;
-      const ctx = await written(scenario.values, { mcp: { validateRefusal: refusal(pointer) } });
-      expect(ctx.mcp.called(shape.production.produceTool)).toEqual([]);
-      expect((await missionOf(ctx.t, ctx.missionId)).retryableFailureCount).toBe(1);
+    it("as protocol-level invalid arguments, goes back to the Agent with the whole answer", async () => {
+      const ctx = await written(scenario.values, { mcp: { produceRpcError: { code: -32602, message: "Refused by the protocol", data: { why: "too-long" } } } });
+      expect(ctx.mcp.called(shape.production.produceTool)).toHaveLength(1);
+      const mission = await missionOf(ctx.t, ctx.missionId);
+      expect(mission.retryableFailureCount).toBe(1);
+      for (const part of ["-32602", "Refused by the protocol", "too-long"]) expect(mission.lastRetryableFailure?.error).toContain(part);
     });
 
     it("whose path is elsewhere is a fault of the Recipe: recipe_invalid, no Agent retry", async () => {

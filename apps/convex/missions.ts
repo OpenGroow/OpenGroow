@@ -4,6 +4,7 @@ import { internalMutation, internalQuery, mutation, query, type MutationCtx, typ
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
+import { boundReport, filterSecrets, filterSecretsInValue, MAX_REPORT_CHARS } from "./mcp_error_report.js";
 import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
 import { indexingOutcomeV } from "./indexing.js";
 import { findLiveRunForMission } from "./runs.js";
@@ -27,9 +28,10 @@ async function dispatchRun(
     mission: Pick<Doc<"missions">, "_id" | "instanceId" | "templateId" | "templateVersion" | "strategicCycleId">;
     ownerId: string;
     humanFeedback?: string;
+    previousError?: string;
   },
 ): Promise<Id<"runs">> {
-  const { mission, ownerId, humanFeedback } = args;
+  const { mission, ownerId, humanFeedback, previousError } = args;
 
   // Nothing of a cancelled Strategic Cycle restarts: no retry, revision or resume dispatches a Run (issue #422).
   await assertCycleNotCancelled(ctx, mission.strategicCycleId);
@@ -50,6 +52,7 @@ async function dispatchRun(
     // Placeholder — patched below with the runId-based key.
     sessionKey: "",
     ...(humanFeedback !== undefined ? { humanFeedback } : {}),
+    ...(previousError !== undefined ? { previousError } : {}),
     status: "pending",
     createdAt: now,
     updatedAt: now,
@@ -61,14 +64,24 @@ async function dispatchRun(
   return runId;
 }
 
-/** The human feedback the latest Run of a Mission carried: a resume is the same revision going on, so it keeps it. */
-async function feedbackToCarry(ctx: QueryCtx, missionId: Id<"missions">): Promise<{ humanFeedback?: string }> {
+/** A failure's details as they are kept: without secrets, and as a cut text when too large. */
+function boundedDetails(details: unknown): unknown {
+  const safe = filterSecretsInValue(details, []);
+  const text = JSON.stringify(safe) ?? "";
+  return text.length <= MAX_REPORT_CHARS ? safe : boundReport(text);
+}
+
+/** What the latest Run of a Mission carried from a human: a resume is the same revision or retry going on, so it keeps it. */
+async function feedbackToCarry(ctx: QueryCtx, missionId: Id<"missions">): Promise<{ humanFeedback?: string; previousError?: string }> {
   const latest = await ctx.db
     .query("runs")
     .withIndex("by_mission", (q) => q.eq("missionId", missionId))
     .order("desc")
     .first();
-  return latest?.humanFeedback !== undefined ? { humanFeedback: latest.humanFeedback } : {};
+  return {
+    ...(latest?.humanFeedback !== undefined ? { humanFeedback: latest.humanFeedback } : {}),
+    ...(latest?.previousError !== undefined ? { previousError: latest.previousError } : {}),
+  };
 }
 
 // A resume comes from a background poll, with nobody to show a refusal to: when the Mission's Template version is
@@ -463,8 +476,8 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
     await ctx.db.patch(args.missionId, {
       lastRetryableFailure: {
         jobType: args.jobType,
-        error: args.error,
-        ...(args.details !== undefined ? { details: args.details } : {}),
+        error: boundReport(filterSecrets(args.error, []), 2 * MAX_REPORT_CHARS),
+        ...(args.details !== undefined ? { details: boundedDetails(args.details) } : {}),
       },
       retryableFailureCount: (mission.retryableFailureCount ?? 0) + 1,
       updatedAt: Date.now(),
@@ -506,6 +519,8 @@ export const retryMission = mutation({
       throw new Error("sourceRun does not belong to this mission");
     }
     const humanFeedback = sourceRun?.humanFeedback;
+    // A manual Retry of a failed Run gives the Agent its whole error (ADR-110).
+    const previousError = sourceRun?.status === "failed" ? sourceRun.errorMessage : undefined;
 
     let recipeSnapshot: RecipeSnapshot | undefined;
     if (args.latestRecipe) {
@@ -523,6 +538,7 @@ export const retryMission = mutation({
       mission,
       ownerId,
       ...(humanFeedback !== undefined ? { humanFeedback } : {}),
+      ...(previousError !== undefined ? { previousError } : {}),
     });
 
     await ctx.db.patch(args.missionId, {

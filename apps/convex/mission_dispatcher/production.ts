@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
 import { publishableDraftSchema } from "../publishable.js";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
-import { classifyMcpFailure, McpToolError } from "../mcp_errors.js";
+import { classifyMcpFailure } from "../mcp_errors.js";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 
 /** A historical production declaration is readable, but cannot execute. */
@@ -49,9 +49,8 @@ export type ProductionFailureDecision =
   // Everything else, and any budget spent: the Run fails with an explicit code, the Agent never runs again.
   | { type: "fail"; code: string; message: string };
 
+/** The whole failure: the shared envelope classifies it, it never stands for it. */
 function describeFailure(err: unknown): string {
-  const envelope = err instanceof McpToolError ? err.envelope : undefined;
-  if (envelope?.message) return envelope.message;
   return err instanceof Error ? err.message : String(err);
 }
 

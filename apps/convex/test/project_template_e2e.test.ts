@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { recipeFor } from "./helpers/mission_recipe.helpers";
 import { insertInstance } from "./instance_fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,9 +105,7 @@ async function drainCommands(t: ReturnType<typeof convexTest>, dispatch: ReturnT
 describe("Project Template registry — Mission lifecycle from an installed package", () => {
   beforeEach(() => {
     // Activation's status-check: the MCP reports the Project as configured.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
         statusText: "OK",
@@ -116,8 +115,7 @@ describe("Project Template registry — Mission lifecycle from an installed pack
             content: [{ type: "text", text: JSON.stringify({ configured: true, dashboardUrl: "https://seo.example/p" }) }],
           },
         }),
-      }),
-    );
+      })));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -187,13 +185,10 @@ describe("Project Template registry — Mission lifecycle from an installed pack
       });
     });
     const calls: string[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(async (url: string) => {
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockImplementation(async (url: string) => {
         calls.push(String(url));
         return { ok: true, status: 200, statusText: "OK", json: async () => ({}) };
-      }),
-    );
+      })));
 
     await as.action(api.missions_node.performReviewAction, { missionId, actionKey: "approve" });
     expect(((await t.run(async (ctx) => ctx.db.get(missionId))) as Doc<"missions">).status).toBe("approved");

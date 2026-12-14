@@ -1,6 +1,7 @@
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import type { MissionTypeProduction } from "@opengroow/agent-templates";
 import { McpToolError } from "../mcp_errors.js";
+import { boundReport, filterSecretsInValue } from "../mcp_error_report.js";
 
 type AsyncProductionDeclaration = NonNullable<MissionTypeProduction["async"]>;
 
@@ -8,7 +9,7 @@ type AsyncProductionDeclaration = NonNullable<MissionTypeProduction["async"]>;
 // and from the shape of the MCP answers. No tool name, status or error code of any MCP appears here.
 
 /** The whole answer of an MCP tool call; the declared JSON Pointers address it (`/structuredContent/...`). */
-export type ToolAnswer = { structuredContent: unknown; content: unknown[]; isError: boolean };
+export type ToolAnswer = { structuredContent: unknown; content: unknown[]; isError: boolean; report?: string; redacted?: unknown };
 
 /** The code of a malformed answer or a missing pointer: the declaration and the server disagree. */
 export const PRODUCTION_CONTRACT_ERROR = "production_contract_error";
@@ -58,7 +59,7 @@ export function readPollStatus(answer: ToolAnswer, poll: AsyncProductionDeclarat
 }
 
 /** What a failure says of itself, read generically: `isRetryable` only when it is a boolean. */
-export type FailureInfo = { isRetryable?: boolean; errorCode?: string; message?: string; hint?: string; afterSeconds?: number };
+export type FailureInfo = { isRetryable?: boolean; errorCode?: string; message?: string; hint?: string; afterSeconds?: number; report?: string };
 
 function infoOf(source: unknown): FailureInfo | undefined {
   if (typeof source === "string" && source.trim()) return { message: source };
@@ -77,24 +78,30 @@ function infoOf(source: unknown): FailureInfo | undefined {
 
 /** Read a failure envelope, including failure/error beside the declared poll status in a nested response. */
 export function failureInfoOf(source: ToolAnswer | McpToolError, statusPointer?: string): FailureInfo {
-  if (source instanceof McpToolError) return infoOf(source.envelope) ?? { message: source.message };
-  const body = typeof source.structuredContent === "object" && source.structuredContent !== null ? (source.structuredContent as Record<string, unknown>) : {};
+  if (source instanceof McpToolError) {
+    const info = infoOf(source.envelope);
+    return info ? { ...info, report: source.message } : { message: source.message };
+  }
+  const redacted = source.redacted ?? filterSecretsInValue(source.structuredContent, []);
+  const report = source.report ?? boundReport(JSON.stringify(redacted) ?? "");
+  const body = typeof redacted === "object" && redacted !== null ? (redacted as Record<string, unknown>) : {};
   const direct = infoOf(body.failure) ?? infoOf(body.error);
-  if (direct) return direct;
+  if (direct) return { ...direct, report };
   if (statusPointer !== undefined) {
-    const parent = resolveJsonPointer(source, statusPointer.slice(0, statusPointer.lastIndexOf("/")));
+    const parent = resolveJsonPointer({ ...source, structuredContent: redacted }, statusPointer.slice(0, statusPointer.lastIndexOf("/")));
     if (parent.found && typeof parent.value === "object" && parent.value !== null) {
       const fields = parent.value as Record<string, unknown>;
-      return infoOf(fields.failure) ?? infoOf(fields.error) ?? {};
+      return { ...(infoOf(fields.failure) ?? infoOf(fields.error)), report };
     }
   }
-  return {};
+  return { report };
 }
 
-/** A failed job's message for the Run. */
+/** A failed job's message for the Run: what the failure says of itself, then everything the server returned. */
 export function describeFailure(info: FailureInfo): string {
   const head = info.message ?? info.errorCode ?? "The production job failed";
-  return [head, info.hint].filter((part) => typeof part === "string" && part !== "").join(" - ");
+  const summary = [head, info.hint].filter((part) => typeof part === "string" && part !== "").join(" - ");
+  return info.report === undefined ? summary : `${summary}\n${info.report}`;
 }
 
 export type ArtifactOutputReading = { ok: true; value: string } | { ok: false; message: string };

@@ -21,6 +21,7 @@ const modules = {
   "../instances_node.ts": () => import("../instances_node.js"),
   "../missions.ts": () => import("../missions.js"),
   "../missions_node.ts": () => import("../missions_node.js"),
+  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../runs.ts": () => import("../runs.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
   "../project_agents_node.ts": () => import("../project_agents_node.js"),

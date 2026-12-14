@@ -11,6 +11,7 @@ import { failContentPlanningRun, settleContentPlanningRun } from "./content_plan
 import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
 import { failStrategicReviewRun, settleStrategicReviewRun, STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
 import { runParent, type RunParentRecord } from "./run_parent.js";
+import { boundReport, filterSecrets, MAX_REPORT_CHARS } from "./mcp_error_report.js";
 import { exclusiveResourcesOf } from "@opengroow/agent-templates";
 import { getTemplateRegistry } from "./template_registry.js";
 import type { RetryFeedback } from "./source_jobs/retry_feedback.js";
@@ -308,9 +309,18 @@ export const recordProductionSubmitFailure = internalMutation({
   },
 });
 
+/** Keeps, or forgets, what the MCP client negotiated with the server of the Run's job. */
+export const setMcpPeer = internalMutation({
+  args: { runId: v.id("runs"), peer: v.optional(v.string()) },
+  handler: async (ctx, { runId, peer }) => {
+    if (await ctx.db.get(runId)) await ctx.db.patch(runId, { mcpPeer: peer });
+  },
+});
+
 export const markAwaitingJob = internalMutation({
   args: {
     runId: v.id("runs"),
+    mcpPeer: v.optional(v.string()),
     job: v.object({
       serverName: v.string(),
       jobId: v.string(),
@@ -329,6 +339,7 @@ export const markAwaitingJob = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run) throw new Error(`Run not found: ${args.runId}`);
+    if (args.mcpPeer !== undefined) await ctx.db.patch(args.runId, { mcpPeer: args.mcpPeer });
     const { sourcePosition, ...job } = args.job;
     let sourceRef = job.sourceRef;
     let intermediateResult: { feedback: RetryFeedback } | undefined;
@@ -592,7 +603,8 @@ export const markFailed = internalMutation({
       throw new Error(`illegal transition: markFailed from status ${run.status}`);
     }
     const now = Date.now();
-    const errorMessage = `${args.code}: ${args.message}`;
+    // Already filtered where the server answered (ADR-110); filtered again and bounded here, for every writer.
+    const errorMessage = boundReport(filterSecrets(`${args.code}: ${args.message}`, []), 2 * MAX_REPORT_CHARS);
     await ctx.db.patch(args.runId, {
       status: "failed",
       completedAt: now,

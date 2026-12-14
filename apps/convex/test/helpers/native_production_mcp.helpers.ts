@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { vi } from "vitest";
+import { fakeMcpFetch, httpAnswer, type FakeAnswer, type Generation, type SeenRequest } from "./fake_mcp_server.helpers";
 
 // The seam of the native production tests (ADR-094, #283): a fake native MCP that serves `tools/list` plus the declared
 // produce and validate tools, built from recorded answers. A shape is a JSON file of fixtures/mcp/production: the tools
@@ -17,14 +18,13 @@ export type NativeShape = {
   server: string;
   templateId: string;
   tools: NativeTool[];
-  production: { produceTool: string; validateTool: string; idempotency: { argument: string }; async: Json; artifactOutputs: Array<{ path: string; kind: string }> };
+  production: { produceTool: string; idempotency: { argument: string }; async: Json; artifactOutputs: Array<{ path: string; kind: string }> };
   /** Valid fixed arguments (without the idempotency key). */
   recipe: Json;
   /** Fixed arguments the schema refuses. */
   badRecipe: Json;
   answers: {
     produce: Json;
-    validate: Json;
     validationRefusal: Json;
     /** The recorded answers of the poll tool and of the result tool; `{jobId}` stands for the job id. */
     poll: { running: Json; completed: Json; failed: Json };
@@ -48,8 +48,10 @@ export type NativeMcpOptions = {
   dropProduceAnswerOnce?: boolean;
   /** The produce tool answers `isError` with this envelope. */
   produceRefusal?: Json;
-  /** The validate tool answers `isError` with this envelope. */
-  validateRefusal?: Json;
+  /** The revision the server speaks (default: the older ones). */
+  generation?: Generation;
+  /** The produce tool answers with this JSON-RPC error. */
+  produceRpcError?: { code: number; message: string; data?: unknown };
   /** The produce tool answers a success without a job id. */
   produceWithoutJobId?: boolean;
   /** The produce tool answers with this HTTP status. */
@@ -74,46 +76,35 @@ export type NativeMcpOptions = {
 
 export type NativeCall = { tool: string; args: Json; authorization: string | undefined };
 
-function reply(body: unknown, status = 200) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    statusText: status === 200 ? "OK" : "Error",
-    headers: { get: (key: string) => (key.toLowerCase() === "content-type" ? "application/json" : null) },
-    json: async () => body,
-    text: async () => JSON.stringify(body),
-  };
-}
 const success = (structuredContent: Json) => ({ content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent });
 const failure = (envelope: Json) => ({ isError: true, content: [{ type: "text", text: JSON.stringify(envelope) }], structuredContent: envelope });
 
 /** Installs the fake as the global `fetch` (call `vi.unstubAllGlobals()` after the test). The answers are the recorded ones of the shape. */
 export function stubNativeProductionMcp(shape: NativeShape, options: NativeMcpOptions = {}) {
   const calls: NativeCall[] = [];
+  /** Every request that reached the server, the protocol's own included. */
+  const seen: SeenRequest[] = [];
   const jobs = new Map<string, { jobId: string; args: string }>();
   let dropped = false;
-  const { produceTool, validateTool, idempotency } = shape.production;
+  const { produceTool, idempotency } = shape.production;
   const pollTool = (shape.production.async as { poll: { tool: string } }).poll.tool;
   const resultTool = (shape.production.async as { result: { tool: string } }).result.tool;
   const polls = new Map<string, number>();
   let unreachable = options.pollUnreachable ?? 0;
   const forJob = (answer: Json, jobId: string): Json => JSON.parse(JSON.stringify(answer).replaceAll("{jobId}", jobId));
 
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (_url: string, init: { body: string; headers: Record<string, string> }) => {
-      if (options.unreachable) throw new TypeError("fetch failed");
-      const rpc = JSON.parse(init.body) as { id: number; method: string; params?: { name: string; arguments: Json } };
-      if (rpc.method === "tools/list") return reply({ jsonrpc: "2.0", id: rpc.id, result: { tools: options.tools ?? shape.tools } });
-      const { name, arguments: args } = rpc.params!;
-      calls.push({ tool: name, args, authorization: init.headers.Authorization });
+  let authorization: string | undefined;
+  const server = fakeMcpFetch(
+    async (rpc): Promise<FakeAnswer> => {
+      if (rpc.method === "tools/list") return { result: { tools: options.tools ?? shape.tools } };
+      const { name, arguments: args } = rpc.params as { name: string; arguments: Json };
+      calls.push({ tool: name, args, authorization });
       let result: Json;
-      if (name === validateTool) {
-        result = options.validateRefusal ? failure(options.validateRefusal) : success(shape.answers.validate);
-      } else if (name === produceTool) {
+      if (name === produceTool) {
         await options.onProduce?.();
-        if (options.produceStatus) return reply({}, options.produceStatus);
-        if (options.produceRefusal) return reply({ jsonrpc: "2.0", id: rpc.id, result: failure(options.produceRefusal) });
+        if (options.produceStatus) return httpAnswer(options.produceStatus);
+        if (options.produceRpcError) return { error: options.produceRpcError };
+        if (options.produceRefusal) return { result: failure(options.produceRefusal) };
         const key = args[idempotency.argument] as string | undefined;
         const body = JSON.stringify(args);
         const known = key === undefined ? undefined : jobs.get(key);
@@ -151,8 +142,18 @@ export function stubNativeProductionMcp(shape: NativeShape, options: NativeMcpOp
       } else {
         throw new Error(`fake native MCP: unexpected tool ${name}`);
       }
-      return reply({ jsonrpc: "2.0", id: rpc.id, result });
+      return { result };
+    },
+    // Read at each request: a test may change what the server is between two ticks.
+    { get generation() { return options.generation; }, seen },
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      if (options.unreachable) throw new TypeError("fetch failed");
+      authorization = new Headers(init.headers).get("authorization") ?? undefined;
+      return server(url, init);
     }),
   );
-  return { calls, jobs, options, polls, called: (tool: string) => calls.filter((call) => call.tool === tool) };
+  return { calls, seen, jobs, options, polls, called: (tool: string) => calls.filter((call) => call.tool === tool) };
 }

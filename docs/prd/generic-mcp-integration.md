@@ -108,7 +108,6 @@ The `production` block of a creative Mission type is extended. Several Mission t
 | `artifactInputs[]` | no | Where a Production Artifact may be placed: `path` (JSON Pointer into the arguments, `*` allowed), `kind` (accepted), optional `when`, optional `valueTemplate`. |
 | `async` | no | Asynchronous lifecycle (below). |
 | `idempotency.argument` | no | Name of a native argument for which the MCP really guarantees idempotence. |
-| `validateTool` | no | Optional technical validation call before submission. |
 
 The existing `publish` declaration of a Mission type is **unchanged** (no `publish.artifact`, no naming convention): see §15. Review and Publication capabilities stay independent of the artifact contract: an MCP can produce an intermediate Production Artifact without being able to publish.
 
@@ -479,14 +478,14 @@ Execution: one planning phase writes the generated values for the three producti
 3. **Validate.** Check Fixed values, generated values and unresolved references; validate the complete arguments of each production before it runs.
 4. **Execute intermediate productions.** Create the persistent productions, run independent ones in parallel under the limits, track asynchronous ones, retrieve their artifacts. Skipped when a Recipe has no reference.
 5. **Resolve artifacts.** Retrieve the needed artifacts, check their kinds, build native values, resolve references.
-6. **Execute the root production.** Build the final arguments, validate against the Effective Tool Schema (and call `validateTool` if declared), run the production tool, retrieve the final artifact.
+6. **Execute the root production.** Build the final arguments, validate against the Effective Tool Schema, run the production tool, retrieve the final artifact.
 7. **Review and Publication.** Present the final Artifact; apply the Publishing Contract; attribute the Publication to the root Recipe Version; keep the information needed to analyse performance. Productions create no independent Publication.
 
 ## 14. Validation levels
 
 1. **Integration validation** (installing or updating a Template, `groowhub-cli`, `pnpm template:validate`): declared tools exist, schemas available, override files valid, mappings and `async` declarations well formed, no ambiguous Artifact Inputs.
 2. **Recipe validation** (create or edit): Fixed values, markers, references, artifact compatibility, known structural constraints; result `valid`, `deferred` or `invalid`. A Recipe with unresolved markers is never validated as a final set of MCP arguments.
-3. **Execution validation** (before each production call): resolve every parameter, validate native arguments against the Effective Tool Schema, call the optional `validateTool`.
+3. **Execution validation** (before each production call): resolve every parameter, validate native arguments against the Effective Tool Schema.
 
 The MCP stays responsible for business constraints a schema cannot express. No OpenGroow-specific validation tool is required of an MCP.
 

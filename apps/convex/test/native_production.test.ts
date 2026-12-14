@@ -80,7 +80,7 @@ describe("the job id of a produce answer", () => {
 
 describe("a failed submission", () => {
   const state = { submitAttempts: 1, retryableFailureCount: 0 };
-  const lost = new TypeError("fetch failed");
+  const lost = new McpToolError("fetch failed", { kind: "network", sent: true });
   const refusal = new McpToolError("refused", { envelope: { errorCategory: "validation", errorCode: "invalid_arguments", message: "Too small", issues: [{ path: "/scenes/0/duration", problem: "too small" }] } });
   const busy = new McpToolError("busy", { envelope: { errorCategory: "external_api", errorCode: "busy", isRetryable: true } });
 
@@ -88,6 +88,13 @@ describe("a failed submission", () => {
     expect(decideNativeSubmitFailure(lost, state, { idempotent: true })).toEqual({ type: "retrySubmit" });
     expect(decideNativeSubmitFailure(lost, state, { idempotent: false })).toMatchObject({ type: "fail", code: "submission_unknown" });
     expect(decideNativeSubmitFailure(new McpToolError("down", { status: 503 }), state, { idempotent: false })).toMatchObject({ code: "submission_unknown" });
+  });
+
+  it("is certain when the production tool was never sent, and uncertain after an answer that cannot be read", () => {
+    const unsent = new McpToolError("negotiation failed", { kind: "network", sent: false });
+    expect(decideNativeSubmitFailure(unsent, state, { idempotent: false })).toEqual({ type: "retrySubmit" });
+    const unread = new McpToolError("unreadable", { kind: "invalid_answer", sent: true });
+    expect(decideNativeSubmitFailure(unread, state, { idempotent: false })).toMatchObject({ type: "fail", code: "submission_unknown" });
   });
 
   it("keeps a certain answer of the server out of `submission_unknown`", () => {

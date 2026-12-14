@@ -16,6 +16,8 @@ export type AwaitingJobRun = {
   missionPayload: unknown;
   // Absent for an ordinary External Job, null for a job started by a retired production contract.
   productionFingerprint?: string | null;
+  // What the MCP client negotiated with the job's server, given back so a tick does not negotiate again.
+  mcpPeer?: string;
   // The Template version the parent Mission is pinned to (#651); absent on
   // Missions created before pinning (built-in Template) and on Job Runs.
   templateVersion?: string;

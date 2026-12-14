@@ -42,7 +42,6 @@ const production = {
   server: "video-engine",
   produceTool: "produce_video",
   idempotency: { argument: "idempotencyKey" },
-  validateTool: "validate_video",
   async: {
     jobId: "/structuredContent/jobId",
     poll: { tool: "get_job_status", arguments: { jobId: "{jobId}" }, status: "/structuredContent/status", success: ["completed"], failure: ["failed"] },
@@ -55,10 +54,10 @@ const underStructuredContent = (pointer: string) => pointer.replace(/^\/structur
 describe("recorded native video MCP: the asynchronous lifecycle against its real schemas", () => {
   const tool = (name: string) => toolOf(recording, name);
 
-  it("is the recording the tests derive their roles from, and holds the three tools of the async contract", () => {
+  it("is the recording the tests derive their roles from, and holds the tools of the async contract", () => {
     expect(recording.kind).toBe("recording");
     expect(recording.produceTool).toBe(production.produceTool);
-    for (const name of [production.produceTool, production.async.poll.tool, production.async.result.tool, production.validateTool]) {
+    for (const name of [production.produceTool, production.async.poll.tool, production.async.result.tool]) {
       expect(recording.tools.map((t) => t.name), name).toContain(name);
     }
   });
@@ -101,9 +100,8 @@ describe("recorded native video MCP: the asynchronous lifecycle against its real
     expect(readOnly(tool(production.produceTool))).toBe(false);
   });
 
-  it("names the real idempotency argument and a validate tool that is a read", () => {
+  it("names the real idempotency argument", () => {
     expect(properties(tool(production.produceTool).inputSchema)).toContain(production.idempotency.argument);
-    expect(readOnly(tool(production.validateTool))).toBe(true);
   });
 
   it("answers every tool with a success and an error branch, so a pointer absent from the success branch is detected", () => {

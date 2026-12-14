@@ -108,6 +108,44 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
 
   const { poll: pollDeclaration, result: resultDeclaration } = shape.production.async as { poll: { tool: string }; result: { tool: string } };
 
+  describe.each([
+    ["older revisions", "legacy", ["server/discover", "initialize", "notifications/initialized", "tools/call"], ["initialize", "notifications/initialized", "tools/call"]],
+    ["2026-07-28", "modern", ["server/discover", "tools/call"], ["tools/call"]],
+  ] as const)("against a server of the %s", (_name, generation, first, later) => {
+    it("follows the job to its video, negotiating the protocol once", async () => {
+      const { t, mcp, runId } = await setup({ generation, outcome: (_jobId, n) => (n < 3 ? "running" : "completed") });
+      const tick = async () => {
+        mcp.seen.length = 0;
+        await poll(t);
+        return mcp.seen.map((request) => request.method);
+      };
+
+      expect(await tick()).toEqual(first);
+      expect(await tick()).toEqual(later);
+      // The completed job is read with one more call: the result tool.
+      expect(await tick()).toEqual([...later, "tools/call"]);
+      expect((await runOf(t, runId)).status).toBe("completed");
+    });
+  });
+
+  it("waits, and negotiates again, when the server no longer accepts what the last tick negotiated", async () => {
+    const { t, mcp, runId } = await setup({ outcome: () => "running" });
+    await poll(t);
+    expect((await runOf(t, runId)).mcpPeer).toBeDefined();
+    const server = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Unsupported protocol version", { status: 400 })));
+
+    await poll(t);
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("awaiting_job");
+    expect(run.mcpPeer).toBeUndefined();
+    vi.stubGlobal("fetch", server);
+    mcp.seen.length = 0;
+    await poll(t);
+    expect(mcp.seen.map((request) => request.method)).toContain("server/discover");
+  });
+
   it("refuses an archived production contract before polling its persisted job", async () => {
     register(undefined, undefined, 3);
     const { t, mcp, runId } = await setup();

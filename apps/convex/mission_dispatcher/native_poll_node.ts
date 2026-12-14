@@ -5,9 +5,9 @@ import { internal } from "../_generated/api.js";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
 import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
-import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node.js";
+import { boundReport, MAX_REPORT_CHARS } from "../mcp_error_report.js";
+import { productionEndpoint, productionArtifactUrl, type Endpoint } from "./production_endpoint_node.js";
 import { loadProjectAgentApiKey, type JobRun } from "./awaiting_job.js";
-import { callNativeProductionTool, type Endpoint } from "./production_node.js";
 import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production.js";
 import { mergePublishResource } from "./publish_resource.js";
 import { jobIdOf, withIdempotencyKey } from "./native_production.js";
@@ -27,6 +27,9 @@ import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import type { PollDecision } from "./external_job_polling.js";
 
 // The Template declares the tools and output pointers. The shared scheduler drives one poll per tick.
+
+/** The read is made again at the next tick, on a connection that negotiates. */
+const isStalePeer = (err: unknown) => err instanceof McpToolError && err.stalePeer === true;
 
 const contractError = (message: string): PollDecision => ({ type: "markFailed", code: PRODUCTION_CONTRACT_ERROR, message: `The production service broke its declared contract: ${message}` });
 
@@ -140,51 +143,63 @@ export async function pollNativeProductionJob(
   };
   const { jobId } = run.mcpJob;
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { expected: { tool: production.produceTool, fingerprint: run.productionFingerprint } });
-  const call = (tool: string, args: unknown) => callNativeProductionTool(endpoint, tool, substituteJobId(args, jobId) as Record<string, unknown>);
+  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { peer: run.mcpPeer, expected: { tool: production.produceTool, fingerprint: run.productionFingerprint } });
+  const call = (tool: string, args: unknown) => endpoint.call(tool, substituteJobId(args, jobId) as Record<string, unknown>);
 
-  let polled: ToolAnswer;
-  try {
-    polled = await call(declared.poll.tool, declared.poll.arguments);
-  } catch (err) {
-    if (classifyMcpFailure(err) === "transient") return transient(err);
-    // An error envelope of the poll tool is a failed job like any other: it says whether it is retryable.
-    if (err instanceof McpToolError && err.envelope !== undefined) {
-      return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(err), opts.timedOut);
-    }
-    return { type: "markFailed", code: "external_job_poll_failed", message: `Production job status poll failed: ${err instanceof Error ? err.message : String(err)}` };
-  }
-
-  const reading = readPollStatus(polled, declared.poll);
-  if (reading.kind === "contract_error") return contractError(reading.message);
-  if (reading.kind === "pending") return waitOrTimeout();
-  if (reading.kind === "failure") return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(polled, declared.poll.status), opts.timedOut);
-
-  // Success: the Artifact Output is in the result tool's answer, or in this terminal poll answer when none is declared.
-  let holder = polled;
-  let holderTool = declared.poll.tool;
-  if (declared.result) {
-    holderTool = declared.result.tool;
+  const readJob = async (): Promise<PollDecision> => {
+    let polled: ToolAnswer;
     try {
-      holder = await call(declared.result.tool, declared.result.arguments);
+      polled = await call(declared.poll.tool, declared.poll.arguments);
     } catch (err) {
-      const retryable = err instanceof McpToolError && err.envelope?.isRetryable === true;
-      if (classifyMcpFailure(err) === "transient" || retryable) return transient(err);
-      return { type: "markFailed", code: "external_job_poll_failed", message: `The result of a completed job could not be retrieved: ${err instanceof Error ? err.message : String(err)}` };
+      if (isStalePeer(err)) return waitOrTimeout();
+      if (classifyMcpFailure(err) === "transient") return transient(err);
+      // An error envelope of the poll tool is a failed job like any other: it says whether it is retryable.
+      if (err instanceof McpToolError && err.envelope !== undefined) {
+        return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(err), opts.timedOut);
+      }
+      return { type: "markFailed", code: "external_job_poll_failed", message: `Production job status poll failed: ${err instanceof Error ? err.message : String(err)}` };
     }
-  }
-  if (isVisualOutputKind(artifactOutput.kind)) {
-    const found = resolveJsonPointer(holder, artifactOutput.path);
-    if (!found.found) return contractError(`the answer of "${holderTool}" holds no Artifact Output at ${artifactOutput.path}`);
-    return completeVisual(template, run, production, artifactOutput.kind, found.value);
-  }
-  const output = readArtifactOutput(holder, artifactOutput.path, holderTool);
-  if (!output.ok) return contractError(output.message);
+
+    const reading = readPollStatus(polled, declared.poll);
+    if (reading.kind === "contract_error") return contractError(reading.message);
+    if (reading.kind === "pending") return waitOrTimeout();
+    if (reading.kind === "failure") return await decideFailedJob(ctx, run, endpoint, production, failureInfoOf(polled, declared.poll.status), opts.timedOut);
+
+    // Success: the Artifact Output is in the result tool's answer, or in this terminal poll answer when none is declared.
+    let holder = polled;
+    let holderTool = declared.poll.tool;
+    if (declared.result) {
+      holderTool = declared.result.tool;
+      try {
+        holder = await call(declared.result.tool, declared.result.arguments);
+      } catch (err) {
+        if (isStalePeer(err)) return waitOrTimeout();
+        const retryable = err instanceof McpToolError && err.envelope?.isRetryable === true;
+        if (classifyMcpFailure(err) === "transient" || retryable) return transient(err);
+        return { type: "markFailed", code: "external_job_poll_failed", message: `The result of a completed job could not be retrieved: ${err instanceof Error ? err.message : String(err)}` };
+      }
+    }
+    if (isVisualOutputKind(artifactOutput.kind)) {
+      const found = resolveJsonPointer(holder, artifactOutput.path);
+      if (!found.found) return contractError(`the answer of "${holderTool}" holds no Artifact Output at ${artifactOutput.path}`);
+      return completeVisual(template, run, production, artifactOutput.kind, found.value);
+    }
+    const output = readArtifactOutput(holder, artifactOutput.path, holderTool);
+    if (!output.ok) return contractError(output.message);
+    try {
+      const media = { videoUrl: productionArtifactUrl(template, production.server, output.value) };
+      return completeNativeProduction(template, run, production, "video", media, media);
+    } catch {
+      return contractError("Artifact Output needs an absolute HTTP URL or a configured publicBaseUrl");
+    }
+  };
+
   try {
-    const media = { videoUrl: productionArtifactUrl(template, production.server, output.value) };
-    return completeNativeProduction(template, run, production, "video", media, media);
-  } catch {
-    return contractError("Artifact Output needs an absolute HTTP URL or a configured publicBaseUrl");
+    return await readJob();
+  } finally {
+    const peer = endpoint.peer();
+    if (peer !== run.mcpPeer) await ctx.runMutation(internal.runs.setMcpPeer, { runId: run._id, peer });
+    await endpoint.close();
   }
 }
 
@@ -201,7 +216,7 @@ async function decideFailedJob(
   info: FailureInfo,
   timedOut: boolean,
 ): Promise<PollDecision> {
-  const final: PollDecision = { type: "markFailed", code: "external_job_failed", message: describeFailure(info) };
+  const final: PollDecision & { type: "markFailed" } = { type: "markFailed", code: "external_job_failed", message: describeFailure(info) };
   if (info.isRetryable !== true || !production.idempotency) return final;
   const state = await ctx.runQuery(internal.runs.productionJobState, { runId: run._id });
   if (!state || state.jobAttempts >= MAX_PRODUCTION_JOB_ATTEMPTS) return final;
@@ -216,17 +231,19 @@ async function decideFailedJob(
   const attempt = state.jobAttempts + 1;
   try {
     const args = withIdempotencyKey(state.manifest as Record<string, unknown>, production.idempotency.argument, productionAttemptKey(run._id, attempt));
-    const jobId = jobIdOf(await callNativeProductionTool(endpoint, production.produceTool, args), production.async!.jobId);
+    const jobId = jobIdOf(await endpoint.call(production.produceTool, args), production.async!.jobId);
     if (jobId === undefined) return contractError(`the answer of "${production.produceTool}" holds no job id at ${production.async!.jobId}`);
     await ctx.runMutation(internal.runs.replaceProductionJob, { runId: run._id, previousJobId: run.mcpJob.jobId, jobId, attempt });
     return { type: "wait" };
   } catch (err) {
+    if (isStalePeer(err)) return { type: "wait" };
     // Nothing started or the answer was lost: the same new key is sent again at the next tick and the server returns the same job.
     if (classifyMcpFailure(err) === "transient") {
       const seconds = err instanceof McpToolError ? err.envelope?.retry?.afterSeconds : undefined;
       if (seconds !== undefined) await ctx.runMutation(internal.runs.deferProductionCall, { runId: run._id, notBefore: Date.now() + boundedRetryDelayMs(seconds) });
       return timedOut ? final : { type: "wait" };
     }
-    return final;
+    // The new attempt was refused: the Run keeps the failure of the job, with that refusal.
+    return { ...final, message: boundReport(`${final.message}\nThe new attempt was refused: ${err instanceof Error ? err.message : String(err)}`, 2 * MAX_REPORT_CHARS) };
   }
 }

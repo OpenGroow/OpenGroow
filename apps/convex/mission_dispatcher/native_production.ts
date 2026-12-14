@@ -1,7 +1,7 @@
 import { findMarkers } from "@opengroow/agent-templates/recipe-markers";
 import { jsonPointerTokens, resolveJsonPointer, setJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
-import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
+import { INVALID_PARAMS, McpToolError, classifyMcpFailure } from "../mcp_errors.js";
 import { decideProductionFailure, type ProductionFailureDecision } from "./production.js";
 import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import { fenceFor } from "./context_providers.js";
@@ -104,10 +104,13 @@ export function jobIdOf(result: { structuredContent: unknown; content: unknown[]
 
 /**
  * A submission whose outcome is unknown: the call may have reached the server and started the production (timeout, network
- * loss, a server error). A refusal the server answered in its error envelope is certain: nothing was started.
+ * loss, a server error, an answer that cannot be read). A refusal the server answered in its error envelope is certain, and
+ * so is a failure before the call was sent: nothing was started.
  */
 export function isUncertainSubmission(err: unknown): boolean {
+  if (err instanceof McpToolError && err.sent === false) return false;
   if (err instanceof McpToolError && err.envelope?.submissionUncertain === true) return true;
+  if (err instanceof McpToolError && err.kind === "invalid_answer") return true;
   if (classifyMcpFailure(err) !== "transient") return false;
   return !(err instanceof McpToolError && err.envelope !== undefined);
 }
@@ -125,7 +128,7 @@ export function decideValidationIssues(
 ): ProductionFailureDecision {
   const listed = issues.map((issue) => `${issue.path}: ${issue.problem}`);
   if (issues.length > 0 && issues.every((issue) => isGeneratedPath(issue.path, generated))) {
-    return decideGeneratedValuesRetry("The production service refused the generated values. Write them again, fixing every issue (each path is a JSON Pointer into the arguments).", listed, state);
+    return decideGeneratedValuesRetry("The production service refused the generated values. Write them again, fixing every issue (each path is a JSON Pointer into the arguments).", [...listed, message], state);
   }
   return {
     type: "fail",
@@ -136,9 +139,10 @@ export function decideValidationIssues(
 
 /**
  * What to do with a failed submission of native arguments. Without declared idempotency, an uncertain submission ends the Run
- * `submission_unknown` and is never repeated automatically. A refusal in the error envelope with `errorCategory: validation`
- * is a certain answer: issues at or under a generated value go back to the Agent (within the budget), any other issue is a
- * fixed part of the Recipe (`recipe_invalid`, no Agent retry). Anything else keeps the existing rules.
+ * `submission_unknown` and is never repeated automatically. A refusal in the error envelope with `errorCategory: validation`,
+ * or the protocol's invalid arguments, is a certain answer: issues at or under a generated value go back to the Agent (within
+ * the budget), any other issue is a fixed part of the Recipe (`recipe_invalid`, no Agent retry). Invalid arguments that name
+ * no location go back to the Agent when it wrote some of them. Anything else keeps the existing rules.
  */
 export function decideNativeSubmitFailure(
   err: unknown,
@@ -149,13 +153,21 @@ export function decideNativeSubmitFailure(
     return {
       type: "fail",
       code: "submission_unknown",
-      message: `The production service gave no answer to the submission (${err instanceof Error ? err.message : String(err)}), and this production declares no idempotency: it may have started. It is not submitted again automatically. Check the production service, then retry the Mission to start a new Run.`,
+      message: `The production service gave no usable answer to the submission (${err instanceof Error ? err.message : String(err)}), and this production declares no idempotency: it may have started. It is not submitted again automatically. Check the production service, then retry the Mission to start a new Run.`,
     };
   }
-  const envelope = err instanceof McpToolError ? err.envelope : undefined;
-  if (envelope?.errorCategory === "validation") {
-    const issues = (envelope.issues ?? []).map((issue) => ({ path: issue.path ?? "/", problem: issue.problem ?? "invalid" }));
-    return decideValidationIssues(envelope.message ?? String(err), issues, state, options.generated ?? []);
+  if (err instanceof McpToolError && err.sent !== false) {
+    const invalidArguments = err.rpcCode === INVALID_PARAMS;
+    if (err.envelope?.errorCategory === "validation" || invalidArguments) {
+      const named = err.envelope?.issues ?? (err.rpcData as { issues?: unknown } | undefined)?.issues;
+      const issues = (Array.isArray(named) ? named as Array<{ path?: string; problem?: string } | null> : [])
+        .map((issue) => ({ path: issue?.path ?? "/", problem: issue?.problem ?? "invalid" }));
+      const generated = options.generated ?? [];
+      if (invalidArguments && issues.length === 0 && generated.length > 0) {
+        return decideGeneratedValuesRetry("The production service refused the arguments before running anything. Write the generated values again.", [err.message], state);
+      }
+      return decideValidationIssues(err.message, issues, state, generated);
+    }
   }
   return decideProductionFailure(err, state);
 }

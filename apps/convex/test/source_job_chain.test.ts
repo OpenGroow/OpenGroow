@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { insertInstance } from "./instance_fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
@@ -137,10 +138,10 @@ const runs = async (t: Harness): Promise<Doc<"runs">[]> =>
   (await t.run((ctx) => ctx.db.query("runs").collect())).sort((a, b) => a._creationTime - b._creationTime);
 
 function mockJobCompleted() {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+  vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue({
     ok: true, status: 200, statusText: "OK", headers: { get: () => "application/json" },
     json: async () => ({ result: { content: [{ type: "text", text: JSON.stringify({ status: "completed", output: { deep: "x" } }) }], isError: false } }),
-  }));
+  })));
 }
 
 /** Hands off `source`, polls it to completion, completes it and ends the resumed execution. */

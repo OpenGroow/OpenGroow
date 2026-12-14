@@ -8,15 +8,14 @@ import type { ReconcileDecision } from "./reconciliation.js";
 import type { ReconcileRun } from "./reconcile_apply_node.js";
 import type { RunParent } from "../run_parent.js";
 import { productionEndpoint } from "./production_endpoint_node.js";
+import type { McpToolResult } from "../mcp_client.js";
 import { loadProjectAgentApiKey } from "./awaiting_job.js";
 import { checkRecipeAgainstSchema } from "../recipe_schema_check_node.js";
 import { MISSING_PRODUCTION_FINGERPRINT, productionAttemptKey, productionVersionRefusal } from "./production.js";
 import { getTemplateRegistry, runTemplateVersion } from "../template_registry.js";
-import { callNativeProductionTool } from "./production_node.js";
 import { applyProductionDecision, handleProductionSubmitFailure } from "./production_submit_failure_node.js";
 import {
   decideGeneratedValuesRetry,
-  decideValidationIssues,
   generateMarkers,
   jobIdOf,
   recipeReferenceProblem,
@@ -88,8 +87,8 @@ export async function dispatchProductionContext(
 
 /**
  * Submit a native production, happy path: build the complete arguments (the idempotency key injected), validate them against
- * the current Effective Tool Schema without modifying them, store them on the Run, then run the optional `validateTool` and
- * send the production, once, under the lease. The job id is read at the declared pointer and persisted by `markAwaitingJob`.
+ * the current Effective Tool Schema without modifying them, store them on the Run, then send the production, once, under the
+ * lease. The job id is read at the declared pointer and persisted by `markAwaitingJob`.
  */
 export async function submitProduction(
   ctx: ActionCtx,
@@ -202,41 +201,29 @@ export async function submitProduction(
 
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
   const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { deadline: claim.claimedAt + 110_000, ...(effective.executionJson ? { pin: { tool: production.produceTool, fingerprint: effective.fingerprint, executionJson: effective.executionJson } } : {}) });
-  // `validateTool` has no side effect: a lost answer is simply asked again, whatever the idempotency of the production.
-  if (production.validateTool !== undefined) {
-    try {
-      const answer = await callNativeProductionTool(endpoint, production.validateTool, args);
-      const verdict = answer.structuredContent as { valid?: unknown; issues?: unknown } | null;
-      if (verdict?.valid === false) {
-        const issues = Array.isArray(verdict.issues)
-          ? verdict.issues
-              .filter((issue): issue is { path: string; problem?: string } => typeof (issue as { path?: unknown } | null)?.path === "string")
-              .map((issue) => ({ path: issue.path, problem: issue.problem ?? "invalid" }))
-          : [];
-        return await applyProductionDecision(ctx, runId, decideValidationIssues(`${production.validateTool} judged the arguments invalid`, issues, state, generated), state);
-      }
-    } catch (err) {
-      return await handleProductionSubmitFailure(ctx, runId, claim, err, state, { idempotent: true, generated });
-    }
-  }
-
   const sending = await ctx.runMutation(internal.runs_native_production.markNativeSubmissionSending, { runId, claimedAt: claim.claimedAt, idempotent });
   if (sending === "lost") return;
   if (sending === "unknown") {
     return await fail("submission_unknown", "An earlier submission of this production was sent and its outcome is not known, and this production declares no idempotency: it is not submitted again automatically. Check the production service, then retry the Mission to start a new Run.");
   }
-  let jobId: string | undefined;
+  let answer: McpToolResult;
   try {
-    jobId = jobIdOf(await callNativeProductionTool(endpoint, production.produceTool, args), production.async!.jobId);
+    answer = await endpoint.call(production.produceTool, args);
   } catch (err) {
     return await handleProductionSubmitFailure(ctx, runId, claim, err, state, { idempotent, generated });
+  } finally {
+    await endpoint.close();
   }
+  const jobId = jobIdOf(answer, production.async!.jobId);
   if (jobId === undefined) {
-    return await fail("production_failed", `The production service accepted "${production.produceTool}" but its answer holds no job id at ${production.async!.jobId}`);
+    const answered = answer.report === undefined ? "" : `\n${answer.report}`;
+    return await fail("production_failed", `The production service accepted "${production.produceTool}" but its answer holds no job id at ${production.async!.jobId}${answered}`);
   }
+  const peer = endpoint.peer();
 
   await ctx.runMutation(internal.runs.markAwaitingJob, {
     runId,
+    ...(peer === undefined ? {} : { mcpPeer: peer }),
     job: {
       serverName: production.server,
       jobId,
