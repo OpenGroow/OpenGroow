@@ -137,6 +137,8 @@ export function openMcpConnection(url: string, options: McpConnectionOptions): M
   });
   let connected = false;
   let stale = false;
+  /** What the connection negotiated, kept when it is made: the SDK forgets it once the client is closed. */
+  let negotiated: string | undefined;
 
   /** The failure of one operation, built from what the server actually answered. */
   async function failure(operation: string, what: string, error: unknown, timedOut: boolean, since: number): Promise<McpToolError> {
@@ -189,6 +191,12 @@ export function openMcpConnection(url: string, options: McpConnectionOptions): M
         const prior = options.peer === undefined ? undefined : (parseJson(options.peer) as PriorDiscovery | undefined);
         await client.connect(transport, { ...request, ...(prior ? { prior } : {}) });
         connected = true;
+        const discover = client.getDiscoverResult();
+        if (!discover) negotiated = JSON.stringify({ kind: "legacy" });
+        else {
+          const { instructions: _instructions, ...kept } = discover;
+          negotiated = JSON.stringify({ kind: "modern", discover: kept });
+        }
       }
       return await run(request);
     } catch (error) {
@@ -225,11 +233,7 @@ export function openMcpConnection(url: string, options: McpConnectionOptions): M
 
     peer() {
       if (stale) return undefined;
-      if (!connected) return options.peer;
-      const discover = client.getDiscoverResult();
-      if (!discover) return JSON.stringify({ kind: "legacy" });
-      const { instructions: _instructions, ...kept } = discover;
-      return JSON.stringify({ kind: "modern", discover: kept });
+      return connected ? negotiated : options.peer;
     },
 
     close: () => client.close().catch(() => undefined),

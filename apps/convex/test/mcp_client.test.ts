@@ -56,6 +56,16 @@ describe.each(GENERATIONS)("a %s server built with the official SDK", (generatio
     await next.close();
     expect(server.seen).toEqual(generation === "modern" ? ["tools/call"] : ["initialize", "notifications/initialized", "tools/call"]);
   });
+
+  it("still tells what it negotiated once it is closed", async () => {
+    stubSdkServer(generation, tools, answer);
+    const connection = openMcpConnection(URL, { timeoutMs: 2_000 });
+    await connection.callTool("produce", {});
+    const open = connection.peer();
+    await connection.close();
+    expect(connection.peer()).toBe(open);
+    expect(JSON.parse(open!).kind).toBe(generation === "modern" ? "modern" : "legacy");
+  });
 });
 
 /** A server whose tool answers what the test says, and how often it was asked. */
