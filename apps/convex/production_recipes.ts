@@ -7,7 +7,7 @@ import { isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-
 import { outdatedTemplateMessage } from "./template_runnable.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_recipe_rules.js";
-import { getTemplateRegistry, skipUnreadable } from "./template_registry.js";
+import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
 import { productionOf } from "./production_declaration.js";
@@ -72,10 +72,10 @@ async function installedVersions(ctx: QueryCtx, instanceId: string, templateId: 
     .take(10);
   const templates: AgentTemplate[] = [];
   for (const row of staged) {
-    const template = await skipUnreadable(registry.resolve(instanceId, templateId, row.version));
+    const template = await registry.resolve(instanceId, templateId, row.version);
     if (template) templates.push(template);
   }
-  const current = await skipUnreadable(registry.resolve(instanceId, templateId));
+  const current = await registry.resolve(instanceId, templateId);
   if (current) templates.push(current);
   return templates;
 }

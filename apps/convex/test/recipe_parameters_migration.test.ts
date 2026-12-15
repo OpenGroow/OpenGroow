@@ -28,11 +28,7 @@ it("migrates installed Recipe files so listing Templates remains readable with s
     }
   });
   const list = () => t.run(async (ctx) => JSON.stringify(await getTemplateRegistry(ctx).list("example-project")));
-  const read = () => t.run(async (ctx) => {
-    const installed = (await ctx.db.query("installedTemplates").collect())[0]!;
-    return JSON.stringify(await getTemplateRegistry(ctx).resolve("example-project", installed.templateId));
-  });
-  await expect(read()).rejects.toThrow(/Installed Template is unreadable.*technicalRecipe/);
+  await expect(list()).rejects.toThrow(/Installed Template is unreadable.*technicalRecipe/);
   await t.run(async (ctx) => { await runToCompletion(ctx, components.migrations, internal.migrations.renameInstalledRecipeParameters); });
   const templates = JSON.parse(await list());
   expect(templates[0].recipes.find((recipe: { id: string }) => recipe.id === "quick").technicalRecipe.output).toEqual({ width: 1080, height: 1920 });
