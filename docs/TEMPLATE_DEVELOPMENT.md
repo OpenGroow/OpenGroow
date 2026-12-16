@@ -256,6 +256,16 @@ Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its numbe
 - Limits: `rationale` 8 000 characters, `title` 200, `brief` 4 000, item `rationale` 1 000, 100 items.
 - `items: []` is valid and creates no Content Plan (its decisions are then all `drop`, or none on a first plan).
 
+**Replacement request (ADR-111).** When a Feasibility Check refuses contents, OpenGroow starts one more Content Planning Run for the same cycle. Its `run.md` holds a **Replacement request** section: each refused content with a `ref` and the reason, the plan's decisions and the contents it keeps. The result is then:
+
+```json
+{ "replacements": [{ "replaces": "r1", "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "rationale": "<why this item>" }] }
+```
+
+- At most one replacement per refused content; fewer, or `[]`, is valid.
+- A replacement keeps the decision, Content Type, `cycleDay` and `plannedTime` of what it replaces: OpenGroow sets them. A Recipe of another Content Type is refused.
+- A refused result is retried like a plan. Every replacement is checked in turn; one refused again is dropped, and there is no further round. A Run that fails drops the refused contents.
+
 ## Source platform: logo, dedupe key and thumbnail (ADR-077)
 
 A Source declaration in `sources[]` may carry a `platform`. Without it the Source has no logo and no thumbnail, and two captures of one post are two Sources unless their pages are the same.
@@ -513,6 +523,8 @@ Both tools are called with the Project's `apiKey` as `Authorization: Bearer`. Th
 A content is shown as **unchecked**, with the reason, when a call fails, an answer does not follow this contract, the payload holds an undeclared key, or the check is still running after 15 minutes. It stays in the plan, and production plans it as it does without a check.
 
 An infeasible content (`feasible: false`) is left out of the plan: the draft does not hold it, and its `summary` is kept as the reason on the planning Run (Run History). A decision left without content is shown as having no feasible content. When nothing is left, the preparation fails and lists the reasons.
+
+Before anything is dropped, the refused contents go back to the Strategy Agent **once**, in a Content Planning Run of their own: see the replacement request of the `content_planning` result. An unchecked content is not replaced.
 
 ## A default Schedule
 
