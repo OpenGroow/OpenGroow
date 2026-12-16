@@ -15,6 +15,7 @@ const {
 
 const DEFAULT_AUTH_SESSION_TTL_MS = 60 * 60 * 1000;
 const DEFAULT_AUTH_LOG_MAX_LINES = 300;
+const AUTH_FAILURE_LOG_LINES = 12;
 const DEFAULT_AUTH_PROMPT_TIMEOUT_MS = 90 * 1000;
 const DEFAULT_AUTH_RESTART_RECOVERY_ERROR =
   "Gateway restarted during authorization flow. Start the flow again.";
@@ -499,6 +500,8 @@ function createAuthWorkflow(options = {}) {
           }`;
         updateState(session, "failed", nextError, "child closed with error");
         pushLogLine(session, nextError);
+        // The output file is removed below: keep what the command said in the Instance's own log.
+        log(`auth session ${session.id} output: ${session.logs.slice(-AUTH_FAILURE_LOG_LINES).join(" | ")}`);
       }
       log(`auth session ${session.id} child closed code=${typeof code === "number" ? code : "unknown"} signal=${signal ?? "none"}`);
       void cleanupAuthLogFile(session);

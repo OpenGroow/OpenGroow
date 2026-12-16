@@ -171,6 +171,18 @@ describe("createAuthWorkflow", () => {
     expect(result.body.data.error).toBe("runner unavailable");
   });
 
+  it("writes what the command printed to the log when it fails, so the Instance explains the failure", async () => {
+    const log = vi.fn();
+    const { child, workflow } = makeWorkflow({ log });
+    await workflow.start({ provider: "openai", model: "openai/model-1" });
+    child.stdout.emit("data", "No Gateway-compatible login matches this provider and method.\r\n");
+    child.emit("close", 1, null);
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringContaining("child closed code=1")));
+
+    const lines = log.mock.calls.map(([line]) => String(line));
+    expect(lines.some((line) => line.includes("output: ") && line.includes("No Gateway-compatible login matches"))).toBe(true);
+  });
+
   it("rejects an unknown session", async () => {
     const { workflow } = makeWorkflow();
     expect((await workflow.status({ sessionId: "missing" })).status).toBe(404);
