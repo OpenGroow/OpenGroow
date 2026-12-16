@@ -369,7 +369,7 @@ export function MissionDetailContent({
             <h2 className="m-0 text-sm font-semibold text-destructive">
               What happened
             </h2>
-            <p className="m-0 break-words text-sm text-destructive">{failureError}</p>
+            <p className="m-0 text-sm [overflow-wrap:anywhere] text-destructive">{failureError}</p>
           </section>
         )}
 
