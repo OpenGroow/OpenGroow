@@ -27,6 +27,35 @@ export type IssueAttribution = { generated: RecipeIssue[]; fixed: RecipeIssue[] 
 
 const BRANCH = /^(.*?\/(?:oneOf|anyOf))\/(\d+)\//;
 
+/** Keywords that judge an object or an array from the values under it. */
+const WHOLE_VALUE = new Set(["const", "enum", "not", "contains", "minContains", "maxContains"]);
+
+/**
+ * The errors whose verdict rests on a value at one of `pointers` while they are reported elsewhere: duplicates of which one
+ * holds such a value, a whole object or array compared or excluded, and a condition reading it with what it then demands.
+ */
+function dependentErrors(schema: unknown, errors: readonly ErrorObject[], pointers: readonly string[]): Set<ErrorObject> {
+  const holds = (path: string) => pointers.some((pointer) => pointer === path || pointer.startsWith(`${path}/`));
+  const isAbove = (path: string) => pointers.some((pointer) => pointer.startsWith(`${path}/`));
+  /** Whether the `if` of this error may read one of the values: when it names no property, it is taken to. */
+  const conditionReads = (error: ErrorObject) => {
+    const found = resolveJsonPointer(schema, error.schemaPath.slice(1));
+    const condition = (found.found ? found.value : undefined) as { properties?: object; required?: unknown } | undefined;
+    const read = [...Object.keys(condition?.properties ?? {}), ...(Array.isArray(condition?.required) ? condition.required.map(String) : [])];
+    return read.length === 0 ? isAbove(error.instancePath) : read.some((name) => holds(`${error.instancePath}/${escapeToken(name)}`));
+  };
+  const conditions = errors.filter((error) => error.keyword === "if" && conditionReads(error));
+  const branches = conditions.flatMap((error) => ["then", "else"].map((branch) => `${error.schemaPath.slice(0, -"if".length)}${branch}/`));
+  return new Set(errors.filter((error) => {
+    if (conditions.includes(error) || branches.some((branch) => error.schemaPath.startsWith(branch))) return true;
+    if (error.keyword === "uniqueItems") {
+      const { i, j } = error.params as { i: number; j: number };
+      return holds(`${error.instancePath}/${i}`) || holds(`${error.instancePath}/${j}`);
+    }
+    return WHOLE_VALUE.has(error.keyword) && isAbove(error.instancePath);
+  }));
+}
+
 /**
  * Splits the errors of complete arguments into those the generated values caused and those of a fixed part. An error at or
  * under a generated value is generated. Errors inside the branches of a oneOf/anyOf are read by branch: a branch with an
@@ -34,7 +63,8 @@ const BRANCH = /^(.*?\/(?:oneOf|anyOf))\/(\d+)\//;
  * not about this Recipe); when exactly one branch is left, or one has strictly fewer errors, it is the intended one. An
  * error still ambiguous, and a union error that only says that no branch matched, are given to the Agent (the budget bounds it).
  */
-function attribute(errors: ErrorObject[], generated: readonly string[]): IssueAttribution {
+function attribute(schema: unknown, errors: ErrorObject[], generated: readonly string[]): IssueAttribution {
+  const dependent = dependentErrors(schema, errors, generated);
   /** Where the union itself sits in the arguments: the error's path minus the steps its schema path took below the branch. */
   const unionKey = (error: ErrorObject, match: RegExpExecArray) => {
     const segments = error.schemaPath.slice(match[0].length).split("/").slice(0, -1);
@@ -76,7 +106,7 @@ function attribute(errors: ErrorObject[], generated: readonly string[]): IssueAt
     if (match && verdict !== undefined && verdict !== null && verdict !== match[2]) continue;
     const ambiguous = match !== null && verdict === null;
     const noise = COMBINATORS.has(error.keyword) && isAncestor(error.instancePath);
-    (isGenerated(error.instancePath) || ambiguous || noise ? result.generated : result.fixed).push(issue);
+    (isGenerated(error.instancePath) || dependent.has(error) || ambiguous || noise ? result.generated : result.fixed).push(issue);
   }
   return result;
 }
@@ -192,7 +222,9 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
       const { path } = describeError(error);
       return (options.injected ?? []).some((pointer) => path === pointer || path.startsWith(`${pointer}/`));
     };
-    const kept = errors.filter((error) => !underMarker(error.instancePath) && !injected(error));
+    // What rests on a value not written yet says nothing of the Recipe: the complete arguments are checked again.
+    const dependent = dependentErrors(schema, errors, markers.map((marker) => marker.pointer));
+    const kept = errors.filter((error) => !underMarker(error.instancePath) && !dependent.has(error) && !injected(error));
     // Whether a union may have failed because of what was just left out.
     const concerned = errors.some((error) => underMarker(error.instancePath) || (injected(error) && BRANCH.test(error.schemaPath)));
     // A union that no branch satisfied because of a marker or an injected value: its own errors (and those of its branches) are noise.
@@ -208,7 +240,7 @@ export function checkRecipeAgainstSchema(schema: unknown, recipe: unknown, optio
       seen.add(key);
       return true;
     });
-    const attribution = options.generated === undefined ? undefined : attribute(issues0.map(({ error }) => error), options.generated);
+    const attribution = options.generated === undefined ? undefined : attribute(schema, issues0.map(({ error }) => error), options.generated);
     return { ok: false, kind: "rejected", issues: issues.slice(0, 30), ...(attribution === undefined ? {} : { attribution }) };
   } finally {
     ajv.removeSchema(schema);

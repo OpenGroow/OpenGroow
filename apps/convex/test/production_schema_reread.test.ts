@@ -182,6 +182,16 @@ describe("the payload after generation", () => {
     expect((await nextRun(ctx)).status).toBe("pending");
   });
 
+  it("hands the Agent what the service said when the fresh schema refuses the generated value", async () => {
+    const tools = changed((schema) => JSON.parse(JSON.stringify(schema).replaceAll('"content":{', '"content":{"maxLength":1,')) as Json);
+    const produceRefusal = { errorCategory: "validation", isRetryable: false, message: "Keep the hook to one letter" };
+    const ctx = await run({ recipe: withCaption(), mcp: { produceRefusal, tools } }, { [CAPTION]: "Hello" });
+
+    const error = (await missionOf(ctx)).lastRetryableFailure?.error;
+    expect(error).toContain(CAPTION);
+    expect(error).toContain("Keep the hook to one letter");
+  });
+
   it("succeeds when only the stored copy refused the generated value", async () => {
     const stored = changed((schema) => JSON.parse(JSON.stringify(schema).replaceAll('"content":{', '"content":{"maxLength":1,')) as Json);
     const ctx = await run({ recipe: withCaption(), stored }, { [CAPTION]: "Hello" });

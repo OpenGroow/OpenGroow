@@ -48,10 +48,10 @@ function nativeProductionRefusal(production: MissionTypeProduction, missionType:
   return undefined;
 }
 
-const writeAgain = (ctx: ActionCtx, runId: Id<"runs">, issues: RecipeIssue[], state: { parent: RunParent; retryableFailureCount: number }) =>
+const writeAgain = (ctx: ActionCtx, runId: Id<"runs">, issues: RecipeIssue[], state: { parent: RunParent; retryableFailureCount: number }, refusal?: string) =>
   applyProductionDecision(ctx, runId, decideGeneratedValuesRetry(
     "The arguments built from your generated values do not satisfy the schema of the production tool. Write the generated values again, fixing every issue (each path is a JSON Pointer into the arguments; a generated value sits at its own JSON Pointer).",
-    issues.map((issue) => `${issue.path}: ${issue.problem}`), state,
+    [...issues.map((issue) => `${issue.path}: ${issue.problem}`), ...(refusal === undefined ? [] : [`The refusal of the service: ${refusal}`])], state,
   ), state);
 
 /**
@@ -218,7 +218,7 @@ export async function submitProduction(
       }
       if (verdict && !verdict.ok && verdict.kind === "key") return await fail(PRODUCTION_CONTRACT_ERROR, `${keyRefused(production, verdict.issues)}\nThe refusal of the service: ${answered}`);
       // Only a certain refusal lets the Agent write again: after a plain error, paid work may have started.
-      if (verdict && !verdict.ok && verdict.kind === "generated" && isArgumentsRefusal(err)) return await writeAgain(ctx, runId, verdict.issues, state);
+      if (verdict && !verdict.ok && verdict.kind === "generated" && isArgumentsRefusal(err)) return await writeAgain(ctx, runId, verdict.issues, state, answered);
     }
     return await handleProductionSubmitFailure(ctx, runId, claim, err, state, { idempotent, generated });
   } finally {

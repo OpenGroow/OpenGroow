@@ -85,8 +85,8 @@ function keep(response: Response, exchange: Exchange): Response {
           const text = decoder.decode(value, { stream: true });
           if (exchange.body.length + text.length > CAPTURE_LIMIT) exchange.truncated = true;
           if (exchange.body.length < CAPTURE_LIMIT) exchange.body += text.slice(0, CAPTURE_LIMIT - exchange.body.length);
-          // A server may leave the stream open after its answer: nothing more is expected.
-          if (stream && responseOf(exchange)) resolve();
+          // A server may leave the stream open after its answer: nothing more is expected, or nothing more can be kept.
+          if (stream && (exchange.truncated || responseOf(exchange))) resolve();
         }
       } catch {
         // The connection was closed or lost: what was read stays.

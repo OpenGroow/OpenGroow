@@ -5,7 +5,7 @@ import Swagger from "swagger-client";
 import type { OpenApiExecution } from "./openapi_contract.js";
 import { McpToolError } from "./mcp_errors.js";
 import type { McpToolResult } from "./mcp_client.js";
-import { CAPTURE_LIMIT, headersOf, secretsOf, serverReport } from "./mcp_error_report.js";
+import { CAPTURE_LIMIT, filterSecretsInValue, headersOf, secretsOf, serverReport } from "./mcp_error_report.js";
 
 export type OpenApiEndpoint = {
   url: string; headers?: Record<string, string>; apiKey?: string;
@@ -27,6 +27,8 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
   const controller = new AbortController();
   const milliseconds = Math.max(1, Math.min((endpoint.callTimeout ?? 30) * 1000, (endpoint.remainingBudgetMs ?? 540_000) - 5_000));
   const timer = setTimeout(() => controller.abort(), milliseconds);
+  /** The answer without the credentials sent, for when its body says the job failed (ADR-110). */
+  let filtered: Pick<McpToolResult, "report" | "redacted"> = {};
   try {
     const parameters = Object.fromEntries(["path", "query"].flatMap((location) => Object.entries((args[location] ?? {}) as Record<string, unknown>).map(([name, value]) => [`${location}.${name}`, value])));
     const headers = new Headers(endpoint.headers);
@@ -57,14 +59,13 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
         } catch {
           throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production network failure", true, undefined, contract.method === "post");
         }
+        const secrets = secretsOf(endpoint.url, headersOf(requestHeaders));
         /** The whole answer of the server, without the credentials sent to it (ADR-110). */
-        const report = async () => {
-          const body = await response.text().catch(() => "");
-          return serverReport(
-            { status: response.status, statusText: response.statusText, headers: headersOf(response.headers), body: body.slice(0, CAPTURE_LIMIT), truncated: body.length > CAPTURE_LIMIT },
-            secretsOf(endpoint.url, headersOf(requestHeaders)),
-          );
-        };
+        const reportOf = (body: string) => serverReport(
+          { status: response.status, statusText: response.statusText, headers: headersOf(response.headers), body: body.slice(0, CAPTURE_LIMIT), truncated: body.length > CAPTURE_LIMIT },
+          secrets,
+        );
+        const report = async () => reportOf(await response.text().catch(() => ""));
         if (response.status >= 300 && response.status < 400) throw failure(`HTTP production redirect refused\n${await report()}`, false, undefined, contract.method === "post");
         if (!response.ok) {
           const retryAfter = response.headers.get("retry-after");
@@ -75,11 +76,13 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
         }
         if (!(response.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) throw failure(`HTTP production response must be JSON\n${await report()}`, false, undefined, contract.method === "post");
         let body: unknown;
-        try { body = await response.json(); } catch { throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production response was invalid JSON", controller.signal.aborted, undefined, contract.method === "post"); }
+        let text: string;
+        try { text = await response.text(); body = JSON.parse(text); } catch { throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production response was invalid JSON", controller.signal.aborted, undefined, contract.method === "post"); }
+        filtered = { report: reportOf(text), redacted: filterSecretsInValue(body, secrets) };
         return { status: response.status, body, obj: body, headers: {} };
       },
     });
-    return { structuredContent: result.body, content: [], isError: false };
+    return { structuredContent: result.body, content: [], isError: false, ...filtered };
   } catch (error) {
     if (error instanceof McpToolError) throw error;
     throw failure("HTTP production operation could not be executed", false);

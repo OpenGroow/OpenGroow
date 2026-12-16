@@ -111,3 +111,11 @@ it.each([302, 200])('marks an unreadable POST outcome (%s) uncertain', async (st
   const error = await callOpenApiOperation({ url: 'https://configured.example' }, contract(), { path: { id: 'a' } }).catch((error) => error);
   expect(error.envelope.submissionUncertain).toBe(true);
 });
+
+it('keeps the sent credential out of what a successful answer reports', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'failed', debug: 'sent opaque-key-123' }), { headers: { 'content-type': 'application/json' } })));
+  const result = await callOpenApiOperation({ url: 'https://configured.example', apiKey: 'opaque-key-123' }, contract(), { path: { id: 'a' } });
+  expect(result.report).toContain('failed');
+  expect(result.report).not.toContain('opaque-key-123');
+  expect(JSON.stringify(result.redacted)).not.toContain('opaque-key-123');
+});

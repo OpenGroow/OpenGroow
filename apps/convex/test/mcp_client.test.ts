@@ -168,6 +168,16 @@ it("says nothing was sent when the server cannot be reached at all", async () =>
   expect(error).toMatchObject({ kind: "network", sent: false });
 });
 
+it("does not wait for a stream left open once nothing more of it can be kept", async () => {
+  serverAnswering("legacy", (request) => {
+    const message = { jsonrpc: "2.0", id: request.id, result: { content: [], structuredContent: { jobId: "job-1", log: "x".repeat(300_000) } } };
+    const body = new ReadableStream({ start: (controller) => controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(message)}\n\n`)) });
+    return { http: new Response(body, { headers: { "content-type": "text/event-stream" } }) };
+  });
+  const result = await callMcpTool(URL, "produce", {}, { timeoutMs: 2_000 });
+  expect(result.structuredContent).toMatchObject({ jobId: "job-1" });
+});
+
 it("accepts a success with no content, and a text that is not JSON", async () => {
   stubFakeMcp(() => ({ result: { content: [{ type: "text", text: "plain words" }] } }));
   const result = await callMcpTool(URL, "produce", {}, { timeoutMs: 2_000 });

@@ -58,6 +58,12 @@ describe("resolving generated values", () => {
     expect(decideValidationIssues("bad", [{ path: "/title", problem: "x" }], { retryableFailureCount: 3 }, ["/title"])).toMatchObject({ type: "fail", code: "production_content_invalid" });
   });
 
+  it("takes an issue whose location is no JSON Pointer for an unlocated refusal", () => {
+    const refusal = new McpToolError("refused", { kind: "rpc_error", sent: true, rpcCode: -32602, rpcData: { issues: [{ path: ["title"] }, { path: 3 }, { path: "title" }] } });
+    const decided = decideNativeSubmitFailure(refusal, { submitAttempts: 1, retryableFailureCount: 0 }, { idempotent: true, generated: ["/title"] });
+    expect(decided).toMatchObject({ type: "retryContent" });
+  });
+
   it("renders for the Agent the JSON Pointer, the instruction and the expected schema of each generated value", () => {
     const section = renderNativeProductionSection([{ pointer: "/title", prompt: "a title", expectedSchema: { type: "string" } }]);
     expect(section).toContain('"/title"');

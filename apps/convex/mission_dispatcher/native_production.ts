@@ -200,8 +200,13 @@ export function decideNativeSubmitFailure(
     const invalidArguments = err.rpcCode === INVALID_PARAMS;
     if (err.envelope?.errorCategory === "validation" || invalidArguments) {
       const named = err.envelope?.issues ?? (err.rpcData as { issues?: unknown } | undefined)?.issues;
-      const issues = (Array.isArray(named) ? named as Array<{ path?: string; problem?: string } | null> : [])
-        .map((issue) => ({ path: issue?.path ?? "/", problem: issue?.problem ?? "invalid" }));
+      // The service's format is not guaranteed: a location that is no JSON Pointer is no location.
+      const issues = (Array.isArray(named) ? named as Array<{ path?: unknown; problem?: unknown } | null> : [])
+        .flatMap((issue) => {
+          const path = issue?.path ?? "/";
+          if (typeof path !== "string" || !(path === "" || path.startsWith("/"))) return [];
+          return [{ path, problem: typeof issue?.problem === "string" ? issue.problem : "invalid" }];
+        });
       const generated = options.generated ?? [];
       if (invalidArguments && issues.length === 0 && generated.length > 0) {
         return decideGeneratedValuesRetry("The production service refused the arguments before running anything. Write the generated values again.", [err.message], state);
