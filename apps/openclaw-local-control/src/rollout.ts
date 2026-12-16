@@ -1,4 +1,4 @@
-import { buildComposeArgs, buildComposeUpEnv } from "./compose.js";
+import { buildComposeArgs, buildComposeUpEnv, composeProjectName } from "./compose.js";
 import type { ComposeRunner } from "./compose-runner.js";
 import type { LocalControlConfig } from "./config.js";
 import {
@@ -8,6 +8,7 @@ import {
   listContainers,
 } from "./discover-instances.js";
 import type { DockerRunner } from "./default-docker-runner.js";
+import { findRunningGatewayId, recoverStaleGatewayLock } from "./gateway-lock.js";
 import type { InstanceCredentials } from "./ids.js";
 
 export type RolloutDeps = {
@@ -20,6 +21,8 @@ export type RolloutResult = {
   id: string;
   ok: boolean;
   error?: string;
+  // Something done or worth knowing besides the recreation itself.
+  note?: string;
 };
 
 // Recreates every existing local instance's Compose project against
@@ -53,17 +56,34 @@ export async function rolloutInstances(deps: RolloutDeps): Promise<RolloutResult
       cwd: deps.config.dockerDir,
       env: upEnv,
     });
-    results.push(
-      result.code === 0
-        ? { id: instance.id, ok: true }
-        : {
-            id: instance.id,
-            ok: false,
-            error: result.stderr || result.stdout || `docker compose up exited with code ${result.code}`,
-          },
-    );
+    if (result.code === 0) {
+      const note = await liftStaleGatewayLock(deps.dockerRunner, instance.id);
+      results.push({ id: instance.id, ok: true, ...(note ? { note } : {}) });
+      continue;
+    }
+    results.push({
+      id: instance.id,
+      ok: false,
+      error: result.stderr || result.stdout || `docker compose up exited with code ${result.code}`,
+    });
   }
   return results;
+}
+
+// The recreated Gateway waits for the lock of the container it replaced and never
+// starts (see gateway-lock.ts): lift it once that container is verifiably gone.
+// Best-effort: a rollout that recreated the Instance is not failed by this.
+async function liftStaleGatewayLock(dockerRunner: DockerRunner, instanceId: string): Promise<string | undefined> {
+  try {
+    const gatewayId = await findRunningGatewayId(dockerRunner, composeProjectName(instanceId));
+    if (!gatewayId) return undefined;
+    const outcome = await recoverStaleGatewayLock(dockerRunner, gatewayId);
+    if (outcome === "recovered") return "stale Gateway lock recovered";
+    if (outcome === "held") return "the Gateway lock is still held by another running container";
+    return undefined;
+  } catch (error) {
+    return `could not check the Gateway lock: ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 type DiscoveredCredentials = { id: string; port: number } & InstanceCredentials;

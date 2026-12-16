@@ -129,6 +129,59 @@ describe("rolloutInstances", () => {
     ]);
   });
 
+  describe("a stale Gateway lock left by the container that was replaced", () => {
+    const worker = container({
+      id: "worker-1",
+      project: "openclaw-abc123",
+      env: ["OPENCLAW_INSTANCE_ID=abc123", "OPENCLAW_KEY_ID=key-abc", "OPENCLAW_SECRET=secret-abc"],
+    });
+    const gateway = container({
+      id: "gateway-new",
+      project: "openclaw-abc123",
+      env: ["OPENCLAW_GATEWAY_PORT=19101", "OPENCLAW_GATEWAY_TOKEN=token-abc"],
+    });
+    const composeRunner: ComposeRunner = async () => ({ code: 0, stdout: "", stderr: "" });
+
+    // The discovery answers as above; the Gateway runs and `recover-lock` names a holder that is gone.
+    function dockerWithStaleLock(recoverLock: (args: string[]) => { code: number; stdout: string; stderr: string }): DockerRunner {
+      const discovery = makeDockerRunner({ "openclaw-runtime-worker": [worker], "openclaw-gateway": [gateway] });
+      return async (args) => {
+        if (args[0] === "ps" && args.includes("-q")) {
+          return { code: 0, stdout: args.length === 2 ? "bbbbbbbbbbbb" : "gateway-new", stderr: "" };
+        }
+        if (args[0] === "exec") return recoverLock(args);
+        return discovery(args);
+      };
+    }
+
+    const stale = (args: string[]) =>
+      args.includes("--confirm")
+        ? { code: 0, stdout: "Gateway lock recovery completed.", stderr: "" }
+        : {
+            code: 1,
+            stdout: "",
+            stderr: `x.lock: holder 101 at cccccccccccc/pid-ns 1, last renewed 70 s ago.\nConfirmation fingerprint: ${"a".repeat(64)}`,
+          };
+
+    it("lifts it, and says so", async () => {
+      const results = await rolloutInstances({ config, composeRunner, dockerRunner: dockerWithStaleLock(stale) });
+
+      expect(results).toEqual([{ id: "abc123", ok: true, note: "stale Gateway lock recovered" }]);
+    });
+
+    it("does not fail the rollout when the lock cannot be checked", async () => {
+      const results = await rolloutInstances({
+        config,
+        composeRunner,
+        dockerRunner: dockerWithStaleLock(() => {
+          throw new Error("container is restarting");
+        }),
+      });
+
+      expect(results).toEqual([{ id: "abc123", ok: true, note: "could not check the Gateway lock: container is restarting" }]);
+    });
+  });
+
   it("skips a worker whose gateway sibling doesn't have a recoverable token", async () => {
     const worker = container({
       id: "worker-1",

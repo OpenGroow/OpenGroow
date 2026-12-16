@@ -28,7 +28,7 @@ if (results.length === 0) {
 let failed = 0;
 for (const result of results) {
   if (result.ok) {
-    console.log(`[rollout] ${result.id}: recreated`);
+    console.log(`[rollout] ${result.id}: recreated${result.note ? ` (${result.note})` : ""}`);
   } else {
     failed += 1;
     console.error(`[rollout] ${result.id}: FAILED — ${result.error}`);
