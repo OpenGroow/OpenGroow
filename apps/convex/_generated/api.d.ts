@@ -50,6 +50,7 @@ import type * as connected_devices from "../connected_devices.js";
 import type * as content_plan_counts from "../content_plan_counts.js";
 import type * as content_plan_decision from "../content_plan_decision.js";
 import type * as content_plan_edit from "../content_plan_edit.js";
+import type * as content_plan_replacement from "../content_plan_replacement.js";
 import type * as content_plan_review from "../content_plan_review.js";
 import type * as content_plan_rules from "../content_plan_rules.js";
 import type * as content_planning_dispatch from "../content_planning_dispatch.js";
@@ -389,6 +390,7 @@ declare const fullApi: ApiFromModules<{
   content_plan_counts: typeof content_plan_counts;
   content_plan_decision: typeof content_plan_decision;
   content_plan_edit: typeof content_plan_edit;
+  content_plan_replacement: typeof content_plan_replacement;
   content_plan_review: typeof content_plan_review;
   content_plan_rules: typeof content_plan_rules;
   content_planning_dispatch: typeof content_planning_dispatch;
