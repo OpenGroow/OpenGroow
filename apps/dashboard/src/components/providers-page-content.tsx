@@ -671,7 +671,7 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                     <Button size="lg" type="button" variant="outline" className="w-fit" disabled={authCancelling} onClick={() => void cancelAuth()}>
                       {authCancelling ? "Cancelling…" : "Cancel"}
                     </Button>
-                    {authJob.logs && authJob.logs.length > 0 ? (
+                    {authJob.error && authJob.logs && authJob.logs.length > 0 ? (
                       <div className="grid gap-2 rounded-xl border border-border bg-muted p-5">
                         <h4 className="text-base font-semibold text-foreground">Authorization logs</h4>
                         <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-card p-4 text-sm leading-6 text-muted-foreground ring-1 ring-inset ring-border">{authJob.logs.join("\n")}</pre>
