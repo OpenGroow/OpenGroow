@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
+import { validateManifest } from "./index";
 
 // Issue #533, ADR-051: enrichment is a phase of the SourceJob.
 const POLLING_CORE = {

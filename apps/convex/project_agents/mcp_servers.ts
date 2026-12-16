@@ -1,6 +1,6 @@
 import type { AgentTemplate } from "@opengroow/agent-templates";
-import { resolveMcpActivationUrl } from "../mcp_activation_url.js";
-import { internalMcpRuntimeUrl } from "../internal_mcp/activation.js";
+import { resolveMcpActivationUrl } from "../mcp_activation_url";
+import { internalMcpRuntimeUrl } from "../internal_mcp/activation";
 
 export function deepMergeRecords(
   base: Record<string, Record<string, unknown>>,

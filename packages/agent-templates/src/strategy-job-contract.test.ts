@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readClawPackageFixture, withFile } from "./__fixtures__/claw-package.js";
-import { validateWithImages } from "./__fixtures__/with-images.js";
+import { readClawPackageFixture, withFile } from "./__fixtures__/claw-package";
+import { validateWithImages } from "./__fixtures__/with-images";
 
 // ADR-098: any Template may declare the strategy Job types, with what their Runs need.
 

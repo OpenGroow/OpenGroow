@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server.js";
-import { isActiveFamily, requireOwnedFamily, sourcesOfFamily } from "./creative_families.js";
-import { ownerIdsFor } from "./instance_ownership.js";
+import { isActiveFamily, requireOwnedFamily, sourcesOfFamily } from "./creative_families";
+import { ownerIdsFor } from "./instance_ownership";
 
 // Merging one Creative Family into another (ADR-082). No progress is stored:
 // "what is left to move" is read from the data, so calling again after an

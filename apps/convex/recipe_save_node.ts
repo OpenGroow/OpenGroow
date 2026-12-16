@@ -3,14 +3,14 @@
 import { v } from "convex/values";
 import { action, type ActionCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { isNativeProduction, productionOf } from "./production_declaration.js";
+import { getTemplateRegistry } from "./template_registry";
+import { isNativeProduction, productionOf } from "./production_declaration";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
-import { checkFixedValues, listIssues } from "./recipe_schema_check_node.js";
-import type { SaveRefusal } from "./recipe_issues.js";
-import { technicalRecipeV } from "./schema.js";
-import { confirmedCheck, rereadSchema, storedToolSchema } from "./mission_dispatcher/schema_reread_node.js";
-import { artifactOutputProblem } from "./mission_dispatcher/native_poll.js";
+import { checkFixedValues, listIssues } from "./recipe_schema_check_node";
+import type { SaveRefusal } from "./recipe_issues";
+import { technicalRecipeV } from "./schema";
+import { confirmedCheck, rereadSchema, storedToolSchema } from "./mission_dispatcher/schema_reread_node";
+import { artifactOutputProblem } from "./mission_dispatcher/native_poll";
 
 type Target = { instanceId: string; templateId: string; missionType: string };
 

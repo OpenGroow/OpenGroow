@@ -1,9 +1,9 @@
 "use node";
 
-import { loadLocalControlConfig } from "./config.js";
-import { defaultComposeRunner } from "./default-compose-runner.js";
-import { defaultDockerRunner } from "./default-docker-runner.js";
-import { rolloutInstances } from "./rollout.js";
+import { loadLocalControlConfig } from "./config";
+import { defaultComposeRunner } from "./default-compose-runner";
+import { defaultDockerRunner } from "./default-docker-runner";
+import { rolloutInstances } from "./rollout";
 
 // Dev-loop helper, run via `pnpm --filter @opengroow/openclaw-local-control
 // rollout` — also invoked automatically by `pnpm openclaw:local`

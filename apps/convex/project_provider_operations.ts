@@ -8,7 +8,7 @@ import {
   RUNTIME_OPENCLAW_EXEC,
   type ReasoningEffort,
 } from "@opengroow/protocol";
-import { reasoningEffortV } from "./validators.js";
+import { reasoningEffortV } from "./validators";
 import {
   enqueueInteractiveCommand,
   waitForRuntimeEvent,

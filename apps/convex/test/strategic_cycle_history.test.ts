@@ -11,8 +11,8 @@ import { D1 } from "./helpers/decisions.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../strategic_cycle_history.ts": () => import("../strategic_cycle_history.js"),
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../strategic_cycle_history.ts": () => import("../strategic_cycle_history"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
 };
 
 const INSTANCE = "openclaw-history";

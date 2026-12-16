@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { MAX_MISSION_TYPE_DESCRIPTION_LENGTH, validateManifest, type AgentManifest } from "./index.js";
-import { repoPackageTemplate, seoFixtureTemplate } from "./__fixtures__/templates.js";
+import { MAX_MISSION_TYPE_DESCRIPTION_LENGTH, validateManifest, type AgentManifest } from "./index";
+import { repoPackageTemplate, seoFixtureTemplate } from "./__fixtures__/templates";
 
 describe("AgentManifest type contract — manifest & mission types", () => {
   it("SEO fixture manifest has required fields", () => {

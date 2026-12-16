@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CONTEXT_PROVIDER_NAMES, SOCIAL_ENGAGEMENT_PLATFORMS, validateManifest } from "./index.js";
-import { repoPackageTemplate } from "./__fixtures__/templates.js";
+import { CONTEXT_PROVIDER_NAMES, SOCIAL_ENGAGEMENT_PLATFORMS, validateManifest } from "./index";
+import { repoPackageTemplate } from "./__fixtures__/templates";
 
 describe("context providers (issue #660)", () => {
   const base = repoPackageTemplate("hello").manifest;

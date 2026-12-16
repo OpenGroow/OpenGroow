@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { resolveReviewContract, validateManifest, type AgentManifest } from "./index.js";
-import { seoFixtureTemplate } from "./__fixtures__/templates.js";
+import { resolveReviewContract, validateManifest, type AgentManifest } from "./index";
+import { seoFixtureTemplate } from "./__fixtures__/templates";
 
 const SEO_MCP_SERVER = { name: "article-mcp", transport: "streamable-http", url: "http://localhost/mcp" };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideSourceEnrichmentPoll } from "../mission_dispatcher/external_job_polling.js";
+import { decideSourceEnrichmentPoll } from "../mission_dispatcher/external_job_polling";
 
 // Issue #533: Source enrichment shares the polling engine with Mission
 // External Jobs; only the meaning of a terminal state differs.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildConvexRunArgs, parseTemplateAddArgs } from "../scripts/template-add.js";
+import { buildConvexRunArgs, parseTemplateAddArgs } from "../scripts/template-add";
 
 describe("parseTemplateAddArgs", () => {
   it("reads the folder, the Project and the arguments forwarded to `convex run` after --", () => {

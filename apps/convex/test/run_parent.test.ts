@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Id } from "../_generated/dataModel";
-import { runParent } from "../run_parent.js";
-import { runOutputsFilePath } from "../mission_dispatcher/reconciliation.js";
-import { standaloneRunFilePath } from "../source_jobs/job_files.js";
+import { runParent } from "../run_parent";
+import { runOutputsFilePath } from "../mission_dispatcher/reconciliation";
+import { standaloneRunFilePath } from "../source_jobs/job_files";
 
 const RUN_ID = "run_1" as Id<"runs">;
 const MISSION_ID = "mission_1" as Id<"missions">;

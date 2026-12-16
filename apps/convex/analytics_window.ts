@@ -1,7 +1,7 @@
 import type { QueryCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { installedAnalyticsAdapters } from "./analytics_adapters.js";
-import { channelOf, projectPublishers } from "./project_publishers.js";
+import type { Doc } from "./_generated/dataModel";
+import { installedAnalyticsAdapters } from "./analytics_adapters";
+import { channelOf, projectPublishers } from "./project_publishers";
 
 /** The most Publications the Analytics page lists (newest first). */
 export const LIST_LIMIT = 200;

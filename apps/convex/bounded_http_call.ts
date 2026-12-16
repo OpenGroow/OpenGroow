@@ -2,9 +2,9 @@ import type { FunctionReference } from "convex/server";
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import { internal } from "./_generated/api.js";
 import type { ActionCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { indexingOutcomeZ, type IndexingOutcome } from "./indexing.js";
-import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
+import type { Doc } from "./_generated/dataModel";
+import { indexingOutcomeZ, type IndexingOutcome } from "./indexing";
+import { resolveMcpActivationUrl } from "./mcp_activation_url";
 
 // The one executor of a Template's bounded HTTP effects (ADR-020): a review
 // action's effect and `publish.onPublished` (ADR-074). The Template names one of

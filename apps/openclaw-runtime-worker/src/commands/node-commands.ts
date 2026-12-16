@@ -10,9 +10,9 @@ import {
 import {
   partitionPendingDevices,
   readRequestId,
-} from "./command-inputs.js";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler, RuntimeDeps } from "./types.js";
+} from "./command-inputs";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler, RuntimeDeps } from "./types";
 
 const PENDING_DEVICES_PATH =
   process.env.OPENCLAW_PENDING_DEVICES_PATH?.trim() ||

@@ -18,9 +18,9 @@ import { createHubServer } from "../../../scripts/hub-serve.mjs";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../hub_packages.ts": () => import("../hub_packages.js"),
-  "../hub_packages_node.ts": () => import("../hub_packages_node.js"),
-  "../publisher_packages.ts": () => import("../publisher_packages.js"),
+  "../hub_packages.ts": () => import("../hub_packages"),
+  "../hub_packages_node.ts": () => import("../hub_packages_node"),
+  "../publisher_packages.ts": () => import("../publisher_packages"),
 };
 const USER = { name: "U", email: "u@e.com", tokenIdentifier: "test|chain", subject: "user-chain" };
 const PACKAGE_ID = "@opengroow/publisher-postiz";

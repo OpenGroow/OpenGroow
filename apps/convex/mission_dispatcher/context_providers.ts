@@ -12,8 +12,8 @@
  */
 
 import { SOCIAL_ENGAGEMENT_PLATFORMS, singleLine, type ContextProviderName } from "@opengroow/agent-templates";
-import { renderStrategicCycleReport, type StrategicCycleReportInfo } from "./strategic_cycle_report_context.js";
-import { renderEarlierDecisions, renderEvaluatedCycles, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./strategic_decisions_context.js";
+import { renderStrategicCycleReport, type StrategicCycleReportInfo } from "./strategic_cycle_report_context";
+import { renderEarlierDecisions, renderEvaluatedCycles, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./strategic_decisions_context";
 
 // ─── Active agents provider ─────────────────────────────────────────────────
 

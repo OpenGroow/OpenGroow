@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { discoverExistingInstances } from "../src/discover-instances.js";
-import type { DockerRunner } from "../src/default-docker-runner.js";
+import { discoverExistingInstances } from "../src/discover-instances";
+import type { DockerRunner } from "../src/default-docker-runner";
 
 function inspectPayload(containers: unknown[]): string {
   return JSON.stringify(containers);

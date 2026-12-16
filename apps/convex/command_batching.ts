@@ -1,4 +1,4 @@
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 
 /** Keep every coalescing transaction below Convex's read/write limits. */
 export const MAX_COALESCE_BATCH = 25;

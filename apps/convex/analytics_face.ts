@@ -1,6 +1,6 @@
-import type { Doc } from "./_generated/dataModel.js";
-import { isFetchableUrl } from "./analytics_thumbnails_lib.js";
-import { publishableForPlatform, publishableOf } from "./publishable.js";
+import type { Doc } from "./_generated/dataModel";
+import { isFetchableUrl } from "./analytics_thumbnails_lib";
+import { publishableForPlatform, publishableOf } from "./publishable";
 
 // What the Analytics page shows of a post, read from its Publishable.
 

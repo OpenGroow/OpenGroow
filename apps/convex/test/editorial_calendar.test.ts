@@ -10,7 +10,7 @@ import { D1 } from "./helpers/decisions.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../editorial_calendar.ts": () => import("../editorial_calendar.js"),
+  "../editorial_calendar.ts": () => import("../editorial_calendar"),
 };
 
 const INSTANCE = "instance-cal";

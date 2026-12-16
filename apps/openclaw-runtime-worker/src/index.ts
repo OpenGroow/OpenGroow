@@ -4,13 +4,13 @@ import type {
   RelayDataMessage,
   RelayOpenMessage,
 } from "@opengroow/protocol";
-import { loadRuntimeWorkerConfig } from "./config/runtime-worker-config.js";
-import { GatewayControlClient } from "./gateway/gateway-control-client.js";
-import { OpenClawCommandRunner } from "./process/openclaw-command-runner.js";
-import { BrokerClient } from "./broker/broker-client.js";
-import { RelayManager } from "./relay/relay-manager.js";
-import { CommandRouter } from "./commands/command-router.js";
-import { createAgentCredentialWriter } from "./agent-credential-store.js";
+import { loadRuntimeWorkerConfig } from "./config/runtime-worker-config";
+import { GatewayControlClient } from "./gateway/gateway-control-client";
+import { OpenClawCommandRunner } from "./process/openclaw-command-runner";
+import { BrokerClient } from "./broker/broker-client";
+import { RelayManager } from "./relay/relay-manager";
+import { CommandRouter } from "./commands/command-router";
+import { createAgentCredentialWriter } from "./agent-credential-store";
 
 function log(message: string): void {
   console.log(`[runtime-worker] ${message}`);

@@ -1,12 +1,12 @@
 import { ConvexError, v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server.js";
-import { familyAssignmentV, newFamilyV, type ClassificationProposal } from "./classification_proposal.js";
-import { isActiveFamily } from "./creative_families.js";
-import { cleanFamilyName, familySlug, normalizeFamilyName } from "./family_slug.js";
-import { awaitsReview, isProposalRun, isSuggestionRun, pendingReviews } from "./family_suggestion.js";
-import { ownerIdsFor } from "./instance_ownership.js";
-import { isReadableSource } from "./recipe_generation_shared.js";
+import { familyAssignmentV, newFamilyV, type ClassificationProposal } from "./classification_proposal";
+import { isActiveFamily } from "./creative_families";
+import { cleanFamilyName, familySlug, normalizeFamilyName } from "./family_slug";
+import { awaitsReview, isProposalRun, isSuggestionRun, pendingReviews } from "./family_suggestion";
+import { ownerIdsFor } from "./instance_ownership";
+import { isReadableSource } from "./recipe_generation_shared";
 
 // Applying a Classification Proposal (ADR-103): the user's review of the waiting proposal, written in one transaction.
 // A newer "no suggestion" result does not replace that proposal: it is marked as reviewed on its own.

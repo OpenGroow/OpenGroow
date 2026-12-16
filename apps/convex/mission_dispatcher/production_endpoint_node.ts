@@ -3,11 +3,11 @@
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
-import { callOpenApiOperation } from "../openapi_call_node.js";
-import { McpToolError } from "../mcp_errors.js";
-import { openMcpConnection } from "../mcp_client.js";
-import type { Endpoint } from "./native_production.js";
+import { resolveTemplateMcpEndpoint } from "../mcp_endpoint";
+import { callOpenApiOperation } from "../openapi_call_node";
+import { McpToolError } from "../mcp_errors";
+import { openMcpConnection } from "../mcp_client";
+import type { Endpoint } from "./native_production";
 
 const MCP_PRODUCTION_TIMEOUT_MS = 30_000;
 

@@ -1,9 +1,9 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { readOwnerId } from "./instance_ownership.js";
-import { exploreSources, familySources, sourceFilterArgs, sourceListItem, sourceSortV } from "./source_exploration.js";
+import { readOwnerId } from "./instance_ownership";
+import { exploreSources, familySources, sourceFilterArgs, sourceListItem, sourceSortV } from "./source_exploration";
 
 // Read side of the Creative Library (ADR-082): a Creative Family is a list the
 // user curates, and its `description` states the mechanic its Sources share.

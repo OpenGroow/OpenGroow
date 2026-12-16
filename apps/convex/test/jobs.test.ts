@@ -8,11 +8,11 @@ import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs"),
 };
 
 const INSTANCE = "instance-jobs";

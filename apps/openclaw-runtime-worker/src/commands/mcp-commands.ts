@@ -2,9 +2,9 @@ import {
   RUNTIME_MCP_SERVERS_MERGE_RESULT,
   RUNTIME_MCP_SERVERS_REMOVE_RESULT,
 } from "@opengroow/protocol";
-import { readMcpServerKeys, readMcpServers } from "./command-inputs.js";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler } from "./types.js";
+import { readMcpServerKeys, readMcpServers } from "./command-inputs";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler } from "./types";
 
 export const handleMcpServersMerge: CommandHandler = async (command, deps) => {
   const servers = readMcpServers(command.payload);

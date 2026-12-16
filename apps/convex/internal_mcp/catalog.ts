@@ -1,13 +1,13 @@
 import type { InternalMcpToolName } from "@opengroow/agent-templates";
-import { DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, resolveWindow } from "../analytics_summary.js";
-import { recipeCatalog } from "../recipe_usage.js";
-import { contentPlanningRunning, listPlannedContents, listSources, missionTypeContentTypes } from "../planning_reads.js";
-import { getProductionRecipe, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads.js";
-import { getProductionManifest } from "../production_manifest_reads.js";
-import { readStrategicMemory } from "../strategic_reviews.js";
+import { DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, resolveWindow } from "../analytics_summary";
+import { recipeCatalog } from "../recipe_usage";
+import { contentPlanningRunning, listPlannedContents, listSources, missionTypeContentTypes } from "../planning_reads";
+import { getProductionRecipe, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads";
+import { getProductionManifest } from "../production_manifest_reads";
+import { readStrategicMemory } from "../strategic_reviews";
 import type { QueryCtx } from "../_generated/server.js";
-import { cycleListing, cycleOfProject, cycleSummary } from "../strategic_cycle_agent_reads.js";
-import { listMissionTypes, producibleOnly } from "./mission_types.js";
+import { cycleListing, cycleOfProject, cycleSummary } from "../strategic_cycle_agent_reads";
+import { listMissionTypes, producibleOnly } from "./mission_types";
 
 /**
  * The Internal MCP's tool catalog (ADR-080). One server, many tools: a Template

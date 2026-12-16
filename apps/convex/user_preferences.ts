@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
-import { requireIdentity } from "./instance_ownership.js";
+import { requireIdentity } from "./instance_ownership";
 
 // The onboarding's outcome per user identity (PRD onboarding-and-marketing-loop §4, issue #404).
 

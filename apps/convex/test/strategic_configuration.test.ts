@@ -10,15 +10,15 @@ import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 // Issue #414: the strategic configuration of a Project's Marketing Loop (ADR-108, PRD strategic-cycles §1).
 
 const modules = {
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
-  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../runs.ts": () => import("../runs"),
+  "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration"),
+  "../source_jobs.ts": () => import("../source_jobs"),
 };
 
 const INSTANCE = "instance-strategic-config";

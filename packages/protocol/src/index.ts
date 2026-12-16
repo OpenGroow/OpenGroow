@@ -1,21 +1,22 @@
-export * from "./status-types.js";
-export * from "./wire-messages.js";
-export * from "./runtime-nodes.js";
-export * from "./runtime-whatsapp.js";
-export * from "./runtime-telegram.js";
-export * from "./runtime-ai.js";
-export * from "./runtime-health.js";
-export * from "./runtime-openclaw-exec.js";
-export * from "./runtime-auth.js";
-export * from "./runtime-workspace.js";
-export * from "./runtime-mcp.js";
-export * from "./runtime-session-transcript.js";
-export * from "./runtime-agent-credential.js";
-export * from "./runtime-plugins.js";
-export * from "./codec.js";
+export * from "./optional-plugins";
+export * from "./status-types";
+export * from "./wire-messages";
+export * from "./runtime-nodes";
+export * from "./runtime-whatsapp";
+export * from "./runtime-telegram";
+export * from "./runtime-ai";
+export * from "./runtime-health";
+export * from "./runtime-openclaw-exec";
+export * from "./runtime-auth";
+export * from "./runtime-workspace";
+export * from "./runtime-mcp";
+export * from "./runtime-session-transcript";
+export * from "./runtime-agent-credential";
+export * from "./runtime-plugins";
+export * from "./codec";
 
 export {
   findTopLevelJsonEnd,
   parseOpenClawAgents,
   type OpenClawAgentSummary,
-} from "./openclaw-agents.js";
+} from "./openclaw-agents";

@@ -1,10 +1,10 @@
 import type { PlanningOptions, ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import { START_FIXES } from "@opengroow/protocol/marketing-loop";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import type { publishingMissionTypesOf } from "./content_planning_jobs.js";
-import { creativeMissionReader, CURRENT_MS, phaseView } from "./loop_phase_facts.js";
+import type { publishingMissionTypesOf } from "./content_planning_jobs";
+import { creativeMissionReader, CURRENT_MS, phaseView } from "./loop_phase_facts";
 
 // The Create phase (ADR-100, ADR-106): Production Start, the creative Missions and the approval of their deliverables.
 // It ends on the Approved output, where Publish starts.

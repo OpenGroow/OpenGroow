@@ -8,7 +8,7 @@ import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import { D1 } from "./helpers/decisions.helpers";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 // Normal closure and Late publication (issue #423, PRD §5): closure stops nothing, but nothing of a cycle is
 // published automatically after its end. An explicit publication then is a Late publication: still counted in its
@@ -16,19 +16,19 @@ vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_polling.ts": () => import("../publication_polling.js"),
-  "../publication_polling_node.ts": () => import("../publication_polling_node.js"),
-  "../publisher_node.ts": () => import("../publisher_node.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_polling.ts": () => import("../publication_polling"),
+  "../publication_polling_node.ts": () => import("../publication_polling_node"),
+  "../publisher_node.ts": () => import("../publisher_node"),
+  "../publishers.ts": () => import("../publishers"),
+  "../runs.ts": () => import("../runs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
 };
 
 const INSTANCE_ID = "openclaw-late-publication";

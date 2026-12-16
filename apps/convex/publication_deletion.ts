@@ -1,4 +1,4 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
 
 const BATCH = 64;

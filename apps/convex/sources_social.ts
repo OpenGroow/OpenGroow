@@ -1,4 +1,4 @@
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 
 // Accessors for the social publication fields stored in a Source's analysis.
 

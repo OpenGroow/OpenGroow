@@ -2,13 +2,13 @@
 
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 import type { MissionTypeProduction } from "@opengroow/agent-templates";
-import { checkFixedValues, checkRecipeAgainstSchema, listIssues } from "../recipe_schema_check_node.js";
-import type { RecipeIssue } from "../recipe_issues.js";
-import type { StoredToolSchema } from "../mcp_tool_schemas.js";
-import { confirmedCheck, rereadForRun, storedToolSchema } from "./schema_reread_node.js";
-import { generateMarkers, idempotencyPointer, mayComeFromSchema, type ResubmissionStop, type SchemaVerdict } from "./native_production.js";
+import { checkFixedValues, checkRecipeAgainstSchema, listIssues } from "../recipe_schema_check_node";
+import type { RecipeIssue } from "../recipe_issues";
+import type { StoredToolSchema } from "../mcp_tool_schemas";
+import { confirmedCheck, rereadForRun, storedToolSchema } from "./schema_reread_node";
+import { generateMarkers, idempotencyPointer, mayComeFromSchema, type ResubmissionStop, type SchemaVerdict } from "./native_production";
 
 // What the schema of the production tool says of a Run's arguments, and what follows from it (ADR-110): the same rules for
 // a first submission and for the resubmission of a failed job.

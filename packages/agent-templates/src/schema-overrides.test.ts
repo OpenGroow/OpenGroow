@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { clawPackageToTemplate } from "./index.js";
-import { validateWithImages as validatePackage } from "./__fixtures__/with-images.js";
-import { readClawPackageFixture, withFile, type PackageFile } from "./__fixtures__/claw-package.js";
+import { clawPackageToTemplate } from "./index";
+import { validateWithImages as validatePackage } from "./__fixtures__/with-images";
+import { readClawPackageFixture, withFile, type PackageFile } from "./__fixtures__/claw-package";
 
 // Manifest v4 Schema Overrides (ADR-094, #272): PRD Appendix A.3. Every invalid variant differs from the fixture by one change.
 

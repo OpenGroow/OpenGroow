@@ -1,10 +1,10 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server.js";
-import { channelLabel, planView } from "./content_plan_review.js";
-import { readOwnerId } from "./instance_ownership.js";
-import { plannedClockOf } from "./marketing_loop_jobs.js";
-import { channelOf, projectPublishers } from "./project_publishers.js";
-import { projectTimezoneOf } from "./project_timezone.js";
+import { channelLabel, planView } from "./content_plan_review";
+import { readOwnerId } from "./instance_ownership";
+import { plannedClockOf } from "./marketing_loop_jobs";
+import { channelOf, projectPublishers } from "./project_publishers";
+import { projectTimezoneOf } from "./project_timezone";
 
 // The Editorial Calendar read (ADR-086, issue #182): the approved Planned Contents of every Content Plan of a Project
 // within a date range. Owner-scoped. Nothing is stored for the calendar: it is the contents by date.

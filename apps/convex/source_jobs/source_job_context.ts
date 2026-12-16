@@ -1,7 +1,7 @@
 import type { SourceDeclaration } from "@opengroow/agent-templates";
-import { buildSourceJsonSchema } from "../source_schema.js";
-import { MAX_SOURCES_PER_RESULT } from "./limits.js";
-import { formatSourceErrors, MAX_SOURCE_TRIES, type SourceError } from "./retry_feedback.js";
+import { buildSourceJsonSchema } from "../source_schema";
+import { MAX_SOURCES_PER_RESULT } from "./limits";
+import { formatSourceErrors, MAX_SOURCE_TRIES, type SourceError } from "./retry_feedback";
 
 // Cap on the external job's output echoed into context.md: a runaway payload
 // must not crowd out the schema and the instructions in the Agent's context.

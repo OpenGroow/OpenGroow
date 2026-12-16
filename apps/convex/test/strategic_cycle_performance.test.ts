@@ -12,7 +12,7 @@ import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../strategic_cycle_performance.ts": () => import("../strategic_cycle_performance.js"),
+  "../strategic_cycle_performance.ts": () => import("../strategic_cycle_performance"),
 };
 
 const INSTANCE = "openclaw-performance";

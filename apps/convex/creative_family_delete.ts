@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server.js";
-import { FAMILY_LIST_CAP, requireOwnedFamily, sourcesOfFamily } from "./creative_families.js";
-import { ownerIdsFor } from "./instance_ownership.js";
+import { FAMILY_LIST_CAP, requireOwnedFamily, sourcesOfFamily } from "./creative_families";
+import { ownerIdsFor } from "./instance_ownership";
 
 // Deleting a Creative Family (ADR-082: the user curates the list). Its Sources
 // are kept and become unclassified. Like the merge, no progress is stored:

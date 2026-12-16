@@ -7,17 +7,17 @@ import { installTemplateRegistry, loadFixtureTemplate, repoPackageTemplate } fro
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../sources.ts": () => import("../sources.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../manual_source_intake.ts": () => import("../manual_source_intake.js"),
-  "../manual_source_link_node.ts": () => import("../manual_source_link_node.js"),
-  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs.js"),
-  "../runs.ts": () => import("../runs.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../sources.ts": () => import("../sources"),
+  "../jobs.ts": () => import("../jobs"),
+  "../manual_source_intake.ts": () => import("../manual_source_intake"),
+  "../manual_source_link_node.ts": () => import("../manual_source_link_node"),
+  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs"),
+  "../runs.ts": () => import("../runs"),
 };
 
 const INSTANCE = "project-manual-link";

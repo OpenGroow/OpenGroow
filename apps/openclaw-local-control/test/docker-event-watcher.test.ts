@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDockerEventLine } from "../src/docker-event-watcher.js";
+import { parseDockerEventLine } from "../src/docker-event-watcher";
 
 describe("parseDockerEventLine", () => {
   it("reads a Docker container start event", () => {

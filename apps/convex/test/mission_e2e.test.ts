@@ -10,29 +10,29 @@ import {
   RUNTIME_WORKSPACE_FILE_READ_RESULT,
   type Command,
 } from "@opengroow/protocol";
-import { createMissionAwareDispatcher } from "../../fake-openclaw/src/openclaw-agent.js";
+import { createMissionAwareDispatcher } from "../../fake-openclaw/src/openclaw-agent";
 import type { Doc } from "../_generated/dataModel";
 
 import { useTemplateRegistry } from "./helpers/template_registry.helpers";
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../connect_tickets.ts": () => import("../connect_tickets.js"),
-  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../health.ts": () => import("../health.js"),
-  "../http.ts": () => import("../http.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
-  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
-  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../connect_tickets.ts": () => import("../connect_tickets"),
+  "../connect_tickets_node.ts": () => import("../connect_tickets_node"),
+  "../events.ts": () => import("../events"),
+  "../health.ts": () => import("../health"),
+  "../http.ts": () => import("../http"),
+  "../instances.ts": () => import("../instances"),
+  "../instances_node.ts": () => import("../instances_node"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../runs.ts": () => import("../runs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher"),
+  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node"),
 };
 
 const INSTANCE_ID = "openclaw-instance-e2e";

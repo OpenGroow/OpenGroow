@@ -7,7 +7,7 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 // Proves issue #267's acceptance criteria: a migration a developer bundles

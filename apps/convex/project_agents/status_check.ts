@@ -1,8 +1,8 @@
 "use node";
 
 import type { AgentTemplate, ConfigCompletenessStatus, StatusCheckContract } from "@opengroow/agent-templates";
-import { callMcpTool } from "../mcp_client.js";
-import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
+import { callMcpTool } from "../mcp_client";
+import { resolveTemplateMcpEndpoint } from "../mcp_endpoint";
 
 // Bounded timeout for a Config Completeness check (issue #320, ADR-034) — this
 // is a lightweight read-only status call, not a long-running job poll, so it

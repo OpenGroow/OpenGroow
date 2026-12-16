@@ -1,26 +1,26 @@
 import { v } from "convex/values";
-import { normalizePostUrl } from "./post_url.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import { normalizePostUrl } from "./post_url";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { scheduleReadings } from "./analytics.js";
-import { plannedClockOf } from "./marketing_loop_jobs.js";
-import { projectTimezoneOf } from "./project_timezone.js";
-import { publishableForPlatform, publishableOf } from "./publishable.js";
-import { assertChannelsSupportKind, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable, assertSchedulable, effectivePublishTargets, notConfiguredTargets, unknownChannelsMessage, unusableTargets } from "./publication_targets.js";
-import { allChannels, channelOf, projectPublishers, publishersOf, type PublisherChannelEntry } from "./project_publishers.js";
-import { publicationAttemptContextV, publicationStatusV } from "./publisher_schema.js";
-import { publicNotificationOf, scheduleOnPublished } from "./publication_notifications.js";
-import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { markMissionDone } from "./missions.js";
+import { scheduleReadings } from "./analytics";
+import { plannedClockOf } from "./marketing_loop_jobs";
+import { projectTimezoneOf } from "./project_timezone";
+import { publishableForPlatform, publishableOf } from "./publishable";
+import { assertChannelsSupportKind, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable, assertSchedulable, effectivePublishTargets, notConfiguredTargets, unknownChannelsMessage, unusableTargets } from "./publication_targets";
+import { allChannels, channelOf, projectPublishers, publishersOf, type PublisherChannelEntry } from "./project_publishers";
+import { publicationAttemptContextV, publicationStatusV } from "./publisher_schema";
+import { publicNotificationOf, scheduleOnPublished } from "./publication_notifications";
+import { ownerIdFor, readOwnerId } from "./instance_ownership";
+import { markMissionDone } from "./missions";
 import { renderPostUrl } from "@opengroow/publisher-sdk";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
-import { getTemplateRegistry } from "./template_registry.js";
-import { publisherMetaOf } from "./publisher_packages.js";
-import { assertValidPublishAt, effectivePublishAt } from "./publish_at.js";
-import { assertNotCycleMission, cycleMissionLock } from "./cycle_mission_lock.js";
-import { publicationTiming, publishedAtOf } from "./late_publication.js";
-import { assertCycleNotCancelled } from "./cycle_cancellation.js";
-import { markCycleOfPublication } from "./strategic_cycle_evaluation.js";
+import { getTemplateRegistry } from "./template_registry";
+import { publisherMetaOf } from "./publisher_packages";
+import { assertValidPublishAt, effectivePublishAt } from "./publish_at";
+import { assertNotCycleMission, cycleMissionLock } from "./cycle_mission_lock";
+import { publicationTiming, publishedAtOf } from "./late_publication";
+import { assertCycleNotCancelled } from "./cycle_cancellation";
+import { markCycleOfPublication } from "./strategic_cycle_evaluation";
 
 // Publications (ADR-069, docs/domain/publishing.md): the tracked outcome of
 // sending one Publishable to one Publish target. One row per (Mission, target).

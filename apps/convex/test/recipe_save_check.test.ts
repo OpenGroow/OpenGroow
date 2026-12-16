@@ -16,16 +16,16 @@ import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../recipe_save.ts": () => import("../recipe_save.js"),
-  "../recipe_save_node.ts": () => import("../recipe_save_node.js"),
-  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../bundled_recipes.ts": () => import("../bundled_recipes.js"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../recipe_save.ts": () => import("../recipe_save"),
+  "../recipe_save_node.ts": () => import("../recipe_save_node"),
+  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../schedules.ts": () => import("../schedules"),
+  "../missions.ts": () => import("../missions"),
+  "../bundled_recipes.ts": () => import("../bundled_recipes"),
 };
 
 const INSTANCE = "instance-native-validation";

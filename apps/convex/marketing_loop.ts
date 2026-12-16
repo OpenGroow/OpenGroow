@@ -1,9 +1,9 @@
 import { isSingleJobType, JOB_TYPE_PHASES, SINGLE_JOB_TYPES } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server.js";
-import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
-import { chosenAmong, jobsOfType, loopRecordOf, storeChosenJob } from "./marketing_loop_jobs.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { ownerIdsFor, requireOwnedRow } from "./instance_ownership";
+import { chosenAmong, jobsOfType, loopRecordOf, storeChosenJob } from "./marketing_loop_jobs";
+import { getTemplateRegistry } from "./template_registry";
 
 /** What the Marketing Loop page shows; null for a Project the caller does not own. */
 export const get = query({

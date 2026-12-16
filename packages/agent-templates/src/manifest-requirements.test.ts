@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deliveredRequirementField, flattenRequirementFields, validateManifest } from "./index.js";
+import { deliveredRequirementField, flattenRequirementFields, validateManifest } from "./index";
 
 describe("AgentManifest type contract — requirements", () => {
   it("manifest validator accepts an explicit Mission-type review block", () => {
@@ -39,7 +39,7 @@ describe("AgentManifest type contract — requirements", () => {
         label: "Indexation",
         fields: [{ key: "indexerApiKey", type: "password", label: "SpeedyIndex API key", required: false }],
       },
-    ] satisfies import("./types.js").RequirementField[];
+    ] satisfies import("./types").RequirementField[];
 
     const articleBasePath = reqs.find((f) => f.type !== "group" && f.key === "articleBasePath");
     expect(articleBasePath).toBeDefined();

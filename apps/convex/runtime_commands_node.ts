@@ -3,7 +3,7 @@
 import { action, type ActionCtx } from "./_generated/server.js";
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import type { FunctionReference } from "convex/server";
 import {
   RUNTIME_NODES_PENDING_LIST,

@@ -10,7 +10,7 @@ import {
   callSignedJsonApi,
   HmacSigner,
   HmacVerifier,
-} from "./index.js";
+} from "./index";
 
 describe("hmac helpers", () => {
   afterEach(() => {

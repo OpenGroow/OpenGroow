@@ -1,22 +1,22 @@
 "use node";
 
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
-import { productionVersionRefusal } from "./mission_dispatcher/production.js";
-import { renderPublishableSection } from "./publishable.js";
-import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md.js";
+import { productionVersionRefusal } from "./mission_dispatcher/production";
+import { renderPublishableSection } from "./publishable";
+import { composeAgentsMd } from "./mission_dispatcher/compose_agents_md";
 import { flattenRequirementFields, openClawAgentSlug, publishDeclarationFor, renderRunContext, SOURCE_PROVIDER, type AgentTemplate } from "@opengroow/agent-templates";
-import { productionServerNames } from "./project_agents/mcp_servers.js";
+import { productionServerNames } from "./project_agents/mcp_servers";
 import { internalAction } from "./_generated/server.js";
 import type { ActionCtx } from "./_generated/server.js";
 import type { FunctionReturnType } from "convex/server";
 import { internal } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import {
   RUNTIME_OPENCLAW_EXEC,
   RUNTIME_WORKSPACE_FILE_READ,
 } from "@opengroow/protocol";
-import { buildMissionContext } from "./mission_dispatcher/mission_context.js";
-import { decideReconciliation, type ReconcileDecision } from "./mission_dispatcher/reconciliation.js";
+import { buildMissionContext } from "./mission_dispatcher/mission_context";
+import { decideReconciliation, type ReconcileDecision } from "./mission_dispatcher/reconciliation";
 import {
   appendContextProviders,
   CONTEXT_PROVIDER_RENDERERS,
@@ -25,38 +25,38 @@ import {
   renderMissionBriefSection,
   renderProductionRecipeSection,
   VALID_CONTEXT_PROVIDER_NAMES,
-} from "./mission_dispatcher/context_providers.js";
-import { renderStrategicContextSection } from "./mission_dispatcher/strategic_context.js";
-import { getTemplateRegistry, resolveMissionTemplate, runTemplateVersion } from "./template_registry.js";
+} from "./mission_dispatcher/context_providers";
+import { renderStrategicContextSection } from "./mission_dispatcher/strategic_context";
+import { getTemplateRegistry, resolveMissionTemplate, runTemplateVersion } from "./template_registry";
 import {
   computeRunMaxMs,
   computeSessionBudgetMs,
   runMaxMsFromSessionBudget,
-} from "./mission_dispatcher/session_budget.js";
-import { errorMessage } from "./mission_dispatcher/error_message.js";
-import { sharedTypesOf, writableSourcesOf } from "./source_enrichment.js";
-import { jobRunFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
-import { buildSourceJobRunFile } from "./source_jobs/source_job_context.js";
-import { pollEnrichmentJobRun, pollSourceEnrichmentRun } from "./source_jobs/enrichment_poll_node.js";
-import { buildStrategicReviewRunFile } from "./strategic_review_jobs.js";
-import { buildContentPlanningRunFile } from "./content_planning_dispatch.js";
-import { parentMissionId, type RunParent } from "./run_parent.js";
-import { runOutputsFilePath } from "./mission_dispatcher/reconciliation.js";
+} from "./mission_dispatcher/session_budget";
+import { errorMessage } from "./mission_dispatcher/error_message";
+import { sharedTypesOf, writableSourcesOf } from "./source_enrichment";
+import { jobRunFilePath, standaloneRunFilePath } from "./source_jobs/job_files";
+import { buildSourceJobRunFile } from "./source_jobs/source_job_context";
+import { pollEnrichmentJobRun, pollSourceEnrichmentRun } from "./source_jobs/enrichment_poll_node";
+import { buildStrategicReviewRunFile } from "./strategic_review_jobs";
+import { buildContentPlanningRunFile } from "./content_planning_dispatch";
+import { parentMissionId, type RunParent } from "./run_parent";
+import { runOutputsFilePath } from "./mission_dispatcher/reconciliation";
 import {
   resolveMissionTypeBlockerCodes,
   resolveMissionTypeProduction,
   resolveMissionTypePublish,
-} from "./mission_dispatcher/blocker_codes.js";
-import { dispatchProductionContext, submitProduction } from "./mission_dispatcher/native_production_node.js";
-import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command.js";
-import { runtimeMcpServerKey } from "./internal_mcp/isolation.js";
+} from "./mission_dispatcher/blocker_codes";
+import { dispatchProductionContext, submitProduction } from "./mission_dispatcher/native_production_node";
+import { enqueueCommandMutation } from "./mission_dispatcher/enqueue_command";
+import { runtimeMcpServerKey } from "./internal_mcp/isolation";
 import {
   pollExternalJobRun,
   normalizeExternalJobPollPayload,
-} from "./mission_dispatcher/external_job_poll_node.js";
+} from "./mission_dispatcher/external_job_poll_node";
 import {
   type ReconcileRun,
-} from "./mission_dispatcher/reconcile_apply_node.js";
+} from "./mission_dispatcher/reconcile_apply_node";
 
 export { computeRunMaxMs, normalizeExternalJobPollPayload, errorMessage };
 

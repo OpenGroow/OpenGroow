@@ -1,4 +1,4 @@
-import type { ReportCycle } from "./strategic_cycle_report_schema.js";
+import type { ReportCycle } from "./strategic_cycle_report_schema";
 
 // The pure rules of the Cycle Report (ADR-108, ADR-109, PRD strategic-cycles §8): the digest of the data a cycle's
 // evaluation rests on, and the bounds of the comparison and provisional cycles. No database access.

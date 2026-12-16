@@ -1,7 +1,7 @@
 import type { QueryCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { readAttributed, type AttributedGroup } from "./analytics_attributed.js";
-import { recipeNames } from "./recipe_current_name.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { readAttributed, type AttributedGroup } from "./analytics_attributed";
+import { recipeNames } from "./recipe_current_name";
 
 // Performance by Production Recipe (ADR-084): a Publication is attributed through its Mission's Recipe
 // Snapshot, never through the live recipe, so editing, renaming or deleting a recipe does not move history. Only the

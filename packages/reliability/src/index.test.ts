@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { decideBoundedRetry, isRetryDecision, isTerminalDecision } from "./index.js";
+import { decideBoundedRetry, isRetryDecision, isTerminalDecision } from "./index";
 
 describe("decideBoundedRetry", () => {
   it("allows a retry when the bound has not been reached yet, and reports attempts remaining", () => {

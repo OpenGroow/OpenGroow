@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { seoFixtureTemplate } from "./__fixtures__/templates.js";
-import { validateManifest } from "./index.js";
-import { renderRunContext, runContextReferences } from "./run-context.js";
+import { seoFixtureTemplate } from "./__fixtures__/templates";
+import { validateManifest } from "./index";
+import { renderRunContext, runContextReferences } from "./run-context";
 
 // 2026-03-15T12:00:00Z
 const NOW = Date.UTC(2026, 2, 15, 12, 0, 0);

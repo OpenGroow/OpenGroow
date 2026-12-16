@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS_MD_INLINE_LIMIT, composeAgentsMd } from "../mission_dispatcher/compose_agents_md.js";
+import { AGENTS_MD_INLINE_LIMIT, composeAgentsMd } from "../mission_dispatcher/compose_agents_md";
 
 describe("composeAgentsMd", () => {
   it("returns the base alone without Mission instructions", () => {

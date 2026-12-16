@@ -5,11 +5,11 @@ import { internal } from "./_generated/api.js";
 import { v } from "convex/values";
 import { assetField, fetchGitPackage } from "@opengroow/agent-templates/git-archive";
 import { fetchHubPackageIndex, parseLocalHubUrl, type HubPackageEntry, type HubPackageKind, type HubVerification } from "@opengroow/agent-templates/hub-index";
-import { env } from "./env.js";
-import { messageOf } from "./error_message.js";
-import { requireAuthenticatedUser } from "./project_agents/auth.js";
-import { describe, kindV, MAX_ARCHIVE_BYTES, MAX_UNPACKED_BYTES, parseTag, problemWith } from "./hub_package_kinds.js";
-import { resolveRegistrationPolicy } from "./auth_registration_policy.js";
+import { env } from "./env";
+import { messageOf } from "./error_message";
+import { requireAuthenticatedUser } from "./project_agents/auth";
+import { describe, kindV, MAX_ARCHIVE_BYTES, MAX_UNPACKED_BYTES, parseTag, problemWith } from "./hub_package_kinds";
+import { resolveRegistrationPolicy } from "./auth_registration_policy";
 
 /**
  * Installing hub packages that are not Templates (ADR-072). The caller names a

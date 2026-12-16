@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
-import { findUnknownManifestKey } from "./manifest-keys.js";
+import { validateManifest } from "./index";
+import { findUnknownManifestKey } from "./manifest-keys";
 
 // ADR-077: a Source declares its platform, dedupe key and thumbnail.
 const ICON = "data:image/svg+xml;base64,PHN2Zy8+";

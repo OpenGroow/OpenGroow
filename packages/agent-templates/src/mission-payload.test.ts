@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { missingRequiredFields } from "./mission-payload.js";
-import type { MissionPayloadField } from "./types.js";
+import { missingRequiredFields } from "./mission-payload";
+import type { MissionPayloadField } from "./types";
 
 // Issue #356: the server check of a payload nobody typed. Only a missing value fails (PRD marketing-loop-v1 §4).
 

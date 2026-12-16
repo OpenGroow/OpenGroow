@@ -11,30 +11,30 @@ import { installAnalyticsAdapter, POSTIZ_ANALYTICS, SOCIAL_METRICS, WEB_ANALYTIC
 // the Publisher's own. Driven through the public Convex functions (Seam 1).
 
 const loaded = vi.hoisted(() => ({ ids: [] as string[] }));
-vi.mock("../analytics/load_node.js", () => ({
+vi.mock("../analytics/load_node", () => ({
   loadAnalyticsAdapter: async (_ctx: unknown, id: string) => {
     loaded.ids.push(id);
     // Reports only long after publication: the reading is postponed, never settled.
     return { id, name: id, contractVersion: 2, needs: "url", earliestDelayMs: 100 * 24 * 3_600_000, read: async () => ({ ok: false, error: "unused" }) };
   },
 }));
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../analytics.ts": () => import("../analytics.js"),
-  "../analytics_node.ts": () => import("../analytics_node.js"),
-  "../analytics_adapters.ts": () => import("../analytics_adapters.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_notifications.ts": () => import("../publication_notifications.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../instances.ts": () => import("../instances.js"),
+  "../analytics.ts": () => import("../analytics"),
+  "../analytics_node.ts": () => import("../analytics_node"),
+  "../analytics_adapters.ts": () => import("../analytics_adapters"),
+  "../publishers.ts": () => import("../publishers"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_notifications.ts": () => import("../publication_notifications"),
+  "../missions.ts": () => import("../missions"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../runs.ts": () => import("../runs"),
+  "../schedules.ts": () => import("../schedules"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../instances.ts": () => import("../instances"),
 };
 
 const INSTANCE_ID = "openclaw-link";

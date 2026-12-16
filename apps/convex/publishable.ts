@@ -1,5 +1,5 @@
 import type { Validator } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { z } from "zod";
 import { isMcpOwnedKind, type PublishableKind } from "@opengroow/agent-templates";

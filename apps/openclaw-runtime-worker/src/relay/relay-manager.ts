@@ -4,7 +4,7 @@ import type {
   RelayDataMessage,
   RelayOpenMessage,
 } from "@opengroow/protocol";
-import type { BrokerClient } from "../broker/broker-client.js";
+import type { BrokerClient } from "../broker/broker-client";
 
 export class RelayManager {
   private readonly relaySessions = new Map<string, WebSocket>();

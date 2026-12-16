@@ -11,10 +11,10 @@ import {
   createLocalControlServer,
   type LocalControlServer,
   type LocalControlServerOptions
-} from "../src/local-control-server.js";
-import type { ComposeRunner } from "../src/compose-runner.js";
-import type { DockerRunner } from "../src/default-docker-runner.js";
-import { loadLocalControlConfig } from "../src/config.js";
+} from "../src/local-control-server";
+import type { ComposeRunner } from "../src/compose-runner";
+import type { DockerRunner } from "../src/default-docker-runner";
+import { loadLocalControlConfig } from "../src/config";
 
 const BASE_PORT = 19100;
 const KEY_ID = "convex";

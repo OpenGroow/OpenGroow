@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-ignore plain ESM script shipped in hub-template/ (copied to the hub repository), no declarations
 import { updateIndex } from "../hub-template/tools/update-index.mjs";
-import { parseHubIndex } from "../packages/agent-templates/src/hub-index.js";
+import { parseHubIndex } from "../packages/agent-templates/src/hub-index";
 
 const DIGEST = `sha256:${"b".repeat(64)}`;
 const OLD = `sha256:${"a".repeat(64)}`;

@@ -10,13 +10,13 @@ import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registr
 // The Analytics page says why it has nothing to list (Seam 1: `analytics.emptyReason`): the dominant
 // reason is the first of not opted in, not linked, waiting.
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../analytics.ts": () => import("../analytics.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../publishers.ts": () => import("../publishers.js"),
+  "../analytics.ts": () => import("../analytics"),
+  "../instances.ts": () => import("../instances"),
+  "../publishers.ts": () => import("../publishers"),
 };
 
 const INSTANCE_ID = "openclaw-empty-reason";

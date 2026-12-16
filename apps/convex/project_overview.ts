@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { readOwnerId } from "./instance_ownership.js";
+import type { Doc } from "./_generated/dataModel";
+import { readOwnerId } from "./instance_ownership";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MISSION_STATUSES = [

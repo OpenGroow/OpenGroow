@@ -1,4 +1,4 @@
-import { OFFICIAL_SCOPE } from "./official-scope.js";
+import { OFFICIAL_SCOPE } from "./official-scope";
 
 /**
  * The release of the system Template `@opengroow/source` that every new Project

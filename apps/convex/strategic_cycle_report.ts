@@ -1,12 +1,12 @@
 import { observationSettlesAt } from "@opengroow/protocol/observation";
 import { parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { clearMarker, dueCycles, MAX_EVALUATED_CYCLES, MAX_EXAMINED_CYCLES } from "./strategic_cycle_evaluation.js";
-import { evaluationDigest, MAX_COMPARISON_CYCLES, MAX_PROVISIONAL_CYCLES, sameSeries, type ReportCandidate } from "./strategic_cycle_report_rules.js";
-import type { ReportCycle } from "./strategic_cycle_report_schema.js";
-import { cycleObservationDetails } from "./strategic_cycle_observations.js";
-import { approvedPlanOf, earlierPlanInfo } from "./strategic_decision_history.js";
+import { clearMarker, dueCycles, MAX_EVALUATED_CYCLES, MAX_EXAMINED_CYCLES } from "./strategic_cycle_evaluation";
+import { evaluationDigest, MAX_COMPARISON_CYCLES, MAX_PROVISIONAL_CYCLES, sameSeries, type ReportCandidate } from "./strategic_cycle_report_rules";
+import type { ReportCycle } from "./strategic_cycle_report_schema";
+import { cycleObservationDetails } from "./strategic_cycle_observations";
+import { approvedPlanOf, earlierPlanInfo } from "./strategic_decision_history";
 
 // The Cycle Report a Strategic Review Run is pinned to (ADR-108, ADR-109, PRD strategic-cycles §8): read once when the
 // Run starts, as of that instant, and carried on the Run. The cycles to evaluate are the marked ones whose due has come;

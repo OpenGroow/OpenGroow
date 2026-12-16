@@ -1,6 +1,6 @@
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
 import type { ProjectId } from "@opengroow/agent-templates/registry";
-import { getTemplateRegistry, type RegistryCtx } from "./template_registry.js";
+import { getTemplateRegistry, type RegistryCtx } from "./template_registry";
 
 // A Template version below profile schemaVersion 2 is outdated (ADR-091): readable for history, never the start of a
 // new Run. Every point that inserts a Run asks this one question, derived from the stored manifest, never stored.

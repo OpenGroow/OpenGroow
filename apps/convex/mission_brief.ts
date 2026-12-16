@@ -1,4 +1,4 @@
-import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
+import { CONTENT_PLAN_LIMITS } from "./content_plan_rules";
 
 /** The Mission Brief limit: the same as a Planned Content brief. */
 export const MISSION_BRIEF_MAX_CHARS = CONTENT_PLAN_LIMITS.briefChars;

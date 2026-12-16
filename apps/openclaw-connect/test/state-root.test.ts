@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveStateRoot } from "../src/state-root.js";
+import { resolveStateRoot } from "../src/state-root";
 
 describe("resolveStateRoot", () => {
   it("keeps the paired node's state under the user's home directory", () => {

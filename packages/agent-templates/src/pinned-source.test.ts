@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PINNED_SOURCE_RELEASE, PINNED_SOURCE_TEMPLATE_ID } from "./pinned-source.js";
-import { OFFICIAL_SCOPE } from "./official-scope.js";
-import { isValidGitAsset, isValidGitTag, parseGitHubRepository } from "./git-archive.js";
+import { PINNED_SOURCE_RELEASE, PINNED_SOURCE_TEMPLATE_ID } from "./pinned-source";
+import { OFFICIAL_SCOPE } from "./official-scope";
+import { isValidGitAsset, isValidGitTag, parseGitHubRepository } from "./git-archive";
 
 describe("pinned @opengroow/source release", () => {
   it("is an official Template", () => {

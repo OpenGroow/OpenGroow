@@ -10,7 +10,7 @@ import { installAnalyticsAdapter, POSTIZ_ANALYTICS, WEB_ANALYTICS, type Analytic
 // ADR-079, issue #104: a channel is linked to a list of Analytics Adapters, a Snapshot records the
 // adapter that took it, and the Analytics page asks for one adapter at a time (Seam 1).
 
-vi.mock("../analytics/load_node.js", () => ({
+vi.mock("../analytics/load_node", () => ({
   loadAnalyticsAdapter: async (_ctx: unknown, id: string) => ({
     id,
     name: id,
@@ -20,24 +20,24 @@ vi.mock("../analytics/load_node.js", () => ({
     read: async () => ({ ok: true, reading: { status: "taken", metrics: id === "web-analytics" ? { clicks: 5 } : { views: 100 } } }),
   }),
 }));
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../analytics.ts": () => import("../analytics.js"),
-  "../analytics_node.ts": () => import("../analytics_node.js"),
-  "../analytics_adapters.ts": () => import("../analytics_adapters.js"),
-  "../analytics_connections.ts": () => import("../analytics_connections.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_notifications.ts": () => import("../publication_notifications.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../instances.ts": () => import("../instances.js"),
+  "../analytics.ts": () => import("../analytics"),
+  "../analytics_node.ts": () => import("../analytics_node"),
+  "../analytics_adapters.ts": () => import("../analytics_adapters"),
+  "../analytics_connections.ts": () => import("../analytics_connections"),
+  "../publishers.ts": () => import("../publishers"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_notifications.ts": () => import("../publication_notifications"),
+  "../missions.ts": () => import("../missions"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../runs.ts": () => import("../runs"),
+  "../schedules.ts": () => import("../schedules"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../instances.ts": () => import("../instances"),
 };
 
 const INSTANCE_ID = "openclaw-several";

@@ -9,7 +9,7 @@ import {
   buildRuntimeResultEventId,
   type Command,
 } from "@opengroow/protocol";
-import { createMissionAwareDispatcher } from "../src/openclaw-agent.js";
+import { createMissionAwareDispatcher } from "../src/openclaw-agent";
 
 const INSTANCE = "fake-instance";
 

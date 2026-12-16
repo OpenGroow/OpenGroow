@@ -15,28 +15,28 @@ import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registr
 // Analytics Adapter whose answers each test chooses.
 
 const stub = vi.hoisted(() => ({ adapter: null as unknown }));
-vi.mock("../analytics/load_node.js", () => ({ loadAnalyticsAdapter: async () => stub.adapter }));
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../analytics/load_node", () => ({ loadAnalyticsAdapter: async () => stub.adapter }));
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../analytics.ts": () => import("../analytics.js"),
-  "../analytics_adapters.ts": () => import("../analytics_adapters.js"),
-  "../analytics_node.ts": () => import("../analytics_node.js"),
-  "../analytics_thumbnails.ts": () => import("../analytics_thumbnails.js"),
-  "../analytics_thumbnails_node.ts": () => import("../analytics_thumbnails_node.js"),
-  "../analytics_connections.ts": () => import("../analytics_connections.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_notifications.ts": () => import("../publication_notifications.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../strategic_cycle_observations.ts": () => import("../strategic_cycle_observations.js"),
+  "../analytics.ts": () => import("../analytics"),
+  "../analytics_adapters.ts": () => import("../analytics_adapters"),
+  "../analytics_node.ts": () => import("../analytics_node"),
+  "../analytics_thumbnails.ts": () => import("../analytics_thumbnails"),
+  "../analytics_thumbnails_node.ts": () => import("../analytics_thumbnails_node"),
+  "../analytics_connections.ts": () => import("../analytics_connections"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_notifications.ts": () => import("../publication_notifications"),
+  "../publishers.ts": () => import("../publishers"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../runs.ts": () => import("../runs"),
+  "../schedules.ts": () => import("../schedules"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../strategic_cycle_observations.ts": () => import("../strategic_cycle_observations"),
 };
 
 const HOUR = 3_600_000;

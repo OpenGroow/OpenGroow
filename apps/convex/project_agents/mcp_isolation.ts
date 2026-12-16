@@ -4,12 +4,12 @@ import {
   RUNTIME_MCP_SERVERS_REMOVE,
   type RuntimeMcpServersRemoveResultPayload,
 } from "@opengroow/protocol";
-import { productionServerNames } from "./mcp_servers.js";
-import { sendAndAwait } from "./runtime_calls.js";
+import { productionServerNames } from "./mcp_servers";
+import { sendAndAwait } from "./runtime_calls";
 import {
   getByInstanceAndTemplateQuery,
   recordIsolationMutation,
-} from "./shared_refs.js";
+} from "./shared_refs";
 
 export type IsolationResult = { ok: true } | { ok: false; errorMessage: string };
 

@@ -4,12 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
-import { loadOpenClawConnectEnvFile } from "./env.js";
+import { loadOpenClawConnectEnvFile } from "./env";
 import {
   type AttemptHandle,
   createLocalRelayServer,
   startAttempt,
-} from "./node-run-attempt.js";
+} from "./node-run-attempt";
 import {
   cleanupLocalOpenClawRelayProcesses,
   ensureLocalNodeConfig,
@@ -17,7 +17,7 @@ import {
   resolveOpenClawStateDir,
   resolveOpenClawBin,
   rotateInvalidLocalNodeIdentity,
-} from "./node-run-openclaw.js";
+} from "./node-run-openclaw";
 import {
   buildDeviceSignatureRotationExhaustedMessage,
   buildFatalOutcomeMessage,
@@ -25,8 +25,8 @@ import {
   hasExhaustedDeviceSignatureRotations,
   isConnectTicketExpiredOutcome,
   isInvalidDeviceSignatureOutcome,
-} from "./node-run-supervisor.js";
-import { sleep } from "./ws-utils.js";
+} from "./node-run-supervisor";
+import { sleep } from "./ws-utils";
 
 loadOpenClawConnectEnvFile();
 

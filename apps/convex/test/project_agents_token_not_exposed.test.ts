@@ -7,9 +7,9 @@ import { generateAgentToken } from "../internal_mcp/agent_token";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
 };
 
 const INSTANCE = "instance-token";

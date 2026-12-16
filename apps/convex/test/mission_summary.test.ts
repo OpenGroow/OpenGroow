@@ -6,15 +6,15 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../events.ts": () => import("../events.js"),
-  "../http.ts": () => import("../http.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../mission_summary_http.ts": () => import("../mission_summary_http.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runs.ts": () => import("../runs.js"),
+  "../events.ts": () => import("../events"),
+  "../http.ts": () => import("../http"),
+  "../instances.ts": () => import("../instances"),
+  "../instances_node.ts": () => import("../instances_node"),
+  "../missions.ts": () => import("../missions"),
+  "../mission_summary_http.ts": () => import("../mission_summary_http"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runs.ts": () => import("../runs"),
 };
 
 const INSTANCE_ID = "openclaw-instance-summary-test";

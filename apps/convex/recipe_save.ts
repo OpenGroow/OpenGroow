@@ -1,10 +1,10 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server.js";
-import { ownerIdFor } from "./instance_ownership.js";
-import { ownedRecipe } from "./production_recipe_reads.js";
-import { appendVersion, requireCustom, requireOpenProposal, requireOwnedRecipe, requireValidTarget, versionContent } from "./production_recipes.js";
-import { recipeName } from "./production_recipe_rules.js";
-import { technicalRecipeV } from "./schema.js";
+import { ownerIdFor } from "./instance_ownership";
+import { ownedRecipe } from "./production_recipe_reads";
+import { appendVersion, requireCustom, requireOpenProposal, requireOwnedRecipe, requireValidTarget, versionContent } from "./production_recipes";
+import { recipeName } from "./production_recipe_rules";
+import { technicalRecipeV } from "./schema";
 
 // The reads and writes behind saving a Custom Recipe of a Mission type produced through an MCP. The check of its
 // Technical Recipe against the tool schema runs first, in `recipe_save_node` (ADR-110); no verdict is stored.

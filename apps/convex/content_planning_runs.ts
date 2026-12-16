@@ -1,9 +1,9 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
-import { persistContentPlan } from "./content_plans.js";
-import { CONTENT_PLANNING_JOB_TYPE, MAX_CONTENT_PLANNING_TRIES, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
-import type { RunResult } from "./run_result.js";
-import { newRunBlock } from "./template_runnable.js";
+import { persistContentPlan } from "./content_plans";
+import { CONTENT_PLANNING_JOB_TYPE, MAX_CONTENT_PLANNING_TRIES, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared";
+import type { RunResult } from "./run_result";
+import { newRunBlock } from "./template_runnable";
 
 // The life of a Content Planning Run (ADR-086): its creation with the pins, the retry of a refused result, and how a
 // result file or a failure ends it. The pass that decides whether a Run starts at all is in content_planning_jobs.

@@ -12,13 +12,13 @@ import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registr
 // what the page needs to show and rank them. Driven through the public query
 // (Seam 1); the Convex rows are what an Analytics Adapter's readings leave.
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../analytics.ts": () => import("../analytics.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../publishers.ts": () => import("../publishers.js"),
+  "../analytics.ts": () => import("../analytics"),
+  "../instances.ts": () => import("../instances"),
+  "../publishers.ts": () => import("../publishers"),
 };
 
 const INSTANCE_ID = "openclaw-analytics-list";

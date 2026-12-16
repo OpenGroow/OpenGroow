@@ -3,7 +3,7 @@
 import { ANALYTICS_CONTRACT_VERSION, type AnalyticsAdapter } from "@opengroow/publisher-sdk";
 import { internal } from "../_generated/api.js";
 import type { ActionCtx } from "../_generated/server.js";
-import { loadCachedBundle } from "../bundle_loader_node.js";
+import { loadCachedBundle } from "../bundle_loader_node";
 
 // Loads an installed Analytics Adapter package (ADR-078), like the Publisher
 // loader (ADR-072), through `loadCachedBundle`.

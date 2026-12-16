@@ -9,9 +9,9 @@ import {
   readForce,
   readPhoneNumber,
   readTimeoutMs,
-} from "./command-inputs.js";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler } from "./types.js";
+} from "./command-inputs";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler } from "./types";
 
 export const handleWhatsAppConfigSet: CommandHandler = async (command, deps) => {
   const phoneNumber = readPhoneNumber(command.payload);

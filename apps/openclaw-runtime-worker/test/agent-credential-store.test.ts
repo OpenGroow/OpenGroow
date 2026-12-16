@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createAgentCredentialWriter } from "../src/agent-credential-store.js";
-import { CREDENTIALS_FILE } from "../src/credential-paths.js";
+import { createAgentCredentialWriter } from "../src/agent-credential-store";
+import { CREDENTIALS_FILE } from "../src/credential-paths";
 
 function configDir(): string {
   return mkdtempSync(join(tmpdir(), "credential-store-"));

@@ -1,4 +1,4 @@
-import { env } from "../env.js";
+import { env } from "../env";
 import type { TemplateRegistry } from "@opengroow/agent-templates/registry";
 
 // Margin above a Template's declared `sessionDurationMs.max` so the Agent has

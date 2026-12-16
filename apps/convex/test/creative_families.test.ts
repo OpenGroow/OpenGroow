@@ -10,7 +10,7 @@ let restoreRegistry: () => void;
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../creative_families.ts": () => import("../creative_families.js"),
+  "../creative_families.ts": () => import("../creative_families"),
 };
 
 const INSTANCE_ID = "instance-fam";

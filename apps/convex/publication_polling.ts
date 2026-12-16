@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server.js";
-import { channelOf, projectPublishers } from "./project_publishers.js";
+import { channelOf, projectPublishers } from "./project_publishers";
 
 /** How long after publishing the link of a post is looked for (the service posts it asynchronously). */
 const LINK_WINDOW_MS = 60 * 60_000;

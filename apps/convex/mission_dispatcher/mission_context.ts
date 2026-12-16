@@ -1,7 +1,7 @@
-import { fenceFor } from "./context_providers.js";
+import { fenceFor } from "./context_providers";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
-import type { Id } from "../_generated/dataModel.js";
-import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
+import type { Id } from "../_generated/dataModel";
+import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling";
 
 export type MissionContextInput = {
   _id: Id<"missions">;

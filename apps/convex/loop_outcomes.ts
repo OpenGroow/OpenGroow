@@ -2,18 +2,18 @@ import type { ProductionTarget } from "@opengroow/protocol/strategic-configurati
 import type { LoopBreakdown, LoopMetric, LoopOutcomes, LoopProvider } from "@opengroow/protocol/loop-view";
 import { localDateOf } from "@opengroow/protocol/strategic-cycle";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { aggregateMetrics, summarizeProject, type AnalyticsSummary } from "./analytics_summary.js";
-import { publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
-import { channelLabel } from "./content_plan_review.js";
-import { ownerIdsFor } from "./instance_ownership.js";
-import { publicationsIn } from "./loop_phase_delivery.js";
-import { creativeMissionReader, creativeMissionsOf, missionTypesOf } from "./loop_phase_facts.js";
-import { contentsToCreate, missedBy } from "./loop_phase_create.js";
-import { chosenJobOf, loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { projectTimezoneOf } from "./project_timezone.js";
-import { latestOf } from "./strategic_reviews.js";
+import { aggregateMetrics, summarizeProject, type AnalyticsSummary } from "./analytics_summary";
+import { publicationsInWindow, SCAN_LIMIT } from "./analytics_window";
+import { channelLabel } from "./content_plan_review";
+import { ownerIdsFor } from "./instance_ownership";
+import { publicationsIn } from "./loop_phase_delivery";
+import { creativeMissionReader, creativeMissionsOf, missionTypesOf } from "./loop_phase_facts";
+import { contentsToCreate, missedBy } from "./loop_phase_create";
+import { chosenJobOf, loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs";
+import { projectTimezoneOf } from "./project_timezone";
+import { latestOf } from "./strategic_reviews";
 
 // What each Loop phase accomplished, for the Marketing Loop page (ADR-097). Counted on read from existing rows, each
 // read bounded; nothing is aggregated or stored.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
+import { validateManifest } from "./index";
 
 /** Minimal valid manifest with one declared MCP server, used as a base for rejection tests. */
 const VALID_BASE = {

@@ -2,7 +2,7 @@ import WebSocket from "ws";
 import { randomUUID } from "node:crypto";
 import { buildHmacHeaders, buildStringToSign, signHmac } from "@opengroow/hmac";
 import { type Command } from "@opengroow/protocol";
-import { createMissionAwareDispatcher } from "./openclaw-agent.js";
+import { createMissionAwareDispatcher } from "./openclaw-agent";
 
 const dispatch = createMissionAwareDispatcher();
 

@@ -8,8 +8,8 @@
  */
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { IGNORED } from "./folder-files.js";
-import { readPackageEntries, type PackageContents, type PackageEntry } from "./package-entries.js";
+import { IGNORED } from "./folder-files";
+import { readPackageEntries, type PackageContents, type PackageEntry } from "./package-entries";
 
 export type GitOrigin = {
   repository: string;

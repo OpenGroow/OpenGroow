@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { templateSupportsAutoPublish } from "./review-contract.js";
+import { templateSupportsAutoPublish } from "./review-contract";
 import type { AgentManifest, ReviewContentContract } from "./types";
 
 const SEO_MCP_SERVER = { name: "article-mcp", transport: "streamable-http", url: "http://localhost/mcp" };

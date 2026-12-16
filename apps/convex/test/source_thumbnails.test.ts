@@ -9,11 +9,11 @@ import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_reg
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instance_ownership.ts": () => import("../instance_ownership.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../source_thumbnails.ts": () => import("../source_thumbnails.js"),
-  "../sources.ts": () => import("../sources.js"),
-  "../source_enrichment.ts": () => import("../source_enrichment.js"),
+  "../instance_ownership.ts": () => import("../instance_ownership"),
+  "../instances.ts": () => import("../instances"),
+  "../source_thumbnails.ts": () => import("../source_thumbnails"),
+  "../sources.ts": () => import("../sources"),
+  "../source_enrichment.ts": () => import("../source_enrichment"),
 };
 
 const INSTANCE = "thumbnails-instance";

@@ -3,7 +3,7 @@ import { anyApi } from "convex/server";
 import type { FunctionReference } from "convex/server";
 import type { Event } from "@opengroow/protocol";
 import { HmacSigner } from "@opengroow/hmac";
-import { convexSafe } from "./convex-safe.js";
+import { convexSafe } from "./convex-safe";
 
 const api = anyApi;
 const internal = anyApi;

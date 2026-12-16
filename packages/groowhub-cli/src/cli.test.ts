@@ -2,8 +2,8 @@ import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseArgs, run } from "./cli.js";
-import { addImagesToFolder } from "../../agent-templates/src/__fixtures__/with-images.js";
+import { parseArgs, run } from "./cli";
+import { addImagesToFolder } from "../../agent-templates/src/__fixtures__/with-images";
 
 function runCli(argv: string[], cwd = process.cwd()) {
   const out: string[] = [];

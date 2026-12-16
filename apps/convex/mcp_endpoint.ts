@@ -1,7 +1,7 @@
 "use node";
 
 import type { AgentTemplate } from "@opengroow/agent-templates";
-import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
+import { resolveMcpActivationUrl } from "./mcp_activation_url";
 
 /**
  * Resolve the MCP URL and auth headers for calling a Template-declared MCP

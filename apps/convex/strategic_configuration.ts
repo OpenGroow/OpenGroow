@@ -1,8 +1,8 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server.js";
-import { ownerIdFor, ownerIdsFor } from "./instance_ownership.js";
-import { ensureLoopRecord, strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { planningOptionsOf } from "./content_planning_jobs.js";
+import { ownerIdFor, ownerIdsFor } from "./instance_ownership";
+import { ensureLoopRecord, strategicConfigurationFor } from "./marketing_loop_jobs";
+import { planningOptionsOf } from "./content_planning_jobs";
 import {
   configurationChangeWarnings,
   strategicConfigurationOf,

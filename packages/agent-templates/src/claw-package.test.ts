@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { clawPackageToTemplate, type ClawPackageFiles } from "./claw-package.js";
+import { clawPackageToTemplate, type ClawPackageFiles } from "./claw-package";
 
 const FIXTURES = join(fileURLToPath(new URL(".", import.meta.url)), "__fixtures__", "claw");
 

@@ -1,5 +1,5 @@
 import type { ActionCtx } from "../_generated/server.js";
-import { getUniqueInstanceByOpenclawIdQuery } from "./shared_refs.js";
+import { getUniqueInstanceByOpenclawIdQuery } from "./shared_refs";
 
 export type AuthenticatedUser = {
   tokenIdentifier: string;

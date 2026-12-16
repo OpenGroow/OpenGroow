@@ -13,10 +13,10 @@ import {
   readRequiredMcpServers,
   readTimeoutMs,
   readWorkspaceKey,
-} from "./command-inputs.js";
-import { makeGatewayCommandHandler } from "./auth-commands.js";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler, RuntimeDeps } from "./types.js";
+} from "./command-inputs";
+import { makeGatewayCommandHandler } from "./auth-commands";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler, RuntimeDeps } from "./types";
 
 export const handleTelegramConfigSet: CommandHandler = async (
   command,

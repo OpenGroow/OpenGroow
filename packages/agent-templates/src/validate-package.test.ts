@@ -2,12 +2,12 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { REPO_PACKAGE_FIXTURES_DIR } from "./__fixtures__/templates.js";
-import { readPackageFolder } from "./package-folder.js";
-import { readClawPackageFixture } from "./__fixtures__/claw-package.js";
-import { clawPackageToTemplate } from "./claw-package.js";
-import { validatePackageFolder } from "./validate-package.js";
-import { addImagesToFolder, validateWithImages as validatePackage } from "./__fixtures__/with-images.js";
+import { REPO_PACKAGE_FIXTURES_DIR } from "./__fixtures__/templates";
+import { readPackageFolder } from "./package-folder";
+import { readClawPackageFixture } from "./__fixtures__/claw-package";
+import { clawPackageToTemplate } from "./claw-package";
+import { validatePackageFolder } from "./validate-package";
+import { addImagesToFolder, validateWithImages as validatePackage } from "./__fixtures__/with-images";
 
 // The `hello` fixture package of the repository, at the given version.
 const filesOf = (version = "1.2.3") =>

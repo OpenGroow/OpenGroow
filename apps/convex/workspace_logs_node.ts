@@ -5,14 +5,14 @@ import { v } from "convex/values";
 import { z } from "zod";
 import { internal } from "./_generated/api.js";
 import type { FunctionReference } from "convex/server";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import {
   RUNTIME_SESSION_TRANSCRIPT_READ,
   RUNTIME_SESSION_TRANSCRIPT_READ_RESULT,
 } from "@opengroow/protocol";
-import { enqueueInteractiveCommand, waitForRuntimeEvent } from "./runtime_commands_node.js";
-import { runParent, type RunParent } from "./run_parent.js";
-import { requireOwnerOfInstance } from "./instance_ownership.js";
+import { enqueueInteractiveCommand, waitForRuntimeEvent } from "./runtime_commands_node";
+import { runParent, type RunParent } from "./run_parent";
+import { requireOwnerOfInstance } from "./instance_ownership";
 
 const SESSION_TRANSCRIPT_TIMEOUT_MS = 30_000;
 

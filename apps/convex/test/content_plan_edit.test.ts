@@ -11,8 +11,8 @@ import { D1 } from "./helpers/decisions.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../content_plan_review.ts": () => import("../content_plan_review.js"),
-  "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
+  "../content_plan_review.ts": () => import("../content_plan_review"),
+  "../content_plan_edit.ts": () => import("../content_plan_edit"),
 };
 
 const INSTANCE = "instance-cpe";

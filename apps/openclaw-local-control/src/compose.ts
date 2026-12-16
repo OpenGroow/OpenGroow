@@ -1,5 +1,5 @@
-import type { InstanceCredentials } from "./ids.js";
-import type { LocalControlConfig } from "./config.js";
+import type { InstanceCredentials } from "./ids";
+import type { LocalControlConfig } from "./config";
 
 // One Docker Compose project per instance (issue #303's Implementation
 // Decisions): Compose's automatic project-scoped volume naming gives

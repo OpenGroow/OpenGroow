@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
 import { recipeImageOwner, type PresentationImage } from "@opengroow/agent-templates/presentation-image";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 
 /**
  * Storage of Presentation images (ADR-096), without any Convex function: the

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command } from "@opengroow/protocol";
-import { handleWhatsAppConfigSet, handleWhatsAppPairWait } from "../src/commands/whatsapp-commands.js";
+import { handleWhatsAppConfigSet, handleWhatsAppPairWait } from "../src/commands/whatsapp-commands";
 
 function makeCommand(payload: Record<string, unknown>): Command {
   return { id: "cmd-1", type: "runtime.whatsapp.config.set", ts: Date.now(), payload };

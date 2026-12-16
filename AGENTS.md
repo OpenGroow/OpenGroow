@@ -15,6 +15,10 @@ This is a monorepo containing web services and CLI tools.
 Use pnpm workspaces to manage dependencies.
 See each package's AGENTS.md for specific guidelines.
 
+## TypeScript imports
+
+The workspace uses `Bundler` module resolution. Omit file extensions in relative imports and re-exports of TypeScript modules, including type-only and dynamic imports. Keep `.js` when the target is an actual JavaScript file.
+
 ## Commands
 
 ```bash

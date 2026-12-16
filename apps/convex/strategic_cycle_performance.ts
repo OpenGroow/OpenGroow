@@ -2,12 +2,12 @@ import { v } from "convex/values";
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
 import { compareCycles, seriesKey, type Maturity, type Series } from "@opengroow/protocol/cycle-comparison";
 import { observationAges, PROVISIONAL_AGE_DAYS } from "@opengroow/protocol/observation";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { installedAnalyticsAdapters } from "./analytics_adapters.js";
-import { ownerIdsFor } from "./instance_ownership.js";
-import { cycleObservationDetails, observationAtRow, type PublicationDetail } from "./strategic_cycle_observations.js";
-import { cycleExecution, type Funnel } from "./strategic_cycle_history.js";
+import { installedAnalyticsAdapters } from "./analytics_adapters";
+import { ownerIdsFor } from "./instance_ownership";
+import { cycleObservationDetails, observationAtRow, type PublicationDetail } from "./strategic_cycle_observations";
+import { cycleExecution, type Funnel } from "./strategic_cycle_history";
 
 // Performance, trends and comparison of Strategic Cycles (ADR-108, PRD strategic-cycles §9, issue #427). All derived
 // on read from the cycle's published Publications and their readings: nothing is stored. A figure is the first

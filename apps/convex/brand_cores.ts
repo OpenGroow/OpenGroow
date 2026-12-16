@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server.js";
-import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
+import { ownerIdFor, readOwnerId } from "./instance_ownership";
 
 const brandCoreRubricValidators = {
   audience: v.optional(v.string()),

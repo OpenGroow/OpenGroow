@@ -1,13 +1,13 @@
 import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server.js";
 import { isCycleDay } from "@opengroow/protocol/strategic-cycle";
-import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
-import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
-import { projectProducibilityProblem } from "./producible_content.js";
-import { channelOf, projectPublishers } from "./project_publishers.js";
+import { CONTENT_PLAN_LIMITS } from "./content_plan_rules";
+import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans";
+import { readOwnerId, requireOwnedRow } from "./instance_ownership";
+import { projectProducibilityProblem } from "./producible_content";
+import { channelOf, projectPublishers } from "./project_publishers";
 
 // Editing a draft Content Plan (ADR-086, issue #180). The user may change a title, a brief, a cycle day, the Recipe (another
 // one of the same Mission type, so Content Type and quota never change) and the Publish targets (only by removing), or remove

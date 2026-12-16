@@ -1,12 +1,12 @@
 import { v } from "convex/values";
 import type { StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { ownerIdsFor } from "./instance_ownership.js";
-import { publicationsOfMission } from "./cycle_cancellation.js";
-import { contentOutcome, publicationTiming, type ContentExecution } from "./late_publication.js";
-import type { UnmetReason, UnmetTarget } from "./unmet_targets.js";
+import { CONTENT_PLAN_LIMITS } from "./content_plan_rules";
+import { ownerIdsFor } from "./instance_ownership";
+import { publicationsOfMission } from "./cycle_cancellation";
+import { contentOutcome, publicationTiming, type ContentExecution } from "./late_publication";
+import type { UnmetReason, UnmetTarget } from "./unmet_targets";
 
 // The Strategic Cycles tab of The Engine (ADR-108, PRD strategic-cycles §9, issue #426): the history of a Project's
 // cycles and the execution of one by decision, a funnel (Planned, Created, Published, Unmet with its reason, Late)

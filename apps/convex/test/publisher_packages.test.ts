@@ -7,7 +7,7 @@ import { installPostiz, POSTIZ_META } from "./postiz_fixture";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../publisher_packages.ts": () => import("../publisher_packages.js"),
+  "../publisher_packages.ts": () => import("../publisher_packages"),
 };
 const USER = { name: "U", email: "u@e.com", tokenIdentifier: "test|pp", subject: "user-pp" };
 

@@ -1,10 +1,10 @@
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import { v } from "convex/values";
 import { query } from "./_generated/server.js";
-import { readOwnerId } from "./instance_ownership.js";
-import { SOURCE_TEMPLATE_ID } from "./source_agent.js";
-import { sharedSourcesOf } from "./source_enrichment.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { readOwnerId } from "./instance_ownership";
+import { SOURCE_TEMPLATE_ID } from "./source_agent";
+import { sharedSourcesOf } from "./source_enrichment";
+import { getTemplateRegistry } from "./template_registry";
 
 /**
  * The platform each Source type of the Instance declares (ADR-077): what the

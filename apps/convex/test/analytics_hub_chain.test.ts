@@ -20,9 +20,9 @@ import instagram from "./postiz_reference/fixtures/analytics-post-instagram.json
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../hub_packages.ts": () => import("../hub_packages.js"),
-  "../hub_packages_node.ts": () => import("../hub_packages_node.js"),
-  "../analytics_adapters.ts": () => import("../analytics_adapters.js"),
+  "../hub_packages.ts": () => import("../hub_packages"),
+  "../hub_packages_node.ts": () => import("../hub_packages_node"),
+  "../analytics_adapters.ts": () => import("../analytics_adapters"),
 };
 const USER = { name: "U", email: "u@e.com", tokenIdentifier: "test|chain", subject: "user-chain" };
 const PACKAGE_ID = "@opengroow/analytics-postiz";

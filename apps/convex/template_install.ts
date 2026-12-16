@@ -1,16 +1,16 @@
 import type { ProjectId } from "@opengroow/agent-templates/registry";
 import type { MutationCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { provisionCurrentTemplate } from "./bundled_recipes.js";
-import { assertVersionKeepsOneEnrichmentAgent } from "./enrichment_agent.js";
-import type { PackageImageRef } from "./template_image_store.js";
+import type { Doc } from "./_generated/dataModel";
+import { provisionCurrentTemplate } from "./bundled_recipes";
+import { assertVersionKeepsOneEnrichmentAgent } from "./enrichment_agent";
+import type { PackageImageRef } from "./template_image_store";
 import {
   findCurrentVersion,
   promoteStagedVersion,
   storeInstalledPackage,
   type InstallResult,
   type PackageFile,
-} from "./template_registry_store.js";
+} from "./template_registry_store";
 
 // Installing a Template and applying its update: the registry stores the version, then the Project's Bundled Recipes
 // follow it (ADR-091). Kept apart from the store so the registry never depends on the recipes.

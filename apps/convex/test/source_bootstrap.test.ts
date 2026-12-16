@@ -28,13 +28,13 @@ const PROJECT = "openclaw-boot-1";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../source_bootstrap.ts": () => import("../source_bootstrap.js"),
-  "../source_bootstrap_node.ts": () => import("../source_bootstrap_node.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../instances.ts": () => import("../instances.js"),
+  "../source_bootstrap.ts": () => import("../source_bootstrap"),
+  "../source_bootstrap_node.ts": () => import("../source_bootstrap_node"),
+  "../template_install_local.ts": () => import("../template_install_local"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../instances.ts": () => import("../instances"),
 };
 
 /** The network: the index is never served (a 500 proves it is not consulted); only the given URLs answer. */

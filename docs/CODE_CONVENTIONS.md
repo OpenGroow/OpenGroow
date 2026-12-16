@@ -11,6 +11,12 @@
 - Dashboard files are `kebab-case`; see `docs/NEXTJS.md` and `docs/UI.md`.
 - Code, comments, UI text and docs are in English.
 
+## TypeScript imports
+
+The shared `tsconfig.base.json` uses `ESNext` modules and `Bundler` resolution. Use extensionless relative paths for TypeScript modules, including type-only imports, dynamic imports and re-exports. For example, write `export * from "./codec"` for `codec.ts`. Turbopack can fail to resolve `./codec.js` even when TypeScript and Vitest accept it.
+
+Keep the extension when importing an actual JavaScript file, including Convex's generated `_generated/api.js` and `_generated/server.js`. The regression test lives in `scripts/typescript-imports.test.ts`.
+
 ## Tests
 
 - Vitest from the repo root: `pnpm test`. Test files are `*.test.ts(x)`.

@@ -1,8 +1,8 @@
 "use node";
 
-import { createLocalControlServer } from "./local-control-server.js";
-import { defaultDockerRunner } from "./default-docker-runner.js";
-import { discoverExistingInstances } from "./discover-instances.js";
+import { createLocalControlServer } from "./local-control-server";
+import { defaultDockerRunner } from "./default-docker-runner";
+import { discoverExistingInstances } from "./discover-instances";
 
 const server = createLocalControlServer();
 

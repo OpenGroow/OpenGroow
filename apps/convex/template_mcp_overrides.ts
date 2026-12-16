@@ -1,10 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
-import { env } from "./env.js";
-import { readableProjectId } from "./project_templates.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { listMcpUrlOverrides, type RegistryDbCtx } from "./template_registry_store.js";
+import { env } from "./env";
+import { readableProjectId } from "./project_templates";
+import { getTemplateRegistry } from "./template_registry";
+import { listMcpUrlOverrides, type RegistryDbCtx } from "./template_registry_store";
 
 /**
  * Self-host MCP URL override per installed Template (#654). Packages carry

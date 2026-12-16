@@ -2,7 +2,7 @@
 
 import { action, type ActionCtx } from "./_generated/server.js";
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import {
   RUNTIME_WORKSPACE_FILE_READ,
   RUNTIME_WORKSPACE_LIST,
@@ -15,13 +15,13 @@ import {
   enqueueInteractiveCommand,
   waitForRuntimeEvent,
   type RuntimeResultQueryResult,
-} from "./runtime_commands_node.js";
+} from "./runtime_commands_node";
 import {
   parseRuntimeWorkspaceFileReadPayload,
   parseRuntimeWorkspaceListPayload,
   parseRuntimeWorkspaceSkillFilesPayload,
-} from "./runtime_commands_node_parsers.js";
-import { requireOwnerOfInstance } from "./instance_ownership.js";
+} from "./runtime_commands_node_parsers";
+import { requireOwnerOfInstance } from "./instance_ownership";
 
 const WORKSPACE_FILE_READ_TIMEOUT_MS = 30_000;
 const WORKSPACE_OPERATION_TIMEOUT_MS = 30_000;

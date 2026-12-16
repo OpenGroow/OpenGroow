@@ -1,7 +1,7 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
-import { isActiveFamily, requireOwnedFamily } from "./creative_families.js";
-import { MAX_GENERATION_SOURCES, isReadableSource } from "./recipe_generation_shared.js";
+import { isActiveFamily, requireOwnedFamily } from "./creative_families";
+import { MAX_GENERATION_SOURCES, isReadableSource } from "./recipe_generation_shared";
 
 // The Sources a Recipe Generation reads (ADR-087), resolved once at its start from the user's selection.
 

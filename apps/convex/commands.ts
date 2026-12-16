@@ -1,15 +1,15 @@
 import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import { commandStatusV } from "./validators.js";
+import { commandStatusV } from "./validators";
 import type { DatabaseReader } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   COMMAND_COALESCE_WINDOW_MS,
   MAX_COALESCE_BATCH,
-} from "./command_batching.js";
+} from "./command_batching";
 
-export { MAX_COALESCE_BATCH } from "./command_batching.js";
+export { MAX_COALESCE_BATCH } from "./command_batching";
 
 const commandPayload = v.object({
   instanceId: v.string(),

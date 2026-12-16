@@ -1,10 +1,10 @@
 import type { QueryCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { linkedAdapters } from "./analytics_adapters.js";
-import { claimStatus, measurementClaims } from "./analytics_claims.js";
-import type { RecipeOrigin } from "./recipe_origin.js";
-import { originOf } from "./production_recipes.js";
-import { knownAt, publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { linkedAdapters } from "./analytics_adapters";
+import { claimStatus, measurementClaims } from "./analytics_claims";
+import type { RecipeOrigin } from "./recipe_origin";
+import { originOf } from "./production_recipes";
+import { knownAt, publicationsInWindow, SCAN_LIMIT } from "./analytics_window";
 
 // The Production Recipe catalog with its usage history (ADR-084, issue #158), read through the
 // Internal MCP. Computed on read from Missions, Runs and Publications; nothing is stored. Marketing

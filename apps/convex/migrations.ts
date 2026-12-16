@@ -1,6 +1,6 @@
 import { renameStoredRecipeParameters } from "@opengroow/agent-templates/recipe-file-migration";
 import { computePackageDigest } from "./template_registry_store";
-import { imageDocsOf } from "./template_image_store.js";
+import { imageDocsOf } from "./template_image_store";
 import {
   Migrations,
   runToCompletion,
@@ -14,14 +14,14 @@ import { cancelQueuedCommand, enqueueCommand } from "./commands";
 import { RUNTIME_OPENCLAW_EXEC, RUNTIME_OPENCLAW_EXEC_CANCEL, RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import schema from "./schema";
 import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
-import { adoptSingleType } from "./marketing_loop_jobs.js";
-import { MAX_GENERATION_SOURCES, isReadableSource } from "./recipe_generation_shared.js";
+import { adoptSingleType } from "./marketing_loop_jobs";
+import { MAX_GENERATION_SOURCES, isReadableSource } from "./recipe_generation_shared";
 import { describe as describeHubPackage } from "./hub_package_kinds";
-import { latestVersion } from "./production_recipe_reads.js";
-import { RECIPE_WITHDRAWN } from "./schedule_reasons.js";
+import { latestVersion } from "./production_recipe_reads";
+import { RECIPE_WITHDRAWN } from "./schedule_reasons";
 import { provisionCurrentTemplate } from "./bundled_recipes";
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates/schema-version";
-import { sourcePerformanceOf } from "./source_performance.js";
+import { sourcePerformanceOf } from "./source_performance";
 
 export const migrations = new Migrations(components.migrations, { schema });
 

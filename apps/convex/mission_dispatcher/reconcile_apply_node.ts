@@ -1,5 +1,5 @@
-import type { Id } from "../_generated/dataModel.js";
-import type { RunParent } from "../run_parent.js";
+import type { Id } from "../_generated/dataModel";
+import type { RunParent } from "../run_parent";
 
 /** Snapshot consumed by the generic Mission/Job reconciliation loop. */
 export type ReconcileRun = {

@@ -1,12 +1,12 @@
-import { activationConflict } from "./enrichment_agent.js";
+import { activationConflict } from "./enrichment_agent";
 import { query, internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
 import { ConvexError, v } from "convex/values";
-import { projectAgentSkillV, projectAgentStatusV } from "./validators.js";
+import { projectAgentSkillV, projectAgentStatusV } from "./validators";
 import { upsertSkillEntry } from "@opengroow/agent-templates/skills";
-import { syncJobsWithAgentStatus } from "./jobs.js";
-import { ownerOfInstance } from "./projects.js";
-import { parseAgentToken } from "./internal_mcp/agent_token.js";
-import type { Doc } from "./_generated/dataModel.js";
+import { syncJobsWithAgentStatus } from "./jobs";
+import { ownerOfInstance } from "./projects";
+import { parseAgentToken } from "./internal_mcp/agent_token";
+import type { Doc } from "./_generated/dataModel";
 
 /**
  * What a client may see of an Agent: the Internal MCP Agent token (stored as

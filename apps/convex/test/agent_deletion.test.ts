@@ -9,13 +9,13 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../agent_deletion.ts": () => import("../agent_deletion.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
+  "../agent_deletion.ts": () => import("../agent_deletion"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
+  "../instances.ts": () => import("../instances"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
 };
 
 const INSTANCE_ID = "openclaw-agent-deletion";

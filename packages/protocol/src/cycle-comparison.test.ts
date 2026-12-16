@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareCycles, DIFFERENT_CONDITIONS_WARNING, seriesKey, type ComparedCycle } from "./cycle-comparison.js";
+import { compareCycles, DIFFERENT_CONDITIONS_WARNING, seriesKey, type ComparedCycle } from "./cycle-comparison";
 
 // Comparability of Strategic Cycles (ADR-108, PRD strategic-cycles §9).
 

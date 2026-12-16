@@ -1,6 +1,6 @@
 import type { ActionCtx, QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { ownerOfInstance } from "./projects.js";
+import { ownerOfInstance } from "./projects";
 
 // Instance-ownership / identity-resolution primitives shared by the resource
 // modules (missions, schedules, …). All ownership checks validate against the

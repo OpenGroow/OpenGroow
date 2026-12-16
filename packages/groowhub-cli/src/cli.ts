@@ -14,11 +14,11 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseHubIndex, parseHubPackageIndex } from "../../agent-templates/src/hub-index.js";
-import { validatePackageFolder } from "../../agent-templates/src/validate-package.js";
-import { checkPublisherFolder, packPublisher } from "./publisher.js";
-import { checkAnalyticsFolder, packAnalytics } from "./analytics.js";
-import { describeArchive } from "./describe.js";
+import { parseHubIndex, parseHubPackageIndex } from "../../agent-templates/src/hub-index";
+import { validatePackageFolder } from "../../agent-templates/src/validate-package";
+import { checkPublisherFolder, packPublisher } from "./publisher";
+import { checkAnalyticsFolder, packAnalytics } from "./analytics";
+import { describeArchive } from "./describe";
 
 const USAGE = `Usage:
   groowhub validate template <folder> [--tag <name>@<version>]

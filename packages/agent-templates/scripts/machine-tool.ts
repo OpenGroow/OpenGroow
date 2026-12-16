@@ -10,11 +10,11 @@
 import { createInterface } from "node:readline/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { clawPackageToTemplate } from "../src/claw-package.js";
-import { describeMachineToolPlan, describeMachineToolUninstall } from "../src/machine-tool-consent.js";
-import { installMachineTool, planMachineToolInstall, uninstallMachineTool } from "../src/machine-tool-install.js";
-import { DEFAULT_BIN_ROOT, DEFAULT_TOOLS_ROOT, nodeMachineToolPorts } from "../src/machine-tool-node-ports.js";
-import { readPackageFolder } from "../src/package-folder.js";
+import { clawPackageToTemplate } from "../src/claw-package";
+import { describeMachineToolPlan, describeMachineToolUninstall } from "../src/machine-tool-consent";
+import { installMachineTool, planMachineToolInstall, uninstallMachineTool } from "../src/machine-tool-install";
+import { DEFAULT_BIN_ROOT, DEFAULT_TOOLS_ROOT, nodeMachineToolPorts } from "../src/machine-tool-node-ports";
+import { readPackageFolder } from "../src/package-folder";
 
 const USAGE = "Usage: template:machine-tool <folder> [--tool <id>] [--uninstall] [--root <dir>]";
 

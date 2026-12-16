@@ -1,4 +1,4 @@
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 
 // A SourceJob's files in the Agent's workspace mirror the Missions' layout
 // (`missions/<mission>/…`) under `jobs/<job>/…`. They only exist while the job

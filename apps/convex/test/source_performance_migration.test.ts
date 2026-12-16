@@ -9,7 +9,7 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);

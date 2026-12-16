@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { AgentManifest } from "@opengroow/agent-templates/types";
-import { canonicalJson, type NativeTool } from "./mcp_tools_list.js";
+import { canonicalJson, type NativeTool } from "./mcp_tools_list";
 
 // Schema Overrides applied to what a server lists (ADR-094, #274). An override replaces the native schema outright (no
 // merge) in the Effective Tool Schema; the native one stays recorded beside it. The override files travel in the package

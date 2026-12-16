@@ -23,19 +23,19 @@ process.env.OPENCLAW_CONTROL_SECRET = "test-control-secret";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
-  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../source_schema.ts": () => import("../source_schema.js"),
-  "../sources.ts": () => import("../sources.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher"),
+  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node"),
+  "../missions.ts": () => import("../missions"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../runs.ts": () => import("../runs"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../source_schema.ts": () => import("../source_schema"),
+  "../sources.ts": () => import("../sources"),
 };
 
 const INSTANCE = "instance-se";

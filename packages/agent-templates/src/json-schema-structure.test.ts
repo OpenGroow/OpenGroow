@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { jsonSchemaProblem } from "./json-schema-structure.js";
-import { validateWithImages as validatePackage } from "./__fixtures__/with-images.js";
-import { readClawPackageFixture, withFile } from "./__fixtures__/claw-package.js";
+import { jsonSchemaProblem } from "./json-schema-structure";
+import { validateWithImages as validatePackage } from "./__fixtures__/with-images";
+import { readClawPackageFixture, withFile } from "./__fixtures__/claw-package";
 
 // The Schema Override check must accept what real servers and authors write in the two dialects MCP servers emit today,
 // JSON Schema Draft-07 and 2020-12 (ADR-094, #272), and refuse a document that is not a schema. It checks structure only:

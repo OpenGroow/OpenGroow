@@ -1,4 +1,4 @@
-import type { ProtocolVersion } from "./status-types.js";
+import type { ProtocolVersion } from "./status-types";
 
 export type Command = {
   id: string;

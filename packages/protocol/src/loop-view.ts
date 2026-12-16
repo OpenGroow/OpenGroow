@@ -1,7 +1,7 @@
 // What the Marketing Loop page shows of each Loop phase (ADR-097, ADR-106, PRD marketing-loop-v1 §7 and §8). Derived on read
 // by Convex and never stored.
 
-import type { LoopPhase } from "./marketing-loop.js";
+import type { LoopPhase } from "./marketing-loop";
 
 /** Configuration readiness of a phase: `not_configured` is only an optional phase. */
 export type PhaseReadiness = "ready" | "incomplete" | "not_configured";

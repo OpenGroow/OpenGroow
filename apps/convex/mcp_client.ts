@@ -3,9 +3,9 @@
 // Node actions. What OpenGroow adds: its headers and time budget, no re-send of a tool call, and the failure report.
 
 import { Client, StreamableHTTPClientTransport, type PriorDiscovery, type Tool } from "@modelcontextprotocol/client";
-import { McpToolError, type McpErrorEnvelope, type McpFailureInfo } from "./mcp_errors.js";
-import { boundReport, CAPTURE_LIMIT, eventDataOf, filterSecrets, filterSecretsInValue, headersOf, secretsOf, serverReport, type ServerAnswer } from "./mcp_error_report.js";
-import { errorMessage } from "./mission_dispatcher/error_message.js";
+import { McpToolError, type McpErrorEnvelope, type McpFailureInfo } from "./mcp_errors";
+import { boundReport, CAPTURE_LIMIT, eventDataOf, filterSecrets, filterSecretsInValue, headersOf, secretsOf, serverReport, type ServerAnswer } from "./mcp_error_report";
+import { errorMessage } from "./mission_dispatcher/error_message";
 
 export type McpContentBlock = { type: string; text?: string; [key: string]: unknown };
 

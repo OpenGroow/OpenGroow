@@ -1,6 +1,6 @@
 import type { HttpServerConfig } from "@opengroow/agent-templates/types";
-import { discoverOpenApiTools } from "./openapi_contract.js";
-import { McpDiscoveryError, type NativeTool } from "./mcp_tools_list.js";
+import { discoverOpenApiTools } from "./openapi_contract";
+import { McpDiscoveryError, type NativeTool } from "./mcp_tools_list";
 
 /** Both packaged and remote contracts enter the same parser. Credentials exist only during the fetch. */
 export async function listOpenApiTools(server: HttpServerConfig, files: readonly { path: string; content: string }[], required: readonly string[], apiKey?: string): Promise<NativeTool[]> {

@@ -15,15 +15,15 @@ import { readHostedClawPackageFixture, withFile, type PackageFile } from "../../
 // Presentation images (ADR-096): uploaded before the install, kept with the version, read back byte for byte.
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../agent_deletion.ts": () => import("../agent_deletion.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../project_templates_node.ts": () => import("../project_templates_node.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../template_images.ts": () => import("../template_images.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
+  "../agent_deletion.ts": () => import("../agent_deletion"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../project_templates_node.ts": () => import("../project_templates_node"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../template_images.ts": () => import("../template_images"),
+  "../template_install_local.ts": () => import("../template_install_local"),
 };
 
 const PROJECT = "openclaw-images";

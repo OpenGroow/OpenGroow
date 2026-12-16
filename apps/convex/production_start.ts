@@ -1,22 +1,22 @@
 import { START_FIXES } from "@opengroow/protocol/marketing-loop";
-import { markCycleChanged } from "./strategic_cycle_evaluation.js";
+import { markCycleChanged } from "./strategic_cycle_evaluation";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server.js";
-import { requireOwnedRow } from "./instance_ownership.js";
-import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
-import { insertMissionAndDispatch } from "./missions.js";
-import { startErrorV } from "./planned_content_schema.js";
-import { contentTypeOf } from "./planning_reads.js";
-import { producibilityProblem } from "./producible_content.js";
-import { assertCycleNotCancelled } from "./cycle_cancellation.js";
-import { buildProductionPayload } from "./production_payload.js";
-import { ownedRecipe } from "./production_recipe_reads.js";
-import { projectPublishers } from "./project_publishers.js";
-import { projectTimezoneOf } from "./project_timezone.js";
-import { unschedulablePublisher } from "./publication_targets.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { requireOwnedRow } from "./instance_ownership";
+import { activeProjectAgent, assertMissionCreatable } from "./mission_validation";
+import { insertMissionAndDispatch } from "./missions";
+import { startErrorV } from "./planned_content_schema";
+import { contentTypeOf } from "./planning_reads";
+import { producibilityProblem } from "./producible_content";
+import { assertCycleNotCancelled } from "./cycle_cancellation";
+import { buildProductionPayload } from "./production_payload";
+import { ownedRecipe } from "./production_recipe_reads";
+import { projectPublishers } from "./project_publishers";
+import { projectTimezoneOf } from "./project_timezone";
+import { unschedulablePublisher } from "./publication_targets";
+import { getTemplateRegistry } from "./template_registry";
 
 // Production Start (ADR-100, PRD marketing-loop-v1 §5): the Mission of an approved Planned Content. The check of the
 // production record and the insert are one transaction, whoever starts it. The creation runs as a nested mutation so

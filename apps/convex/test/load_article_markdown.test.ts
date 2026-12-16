@@ -10,7 +10,7 @@ import { insertInstance } from "./instance_fixture";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../mission_articles.ts": () => import("../mission_articles.js"),
+  "../mission_articles.ts": () => import("../mission_articles"),
 };
 
 const OWNER = { name: "Owner", email: "o@e.com", tokenIdentifier: "test|article-md", subject: "owner-article-md" };

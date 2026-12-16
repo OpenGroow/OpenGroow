@@ -1,15 +1,15 @@
 import { v } from "convex/values";
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { linkedAdapters } from "./analytics_adapters.js";
-import { readOwnerId } from "./instance_ownership.js";
-import { postFace } from "./analytics_face.js";
-import { knownAt, publicationsInWindow } from "./analytics_window.js";
-import { claimStatus, measurementClaims } from "./analytics_claims.js";
-import { summarizeByRecipe, type RecipeSummary } from "./analytics_recipe.js";
-import { recipeNames } from "./recipe_current_name.js";
+import { linkedAdapters } from "./analytics_adapters";
+import { readOwnerId } from "./instance_ownership";
+import { postFace } from "./analytics_face";
+import { knownAt, publicationsInWindow } from "./analytics_window";
+import { claimStatus, measurementClaims } from "./analytics_claims";
+import { summarizeByRecipe, type RecipeSummary } from "./analytics_recipe";
+import { recipeNames } from "./recipe_current_name";
 
-import { SCAN_LIMIT } from "./analytics_window.js";
+import { SCAN_LIMIT } from "./analytics_window";
 
 // Aggregated read of how a Project's Publications performed (ADR-078, ADR-079), for Agents reading
 // through the Internal MCP (ADR-080): figures by platform, format and Mission type, not raw rows.

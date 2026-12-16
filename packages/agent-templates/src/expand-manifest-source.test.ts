@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandManifestSource } from "./expand-manifest-source.js";
+import { expandManifestSource } from "./expand-manifest-source";
 
 const REVIEW = { kind: "video", server: "mcp", path: "/videos/{id}/final", actions: [{ key: "approve" }] };
 const JOB = { server: "mcp", mcpTool: "get_run_status", onComplete: "terminal" };

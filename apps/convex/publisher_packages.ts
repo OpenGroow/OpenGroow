@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery, query, type QueryCtx } from "./_generated/server.js";
-import type { PublisherMeta } from "./hub_package_kinds.js";
+import type { PublisherMeta } from "./hub_package_kinds";
 
 // The Publisher layer over the hub packages (ADR-072): it knows what a
 // Publisher package is, not how it was installed. Queries and mutations read

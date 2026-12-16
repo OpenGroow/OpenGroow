@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildConvexRunArgs, parseTemplateAddArgs } from "../scripts/template-add.js";
-import { createSyncLoop, isIgnoredWatchPath, linkWarning, LINK_ACTION, LINK_USAGE } from "../scripts/template-link.js";
+import { buildConvexRunArgs, parseTemplateAddArgs } from "../scripts/template-add";
+import { createSyncLoop, isIgnoredWatchPath, linkWarning, LINK_ACTION, LINK_USAGE } from "../scripts/template-link";
 
 describe("template:link", () => {
   it("runs the link action, not the plain install", () => {

@@ -1,10 +1,10 @@
 import { ConvexError } from "convex/values";
 import { cycleEndAt, nextLocalMidnight, renewalAt } from "@opengroow/protocol/strategic-cycle";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { projectTimezoneOf } from "./project_timezone.js";
-import { markCycleChanged } from "./strategic_cycle_evaluation.js";
+import { strategicConfigurationFor } from "./marketing_loop_jobs";
+import { projectTimezoneOf } from "./project_timezone";
+import { markCycleChanged } from "./strategic_cycle_evaluation";
 
 // The records of the Strategic Cycles of a Project (ADR-108): reading the active cycle and the next iteration,
 // opening a preparation with its Configuration snapshot, and the boundaries fixed at approval. No Convex function

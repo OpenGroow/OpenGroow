@@ -1,4 +1,4 @@
-import type { DockerRunner } from "./default-docker-runner.js";
+import type { DockerRunner } from "./default-docker-runner";
 
 // OpenClaw 2026.12.11 keeps a lock on its state in the Instance's volume. The
 // container that held it is gone after a recreation (`pnpm openclaw:local`), so

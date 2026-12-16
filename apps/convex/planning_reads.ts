@@ -1,9 +1,9 @@
 import { SOURCE_PROVIDER } from "@opengroow/agent-templates";
 import { isIsoDate, utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { decisionRef } from "@opengroow/protocol/strategic-cycle";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { getTemplateRegistry } from "./template_registry";
 
 // The Internal MCP's read tools for Content Planning (ADR-086, issue #178). Read-only,
 // scoped to one Project, bounded in page size and date range.

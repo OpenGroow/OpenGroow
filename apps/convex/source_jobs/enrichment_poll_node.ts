@@ -5,14 +5,14 @@ import {
   withExternalJobConnection,
   TransientExternalJobPollError,
   type ExternalJobPollResult,
-} from "../mission_dispatcher/external_job_poll_node.js";
-import { loadProjectAgentApiKey, type AwaitingJobRun } from "../mission_dispatcher/awaiting_job.js";
-import { decideSourceEnrichmentPoll } from "../mission_dispatcher/external_job_polling.js";
-import { declaredEnrichment } from "../source_enrichment.js";
-import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
-import { getTemplateRegistry } from "../template_registry.js";
-import { errorMessage } from "../mission_dispatcher/error_message.js";
-import { forgetPollError, keepPollError, withPollError } from "../mission_dispatcher/poll_error.js";
+} from "../mission_dispatcher/external_job_poll_node";
+import { loadProjectAgentApiKey, type AwaitingJobRun } from "../mission_dispatcher/awaiting_job";
+import { decideSourceEnrichmentPoll } from "../mission_dispatcher/external_job_polling";
+import { declaredEnrichment } from "../source_enrichment";
+import { resolveTemplateMcpEndpoint } from "../mcp_endpoint";
+import { getTemplateRegistry } from "../template_registry";
+import { errorMessage } from "../mission_dispatcher/error_message";
+import { forgetPollError, keepPollError, withPollError } from "../mission_dispatcher/poll_error";
 
 type EnrichmentOutcome =
   | { kind: "completed"; output: Record<string, unknown> }

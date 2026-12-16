@@ -2,16 +2,16 @@ import type { ProductionTarget } from "@opengroow/protocol/strategic-configurati
 import type { LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { planningOptionsOf, publishingMissionTypesOf } from "./content_planning_jobs.js";
-import { contentViews } from "./content_plan_review.js";
-import { ownerIdsFor } from "./instance_ownership.js";
-import { isClosed, loopCoverage, readFeedback } from "./loop_feedback.js";
-import { loopChannelsOf, measurePhase, publishPhase } from "./loop_phase_delivery.js";
-import { createPhase } from "./loop_phase_create.js";
-import { discoverPhase, learnPhase, nextReviewAtOf, planningStoppedBy, planPhase } from "./loop_phase_jobs.js";
-import { loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { projectPublishers } from "./project_publishers.js";
-import { projectOfInstance } from "./projects.js";
+import { planningOptionsOf, publishingMissionTypesOf } from "./content_planning_jobs";
+import { contentViews } from "./content_plan_review";
+import { ownerIdsFor } from "./instance_ownership";
+import { isClosed, loopCoverage, readFeedback } from "./loop_feedback";
+import { loopChannelsOf, measurePhase, publishPhase } from "./loop_phase_delivery";
+import { createPhase } from "./loop_phase_create";
+import { discoverPhase, learnPhase, nextReviewAtOf, planningStoppedBy, planPhase } from "./loop_phase_jobs";
+import { loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs";
+import { projectPublishers } from "./project_publishers";
+import { projectOfInstance } from "./projects";
 
 // The Loop phases view of the Marketing Loop page (ADR-097, ADR-106, PRD marketing-loop-v1 §1, §7 and §8). Everything is
 // derived on read: no loop or phase status is stored.

@@ -10,14 +10,14 @@ import { WebSocket, WebSocketServer } from "ws";
 import {
   createConnectSessionStore,
   type ConnectSessionPhase,
-} from "./connect-session-store.js";
-import { loadOpenClawConnectEnvFile } from "./env.js";
+} from "./connect-session-store";
+import { loadOpenClawConnectEnvFile } from "./env";
 import {
   isPairingRequiredCloseReason,
   normalizeWebSocketCloseCode,
   parseRawProtocols,
   truncateCloseReason,
-} from "./ws-utils.js";
+} from "./ws-utils";
 
 loadOpenClawConnectEnvFile();
 

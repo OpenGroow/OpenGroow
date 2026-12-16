@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import { env } from "./env.js";
+import { env } from "./env";
 
 /**
  * Installing a Template from a local folder is a self-host / development

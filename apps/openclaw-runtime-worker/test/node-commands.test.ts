@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import {
   handleNodesCleanupStale,
   handleNodesPendingList,
-} from "../src/commands/node-commands.js";
+} from "../src/commands/node-commands";
 
 const mockReadFile = vi.mocked(readFile);
 

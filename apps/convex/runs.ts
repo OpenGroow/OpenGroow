@@ -1,28 +1,28 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { runResultV } from "./run_result.js";
-import { settleSourceJobRun } from "./source_jobs.js";
-import { ingestAndDecideOutcome, ingestHandoff } from "./source_jobs/ingest_sources.js";
-import { failRecipeGenerationRun, settleRecipeGenerationRun } from "./recipe_generation.js";
-import { failFamilySuggestionRun, isSuggestionRun, settleFamilySuggestionRun } from "./family_suggestion.js";
-import { failContentPlanningRun, settleContentPlanningRun } from "./content_planning_runs.js";
-import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
-import { failStrategicReviewRun, settleStrategicReviewRun, STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
-import { runParent, type RunParentRecord } from "./run_parent.js";
-import { boundReport, filterSecrets, MAX_FAILURE_CHARS } from "./mcp_error_report.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { runResultV } from "./run_result";
+import { settleSourceJobRun } from "./source_jobs";
+import { ingestAndDecideOutcome, ingestHandoff } from "./source_jobs/ingest_sources";
+import { failRecipeGenerationRun, settleRecipeGenerationRun } from "./recipe_generation";
+import { failFamilySuggestionRun, isSuggestionRun, settleFamilySuggestionRun } from "./family_suggestion";
+import { failContentPlanningRun, settleContentPlanningRun } from "./content_planning_runs";
+import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared";
+import { failStrategicReviewRun, settleStrategicReviewRun, STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs";
+import { runParent, type RunParentRecord } from "./run_parent";
+import { boundReport, filterSecrets, MAX_FAILURE_CHARS } from "./mcp_error_report";
 import { exclusiveResourcesOf } from "@opengroow/agent-templates";
-import { getTemplateRegistry } from "./template_registry.js";
-import type { RetryFeedback } from "./source_jobs/retry_feedback.js";
-import { ownerOfInstance } from "./projects.js";
+import { getTemplateRegistry } from "./template_registry";
+import type { RetryFeedback } from "./source_jobs/retry_feedback";
+import { ownerOfInstance } from "./projects";
 import {
   cancelEnrichmentRun,
   completeEnrichmentRun,
   enrichmentHandoffProblem,
   failEnrichmentRun,
-} from "./source_enrichment_jobs/run_outcomes.js";
-import { enrichmentJobOf } from "./source_enrichment_jobs/chain.js";
+} from "./source_enrichment_jobs/run_outcomes";
+import { enrichmentJobOf } from "./source_enrichment_jobs/chain";
 
 // The Mission a Run belongs to, or null for a Job's Run (or a deleted Mission).
 export async function getRunMission(

@@ -1,5 +1,5 @@
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 
 // The marks of the Bundled Recipes a user deleted (ADR-105). A mark is the identity of the recipe (Project, Template,
 // Mission type, bundled id): provisioning skips a declared recipe that has one, whatever the Agent or the Template

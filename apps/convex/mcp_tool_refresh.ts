@@ -1,10 +1,10 @@
 import { v } from "convex/values";
 import { action, internalAction, type ActionCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import type { ToolSchemaTarget } from "./mcp_tool_schemas.js";
-import { errorMessage } from "./mission_dispatcher/error_message.js";
-import { discoverServers, readyTools, toServerState, type DiscoveryFailure, type ServerOutcome } from "./template_tool_discovery.js";
+import { getTemplateRegistry } from "./template_registry";
+import type { ToolSchemaTarget } from "./mcp_tool_schemas";
+import { errorMessage } from "./mission_dispatcher/error_message";
+import { discoverServers, readyTools, toServerState, type DiscoveryFailure, type ServerOutcome } from "./template_tool_discovery";
 
 // Refreshing the native tool schema cache of an Agent (ADR-094, #275). Discovery runs again on activation, on a Template
 // update and on demand. Scope: one Agent (instance + Template), the unit that owns the Template, whose cache rows are

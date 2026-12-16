@@ -12,10 +12,10 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fetchGitPackage, type FetchLike, type GitOrigin } from "../src/git-archive.js";
-import type { PackageFile } from "../src/package-folder.js";
-import type { PackageImage } from "../src/presentation-image.js";
-import { runConvex, uploadPackageImages, type ImageRef } from "./upload-images.js";
+import { fetchGitPackage, type FetchLike, type GitOrigin } from "../src/git-archive";
+import type { PackageFile } from "../src/package-folder";
+import type { PackageImage } from "../src/presentation-image";
+import { runConvex, uploadPackageImages, type ImageRef } from "./upload-images";
 
 export const ADD_GIT_ACTION = "template_install_local:addFromGit";
 const USAGE =

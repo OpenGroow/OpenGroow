@@ -3,7 +3,7 @@
 // start is read here, per request, so the Dashboard hides what is not there.
 // Read from a server component (the root layout) and handed to the client
 // through OptionalPluginsProvider; nothing is inlined at build time.
-import { parseOptionalPluginIds, type OptionalPluginId } from "@opengroow/protocol/optional-plugins";
+import { parseOptionalPluginIds, type OptionalPluginId } from "@opengroow/protocol";
 
 export type { OptionalPluginId };
 

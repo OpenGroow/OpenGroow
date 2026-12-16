@@ -9,7 +9,7 @@ let restoreRegistry: () => void;
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../creative_family_merge.ts": () => import("../creative_family_merge.js"),
+  "../creative_family_merge.ts": () => import("../creative_family_merge"),
 };
 
 const INSTANCE_ID = "instance-merge";

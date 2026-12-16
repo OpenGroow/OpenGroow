@@ -13,19 +13,19 @@ import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 // Every generation here adapts a Custom Recipe of the Mission type `make_post`, which takes no Technical Recipe.
 
 const modules = {
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../recipe_generation.ts": () => import("../recipe_generation.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
-  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../runs.ts": () => import("../runs"),
+  "../recipe_generation.ts": () => import("../recipe_generation"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../commands_node.ts": () => import("../commands_node"),
 };
 
 const INSTANCE = "instance-rg";

@@ -10,7 +10,7 @@ import { normalizePostUrl } from "../post_url";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../publications.ts": () => import("../publications.js"),
+  "../publications.ts": () => import("../publications"),
 };
 
 describe("normalizePostUrl", () => {

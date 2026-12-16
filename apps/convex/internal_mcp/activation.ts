@@ -1,7 +1,7 @@
 import type { AgentTemplate } from "@opengroow/agent-templates";
-import { env } from "../env.js";
-import { rewriteLoopbackForContainer } from "../mcp_activation_url.js";
-import { generateAgentToken } from "./agent_token.js";
+import { env } from "../env";
+import { rewriteLoopbackForContainer } from "../mcp_activation_url";
+import { generateAgentToken } from "./agent_token";
 
 export const INTERNAL_MCP_PATH = "/internal-mcp";
 

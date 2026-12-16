@@ -78,16 +78,16 @@ vi.mock("../project_agents/workspace_provisioning", async (importOriginal) => ({
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
-  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runs.ts": () => import("../runs"),
+  "../missions.ts": () => import("../missions"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher"),
+  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
 };
 
 const PROJECT = "project-isolation";

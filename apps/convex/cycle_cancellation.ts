@@ -1,11 +1,11 @@
 import { ConvexError } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
-import { cancelRunDoc } from "./runs.js";
-import { clearMarker } from "./strategic_cycle_evaluation.js";
-import { activateScheduledIfDue, type StrategicCycle } from "./strategic_cycle_records.js";
+import { CONTENT_PLAN_LIMITS } from "./content_plan_rules";
+import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads";
+import { cancelRunDoc } from "./runs";
+import { clearMarker } from "./strategic_cycle_evaluation";
+import { activateScheduledIfDue, type StrategicCycle } from "./strategic_cycle_records";
 
 // Strategic Cycle cancellation (ADR-108, PRD strategic-cycles §4, issue #422): the only business interruption of a
 // cycle. One transaction takes the cycle, its plan, the contents not started, its Missions and their pending

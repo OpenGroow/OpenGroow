@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoPackageTemplate, seoFixtureTemplate } from "./__fixtures__/templates.js";
-import { validateManifest } from "./index.js";
+import { repoPackageTemplate, seoFixtureTemplate } from "./__fixtures__/templates";
+import { validateManifest } from "./index";
 
 const SERVER = { name: "svc", transport: "streamable-http", url: "http://localhost/mcp" };
 

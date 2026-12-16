@@ -5,8 +5,8 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { IGNORED } from "./folder-files.js";
-import { readPackageEntries, type PackageContents, type PackageEntry, type PackageFile } from "./package-entries.js";
+import { IGNORED } from "./folder-files";
+import { readPackageEntries, type PackageContents, type PackageEntry, type PackageFile } from "./package-entries";
 
 export { IGNORED, type PackageContents, type PackageFile };
 

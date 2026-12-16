@@ -4,27 +4,27 @@ import { action, internalAction, type ActionCtx } from "./_generated/server.js";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { interpolateReviewTemplate, publishDeclarationFor, resolveReviewContract } from "@opengroow/agent-templates";
-import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry.js";
+import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry";
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import type { FunctionReference } from "convex/server";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { callBoundedHttpEffect } from "./bounded_http_call.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { callBoundedHttpEffect } from "./bounded_http_call";
 import {
   enqueueCommandMutation,
   enqueueInteractiveCommand,
   waitForRuntimeEvent,
-} from "./runtime_commands_node.js";
+} from "./runtime_commands_node";
 import { RUNTIME_WORKSPACE_FILE_READ, RUNTIME_WORKSPACE_FILE_READ_RESULT, RUNTIME_OPENCLAW_EXEC_CANCEL } from "@opengroow/protocol";
-import { parseRuntimeOpenClawExecCancelPayload } from "./runtime_commands_node_parsers.js";
-import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
-import { publishThroughPublisher, recordAutoPublishFailure } from "./publisher_node.js";
-import { effectivePublishAt } from "./publish_at.js";
-import { errorMessage } from "./mission_dispatcher_node.js";
-import { refreshProducedVideo as askForFreshVideo, type RefreshedVideo } from "./mission_dispatcher/native_refresh_node.js";
+import { parseRuntimeOpenClawExecCancelPayload } from "./runtime_commands_node_parsers";
+import { resolveMcpActivationUrl } from "./mcp_activation_url";
+import { publishThroughPublisher, recordAutoPublishFailure } from "./publisher_node";
+import { effectivePublishAt } from "./publish_at";
+import { errorMessage } from "./mission_dispatcher_node";
+import { refreshProducedVideo as askForFreshVideo, type RefreshedVideo } from "./mission_dispatcher/native_refresh_node";
 import {
   buildMissionReviewProjection,
   type MissionReviewProjection,
-} from "./mission_review.js";
+} from "./mission_review";
 
 const REVIEW_CONTENT_TIMEOUT_MS = 30_000;
 const WORKSPACE_REVIEW_TIMEOUT_MS = 30_000;
@@ -535,7 +535,7 @@ async function executeReviewAction(
   }
 
   // --- Execute the bounded HTTP effect (if declared) ---
-  let indexingOutcome: import("./indexing.js").IndexingOutcome | undefined;
+  let indexingOutcome: import("./indexing").IndexingOutcome | undefined;
 
   if (effect) {
     // At this point effect is guaranteed to be a BoundedHttpEffect (not revision_run)

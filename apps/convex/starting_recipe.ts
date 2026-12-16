@@ -1,11 +1,11 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
 import { applyTechnicalRecipeChanges } from "@opengroow/agent-templates/recipe-changes";
-import { getTemplateRegistry } from "./template_registry.js";
-import { latestVersion } from "./production_recipe_reads.js";
-import { requireCustom, requireOwnedRecipe, requireValidTarget, versionContent } from "./production_recipes.js";
-import { productionOf } from "./production_declaration.js";
-import type { StartingRecipePin } from "./recipe_generation_shared.js";
+import { getTemplateRegistry } from "./template_registry";
+import { latestVersion } from "./production_recipe_reads";
+import { requireCustom, requireOwnedRecipe, requireValidTarget, versionContent } from "./production_recipes";
+import { productionOf } from "./production_declaration";
+import type { StartingRecipePin } from "./recipe_generation_shared";
 
 // The Starting Recipe of a Recipe Generation (ADR-104): pinned at the start (recipe, version, name and description), read
 // back at that pin by the settling, the review and the save of a Modify, never at the recipe's latest state.

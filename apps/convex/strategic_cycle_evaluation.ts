@@ -1,9 +1,9 @@
 import { observationSettlesAt } from "@opengroow/protocol/observation";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { installedAnalyticsAdapters } from "./analytics_adapters.js";
-import { rowSupportsAge } from "./strategic_cycle_observations.js";
-import type { CycleFinding } from "./strategic_cycle_report_schema.js";
+import { installedAnalyticsAdapters } from "./analytics_adapters";
+import { rowSupportsAge } from "./strategic_cycle_observations";
+import type { CycleFinding } from "./strategic_cycle_report_schema";
 
 // The technical evaluation metadata of a Strategic Cycle (ADR-109): a marker "this cycle changed and may deserve an
 // evaluation from this instant" that only goes up, and the append-only list of the evaluations it received. Findings

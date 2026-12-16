@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clawPackageToTemplate, type ClawPackageFiles } from "./claw-package.js";
+import { clawPackageToTemplate, type ClawPackageFiles } from "./claw-package";
 
 /** A minimal valid package; `extra` adds files. */
 function pkg(extra: ClawPackageFiles = {}): ClawPackageFiles {

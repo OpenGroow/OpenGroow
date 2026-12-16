@@ -18,17 +18,17 @@ let restoreRegistry: () => void;
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../sources.ts": () => import("../sources.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
-  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../runs.ts": () => import("../runs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../sources.ts": () => import("../sources"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher"),
+  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node"),
 };
 
 const INSTANCE = "openclaw-instance-retry";

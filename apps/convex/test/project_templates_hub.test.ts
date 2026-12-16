@@ -9,12 +9,12 @@ import { readHostedClawPackageFixture, type PackageFile } from "../../../package
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../project_templates_node.ts": () => import("../project_templates_node.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../project_templates_node.ts": () => import("../project_templates_node"),
+  "../template_install_local.ts": () => import("../template_install_local"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
 };
 
 const PROJECT = "openclaw-hub-1";

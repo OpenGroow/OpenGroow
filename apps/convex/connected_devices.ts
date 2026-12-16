@@ -1,6 +1,6 @@
 import { internalMutation, query } from "./_generated/server.js";
 import { v } from "convex/values";
-import { ownerIdFor } from "./instance_ownership.js";
+import { ownerIdFor } from "./instance_ownership";
 
 export const listByInstance = query({
   args: { instanceId: v.string() },

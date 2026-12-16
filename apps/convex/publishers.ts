@@ -6,12 +6,12 @@ import {
   type MutationCtx,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { requirePublisherMeta } from "./publisher_packages.js";
+import { ownerIdFor, readOwnerId } from "./instance_ownership";
+import { requirePublisherMeta } from "./publisher_packages";
 import { servesPlatform } from "@opengroow/publisher-sdk";
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
-import { canMeasure, installedAnalyticsAdapters, linkedAdapters, type StoredLink } from "./analytics_adapters.js";
-import { allChannels, MAX_PUBLISHERS_PER_PROJECT, projectPublisher, projectPublishers, type ProjectPublisher } from "./project_publishers.js";
+import { canMeasure, installedAnalyticsAdapters, linkedAdapters, type StoredLink } from "./analytics_adapters";
+import { allChannels, MAX_PUBLISHERS_PER_PROJECT, projectPublisher, projectPublishers, type ProjectPublisher } from "./project_publishers";
 
 // Project-level Publishers (ADR-069, ADR-075): several per Project, at most one
 // per adapter, each backed by a Publisher plugin (ADR-070). A channel key is

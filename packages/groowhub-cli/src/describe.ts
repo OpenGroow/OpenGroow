@@ -5,14 +5,14 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { clawPackageToTemplate } from "../../agent-templates/src/claw-package.js";
-import { readPackageArchive } from "../../agent-templates/src/git-archive.js";
-import type { PackageContents } from "../../agent-templates/src/package-entries.js";
-import { presentationImagesProblem } from "../../agent-templates/src/presentation-image.js";
-import { flattenRequirementFields } from "../../agent-templates/src/requirements.js";
-import { parseAnalyticsManifest } from "../../publisher-sdk/src/analytics.js";
-import { parseCapabilities } from "../../publisher-sdk/src/capabilities.js";
-import { parsePublisherManifest } from "../../publisher-sdk/src/manifest.js";
+import { clawPackageToTemplate } from "../../agent-templates/src/claw-package";
+import { readPackageArchive } from "../../agent-templates/src/git-archive";
+import type { PackageContents } from "../../agent-templates/src/package-entries";
+import { presentationImagesProblem } from "../../agent-templates/src/presentation-image";
+import { flattenRequirementFields } from "../../agent-templates/src/requirements";
+import { parseAnalyticsManifest } from "../../publisher-sdk/src/analytics";
+import { parseCapabilities } from "../../publisher-sdk/src/capabilities";
+import { parsePublisherManifest } from "../../publisher-sdk/src/manifest";
 
 type Identity = { id: string; version: string; description: string };
 

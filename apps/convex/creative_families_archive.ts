@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server.js";
-import { isActiveFamily, requireOwnedFamily } from "./creative_families.js";
-import { ownerIdFor } from "./instance_ownership.js";
+import { isActiveFamily, requireOwnedFamily } from "./creative_families";
+import { ownerIdFor } from "./instance_ownership";
 
 // Archive and unarchive a Creative Family (ADR-082). An archived family is no
 // longer offered as a destination (see `isActiveFamily`), but its Sources keep

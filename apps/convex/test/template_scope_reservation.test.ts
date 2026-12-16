@@ -13,7 +13,7 @@ import { readHostedClawPackageFixture, withFile, type PackageFile } from "../../
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
+  "../template_install_local.ts": () => import("../template_install_local"),
 };
 
 const PROJECT = "openclaw-project-scope";

@@ -10,7 +10,7 @@ import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../strategic_memory.ts": () => import("../strategic_memory.js"),
+  "../strategic_memory.ts": () => import("../strategic_memory"),
 };
 
 const INSTANCE_ID = "instance-sm";

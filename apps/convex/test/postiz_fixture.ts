@@ -4,7 +4,7 @@
 // data into the database and replace the bundle loader with the plugin itself
 // (the real loader is covered by publisher_load.test.ts).
 //
-// In a test file: vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+// In a test file: vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 import type { convexTest } from "convex-test";
 import { postizManifest, postizPlugin } from "./postiz_reference/src/index";

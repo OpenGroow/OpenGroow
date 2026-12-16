@@ -1,12 +1,12 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
 import { isSameContent } from "@opengroow/agent-templates/recipe-changes";
-import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
-import { appendVersion, requireCustom, versionContent } from "./production_recipes.js";
-import { recipeName } from "./production_recipe_rules.js";
-import { technicalRecipeV } from "./schema.js";
-import { isProductionTarget, pinnedStartingRecipe } from "./starting_recipe.js";
+import { latestVersion, ownedRecipe } from "./production_recipe_reads";
+import { appendVersion, requireCustom, versionContent } from "./production_recipes";
+import { recipeName } from "./production_recipe_rules";
+import { technicalRecipeV } from "./schema";
+import { isProductionTarget, pinnedStartingRecipe } from "./starting_recipe";
 
 // Modify with AI (ADR-104, #399): a Recipe Proposal of a Modify is saved on the recipe it modifies, in one transaction.
 // `recipe_generation_node.saveModification` checks the edited content first, then calls `insertModification`.

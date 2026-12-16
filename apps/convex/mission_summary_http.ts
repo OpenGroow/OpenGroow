@@ -1,7 +1,7 @@
 import { httpAction } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel.js";
-import { verifyAgentHmac } from "./agent_hmac.js";
+import type { Id } from "./_generated/dataModel";
+import { verifyAgentHmac } from "./agent_hmac";
 
 export const missionSummaryHandler = httpAction(async (ctx, request) => {
   const rawBody = await request.text();

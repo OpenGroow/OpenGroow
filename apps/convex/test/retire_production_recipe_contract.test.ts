@@ -7,7 +7,7 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 async function migrate(t: ReturnType<typeof convexTest>, migration: Parameters<typeof runToCompletion>[2]) {

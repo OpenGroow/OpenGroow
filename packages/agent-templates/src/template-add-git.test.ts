@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { buildConvexRunGitArgs, installFromGit, parseTemplateAddGitArgs } from "../scripts/template-add-git.js";
-import { tarGz } from "./__fixtures__/tar-gz.js";
+import { buildConvexRunGitArgs, installFromGit, parseTemplateAddGitArgs } from "../scripts/template-add-git";
+import { tarGz } from "./__fixtures__/tar-gz";
 
 const archive = tarGz([{ name: "seo-v1/CLAW.md", content: "# c" }]);
 const digest = `sha256:${createHash("sha256").update(archive).digest("hex")}`;

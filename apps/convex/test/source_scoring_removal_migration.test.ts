@@ -13,9 +13,9 @@ import { D1 } from "./helpers/decisions.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
+  "../migrations.ts": () => import("../migrations"),
+  "../commands.ts": () => import("../commands"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher"),
 };
 
 const INSTANCE = "instance-mig";

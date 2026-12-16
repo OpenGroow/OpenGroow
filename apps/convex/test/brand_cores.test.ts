@@ -6,7 +6,7 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../brand_cores.ts": () => import("../brand_cores.js"),
+  "../brand_cores.ts": () => import("../brand_cores"),
 };
 
 const INSTANCE_ID = "openclaw-brand-core";

@@ -1,16 +1,16 @@
 import { paginationOptsValidator, type PaginationResult } from "convex/server";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import { ConvexError, v, type ObjectType } from "convex/values";
-import { isSharedSource, resolveSource } from "./source_enrichment.js";
-import { retryEnrichment } from "./source_enrichment_jobs.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import { isSharedSource, resolveSource } from "./source_enrichment";
+import { retryEnrichment } from "./source_enrichment_jobs";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
-import { hasUsableMarketing, keepingCorrections, marketingFieldV, marketingSchema, sourceMarketingV } from "./source_schema.js";
-import { originKeyOf } from "./source_origin.js";
-import { declaredPlatformOf } from "./source_platform.js";
-import { sourcePerformanceOf, storedCountsOf } from "./source_performance.js";
-import { exploreSources, sourceFilterArgs, sourceSortV, thumbnailUrlOf } from "./source_exploration.js";
+import { readOwnerId, requireOwnedRow } from "./instance_ownership";
+import { hasUsableMarketing, keepingCorrections, marketingFieldV, marketingSchema, sourceMarketingV } from "./source_schema";
+import { originKeyOf } from "./source_origin";
+import { declaredPlatformOf } from "./source_platform";
+import { sourcePerformanceOf, storedCountsOf } from "./source_performance";
+import { exploreSources, sourceFilterArgs, sourceSortV, thumbnailUrlOf } from "./source_exploration";
 
 /** Deletes a Source and the thumbnail file it owns. */
 export async function deleteSource(ctx: MutationCtx, source: Doc<"sources">): Promise<void> {

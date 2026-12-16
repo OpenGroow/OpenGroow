@@ -7,7 +7,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import { RUNTIME_COMMAND_UNSUPPORTED, RUNTIME_HEALTH_RESULT, buildRuntimeResultEventId } from "@opengroow/protocol";
-import { createMissionAwareDispatcher } from "../../fake-openclaw/src/openclaw-agent.js";
+import { createMissionAwareDispatcher } from "../../fake-openclaw/src/openclaw-agent";
 import type { Doc } from "../_generated/dataModel";
 import { readHostedClawPackageFixture, withFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
 
@@ -53,28 +53,28 @@ vi.mock("../runtime_commands_node", async (importOriginal) => {
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../connect_tickets.ts": () => import("../connect_tickets.js"),
-  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../health.ts": () => import("../health.js"),
-  "../http.ts": () => import("../http.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../bundled_recipes.ts": () => import("../bundled_recipes.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
-  "../template_mcp_overrides.ts": () => import("../template_mcp_overrides.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
-  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
-  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../connect_tickets.ts": () => import("../connect_tickets"),
+  "../connect_tickets_node.ts": () => import("../connect_tickets_node"),
+  "../events.ts": () => import("../events"),
+  "../health.ts": () => import("../health"),
+  "../http.ts": () => import("../http"),
+  "../instances.ts": () => import("../instances"),
+  "../instances_node.ts": () => import("../instances_node"),
+  "../missions.ts": () => import("../missions"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../bundled_recipes.ts": () => import("../bundled_recipes"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../runs.ts": () => import("../runs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../template_install_local.ts": () => import("../template_install_local"),
+  "../template_mcp_overrides.ts": () => import("../template_mcp_overrides"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
+  "../mission_dispatcher.ts": () => import("../mission_dispatcher"),
+  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node"),
 };
 
 const addFromFolder = internal.template_install_local.addFromFolder;

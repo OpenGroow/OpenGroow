@@ -2,22 +2,22 @@ import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { boundReport, filterSecrets, filterSecretsInValue, MAX_REPORT_CHARS, MAX_FAILURE_CHARS } from "./mcp_error_report.js";
-import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
-import { indexingOutcomeV } from "./indexing.js";
-import { findLiveRunForMission } from "./runs.js";
-import { currentTemplateVersion, getTemplateRegistry } from "./template_registry.js";
-import { buildRecipeSnapshot, recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg, type RecipeSnapshot } from "./mission_recipe.js";
-import { latestVersion } from "./production_recipe_reads.js";
-import { normalizeMissionBrief } from "./mission_brief.js";
-import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
-import { deletePublication, PUBLICATION_IN_FLIGHT, unsentPublications } from "./publication_deletion.js";
-import { cycleHasEnded } from "./late_publication.js";
-import { assertCycleNotCancelled, cancelledCycleOf } from "./cycle_cancellation.js";
-import { markCycleOfMission } from "./strategic_cycle_evaluation.js";
-import { missionDeletionRefusal } from "./cycle_history.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { ownerIdFor, readOwnerId } from "./instance_ownership";
+import { boundReport, filterSecrets, filterSecretsInValue, MAX_REPORT_CHARS, MAX_FAILURE_CHARS } from "./mcp_error_report";
+import { activeProjectAgent, assertMissionCreatable } from "./mission_validation";
+import { indexingOutcomeV } from "./indexing";
+import { findLiveRunForMission } from "./runs";
+import { currentTemplateVersion, getTemplateRegistry } from "./template_registry";
+import { buildRecipeSnapshot, recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg, type RecipeSnapshot } from "./mission_recipe";
+import { latestVersion } from "./production_recipe_reads";
+import { normalizeMissionBrief } from "./mission_brief";
+import { assertNewRunAllowed, newRunBlock } from "./template_runnable";
+import { deletePublication, PUBLICATION_IN_FLIGHT, unsentPublications } from "./publication_deletion";
+import { cycleHasEnded } from "./late_publication";
+import { assertCycleNotCancelled, cancelledCycleOf } from "./cycle_cancellation";
+import { markCycleOfMission } from "./strategic_cycle_evaluation";
+import { missionDeletionRefusal } from "./cycle_history";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
 // `create` (initial run) and `rejectMission` (revision run with feedback) so the

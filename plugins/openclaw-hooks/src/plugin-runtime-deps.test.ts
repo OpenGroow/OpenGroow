@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
-import { createPluginRuntimeDeps } from "./plugin-runtime-deps.js";
+import { createPluginRuntimeDeps } from "./plugin-runtime-deps";
 
 type FakeConfig = { workspaces: Record<string, string> };
 

@@ -3,7 +3,7 @@ import {
   RUNTIME_AI_CONFIG_SET_RESULT,
   RUNTIME_HEALTH_RESULT,
 } from "@opengroow/protocol";
-import { validateRuntimeEventPayload } from "../events.js";
+import { validateRuntimeEventPayload } from "../events";
 
 describe("validateRuntimeEventPayload", () => {
   it("accepts a structurally valid Runtime result", () => {

@@ -2,12 +2,12 @@
 
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { Id } from "../_generated/dataModel.js";
-import type { RunParent } from "../run_parent.js";
-import { boundedRetryDelayMs } from "./production.js";
-import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
-import type { ProductionFailureDecision } from "./production.js";
-import { decideNativeSubmitFailure } from "./native_production.js";
+import type { Id } from "../_generated/dataModel";
+import type { RunParent } from "../run_parent";
+import { boundedRetryDelayMs } from "./production";
+import { McpToolError, classifyMcpFailure } from "../mcp_errors";
+import type { ProductionFailureDecision } from "./production";
+import { decideNativeSubmitFailure } from "./native_production";
 
 /**
  * A failed submission, by class of failure. Only invalid content runs the Agent again; a transient

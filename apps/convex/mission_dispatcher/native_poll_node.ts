@@ -4,16 +4,16 @@ import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
-import { McpToolError, classifyMcpFailure } from "../mcp_errors.js";
-import { boundReport, MAX_FAILURE_CHARS } from "../mcp_error_report.js";
-import { resubmissionStop } from "./native_judgement_node.js";
-import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node.js";
-import { keepPeerAndClose, loadProjectAgentApiKey, type JobRun } from "./awaiting_job.js";
-import { forgetPollError, keepPollError, withPollError } from "./poll_error.js";
-import { errorMessage } from "./error_message.js";
-import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production.js";
-import { mergePublishResource } from "./publish_resource.js";
-import { jobIdOf, withIdempotencyKey, type Endpoint, type ResubmissionStop } from "./native_production.js";
+import { McpToolError, classifyMcpFailure } from "../mcp_errors";
+import { boundReport, MAX_FAILURE_CHARS } from "../mcp_error_report";
+import { resubmissionStop } from "./native_judgement_node";
+import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node";
+import { keepPeerAndClose, loadProjectAgentApiKey, type JobRun } from "./awaiting_job";
+import { forgetPollError, keepPollError, withPollError } from "./poll_error";
+import { errorMessage } from "./error_message";
+import { MAX_PRODUCTION_JOB_ATTEMPTS, boundedRetryDelayMs, productionAttemptKey } from "./production";
+import { mergePublishResource } from "./publish_resource";
+import { jobIdOf, withIdempotencyKey, type Endpoint, type ResubmissionStop } from "./native_production";
 import {
   artifactOutputProblem,
   isVisualOutputKind,
@@ -25,9 +25,9 @@ import {
   substituteJobId,
   type FailureInfo,
   type ToolAnswer,
-} from "./native_poll.js";
+} from "./native_poll";
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
-import type { PollDecision } from "./external_job_polling.js";
+import type { PollDecision } from "./external_job_polling";
 
 // The Template declares the tools and output pointers. The shared scheduler drives one poll per tick.
 

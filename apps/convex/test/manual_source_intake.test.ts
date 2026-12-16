@@ -8,18 +8,18 @@ import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, repoPack
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../sources.ts": () => import("../sources.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../manual_source_intake.ts": () => import("../manual_source_intake.js"),
-  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../recipe_generation.ts": () => import("../recipe_generation.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../sources.ts": () => import("../sources"),
+  "../jobs.ts": () => import("../jobs"),
+  "../manual_source_intake.ts": () => import("../manual_source_intake"),
+  "../source_enrichment_jobs.ts": () => import("../source_enrichment_jobs"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../runs.ts": () => import("../runs"),
+  "../recipe_generation.ts": () => import("../recipe_generation"),
 };
 
 const INSTANCE = "project-manual-source";

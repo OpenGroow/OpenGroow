@@ -23,7 +23,7 @@ import {
   parseRuntimeResult,
   type ValidatedRuntimeResultPayload,
 } from "@opengroow/protocol";
-import { parseRuntimeAiConfigPayload } from "./runtime_commands_node_parsers.js";
+import { parseRuntimeAiConfigPayload } from "./runtime_commands_node_parsers";
 
 const knownTypes: Set<string> = new Set([
   RUNTIME_NODES_PENDING_RESULT,

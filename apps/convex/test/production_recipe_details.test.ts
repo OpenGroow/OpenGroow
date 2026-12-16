@@ -12,8 +12,8 @@ let restoreRegistry: () => void;
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../production_recipe_details.ts": () => import("../production_recipe_details.js"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../production_recipe_details.ts": () => import("../production_recipe_details"),
 };
 
 const INSTANCE_ID = "instance-details";

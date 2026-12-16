@@ -8,7 +8,7 @@ import type { Id } from "../_generated/dataModel";
 import type { RunResult } from "../run_result";
 import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 // The auto-publish chain is triggered from `internal.runs.markCompleted` via
 // `ctx.scheduler.runAfter(0, ...)`. convex-test only runs scheduled functions
@@ -26,26 +26,26 @@ async function markCompletedAndFlush(
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../connect_tickets.ts": () => import("../connect_tickets.js"),
-  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../health.ts": () => import("../health.js"),
-  "../http.ts": () => import("../http.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_polling.ts": () => import("../publication_polling.js"),
-  "../publisher_node.ts": () => import("../publisher_node.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../connect_tickets.ts": () => import("../connect_tickets"),
+  "../connect_tickets_node.ts": () => import("../connect_tickets_node"),
+  "../events.ts": () => import("../events"),
+  "../health.ts": () => import("../health"),
+  "../http.ts": () => import("../http"),
+  "../instances.ts": () => import("../instances"),
+  "../instances_node.ts": () => import("../instances_node"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../runs.ts": () => import("../runs"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_polling.ts": () => import("../publication_polling"),
+  "../publisher_node.ts": () => import("../publisher_node"),
+  "../publishers.ts": () => import("../publishers"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
 };
 
 const INSTANCE_ID = "openclaw-instance-apc-1";

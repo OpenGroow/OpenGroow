@@ -11,7 +11,7 @@ import { insertStartingRecipe } from "./helpers/starting_recipe.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 const INSTANCE = "instance-mig";

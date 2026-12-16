@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
-import { INTERNAL_MCP_TOOL_NAMES } from "./internal-mcp.js";
+import { validateManifest } from "./index";
+import { INTERNAL_MCP_TOOL_NAMES } from "./internal-mcp";
 
 const base = (mcpServers: unknown[]) => ({
   id: "test",

@@ -1,9 +1,9 @@
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
-import { CONTENT_PLANNING_JOB_TYPE, runtimeOf } from "./content_planning_shared.js";
-import { chosenJobOf } from "./marketing_loop_jobs.js";
-import type { StrategicCycle } from "./strategic_cycle_records.js";
+import { CONTENT_PLANNING_JOB_TYPE, runtimeOf } from "./content_planning_shared";
+import { chosenJobOf } from "./marketing_loop_jobs";
+import type { StrategicCycle } from "./strategic_cycle_records";
 
 // The workflow of a Strategic Cycle's preparation (ADR-108, issue #417): the Strategic Review runs first, pinned to the
 // cycle, then Content Planning. A paused or absent Review is skipped; a failed one stops the automatic planning until

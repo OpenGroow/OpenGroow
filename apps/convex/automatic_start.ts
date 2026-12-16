@@ -1,8 +1,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type QueryCtx } from "./_generated/server.js";
-import { startProduction } from "./production_start.js";
+import { startProduction } from "./production_start";
 
 // Automatic Production Start (ADR-100, PRD marketing-loop-v1 §5): an approved content starts at once; the Runs then
 // queue like any other. It is a pass over the contents, not a Job or a Schedule: a refused start is retried by the

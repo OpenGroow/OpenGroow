@@ -1,5 +1,5 @@
 import type { SourceDeclaration, SourceExternalJobPollingContract } from "@opengroow/agent-templates";
-import { buildAnalysisEntryJsonSchema } from "../source_schema.js";
+import { buildAnalysisEntryJsonSchema } from "../source_schema";
 
 /** The single file an Enrichment Agent execution reads (ADR-095): one publication, either to hand off or to write. */
 export function buildEnrichmentRunFile(input: {

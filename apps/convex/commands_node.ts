@@ -5,9 +5,9 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { HmacSigner } from "@opengroow/hmac";
 import { env } from "./env";
-import type { Id, Doc } from "./_generated/dataModel.js";
-import { byCreationOrder, MAX_COALESCE_BATCH } from "./command_batching.js";
-import { computeBackoffMs, fetchWithTimeout, isAbortError } from "./command_dispatch_utils.js";
+import type { Id, Doc } from "./_generated/dataModel";
+import { byCreationOrder, MAX_COALESCE_BATCH } from "./command_batching";
+import { computeBackoffMs, fetchWithTimeout, isAbortError } from "./command_dispatch_utils";
 
 async function scheduleNextQueued(ctx: ActionCtx, instanceId: string): Promise<void> {
   const queued: Doc<"commands">[] = await ctx.runQuery(

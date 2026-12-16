@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { action, internalQuery } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { ownerOfInstance } from "./projects.js";
+import { ownerOfInstance } from "./projects";
 
 const ARTICLE_MARKDOWN_TIMEOUT_MS = 15_000;
 const ARTICLE_MARKDOWN_MAX_BYTES = 2_000_000;

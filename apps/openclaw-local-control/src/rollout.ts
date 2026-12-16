@@ -1,15 +1,15 @@
-import { buildComposeArgs, buildComposeUpEnv, composeProjectName } from "./compose.js";
-import type { ComposeRunner } from "./compose-runner.js";
-import type { LocalControlConfig } from "./config.js";
+import { buildComposeArgs, buildComposeUpEnv, composeProjectName } from "./compose";
+import type { ComposeRunner } from "./compose-runner";
+import type { LocalControlConfig } from "./config";
 import {
   COMPOSE_PROJECT_LABEL,
   PROJECT_PREFIX,
   envValue,
   listContainers,
-} from "./discover-instances.js";
-import type { DockerRunner } from "./default-docker-runner.js";
-import { findRunningGatewayId, recoverStaleGatewayLock } from "./gateway-lock.js";
-import type { InstanceCredentials } from "./ids.js";
+} from "./discover-instances";
+import type { DockerRunner } from "./default-docker-runner";
+import { findRunningGatewayId, recoverStaleGatewayLock } from "./gateway-lock";
+import type { InstanceCredentials } from "./ids";
 
 export type RolloutDeps = {
   config: LocalControlConfig;

@@ -2,9 +2,9 @@
 
 import { ConvexError, v } from "convex/values";
 import { api, internal } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { action } from "./_generated/server.js";
-import { capturedPostOf, CRAWLER_USER_AGENT, isHttpsOn } from "./source_platform.js";
+import { capturedPostOf, CRAWLER_USER_AGENT, isHttpsOn } from "./source_platform";
 
 const MAX_HOPS = 5;
 const FETCH_TIMEOUT_MS = 10_000;

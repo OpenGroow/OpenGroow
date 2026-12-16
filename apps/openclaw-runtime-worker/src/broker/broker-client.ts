@@ -12,8 +12,8 @@ import {
   type EventMessage,
   type OpenClawToBrokerMessage,
 } from "@opengroow/protocol";
-import type { RuntimeWorkerConfig } from "../config/runtime-worker-config.js";
-import { MessageOutbox } from "./outbox.js";
+import type { RuntimeWorkerConfig } from "../config/runtime-worker-config";
+import { MessageOutbox } from "./outbox";
 
 import type {
   Command,

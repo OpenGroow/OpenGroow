@@ -6,7 +6,7 @@ import {
 } from "@opengroow/protocol/marketing-loop";
 import { strategicConfigurationOf, type StrategicConfiguration } from "@opengroow/protocol/strategic-configuration";
 import { ConvexError } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
 
 // The Marketing Loop record of a Project and the chosen Job of each single type (ADR-097).

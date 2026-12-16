@@ -34,43 +34,43 @@ import {
   RUNTIME_PLUGINS_INSTALL,
   type Command,
 } from "@opengroow/protocol";
-import { createEventMessage } from "./event-message.js";
+import { createEventMessage } from "./event-message";
 import {
   handleAuthActivate,
   handleAuthCancel,
   handleAuthOrderActivate,
   handleAuthStart,
   handleAuthStatus,
-} from "./auth-commands.js";
+} from "./auth-commands";
 import {
   handleAiConfigSet,
   handleOpenClawExec,
   handleOpenClawExecCancel,
   handleSpeechToTextConfigSet,
   handleTelegramConfigSet,
-} from "./config-commands.js";
+} from "./config-commands";
 import {
   handleMcpServersMerge,
   handleMcpServersRemove,
-} from "./mcp-commands.js";
-import { handleSessionTranscriptRead } from "./session-commands.js";
+} from "./mcp-commands";
+import { handleSessionTranscriptRead } from "./session-commands";
 import {
   handleAgentRegisterAndConfigure,
   handleSkillsInstallBatch,
-} from "./compound-commands.js";
+} from "./compound-commands";
 import {
   handleNodeApprove,
   handleNodesCheck,
   handleNodesCleanupStale,
   handleNodesPendingList,
   handleRuntimeHealthCheck,
-} from "./node-commands.js";
-import type { CommandHandler, RuntimeDeps } from "./types.js";
+} from "./node-commands";
+import type { CommandHandler, RuntimeDeps } from "./types";
 import {
   handleWhatsAppConfigSet,
   handleWhatsAppPairStart,
   handleWhatsAppPairWait,
-} from "./whatsapp-commands.js";
+} from "./whatsapp-commands";
 import {
   handleWorkspaceCreate,
   handleWorkspaceFileDelete,
@@ -79,10 +79,10 @@ import {
   handleWorkspaceFileWrite,
   handleWorkspaceList,
   handleWorkspaceSkillFiles,
-} from "./workspace-commands.js";
-import { handleAgentCredentialSet } from "./agent-credentials.js";
-import { handlePluginsInstall } from "./plugins-commands.js";
-import { CommandRegistry } from "../broker/command-registry.js";
+} from "./workspace-commands";
+import { handleAgentCredentialSet } from "./agent-credentials";
+import { handlePluginsInstall } from "./plugins-commands";
+import { CommandRegistry } from "../broker/command-registry";
 
 const COMMAND_HANDLERS = new Map<string, CommandHandler>([
   [RUNTIME_NODES_PENDING_LIST, handleNodesPendingList],

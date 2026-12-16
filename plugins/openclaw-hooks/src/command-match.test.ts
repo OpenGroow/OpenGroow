@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNodeHostExecCall } from "./command-match.js";
+import { isNodeHostExecCall } from "./command-match";
 
 describe("isNodeHostExecCall", () => {
   it("accepts an exec call targeting the node host", () => {

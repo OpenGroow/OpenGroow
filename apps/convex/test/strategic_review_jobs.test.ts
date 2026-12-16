@@ -13,10 +13,10 @@ import { buildStrategicReviewRunFile } from "../strategic_review_jobs";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../strategic_reviews.ts": () => import("../strategic_reviews.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
+  "../jobs.ts": () => import("../jobs"),
+  "../runs.ts": () => import("../runs"),
+  "../strategic_reviews.ts": () => import("../strategic_reviews"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
 };
 
 const INSTANCE = "instance-sr-job";

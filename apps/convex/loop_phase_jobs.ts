@@ -1,11 +1,11 @@
 import { strategicConfigurationOf, usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
 import { NO_PRODUCTION_TARGET, type SingleJobType } from "@opengroow/protocol/marketing-loop";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_facts.js";
-import { chosenAmong, jobsOfType } from "./marketing_loop_jobs.js";
-import { activeCycleOf, nextIterationOf } from "./strategic_cycle_records.js";
+import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_facts";
+import { chosenAmong, jobsOfType } from "./marketing_loop_jobs";
+import { activeCycleOf, nextIterationOf } from "./strategic_cycle_records";
 
 // The three Loop phases performed by Jobs: Discover, Plan and Learn (ADR-097, ADR-106).
 

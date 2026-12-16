@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { resolveExternalJobContract } from "./index.js";
-import { seoFixtureTemplate } from "./__fixtures__/templates.js";
+import { resolveExternalJobContract } from "./index";
+import { seoFixtureTemplate } from "./__fixtures__/templates";
 
 describe("ExternalJobHandoff schema (run_result in_progress branch)", () => {
   // The External Job handoff is a NON-TERMINAL shape distinct from terminal RunResult.

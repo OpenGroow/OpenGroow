@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server.js";
-import { kindV } from "./hub_package_kinds.js";
+import { kindV } from "./hub_package_kinds";
 
 // Storage of the packages installed from the hub (ADR-072). Kind-agnostic.
 

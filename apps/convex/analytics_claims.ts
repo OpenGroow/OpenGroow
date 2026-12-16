@@ -1,8 +1,8 @@
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
-import type { Doc } from "./_generated/dataModel.js";
-import { normalizePostUrl } from "./post_url.js";
-import { linkedAdapters } from "./analytics_adapters.js";
-import type { PublicationInWindow } from "./analytics_window.js";
+import type { Doc } from "./_generated/dataModel";
+import { normalizePostUrl } from "./post_url";
+import { linkedAdapters } from "./analytics_adapters";
+import type { PublicationInWindow } from "./analytics_window";
 
 // Shared measurement keys (ADR-084): two Publications of one URL-based adapter can measure the same page.
 // Who claims the page is settled before any group is read: all in one group, the first Publication

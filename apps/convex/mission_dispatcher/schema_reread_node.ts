@@ -2,9 +2,9 @@
 
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { Id } from "../_generated/dataModel.js";
-import { rereadToolSchema } from "../mcp_tool_refresh.js";
-import type { Reread, StoredToolSchema, ToolSchemaTarget } from "../mcp_tool_schemas.js";
+import type { Id } from "../_generated/dataModel";
+import { rereadToolSchema } from "../mcp_tool_refresh";
+import type { Reread, StoredToolSchema, ToolSchemaTarget } from "../mcp_tool_schemas";
 
 // A Run works on the stored tool schema and reads it again only on a refusal that may come from it, once (ADR-110).
 

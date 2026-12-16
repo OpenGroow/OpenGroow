@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
-import { startOpenClawWs, sendEvent, isConnected } from "./ws-runtime.js";
-import { handleRequest as handleAgentRoutes } from "./http-routes.js";
-import { readBody } from "./http-utils.js";
+import { startOpenClawWs, sendEvent, isConnected } from "./ws-runtime";
+import { handleRequest as handleAgentRoutes } from "./http-routes";
+import { readBody } from "./http-utils";
 
 const PORT = Number(process.env.OPENCLAW_PORT ?? "18789");
 

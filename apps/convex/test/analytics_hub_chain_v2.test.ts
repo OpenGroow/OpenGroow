@@ -17,9 +17,9 @@ import { createHubServer } from "../../../scripts/hub-serve.mjs";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../hub_packages.ts": () => import("../hub_packages.js"),
-  "../hub_packages_node.ts": () => import("../hub_packages_node.js"),
-  "../analytics_adapters.ts": () => import("../analytics_adapters.js"),
+  "../hub_packages.ts": () => import("../hub_packages"),
+  "../hub_packages_node.ts": () => import("../hub_packages_node"),
+  "../analytics_adapters.ts": () => import("../analytics_adapters"),
 };
 const USER = { name: "U", email: "u@e.com", tokenIdentifier: "test|chain2", subject: "user-chain2" };
 const PACKAGE_ID = "@opengroow/analytics-demo-metrics";

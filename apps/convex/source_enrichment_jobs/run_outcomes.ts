@@ -1,12 +1,12 @@
-import type { Doc } from "../_generated/dataModel.js";
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server.js";
-import { activeEnrichmentAgent } from "../enrichment_agent.js";
-import type { RunResult } from "../run_result.js";
-import { declaredEnrichment } from "../source_enrichment.js";
-import { getTemplateRegistry } from "../template_registry.js";
-import { advance, analysisOutputOf, goIdle, inFlight, insertRun, runnableAgentOf } from "./chain.js";
-import { failAttempt } from "./queue.js";
-import { writeAnalysis } from "./write_analysis.js";
+import { activeEnrichmentAgent } from "../enrichment_agent";
+import type { RunResult } from "../run_result";
+import { declaredEnrichment } from "../source_enrichment";
+import { getTemplateRegistry } from "../template_registry";
+import { advance, analysisOutputOf, goIdle, inFlight, insertRun, runnableAgentOf } from "./chain";
+import { failAttempt } from "./queue";
+import { writeAnalysis } from "./write_analysis";
 
 // What each way an execution ends does to its Source and to the chain (ADR-095).
 

@@ -6,12 +6,12 @@ import schema from "../schema";
 import { installPostiz } from "./postiz_fixture";
 import { insertInstance } from "./instance_fixture";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../publishers_node.ts": () => import("../publishers_node.js"),
+  "../publishers.ts": () => import("../publishers"),
+  "../publishers_node.ts": () => import("../publishers_node"),
 };
 
 const INSTANCE_ID = "openclaw-publishers";

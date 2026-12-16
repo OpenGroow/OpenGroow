@@ -1,6 +1,6 @@
 import { api } from "../_generated/api.js";
 import type { FunctionReference } from "convex/server";
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 
 export const enqueueCommandMutation = api.commands.enqueue as unknown as FunctionReference<
   "mutation",

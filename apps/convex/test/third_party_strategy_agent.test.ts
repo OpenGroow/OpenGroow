@@ -12,20 +12,20 @@ import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 // need, chosen as the Project's Job, and its results become a Strategic Review and a Content Plan.
 
 const modules = {
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../marketing_loop.ts": () => import("../marketing_loop.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
-  "../strategic_reviews.ts": () => import("../strategic_reviews.js"),
-  "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
-  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
-  "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
+  "../template_install_local.ts": () => import("../template_install_local"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../runs.ts": () => import("../runs"),
+  "../marketing_loop.ts": () => import("../marketing_loop"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
+  "../strategic_reviews.ts": () => import("../strategic_reviews"),
+  "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration"),
+  "../content_planning_dispatch.ts": () => import("../content_planning_dispatch"),
 };
 
 const PROJECT = "project-third-party-strategy";

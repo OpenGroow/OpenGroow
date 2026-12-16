@@ -5,11 +5,11 @@ import {
   type SingleJobType,
 } from "@opengroow/protocol/marketing-loop";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { isJobRunning } from "./jobs.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { newRunBlock } from "./template_runnable.js";
+import { isJobRunning } from "./jobs";
+import { getTemplateRegistry } from "./template_registry";
+import { newRunBlock } from "./template_runnable";
 
 // What the modules of the Loop phases view share (ADR-097, PRD marketing-loop-v1 §7): how a phase is read from what it
 // lacks and does, and how a Job reads as an operation.

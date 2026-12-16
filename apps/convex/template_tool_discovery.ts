@@ -1,15 +1,15 @@
-import { listOpenApiTools } from "./openapi_discovery.js";
+import { listOpenApiTools } from "./openapi_discovery";
 import { ConvexError } from "convex/values";
 import { markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
 import type { AgentManifest, BundledRecipe } from "@opengroow/agent-templates/types";
 import { internal } from "./_generated/api.js";
 import type { ActionCtx } from "./_generated/server.js";
-import { resolveMcpActivationUrl } from "./mcp_activation_url.js";
-import { declarationDigests, requiredToolsByServer } from "./mcp_declaration.js";
-import { SETTLED_STATES, type DiscoveryState, type ServerState } from "./mcp_discovery_state.js";
-import { applyOverrides, collectOverrides, type DiscoveredServerTools } from "./mcp_schema_overrides.js";
-import { listMcpTools, McpDiscoveryError, type NativeTool } from "./mcp_tools_list.js";
-import { assertMcpUrlsAllowed, validatePackage, type PackageImageDigest, type PackageFile } from "./template_registry_store.js";
+import { resolveMcpActivationUrl } from "./mcp_activation_url";
+import { declarationDigests, requiredToolsByServer } from "./mcp_declaration";
+import { SETTLED_STATES, type DiscoveryState, type ServerState } from "./mcp_discovery_state";
+import { applyOverrides, collectOverrides, type DiscoveredServerTools } from "./mcp_schema_overrides";
+import { listMcpTools, McpDiscoveryError, type NativeTool } from "./mcp_tools_list";
+import { assertMcpUrlsAllowed, validatePackage, type PackageImageDigest, type PackageFile } from "./template_registry_store";
 
 // Native tool discovery (ADR-094, #273, #268): one policy for every install path and for the refresh. A server is asked
 // for its tools; the answer is a state (`ready`, `credentials_required`, ...) and, when ready, the tools. No mutation can

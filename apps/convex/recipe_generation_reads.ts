@@ -1,9 +1,9 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { boundedLimit } from "./planning_reads.js";
-import { MAX_GENERATION_SOURCES, isReadableSource, runningGenerationRun, standaloneSourceIds } from "./recipe_generation_shared.js";
-import { latestVersion } from "./production_recipe_reads.js";
-import { originOf } from "./production_recipes.js";
+import { boundedLimit } from "./planning_reads";
+import { MAX_GENERATION_SOURCES, isReadableSource, runningGenerationRun, standaloneSourceIds } from "./recipe_generation_shared";
+import { latestVersion } from "./production_recipe_reads";
+import { originOf } from "./production_recipes";
 
 // The Internal MCP's reads for a Standalone Run (ADR-087, ticket #190; ADR-103): a Recipe Generation or a Family
 // Suggestion. Read-only. The pinned Sources come from the Agent's running Standalone Run, never from arguments.

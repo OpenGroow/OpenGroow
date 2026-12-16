@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { clawPackageToTemplate, isTemplateVersionRunnable, profileSchemaVersionOf } from "./index.js";
-import { validatePackage } from "./validate-package.js";
-import { readClawPackageFixture, withFile, type PackageFile } from "./__fixtures__/claw-package.js";
+import { clawPackageToTemplate, isTemplateVersionRunnable, profileSchemaVersionOf } from "./index";
+import { validatePackage } from "./validate-package";
+import { readClawPackageFixture, withFile, type PackageFile } from "./__fixtures__/claw-package";
 
 const PROFILE = "profiles/opengroow.yml";
 const asRecord = (files: PackageFile[]) => Object.fromEntries(files.map((f) => [f.path, f.content]));

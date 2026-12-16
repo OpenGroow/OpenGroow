@@ -3,10 +3,10 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync, appendFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { png } from "../../agent-templates/src/__fixtures__/images.js";
-import { tarGz } from "../../agent-templates/src/__fixtures__/tar-gz.js";
-import { readPackageFolder } from "../../agent-templates/src/package-folder.js";
-import { run } from "./cli.js";
+import { png } from "../../agent-templates/src/__fixtures__/images";
+import { tarGz } from "../../agent-templates/src/__fixtures__/tar-gz";
+import { readPackageFolder } from "../../agent-templates/src/package-folder";
+import { run } from "./cli";
 
 function runCli(argv: string[], cwd: string) {
   const out: string[] = [];

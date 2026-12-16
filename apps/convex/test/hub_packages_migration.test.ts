@@ -9,8 +9,8 @@ import { POSTIZ_DATA_FILES, POSTIZ_META } from "./postiz_fixture";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
-  "../publisher_packages.ts": () => import("../publisher_packages.js"),
+  "../migrations.ts": () => import("../migrations"),
+  "../publisher_packages.ts": () => import("../publisher_packages"),
 };
 
 const ROW = {

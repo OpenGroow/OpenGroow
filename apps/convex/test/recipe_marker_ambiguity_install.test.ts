@@ -16,14 +16,14 @@ const TEMPLATE = "@example/image-generator";
 const GIT_ORIGIN = { repository: "https://github.com/example/image-generator", tag: "v1.0.0", archiveDigest: `sha256:${"a".repeat(64)}` };
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
-  "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../recipe_save.ts": () => import("../recipe_save.js"),
+  "../template_install_local.ts": () => import("../template_install_local"),
+  "../mcp_discovery_state.ts": () => import("../mcp_discovery_state"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../schedules.ts": () => import("../schedules"),
+  "../recipe_save.ts": () => import("../recipe_save"),
 };
 
 const inputSchema = (prompt: unknown) => ({

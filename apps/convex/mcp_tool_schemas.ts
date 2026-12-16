@@ -1,11 +1,11 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { canonicalJson } from "./mcp_tools_list.js";
-import type { DiscoveredTool } from "./mcp_schema_overrides.js";
-import { readOwnerId } from "./instance_ownership.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { isNativeProduction, productionOf } from "./production_declaration.js";
-import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
+import { canonicalJson } from "./mcp_tools_list";
+import type { DiscoveredTool } from "./mcp_schema_overrides";
+import { readOwnerId } from "./instance_ownership";
+import { getTemplateRegistry } from "./template_registry";
+import { isNativeProduction, productionOf } from "./production_declaration";
+import { serverStateV, writeServerStates } from "./mcp_discovery_state";
 
 // The persistent cache of the tools a production server exposes (ADR-094, #273).
 // Two operations: `storeNativeTools` after a discovery, `readEffectiveToolSchema` for every reader. The

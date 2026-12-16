@@ -1,9 +1,9 @@
 import { v, type ObjectType } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { recordEvaluations } from "./strategic_cycle_evaluation.js";
-import { reportCycleV } from "./strategic_cycle_report_schema.js";
-import { REFERENCE_KEYS, normalizeMemory, parseEnvelope, type ReferenceKey } from "./strategic_review_rules.js";
+import { recordEvaluations } from "./strategic_cycle_evaluation";
+import { reportCycleV } from "./strategic_cycle_report_schema";
+import { REFERENCE_KEYS, normalizeMemory, parseEnvelope, type ReferenceKey } from "./strategic_review_rules";
 
 // Persistence of Strategic Reviews (ADR-085, issue #164). Rows are immutable:
 // this module deliberately has no update, delete or purge function. Callers

@@ -12,9 +12,9 @@ let restoreRegistry: () => void;
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../production_start.ts": () => import("../production_start.js"),
-  "../content_plan_review.ts": () => import("../content_plan_review.js"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../production_start.ts": () => import("../production_start"),
+  "../content_plan_review.ts": () => import("../content_plan_review"),
 };
 
 const INSTANCE_ID = "instance-rec";

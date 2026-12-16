@@ -13,17 +13,17 @@ import { prepareWithoutReview, queuePlanningClaim } from "./helpers/planning_req
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
-  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
-  "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
-  "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
-  "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../runs.ts": () => import("../runs"),
+  "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration"),
+  "../content_planning_dispatch.ts": () => import("../content_planning_dispatch"),
+  "../content_plan_edit.ts": () => import("../content_plan_edit"),
+  "../content_plan_decision.ts": () => import("../content_plan_decision"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
 };
 
 const INSTANCE = "instance-producible";

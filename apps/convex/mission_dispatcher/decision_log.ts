@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { runResultV } from "../run_result.js";
+import { runResultV } from "../run_result";
 
 // Historical decision-log rows may contain the pre-#323 blocked_external
 // shape. RunResult itself stays strict; this compatibility branch exists only

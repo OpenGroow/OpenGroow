@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { convexToJson } from "convex/values";
-import { convexSafe, convexSafeKey } from "../src/convex-safe.js";
+import { convexSafe, convexSafeKey } from "../src/convex-safe";
 
 describe("convexSafe", () => {
   it("makes an event with a JSON Schema storable by Convex, where it was refused", () => {

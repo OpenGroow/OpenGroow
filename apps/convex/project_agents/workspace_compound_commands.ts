@@ -14,7 +14,7 @@ import {
   parseOpenClawAgents,
   type OpenClawAgentSummary,
 } from "@opengroow/protocol";
-import type { RuntimeResultQueryResult } from "../runtime_commands_node.js";
+import type { RuntimeResultQueryResult } from "../runtime_commands_node";
 import {
   COMPOUND_STEP_TIMEOUT_MS,
   compoundWaitMs,
@@ -22,7 +22,7 @@ import {
   parseOpenClawExecResult,
   sendAndAwait,
   shellQuote,
-} from "./runtime_calls.js";
+} from "./runtime_calls";
 
 export const OPENCLAW_DEFAULT_FILES = [
   "SOUL.md", "USER.md", "IDENTITY.md", "HEARTBEAT.md",

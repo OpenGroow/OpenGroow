@@ -1,8 +1,8 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server.js";
-import { ownerIdFor } from "./instance_ownership.js";
-import { recipeName } from "./production_recipe_rules.js";
-import { requireCustom, requireOwnedRecipe } from "./production_recipes.js";
+import { ownerIdFor } from "./instance_ownership";
+import { recipeName } from "./production_recipe_rules";
+import { requireCustom, requireOwnedRecipe } from "./production_recipes";
 
 // A recipe's name and description are metadata, not versioned content (issue #395, ADR-104): changing them writes no
 // Recipe Version and keeps the recipe's identity. Recipe Snapshots keep the name copied at Mission creation.
