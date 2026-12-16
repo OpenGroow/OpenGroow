@@ -216,6 +216,24 @@ describe("ContentPlansContent", () => {
     expect((await openContent("pc-3")).querySelector("[aria-label='Feasibility']")).toBeNull();
   });
 
+  const approveButton = () => Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Approve plan")!;
+
+  it("waits to approve while an edited content is being checked", async () => {
+    await render({ draft: makeDraft({ contents: [makeContent({ feasibility: { status: "checking" } }), makeContent({ _id: "pc-2", feasibility: { status: "pending" } })] }) });
+    expect(approveButton().disabled).toBe(true);
+    expect(document.querySelector("[aria-label='Plan summary']")?.textContent).toContain("being checked");
+    for (const id of ["pc-1", "pc-2"]) expect(document.querySelector(`li[data-content='${id}']`)!.textContent).toContain("Checking");
+    expect((await openContent("pc-1")).querySelector("[aria-label='Feasibility']")?.textContent).toContain("Checking");
+  });
+
+  it("says why an edit was refused and the previous version restored", async () => {
+    await render({ draft: makeDraft({ contents: [makeContent({ feasibility: { status: "feasible", summary: "Plan of 900 words" }, editRefusal: "Only shops rank for it" })] }) });
+    expect(approveButton().disabled).toBe(false);
+    expect(document.querySelector("li[data-content='pc-1']")!.textContent).toContain("Edit refused");
+    const detail = await openContent("pc-1");
+    expect(detail.textContent).toContain("previous version was restored: Only shops rank for it");
+  });
+
   it("closes the sheet from its menu, which has no corner cross", async () => {
     await render({ draft: makeDraft() });
     await openContent("pc-1");

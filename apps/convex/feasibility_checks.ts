@@ -59,6 +59,16 @@ function checkedAs(verdict: FeasibilityVerdict): NonNullable<Content["feasibilit
   return { status: "unchecked", reason: verdict.outcome === "infeasible" ? verdict.summary : verdict.reason };
 }
 
+/** A refused edit goes back to the previous text and payload: a retouch never loses a content, so never drops it. */
+function settled(content: Content, verdict: FeasibilityVerdict): Partial<Content> {
+  const { previous } = content;
+  if (previous && verdict.outcome === "infeasible") {
+    const { title, brief, feasibility } = previous;
+    return { title, brief, feasibility, previous: undefined, editRefusal: verdict.summary };
+  }
+  return { feasibility: checkedAs(verdict), previous: undefined };
+}
+
 /** The content the check `key` still runs for: a changed text, a removed content or a closed plan ignore its result. */
 async function checkedContent(ctx: QueryCtx | MutationCtx, planId: Id<"contentPlans">, contentId: Id<"plannedContents">, key: string): Promise<Content | null> {
   const content = isOpen(await ctx.db.get(planId)) ? await ctx.db.get(contentId) : null;
@@ -67,7 +77,7 @@ async function checkedContent(ctx: QueryCtx | MutationCtx, planId: Id<"contentPl
 
 async function endCheck(ctx: MutationCtx, planId: Id<"contentPlans">, contentId: Id<"plannedContents">, key: string, verdict: FeasibilityVerdict): Promise<void> {
   const content = await checkedContent(ctx, planId, contentId, key);
-  if (content) await ctx.db.patch(content._id, { feasibility: checkedAs(verdict) });
+  if (content) await ctx.db.patch(content._id, settled(content, verdict));
   await advanceChecks(ctx, planId);
 }
 
@@ -99,8 +109,11 @@ export const setRunId = internalMutation({
 async function takenBy(ctx: QueryCtx, content: Content, templateId: string): Promise<unknown[]> {
   const taken: unknown[] = [];
   for (const other of await contentsOf(ctx, content.planId)) {
-    if (other._id === content._id || other.status !== "proposed" || other.feasibility?.status !== "feasible" || other.feasibility.payload === undefined) continue;
-    if ((await ctx.db.get(other.recipeId))?.templateId === templateId) taken.push(other.feasibility.payload);
+    if (other._id === content._id || other.status !== "proposed") continue;
+    // An edited content keeps what it may go back to.
+    const held = other.previous ? other.previous.feasibility : other.feasibility;
+    if (held?.status !== "feasible" || held.payload === undefined) continue;
+    if ((await ctx.db.get(other.recipeId))?.templateId === templateId) taken.push(held.payload);
   }
   return taken;
 }

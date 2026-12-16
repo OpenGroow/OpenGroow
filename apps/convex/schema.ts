@@ -869,6 +869,10 @@ export default defineSchema({
     createdAt: v.number(),
     cancelledAt: v.optional(v.number()),
     feasibility: v.optional(feasibilityV),
+    // The last accepted version of a content whose edited title or Brief is being checked, restored if refused.
+    previous: v.optional(v.object({ title: v.string(), brief: v.string(), feasibility: v.optional(feasibilityV) })),
+    // Why the last edit of the title or Brief was refused and undone (ADR-111).
+    editRefusal: v.optional(v.string()),
     // Production Start (ADR-100). A content with a record has started: it cannot be cancelled and outlives its Recipe.
     production: v.optional(productionRecordV),
     startError: v.optional(startErrorV),

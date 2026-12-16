@@ -128,6 +128,7 @@ function ContentRow({ content, plan, selected, onSelect }: { content: PlannedCon
             <span title={content.timezone}>{content.plannedTime}</span>
             {decision ? <StatusBadge tone={decisionTone(decision.kind)} label={decisionLabel(decision)} /> : null}
             {feasibility ? <StatusBadge tone={feasibility.tone} label={feasibility.label} /> : null}
+            {content.editRefusal ? <StatusBadge tone="warning" label="Edit refused" /> : null}
             {removed ? <StatusBadge tone="neutral" label="Removed" /> : null}
             {cancelled ? <StatusBadge tone="neutral" label="Cancelled" /> : null}
           </span>

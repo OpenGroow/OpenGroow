@@ -233,6 +233,145 @@ describe("production of a checked content", () => {
   });
 });
 
+const contentNamed = async (title: string) => (await draft())!.contents.find((content) => content.title === title)!;
+const edit = async (title: string, changes: { title?: string; brief?: string; cycleDay?: number; recipeId?: Id<"productionRecipes"> }) =>
+  owner().mutation(api.content_plan_edit.update, { contentId: (await contentNamed(title))._id, ...changes });
+
+describe("editing the title or Brief of a draft content", () => {
+  it("checks it again, refuses Approve meanwhile, and takes the new payload", async () => {
+    const words = (n: number) => ({ keyword: `kw-${n}`, articlePlan: { words: n } });
+    const { started } = service({ status: (runId) => feasible(words(runId === "run-1" ? 1 : 2)) });
+    await planned(["First"]);
+    await runChecks();
+
+    await edit("First", { brief: "A new angle" });
+
+    expect((await contentNamed("First")).feasibility).toMatchObject({ status: expect.stringMatching(/pending|checking/) });
+    expect(await approve()).toEqual({ ok: false, reason: "checking", message: expect.stringMatching(/checked/) });
+
+    await runChecks();
+
+    expect(started[1]).toEqual({ key: expect.any(String), title: "First", brief: "A new angle", taken: [] });
+    expect(started[1]!.key).not.toBe(started[0]!.key);
+    expect(await approve()).toEqual({ ok: true });
+    expect((await missionOfFirstContent()).payload).toMatchObject(words(2));
+  });
+
+  const refusal = () => completed({ feasible: false, summary: "Only shops rank for it" });
+
+  it("restores the previous text and payload with the reason when the new text is refused", async () => {
+    service({ status: (runId) => (runId === "run-1" ? feasible() : refusal()) });
+    await planned(["First"]);
+    await runChecks();
+
+    await edit("First", { title: "Refused title", brief: "Refused brief", cycleDay: 5 });
+    await runChecks();
+
+    expect(await contentNamed("First")).toMatchObject({
+      brief: "Brief of First", cycleDay: 5,
+      feasibility: { status: "feasible", summary: "Plan of 900 words" },
+      editRefusal: "Only shops rank for it",
+    });
+    expect(await approve()).toEqual({ ok: true });
+    expect((await missionOfFirstContent()).payload).toMatchObject(PLAN_PAYLOAD);
+  });
+
+  it("restores the last accepted version when a content is edited again while being checked", async () => {
+    service({ status: (runId) => (runId === "run-1" ? feasible() : refusal()) });
+    await planned(["First"]);
+    await runChecks();
+
+    await edit("First", { title: "Second thought" });
+    await edit("Second thought", { title: "Third thought" });
+    await runChecks();
+
+    expect(await contentNamed("First")).toMatchObject({ title: "First", editRefusal: "Only shops rank for it" });
+  });
+
+  it("forgets the refusal at the next edit, and keeps an edit that could not be checked", async () => {
+    service({ status: (runId) => (runId === "run-1" ? feasible() : runId === "run-2" ? refusal() : { status: "failed" }) });
+    await planned(["First"]);
+    await runChecks();
+    await edit("First", { brief: "Refused brief" });
+    await runChecks();
+
+    await edit("First", { brief: "Another brief" });
+    await runChecks();
+
+    const content = await contentNamed("First");
+    expect(content).toMatchObject({ brief: "Another brief", feasibility: { status: "unchecked" } });
+    expect(content.editRefusal).toBeUndefined();
+  });
+
+  it("ignores the result for a text that has changed", async () => {
+    let second = "running";
+    service({ status: (runId) => (runId === "run-2" ? (second === "running" ? { status: "running" } : refusal()) : feasible({ keyword: runId, articlePlan: null })) });
+    await planned(["First"]);
+    await runChecks();
+    await edit("First", { brief: "Slow one" });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await t.finishInProgressScheduledFunctions();
+
+    await edit("First", { brief: "Final one" });
+    second = "done";
+    await runChecks();
+
+    const content = await contentNamed("First");
+    expect(content).toMatchObject({ brief: "Final one", feasibility: { status: "feasible" } });
+    expect(content.editRefusal).toBeUndefined();
+  });
+
+  it("tells the check of another edit that the payload under re-check is still taken", async () => {
+    const { started } = service({ status: (runId) => (runId === "run-3" ? refusal() : feasible({ keyword: runId, articlePlan: null })) });
+    await planned();
+    await runChecks();
+
+    await edit("First", { brief: "Refused brief" });
+    await edit("Second", { brief: "Another brief" });
+    await runChecks();
+
+    expect(started[3]).toMatchObject({ title: "Second", taken: [{ keyword: "run-1", articlePlan: null }] });
+  });
+
+  it("shows no running check on a plan decided meanwhile", async () => {
+    service();
+    await planned(["First"]);
+    await runChecks();
+    await edit("First", { brief: "A new angle" });
+    const planId = (await draft())!._id as Id<"contentPlans">;
+
+    await owner().mutation(api.content_plan_decision.reject, { planId });
+
+    const [rejected] = (await owner().query(api.content_plan_review.planDetail, { planId }))!;
+    expect(rejected!.feasibility).toBeUndefined();
+  });
+
+  it("checks nothing for a new Recipe, cycle day or time", async () => {
+    const { started } = service();
+    await planned(["First"]);
+    await runChecks();
+    const recipeId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: PRODUCER, missionType: "make_checked", name: "Other" }));
+
+    await edit("First", { recipeId, cycleDay: 3 });
+    await edit("First", { title: "First" });
+
+    expect(await checksOf()).toMatchObject([{ status: "feasible" }]);
+    await runChecks();
+    expect(started).toHaveLength(1);
+  });
+
+  it("checks nothing for a Mission type without the declaration", async () => {
+    const { seen } = service();
+    await planned(["First"], "make_plain");
+
+    await edit("First", { brief: "A new angle" });
+    await runChecks();
+
+    expect(await checksOf()).toEqual([undefined]);
+    expect(seen).toEqual([]);
+  });
+});
+
 describe("a Mission type without the declaration", () => {
   it("shows the draft at once and calls no service", async () => {
     const { seen } = service();

@@ -7,6 +7,10 @@ export const CHECK_TIMEOUT_MS = 15 * 60_000;
 
 const MAX_TEXT_CHARS = 500;
 
+/** Whether the content waits for the verdict of a check. */
+export const isUnderCheck = ({ feasibility }: { feasibility?: { status: string } }): boolean =>
+  feasibility?.status === "pending" || feasibility?.status === "checking";
+
 export type FeasibilityVerdict =
   | { outcome: "feasible"; summary: string; payload?: Record<string, unknown> }
   | { outcome: "infeasible"; summary: string }
