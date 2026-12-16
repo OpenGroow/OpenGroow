@@ -12,7 +12,7 @@ import { analyticsMissV } from "./analytics_schema.js";
 import { LIST_LIMIT, publishedOf, SCAN_LIMIT } from "./analytics_window.js";
 import { hasPublicThumbnail, postFace } from "./analytics_face.js";
 import { recipeNames } from "./recipe_current_name.js";
-import { observationAges } from "@opengroow/protocol/observation";
+import { OBSERVATION_TOLERANCE_MS, observationAges } from "@opengroow/protocol/observation";
 import { markCycleOfReading } from "./strategic_cycle_evaluation.js";
 
 // Performance Snapshots (ADR-078, docs/domain/publishing.md): when a
@@ -83,7 +83,11 @@ export async function scheduleReadings(ctx: MutationCtx, publication: Doc<"publi
   }
   if (!declaration) return;
   const now = Date.now();
-  const publishedAt = options.backfill ? publication.updatedAt : now;
+  // The one publication instant (`publications.publishedAt`); a post made again by a retry went out now.
+  const recorded = (publication.postSeries ?? 0) === 0 ? publication.publishedAt : undefined;
+  const publishedAt = recorded ?? (options.backfill ? publication.updatedAt : now);
+  // A confirmation that came late leaves out the delays too old for a reading to still stand for them.
+  const earliest = options.backfill ? now : now - OBSERVATION_TOLERANCE_MS;
   const publishers = await once(reads, `p:${publication.instanceId}`, () => projectPublishers(ctx, publication.instanceId));
   const found = channelOf(publishers, publication.target);
   const publisherAdapter = publication.attemptContext?.adapter ?? found?.publisher.adapter;
@@ -103,7 +107,7 @@ export async function scheduleReadings(ctx: MutationCtx, publication: Doc<"publi
   for (const adapter of wanted) {
     if (current.some((row) => row.adapter === adapter?.id)) continue;
     const all = readingDelays(declaration.collect, adapter, observedDays);
-    const delays = options.backfill ? all.filter((delay) => publishedAt + delay > now) : all;
+    const delays = all.filter((delay) => publishedAt + delay > earliest);
     // Nothing left to schedule: the post is old enough that only a refresh reads it.
     const finished = delays.length === 0;
     await ctx.db.insert("publicationAnalytics", {
@@ -509,9 +513,11 @@ export const recordRefreshed = internalMutation({
     for (const { id, kind } of args.misses) {
       const row = await ctx.db.get(id);
       if (!row) continue;
-      await ctx.db.patch(id, { lastMiss: { at: now, kind } });
-      // The service answered that it no longer knows the post: the observation is decided (ADR-109).
-      if (kind === "post_unknown") await markCycleOfReading(ctx, row.publicationId, now);
+      // The service answered that it no longer knows the post: as for a scheduled reading, it is never read again
+      // and its observation is decided (ADR-109).
+      const gone = kind === "post_unknown";
+      await ctx.db.patch(id, { lastMiss: { at: now, kind }, ...(gone ? { state: "post_unknown" as const, done: true, updatedAt: now } : {}) });
+      if (gone) await markCycleOfReading(ctx, row.publicationId, now);
     }
     for (const { id, metrics } of args.readings) {
       const row = await ctx.db.get(id);

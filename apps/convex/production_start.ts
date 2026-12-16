@@ -1,4 +1,5 @@
 import { START_FIXES } from "@opengroow/protocol/marketing-loop";
+import { markCycleChanged } from "./strategic_cycle_evaluation.js";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -96,6 +97,9 @@ export const createMission = internalMutation({
         ...(plan ? { strategicCycleId: plan.strategicCycleId } : {}), ...(sourceId ? { sourceObservationId: sourceId } : {}),
       }),
     );
+
+    // A production started after the cycle was evaluated changes its execution counts (ADR-109).
+    if (plan) await markCycleChanged(ctx, plan.strategicCycleId, Date.now());
 
     const { previous = [], ...former } = content.production ?? {};
     await ctx.db.patch(content._id, {

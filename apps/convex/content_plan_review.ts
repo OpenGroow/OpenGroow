@@ -10,7 +10,7 @@ import { projectTimezoneOf } from "./project_timezone.js";
 import { countByContentType } from "./content_plan_counts.js";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { staleReasonOf } from "./strategic_cycle_records.js";
+import { draftStaleReasonOf } from "./strategic_decision_history.js";
 import { publicationsOfMission } from "./cycle_cancellation.js";
 import { contentOutcome } from "./late_publication.js";
 import type { UnmetTarget } from "./unmet_targets.js";
@@ -154,7 +154,7 @@ export const current = query({
     return {
       ...(await planView(ctx, draft)),
       // Why the draft cannot be approved until it is regenerated (issue #418), or null.
-      stale: cycle ? await staleReasonOf(ctx, cycle) : null,
+      stale: cycle ? await draftStaleReasonOf(ctx, cycle, draft) : null,
       contents,
       quantities: [...byContentType].map(([contentType, count]) => ({ contentType, count })),
     };

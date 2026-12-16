@@ -172,3 +172,21 @@ describe("content_plan_decision.reject", () => {
     expect((await t.run((ctx) => ctx.db.query("contentPlans").collect())).filter((p) => p.status === "draft")).toHaveLength(0);
   });
 });
+
+describe("approving after the reference plan changed", () => {
+  it("is refused when the draft does not follow the plan that became the reference", async () => {
+    const planId = await plan();
+    await content(planId);
+    // An earlier cycle that is now the reference: the draft, planned against another one, follows none of its decisions.
+    await t.run(async (ctx) => {
+      const runId = (await ctx.db.get(planId))!.runId;
+      const strategicCycleId = await ctx.db.insert("strategicCycles", {
+        ownerId: OWNER.subject, instanceId: INSTANCE, number: 0, status: "closed", createdAt: 1,
+        configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+      });
+      await ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", decisions: [{ ...D1, id: "d9" }], status: "approved", createdAt: 1 });
+    });
+    const result = await owner().mutation(api.content_plan_decision.approve, { planId });
+    expect(result).toMatchObject({ ok: false, reason: "stale", message: expect.stringMatching(/reference plan changed/) });
+  });
+});

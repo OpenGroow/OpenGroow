@@ -12,7 +12,8 @@ import { loopChannelsOf, measurePhase } from "./loop_phase_delivery.js";
 import { jobFacts, jobLabelOf } from "./loop_phase_facts.js";
 import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
 import { projectPublishers } from "./project_publishers.js";
-import { activeCycleOf, draftOfCycle, nextIterationOf, staleReasonOf } from "./strategic_cycle_records.js";
+import { activeCycleOf, draftOfCycle, nextIterationOf } from "./strategic_cycle_records.js";
+import { draftStaleReasonOf } from "./strategic_decision_history.js";
 
 // What The Engine reads to operate the loop (ADR-108, PRD strategic-cycles §9, issue #430): the cycle start
 // requirements, blocking or only recommended, and the one next action. Derived on read, nothing is stored.
@@ -78,7 +79,7 @@ export async function nextActionOf(ctx: QueryCtx, instanceId: string, requiremen
     if (preparing.review?.status === "failed" && preparing.plannedWithoutReviewAt === undefined) return { kind: "retry_review", label: "Retry review", cycleId: preparing._id };
     const draft = await draftOfCycle(ctx, preparing._id);
     if (draft) {
-      return (await staleReasonOf(ctx, preparing))
+      return (await draftStaleReasonOf(ctx, preparing, draft))
         ? { kind: "regenerate_draft", label: "Regenerate draft", planId: draft._id }
         : { kind: "review_plan", label: "Review content plan", planId: draft._id };
     }

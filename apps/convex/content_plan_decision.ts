@@ -8,7 +8,8 @@ import { contentsOf } from "./content_plan_review.js";
 import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
 import { ownerIdFor } from "./instance_ownership.js";
 import { ensureLoopRecord } from "./marketing_loop_jobs.js";
-import { approvalBoundaries, staleReasonOf, userNoteOf } from "./strategic_cycle_records.js";
+import { approvalBoundaries, userNoteOf } from "./strategic_cycle_records.js";
+import { draftStaleReasonOf } from "./strategic_decision_history.js";
 import { channelOf, projectPublishers } from "./project_publishers.js";
 
 // Decision on a whole Content Plan (ADR-086, issue #181). Each decision is one atomic mutation: the plan is read
@@ -46,7 +47,7 @@ export const approve = mutation({
     const { plan, retained } = loaded;
     const cycle = await ctx.db.get(plan.strategicCycleId);
     if (cycle?.status !== "preparing") return refuse("not_preparing", `Cycle #${cycle?.number ?? "?"} is no longer being prepared: this draft cannot be approved.`);
-    const stale = await staleReasonOf(ctx, cycle);
+    const stale = await draftStaleReasonOf(ctx, cycle, plan);
     if (stale) return refuse("stale", stale);
     if (retained.length === 0) return refuse("no_content", "No content is retained: keep at least one content or reject the plan.");
 

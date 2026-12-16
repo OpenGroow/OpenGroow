@@ -4,7 +4,7 @@ import { startProduction } from "../production_start";
 import type { Id } from "../_generated/dataModel";
 import {
   content, INSTANCE, mission, missions, missionTypes, newRecipe, NOW, OWNER, owner, planId, publisherPackage, recipeId,
-  reload, serve, setUpProduction, STRANGER, t, TEMPLATE, tearDownProduction,
+  reload, serve, setUpProduction, STRANGER, strategicCycleId, t, TEMPLATE, tearDownProduction,
   removeMission,
 } from "./helpers/production.helpers";
 
@@ -268,5 +268,12 @@ describe("what the dashboard reads", () => {
     await start(await content({ plannedAt: "2030-03-03" }));
     const missionId = (await missions())[0]!._id;
     expect(await t.query(internal.publications.reviewState, { missionId })).toMatchObject({ plannedAt: "2030-03-03" });
+  });
+});
+
+describe("a production started after its cycle was evaluated", () => {
+  it("marks the cycle, whose execution changed", async () => {
+    await start(await content());
+    expect((await t.run((ctx) => ctx.db.get(strategicCycleId)))!.evaluationDueAt).toBe(NOW);
   });
 });

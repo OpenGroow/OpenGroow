@@ -86,9 +86,9 @@ async function rowsOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, plan: Doc<"c
 }
 
 function cycleSummary(cycle: Doc<"strategicCycles">) {
-  const { _id, number, status, configuration, createdAt, approvedAt, startedAt, expectedEndAt, endedAt, review, plannedWithoutReviewAt } = cycle;
+  const { _id, number, status, configuration, createdAt, approvedAt, startedAt, expectedEndAt, endedAt, review, plannedWithoutReviewAt, cancelledAt, cancelNote } = cycle;
   return {
-    _id, number, status, createdAt, approvedAt, startedAt, expectedEndAt, endedAt, review, plannedWithoutReviewAt,
+    _id, number, status, createdAt, approvedAt, startedAt, expectedEndAt, endedAt, review, plannedWithoutReviewAt, cancelledAt, cancelNote,
     cycleDurationDays: configuration.cycleDurationDays, observationDays: configuration.observationDays, timezone: configuration.timezone,
     productionTargets: configuration.productionTargets,
   };

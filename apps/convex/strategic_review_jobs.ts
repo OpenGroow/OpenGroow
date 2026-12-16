@@ -124,11 +124,12 @@ async function retryRun(ctx: MutationCtx, job: Doc<"jobs">, run: Doc<"runs">, tr
   });
 }
 
-/** Ends the Job's current execution with an outcome; the manual claim of a newer Run Now is kept. */
+/** Ends the Job's current execution with an outcome; a queued Run Now, and the cycle it prepares, are kept. */
 export async function finishStrategicReviewJob(ctx: MutationCtx, job: Doc<"jobs">, outcome: "succeeded" | "failed", summary?: string, error?: string): Promise<void> {
   const runtime = runtimeOf(job);
   await ctx.db.patch(job._id, {
     runtime: {
+      ...(runtime[PREPARES_CYCLE] !== undefined ? { [PREPARES_CYCLE]: runtime[PREPARES_CYCLE] } : {}),
       ...(runtime.runNowRequestedAt !== undefined ? { runNowRequestedAt: runtime.runNowRequestedAt } : {}),
       ...(runtime.runNowRestorePaused !== undefined ? { runNowRestorePaused: runtime.runNowRestorePaused } : {}),
     },

@@ -99,7 +99,9 @@ export async function approvalBoundaries(
   const ending = await activeCycleOf(ctx, cycle.instanceId);
   if (ending) await closeCycle(ctx, ending, now);
   const active = await activeCycleOf(ctx, cycle.instanceId);
-  const startedAt = active?.expectedEndAt ?? nextLocalMidnight(now, timezone);
+  // The active cycle ends at a midnight of its own timezone: this one starts at the first midnight of its timezone
+  // that is not before that end (the same instant when the timezone did not change).
+  const startedAt = nextLocalMidnight(active?.expectedEndAt !== undefined ? active.expectedEndAt - 1 : now, timezone);
   const expectedEndAt = cycleEndAt(startedAt, cycleDurationDays, timezone);
   return { status: active ? "scheduled" : "active", startedAt, expectedEndAt, renewalAt: renewalAt(expectedEndAt, timezone) };
 }

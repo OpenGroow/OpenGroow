@@ -170,6 +170,30 @@ describe("markCycleChanged: the call sites", () => {
     expect((await s.marker(cycleId)).due).toBe(Date.now());
   });
 
+  it("a refresh that finds the post gone leaves its observation unavailable, as a scheduled reading does", async () => {
+    const s = await setup();
+    const cycleId = await s.cycle(7);
+    const p = await s.publication(cycleId);
+    await s.publish(p.publicationId);
+    const row = await s.t.run(async (ctx) => (await ctx.db.query("publicationAnalytics").first())!);
+    vi.advanceTimersByTime(HOUR);
+    await s.t.mutation(internal.analytics.recordRefreshed, { readings: [], misses: [{ id: row._id, kind: "post_unknown" }] });
+    expect(await s.t.run((ctx) => ctx.db.get(row._id))).toMatchObject({ state: "post_unknown", done: true });
+  });
+
+  it("a publication confirmed late keeps one publication instant: its readings count from when it went out", async () => {
+    const s = await setup();
+    const cycleId = await s.cycle(7);
+    const p = await s.publication(cycleId);
+    const scheduledAt = Date.now() - 3 * DAY;
+    await s.t.mutation(internal.publications.finish, { publicationId: p.publicationId, status: "published", scheduledAt });
+    const row = await s.t.run(async (ctx) => (await ctx.db.query("publicationAnalytics").first())!);
+    expect(row.publishedAt).toBe(scheduledAt);
+    // No reading is left to take under a delay that passed long ago.
+    expect(row.delays.every((delay) => scheduledAt + delay > Date.now() - 2 * DAY)).toBe(true);
+    expect(await s.marker(cycleId)).toMatchObject({ due: scheduledAt + 9 * DAY + 1 });
+  });
+
   it("a Mission becoming done marks its cycle now", async () => {
     const s = await setup();
     const cycleId = await s.cycle(7);
