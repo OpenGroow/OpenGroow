@@ -1,6 +1,7 @@
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import type { MissionTypeProduction } from "@opengroow/agent-templates";
 import { McpToolError } from "../mcp_errors.js";
+import type { McpTask } from "../mcp_client.js";
 import { boundReport, filterSecretsInValue } from "../mcp_error_report.js";
 
 type AsyncProductionDeclaration = NonNullable<MissionTypeProduction["async"]>;
@@ -46,7 +47,7 @@ export type PollReading =
   | { kind: "contract_error"; message: string };
 
 /** Where the job stands, read at the declared status pointer against the declared literals. Any other status is in progress. */
-export function readPollStatus(answer: ToolAnswer, poll: AsyncProductionDeclaration["poll"]): PollReading {
+export function readPollStatus(answer: ToolAnswer, poll: NonNullable<AsyncProductionDeclaration["poll"]>): PollReading {
   const found = resolveJsonPointer(answer, poll.status);
   if (!found.found) return { kind: "contract_error", message: `the answer of "${poll.tool}" holds no status at ${poll.status}` };
   const status = found.value;
@@ -95,6 +96,20 @@ export function failureInfoOf(source: ToolAnswer | McpToolError, statusPointer?:
     }
   }
   return { report };
+}
+
+/** What a failed task says of itself (ADR-111): its status message, else its error; the error's `data` may be a failure envelope. */
+export function taskFailureInfo(task: McpTask): FailureInfo {
+  const report = boundReport(JSON.stringify({ status: task.status, ...(task.statusMessage === undefined ? {} : { statusMessage: task.statusMessage }), ...(task.error === undefined ? {} : { error: task.error }) }));
+  const info = infoOf(task.error?.data);
+  const message = task.statusMessage ?? task.error?.message ?? info?.message;
+  return { ...info, ...(message === undefined ? {} : { message }), report };
+}
+
+/** A completed task whose result is a tool error is a failed job: the error envelope of the tool says whether it is retryable. */
+export function toolErrorInfo(answer: ToolAnswer): FailureInfo {
+  const redacted = answer.redacted ?? filterSecretsInValue(answer.structuredContent, []);
+  return { ...infoOf(redacted), report: answer.report ?? boundReport(JSON.stringify(redacted) ?? "") };
 }
 
 /** A failed job's message for the Run: what the failure says of itself, then everything the server returned. */

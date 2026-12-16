@@ -23,7 +23,7 @@ import {
   decideGeneratedValuesRetry,
   generateMarkers,
   isArgumentsRefusal,
-  jobIdOf,
+  startedJobId,
   mayComeFromSchema,
   type SchemaVerdict,
   recipeReferenceProblem,
@@ -197,7 +197,7 @@ export async function submitProduction(
   if (!claim.claimed) return;
 
   const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { deadline: claim.claimedAt + 110_000, ...(effective.executionJson ? { contract: { tool: production.produceTool, executionJson: effective.executionJson } } : {}) });
+  const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey, { deadline: claim.claimedAt + 110_000, tasks: production.async!.poll === undefined, ...(effective.executionJson ? { contract: { tool: production.produceTool, executionJson: effective.executionJson } } : {}) });
   const sending = await ctx.runMutation(internal.runs_native_production.markNativeSubmissionSending, { runId, claimedAt: claim.claimedAt, idempotent });
   if (sending === "lost") return;
   if (sending === "unknown") {
@@ -224,10 +224,11 @@ export async function submitProduction(
   } finally {
     await endpoint.close();
   }
-  const jobId = jobIdOf(answer, production.async!.jobId);
+  const jobId = startedJobId(answer, production.async!);
   if (jobId === undefined) {
     const answered = answer.report === undefined ? "" : `\n${answer.report}`;
-    return await fail("production_failed", `The production service accepted "${production.produceTool}" but its answer holds no job id at ${production.async!.jobId}${answered}`);
+    const missing = production.async!.poll === undefined ? "no task" : `no job id at ${production.async!.jobId}`;
+    return await fail("production_failed", `The production service accepted "${production.produceTool}" but its answer holds ${missing}${answered}`);
   }
   const peer = endpoint.peer();
 

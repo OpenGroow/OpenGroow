@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { callMcpTool, openMcpConnection } from "../mcp_client";
 import { classifyMcpFailure, McpToolError } from "../mcp_errors";
-import { httpAnswer, stubFakeMcp, stubSdkServer, type FakeAnswer, type Generation, type RpcRequest } from "./helpers/fake_mcp_server.helpers";
+import { httpAnswer, stubFakeMcp, stubSdkServer, stubSdkTaskServer, type FakeAnswer, type Generation, type RpcRequest } from "./helpers/fake_mcp_server.helpers";
 
 // The only MCP client (ADR-110): the official SDK, for both protocol generations, without any re-send of a tool call and
 // without losing anything a server answered on a failure.
@@ -179,4 +179,62 @@ it("accepts a success with no content, and a text that is not JSON", async () =>
 it("reads the JSON of a text-only answer as its structured content", async () => {
   stubFakeMcp(() => ({ result: { content: [{ type: "text", text: '{"status":"ok"}' }] } }));
   await expect(callMcpTool(URL, "produce", {}, { timeoutMs: 2_000 })).resolves.toMatchObject({ structuredContent: { status: "ok" } });
+});
+
+// Tasks (ADR-111): the extension is declared when the caller follows a task, and a task is read with tasks/get; the tool
+// call is never sent again for it.
+describe("a server that answers a tool call with a task", () => {
+  const CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
+  const EXTENSION = "io.modelcontextprotocol/tasks";
+  const started = () => ({ resultType: "task", taskId: "task-1", status: "working", ttlMs: null, pollIntervalMs: 250, createdAt: "2026-01-01T00:00:00Z" });
+  const declared = (request: { params?: Record<string, unknown> }) =>
+    ((request.params?._meta as Record<string, { extensions?: Record<string, unknown> }> | undefined)?.[CAPABILITIES]?.extensions ?? {})[EXTENSION];
+
+  it("hands back the task, and declares the extension on the call", async () => {
+    const server = stubSdkTaskServer({ started, read: () => ({ taskId: "task-1", status: "working", ttlMs: null }) });
+    const connection = openMcpConnection(URL, { timeoutMs: 2_000, tasks: true });
+    const result = await connection.callTool("produce", { n: 1 });
+    await connection.close();
+    expect(result.task).toMatchObject({ taskId: "task-1", status: "working", pollIntervalMs: 250, ttlMs: null });
+    const call = server.seen.find((request) => request.method === "tools/call")!;
+    expect(declared(call)).toEqual({});
+    expect(server.methods().filter((method) => method === "tools/call")).toHaveLength(1);
+  });
+
+  it("does not declare the extension unless the caller follows a task", async () => {
+    const server = stubSdkTaskServer({ started, read: () => ({ taskId: "task-1", status: "working", ttlMs: null }) });
+    await failureOf(callMcpTool(URL, "produce", {}, { timeoutMs: 2_000 }));
+    expect(declared(server.seen.find((request) => request.method === "tools/call")!)).toBeUndefined();
+  });
+
+  it("reads a completed task with tasks/get: the result is inline, no tool call is sent again", async () => {
+    const server = stubSdkTaskServer({
+      started,
+      read: () => ({ taskId: "task-1", status: "completed", ttlMs: null, result: { content: [{ type: "text", text: "{}" }], structuredContent: { videoUrl: "https://cdn.example.com/a.mp4" }, isError: false } }),
+    });
+    const connection = openMcpConnection(URL, { timeoutMs: 2_000, tasks: true });
+    await connection.callTool("produce", {});
+    const task = await connection.getTask("task-1");
+    await connection.close();
+    expect(task.status).toBe("completed");
+    expect(task.result).toMatchObject({ isError: false, structuredContent: { videoUrl: "https://cdn.example.com/a.mp4" } });
+    const get = server.seen.find((request) => request.method === "tasks/get")!;
+    expect(get.headers["mcp-name"]).toBe("task-1");
+    expect(declared(get)).toEqual({});
+    expect(server.methods().filter((method) => method === "tools/call")).toHaveLength(1);
+  });
+
+  it("keeps the error and the message of a failed task, and the state of an input_required one", async () => {
+    stubSdkTaskServer({
+      started,
+      read: (taskId) =>
+        taskId === "task-1"
+          ? { taskId, status: "failed", ttlMs: null, statusMessage: "quota exceeded", error: { code: -32000, message: "Quota", data: { isRetryable: true } } }
+          : { taskId, status: "input_required", ttlMs: 60_000, inputRequests: { a: { method: "elicitation/create", params: {} } } } as never,
+    });
+    const connection = openMcpConnection(URL, { timeoutMs: 2_000, tasks: true });
+    expect(await connection.getTask("task-1")).toMatchObject({ status: "failed", statusMessage: "quota exceeded", error: { code: -32000, message: "Quota", data: { isRetryable: true } } });
+    expect(await connection.getTask("task-2")).toMatchObject({ status: "input_required", ttlMs: 60_000 });
+    await connection.close();
+  });
 });

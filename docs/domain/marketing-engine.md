@@ -411,4 +411,4 @@ See ADR-094.
 
 ### External Job for a native production
 
-The Template declares how to extract the Job ID, poll its status and read its result. A Run resumes polling a known Job. An uncertain submission can only be repeated automatically when the tool declares idempotence. The declared result tool can refresh a signed video URL in Review.
+The Template declares how to extract the Job ID, poll its status and read its result, or, for a service that serves MCP Tasks (ADR-111), declares an empty `async`: OpenGroow then follows the task the service answers with `tasks/get` and reads the Artifact Outputs in the result inline in the completed task (a Run uses one way, never both; a failed, cancelled, `input_required` or expired task fails the Run). A Run resumes polling a known Job. An uncertain submission can only be repeated automatically when the tool declares idempotence. The declared result tool can refresh a signed video URL in Review.

@@ -12,7 +12,7 @@ import type { Endpoint } from "./native_production.js";
 const MCP_PRODUCTION_TIMEOUT_MS = 30_000;
 
 /** Resolve only native production here: other MCP consumers keep their existing endpoint contract. */
-export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, target: { instanceId: string; templateId: string }, serverName: string, apiKey?: string, options: { deadline?: number; peer?: string; contract?: { tool: string; executionJson: string } } = {}): Endpoint {
+export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, target: { instanceId: string; templateId: string }, serverName: string, apiKey?: string, options: { deadline?: number; peer?: string; tasks?: boolean; contract?: { tool: string; executionJson: string } } = {}): Endpoint {
   const server = template.manifest.httpServers?.find((candidate) => candidate.name === serverName);
   const schemaOf = async (tool: string) => {
     const schemaJson = await ctx.runQuery(internal.mcp_tool_schemas.effectiveToolSchemaJson, { ...target, server: serverName, tool });
@@ -20,9 +20,10 @@ export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, targ
   };
   if (!server) {
     const { mcpUrl, headers } = resolveTemplateMcpEndpoint(template, serverName, apiKey);
-    const connection = openMcpConnection(mcpUrl, { headers, timeoutMs: MCP_PRODUCTION_TIMEOUT_MS, peer: options.peer });
+    const connection = openMcpConnection(mcpUrl, { headers, timeoutMs: MCP_PRODUCTION_TIMEOUT_MS, peer: options.peer, tasks: options.tasks });
     return {
       call: async (tool, args) => connection.callTool(tool, args, (await schemaOf(tool))?.input),
+      task: (taskId) => connection.getTask(taskId),
       peer: () => connection.peer(),
       close: () => connection.close(),
     };
@@ -31,6 +32,9 @@ export function productionEndpoint(ctx: ActionCtx, template: AgentTemplate, targ
   return {
     peer: () => undefined,
     close: async () => undefined,
+    task: async () => {
+      throw new Error("An OpenAPI service has no Tasks: its production declares a status tool (`async.poll`)");
+    },
     call: async (tool, args) => {
       // The operation the arguments were checked against, when the caller holds it; else the stored one.
       const executionJson = options.contract?.tool === tool ? options.contract.executionJson : (await schemaOf(tool))?.executionJson;

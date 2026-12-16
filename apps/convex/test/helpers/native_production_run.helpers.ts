@@ -45,7 +45,7 @@ export const API_KEY = "key-native-production";
 export const TYPE = "render_video";
 export const DRAFT = { kind: "video", caption: "Watch this", title: "A clip", tags: ["spring"] };
 
-export const templateFor = (shape: NativeShape, options: { kind?: string; idempotent?: boolean } = {}) => {
+export const templateFor = (shape: Omit<NativeShape, "answers">, options: { kind?: string; idempotent?: boolean } = {}) => {
   const { idempotent = true, kind = "video" } = options;
   const { idempotency: _idempotency, ...rest } = shape.production;
   return fixtureTemplate(shape.templateId, {
@@ -62,7 +62,7 @@ export const templateFor = (shape: NativeShape, options: { kind?: string; idempo
 };
 
 /** The server's produce tool no longer demands an idempotency key (the idempotency of a server that has none). */
-export function withoutKey(tools: NativeTool[], shape: NativeShape): NativeTool[] {
+export function withoutKey(tools: NativeTool[], shape: Omit<NativeShape, "answers">): NativeTool[] {
   const argument = shape.production.idempotency.argument;
   const strip = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(strip);
@@ -74,7 +74,7 @@ export function withoutKey(tools: NativeTool[], shape: NativeShape): NativeTool[
   return tools.map((tool) => (tool.name === shape.production.produceTool ? { ...tool, inputSchema: strip(tool.inputSchema) as Json } : tool));
 }
 
-export const discover = (t: T, shape: NativeShape, tools: NativeTool[] = shape.tools, state: "ready" | "unreachable" = "ready") =>
+export const discover = (t: T, shape: Omit<NativeShape, "answers">, tools: NativeTool[] = shape.tools, state: "ready" | "unreachable" = "ready") =>
   t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
     instanceId: PROJECT,
     templateId: shape.templateId,
@@ -87,13 +87,13 @@ export const discover = (t: T, shape: NativeShape, tools: NativeTool[] = shape.t
     states: [{ server: shape.server, state, declarationDigest: "digest" }],
   });
 
-export const fingerprintOf = (shape: NativeShape, tools: NativeTool[] = shape.tools) => {
+export const fingerprintOf = (shape: Omit<NativeShape, "answers">, tools: NativeTool[] = shape.tools) => {
   const tool = tools.find((candidate) => candidate.name === shape.production.produceTool)!;
   return schemaFingerprint(JSON.stringify(tool.inputSchema), tool.outputSchema ? JSON.stringify(tool.outputSchema) : undefined);
 };
 
 /** A Mission pending its first Run, its Recipe Snapshot holding the Technical Recipe. */
-export async function seedPendingRun(t: T, shape: NativeShape, snapshot: { technicalRecipe?: Json } = {}) {
+export async function seedPendingRun(t: T, shape: Omit<NativeShape, "answers">, snapshot: { technicalRecipe?: Json } = {}) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     await ctx.db.insert("projectAgents", {

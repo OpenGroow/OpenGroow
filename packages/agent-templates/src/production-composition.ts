@@ -159,13 +159,19 @@ function statusValuesProblem(values: unknown, at: string): string | undefined {
 export function asyncProblem(value: unknown, where: string): string | undefined {
   if (value === undefined) return undefined;
   const at = `${where}.async`;
-  if (!isRecord(value)) return `${at} must be a mapping { jobId, poll, result? }`;
+  if (!isRecord(value)) return `${at} must be a mapping { jobId, poll, result? } or {} (followed by Task)`;
   const unknown = unknownKey(value, ASYNC_KEYS, at);
   if (unknown) return unknown;
+  const poll = value.poll;
+  if (poll === undefined) {
+    // Followed by Task (ADR-111): the protocol defines the lifecycle and holds the result, nothing else is declared.
+    if (value.jobId !== undefined) return `${at}.jobId is declared without ${at}.poll: a production followed by Task declares an empty \`async\`, a status tool needs \`poll\``;
+    if (value.result !== undefined) return `${at}.result is declared without ${at}.poll: a production followed by Task declares an empty \`async\`, a status tool needs \`poll\``;
+    return undefined;
+  }
   const jobId = jsonPointerProblem(value.jobId, { wildcard: false });
   if (jobId) return `${at}.jobId ${jobId}`;
-  const poll = value.poll;
-  if (!isRecord(poll)) return `${at}.poll is required: declare the polling tool ({ tool, arguments, status, success, failure })`;
+  if (!isRecord(poll)) return `${at}.poll must be a mapping ({ tool, arguments, status, success, failure })`;
   const pollAt = `${at}.poll`;
   const call = toolCallProblem(poll, pollAt, POLL_KEYS, true);
   if (call) return call;

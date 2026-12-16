@@ -6,7 +6,7 @@ import { decideProductionFailure, type ProductionFailureDecision } from "./produ
 import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
 import { fenceFor } from "./context_providers.js";
 import { errorMessage } from "./error_message.js";
-import type { McpToolResult } from "../mcp_client.js";
+import type { McpTask, McpToolResult } from "../mcp_client.js";
 import type { RecipeIssue } from "../recipe_issues.js";
 
 // The pure parts of the native production pipeline (ADR-094, #283, #286): the Production Manifest of a version 4 Mission type
@@ -27,6 +27,8 @@ export type ResubmissionStop = { type: "wait" } | { type: "failed"; code: string
 /** A production server as one tick of the pipeline calls it: over MCP, one connection for all its calls. */
 export type Endpoint = {
   call: (tool: string, args: Record<string, unknown>) => Promise<McpToolResult>;
+  /** One read of a task (ADR-111), a service that is followed by Task only. */
+  task: (taskId: string) => Promise<McpTask>;
   /** What the next poll gives back so that the protocol is not negotiated again. */
   peer: () => string | undefined;
   close: () => Promise<void>;
@@ -123,6 +125,15 @@ export function jobIdOf(result: { structuredContent: unknown; content: unknown[]
   if (typeof found.value === "string" && found.value !== "") return found.value;
   if (typeof found.value === "number" && Number.isFinite(found.value)) return String(found.value);
   return undefined;
+}
+
+/**
+ * What follows the job a submission started: the id of the task when the service answered one (the production is followed
+ * by Task), else the job id at the declared pointer. Undefined when the answer holds neither.
+ */
+export function startedJobId(answer: McpToolResult, async: { jobId?: string; poll?: unknown }): string | undefined {
+  if (async.poll === undefined) return answer.task?.taskId;
+  return async.jobId === undefined ? undefined : jobIdOf(answer, async.jobId);
 }
 
 /**

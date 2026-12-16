@@ -1,0 +1,101 @@
+{
+ "label": "task-video (tools of the recorded native-video, answers written from the Tasks extension)",
+ "server": "video-engine",
+ "templateId": "@example/task-video",
+ "toolsFrom": "recordings/native-video.json",
+ "production": {
+  "produceTool": "produce_video",
+  "idempotency": {
+   "argument": "idempotencyKey"
+  },
+  "async": {},
+  "artifactOutputs": [
+   {
+    "path": "/structuredContent/videoUrl",
+    "kind": "video"
+   }
+  ]
+ },
+ "recipe": {
+  "canvas": {
+   "aspectRatio": "9:16"
+  },
+  "scenes": [
+   {
+    "duration": 3,
+    "layout": {
+     "type": "single"
+    },
+    "elements": [
+     {
+      "type": "video",
+      "slot": "main",
+      "source": {
+       "type": "existing",
+       "url": "https://example.com/a.mp4"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "badRecipe": {
+  "canvas": {
+   "aspectRatio": "9:16"
+  },
+  "scenes": [
+   {
+    "duration": -1,
+    "layout": {
+     "type": "single"
+    },
+    "elements": [
+     {
+      "type": "video",
+      "slot": "main",
+      "source": {
+       "type": "existing",
+       "url": "https://example.com/a.mp4"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "produce": {},
+  "validationRefusal": {
+   "isError": true,
+   "errorCategory": "validation",
+   "errorCode": "invalid_arguments",
+   "isRetryable": true,
+   "message": "Invalid arguments: /conversation/turns: Too small: expected array to have >=1 items",
+   "hint": "Fix every entry of `issues`.",
+   "retry": {
+    "when": "after_fix",
+    "sameArguments": false
+   },
+   "issues": [
+    {
+     "path": "/conversation/turns",
+     "problem": "Too small: expected array to have >=1 items"
+    }
+   ],
+   "relatedTools": [
+    "validate_video"
+   ]
+  },
+  "task": {
+   "videoUrl": "https://video.example.com/runs/{taskId}/outputs/final.mp4",
+   "failure": {
+    "code": -32000,
+    "message": "Render failed",
+    "data": {
+     "errorCode": "render_failed",
+     "isRetryable": false,
+     "hint": "The scene cannot be rendered."
+    }
+   }
+  }
+ }
+}

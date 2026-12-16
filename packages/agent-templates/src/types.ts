@@ -444,11 +444,15 @@ export type ArtifactInputDeclaration = {
   valueTemplate?: unknown;
 };
 
-/** The asynchronous lifecycle (ADR-094). `{jobId}` is the only placeholder in polling and result arguments. */
+/**
+ * The asynchronous lifecycle (ADR-094): a status tool (`jobId` and `poll`, `result?`; `{jobId}` is the only placeholder in
+ * polling and result arguments), or nothing at all: an empty `async` is followed by MCP Task (ADR-111), whose protocol
+ * defines the states and holds the result. A declaration uses one way, never both.
+ */
 export type AsyncProductionDeclaration = {
-  /** JSON Pointer to the job id in the initial result. */
-  jobId: string;
-  poll: {
+  /** JSON Pointer to the job id in the initial result. Only with `poll`. */
+  jobId?: string;
+  poll?: {
     tool: string;
     arguments: Record<string, unknown>;
     /** JSON Pointer to the status in the polling response. */

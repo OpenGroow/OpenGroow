@@ -1,5 +1,6 @@
 import { createMcpHandler, Server } from "@modelcontextprotocol/server";
 import { vi } from "vitest";
+import * as z from "zod";
 
 // The wire of a fake MCP server, installed as the global `fetch`. A test says what the tools answer; this speaks the
 // protocol around it, as a server of an older revision (`initialize`) or of revision 2026-07-28 (`server/discover`).
@@ -109,4 +110,52 @@ export function mcpAnswering(mock: (url: string, init: RequestInit) => unknown) 
     if (answer.ok === false) return new Response(null, { status: answer.status ?? 500 });
     return json({ jsonrpc: "2.0", id: request.id, ...(await answer.json()) });
   };
+}
+
+export type TaskFields = { taskId: string; status: string; ttlMs: number | null; createdAt?: string; pollIntervalMs?: number; statusMessage?: string; result?: Record<string, unknown>; error?: { code: number; message: string; data?: unknown } };
+
+/**
+ * A server of revision 2026-07-28 built with the official server SDK that answers `tools/call` with a task of the Tasks
+ * extension and serves `tasks/get` (there is no other task method). The SDK has no Tasks runtime on the server side either:
+ * the task answer is produced by a middleware around the tool handler, outside the SDK's validation of tool results.
+ * `seen` holds each request's method, headers and `params`.
+ */
+export function stubSdkTaskServer(options: { tools?: SdkTool[]; started: (name: string, args: Record<string, unknown>) => TaskFields | Record<string, unknown>; read: (taskId: string, reads: number) => TaskFields }) {
+  const reads = new Map<string, number>();
+  const handler = createMcpHandler(
+    () => {
+      const server = new Server({ name: "sdk-task-fake", version: "1" }, { capabilities: { tools: {} } });
+      server.setRequestHandler("tools/list", async () => ({ tools: (options.tools ?? [{ name: "produce", inputSchema: { type: "object" } }]) as never }));
+      server.setRequestHandler("tools/call", async () => ({ content: [] }));
+      // The middleware answers in place of the handler: its answer is not validated as a CallToolResult.
+      server.use("tools/call", (async (request: { params: { name: string; arguments?: Record<string, unknown> } }) =>
+        options.started(request.params.name, request.params.arguments ?? {})) as never);
+      (server as unknown as { setRequestHandler(name: string, schemas: unknown, handler: (params: { taskId: string }) => unknown): void }).setRequestHandler(
+        "tasks/get",
+        { params: z.object({ taskId: z.string() }).passthrough() },
+        async (params) => {
+          const n = (reads.get(params.taskId) ?? 0) + 1;
+          reads.set(params.taskId, n);
+          return { resultType: "complete", ...options.read(params.taskId, n) };
+        },
+      );
+      return server;
+    },
+    { legacy: "reject" },
+  );
+  const seen: SeenRequest[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string | URL, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      if (method === "POST") {
+        const sent = JSON.parse(String(init.body)) as RpcRequest;
+        const headers: Record<string, string> = {};
+        new Headers(init.headers).forEach((value, name) => (headers[name] = value));
+        seen.push({ method: sent.method, headers, params: sent.params });
+      }
+      return handler.fetch(new Request(url, { method, headers: init.headers, ...(init.body ? { body: init.body } : {}), signal: init.signal }));
+    }),
+  );
+  return { seen, methods: () => seen.map((request) => request.method) };
 }

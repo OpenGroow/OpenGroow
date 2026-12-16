@@ -8,3 +8,5 @@ recorded answers of the produce and validate tools. The tests have no code path 
 - `demo-video.json`: an **excerpt** of a recorded `tools/list` (the `chat-mock` branch of the two union-typed tools, plus the polling and result tools) and recorded answers. It is not a full recording.
 
 Anonymised like the recordings: no real brand, domain or id (`example.com`, zero-padded job ids).
+
+- `task-video.json`: the tools of the recorded native-video (`toolsFrom`) with `async: {}`, a production followed by Task (ADR-111). Its answers are **written from the Tasks extension specification**, not recorded: no service of this kind was run. `task-video` is read by `stubTaskProductionMcp`, not by `NATIVE_SHAPES`.

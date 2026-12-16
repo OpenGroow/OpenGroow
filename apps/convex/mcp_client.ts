@@ -2,7 +2,8 @@
 // protocol generations. Not a "use node" module: it runs in the default Convex runtime (install, legacy polls) and in
 // Node actions. What OpenGroow adds: its headers and time budget, no re-send of a tool call, and the failure report.
 
-import { Client, StreamableHTTPClientTransport, type PriorDiscovery, type Tool } from "@modelcontextprotocol/client";
+import { Client, SdkErrorCode, StreamableHTTPClientTransport, type ClientExtension, type PriorDiscovery, type Tool } from "@modelcontextprotocol/client";
+import * as z from "zod";
 import { McpToolError, type McpErrorEnvelope, type McpFailureInfo } from "./mcp_errors.js";
 import { boundReport, CAPTURE_LIMIT, eventDataOf, filterSecrets, filterSecretsInValue, headersOf, secretsOf, serverReport, type ServerAnswer } from "./mcp_error_report.js";
 import { errorMessage } from "./mission_dispatcher/error_message.js";
@@ -19,6 +20,24 @@ export type McpToolResult = {
   report?: string;
   /** `structuredContent` without its secrets: what a failure read in it is taken from. */
   redacted?: unknown;
+  /** Set when the server answered with a task of the Tasks extension (ADR-111): the call started background work. */
+  task?: McpTask;
+};
+
+/** A task as `tasks/get` and a task answer give it (extension `io.modelcontextprotocol/tasks`, flat in the result). */
+export type McpTask = {
+  taskId: string;
+  /** `working`, `input_required`, `completed`, `failed`, `cancelled`; any other is taken as still working. */
+  status: string;
+  statusMessage?: string;
+  createdAt?: string;
+  pollIntervalMs?: number;
+  /** How long the server keeps the task from its creation; `null` is unlimited. */
+  ttlMs: number | null;
+  /** `completed` only: the result of the tool call, inline. */
+  result?: McpToolResult;
+  /** `failed` only: the JSON-RPC error of the task. */
+  error?: { code?: number; message?: string; data?: unknown };
 };
 
 export type McpConnectionOptions = {
@@ -30,19 +49,31 @@ export type McpConnectionOptions = {
    * an HTTP 400 is then taken for a stale negotiation, which a submission must never be.
    */
   peer?: string;
+  /**
+   * The caller follows a task if the server answers one (ADR-111): the connection declares the Tasks extension. A server
+   * answers a task only to a client that did, so a call that must not become one leaves this off.
+   */
+  tasks?: boolean;
 };
 
 export type McpConnection = {
   listTools(): Promise<Tool[]>;
   /** `inputSchema` is the tool's own schema: it names the arguments the modern revision also sends as headers. */
   callTool(tool: string, args: Record<string, unknown>, inputSchema?: unknown): Promise<McpToolResult>;
+  /** One read of a task (`tasks/get`), the final result inline. A read: no tool call is sent again (ADR-110). */
+  getTask(taskId: string): Promise<McpTask>;
   /** What was negotiated, to give to the next connection to the same server. */
   peer(): string | undefined;
   close(): Promise<void>;
 };
 
+const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
+// The SDK has no Tasks runtime (2.5.0): this declares the extension in every request of the connection, nothing more.
+const tasksExtension: ClientExtension = { id: TASKS_EXTENSION, setup: () => undefined };
+const taskReply = z.looseObject({ taskId: z.string(), status: z.string() });
 const CLIENT_INFO = { name: "opengroow", version: "1" };
 const MAX_LIST_PAGES = 50;
+const TASK_ANSWER = Symbol("task answer");
 /** One request the SDK sent, and what came back. `read` resolves once the answer is wholly kept. */
 type Exchange = ServerAnswer & { method?: string; thrown?: string; read: Promise<void> };
 
@@ -104,6 +135,31 @@ function toResult(answer: { structuredContent?: unknown; content?: unknown; isEr
   return { structuredContent: structured, content, isError: answer.isError === true };
 }
 
+function toTask(raw: Record<string, unknown>, secrets: string[]): McpTask {
+  const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+  const error = isRecord(raw.error) ? raw.error : undefined;
+  return {
+    taskId: String(raw.taskId),
+    status: String(raw.status),
+    ttlMs: typeof raw.ttlMs === "number" ? raw.ttlMs : null,
+    ...(text(raw.statusMessage) === undefined ? {} : { statusMessage: filterSecrets(text(raw.statusMessage)!, secrets) }),
+    ...(text(raw.createdAt) === undefined ? {} : { createdAt: text(raw.createdAt)! }),
+    ...(typeof raw.pollIntervalMs === "number" ? { pollIntervalMs: raw.pollIntervalMs } : {}),
+    ...(isRecord(raw.result) ? { result: inlineResult(raw.result, secrets) } : {}),
+    ...(error
+      ? { error: { ...(typeof error.code === "number" ? { code: error.code } : {}), ...(text(error.message) === undefined ? {} : { message: filterSecrets(text(error.message)!, secrets) }), ...("data" in error ? { data: filterSecretsInValue(error.data, secrets) } : {}) } }
+      : {}),
+  };
+}
+
+/** The `CallToolResult` held inline in a completed task, in the form of a tool answer. */
+function inlineResult(raw: Record<string, unknown>, secrets: string[]): McpToolResult {
+  const result = toResult(raw);
+  result.redacted = filterSecretsInValue(result.structuredContent, secrets);
+  result.report = boundReport(JSON.stringify(filterSecretsInValue(raw, secrets)) ?? "");
+  return result;
+}
+
 export function openMcpConnection(url: string, options: McpConnectionOptions): McpConnection {
   const headers = options.headers ?? {};
   const secrets = secretsOf(url, headers);
@@ -129,6 +185,7 @@ export function openMcpConnection(url: string, options: McpConnectionOptions): M
     versionNegotiation: { mode: "auto" },
     inputRequired: { autoFulfill: false },
     listMaxPages: MAX_LIST_PAGES,
+    ...(options.tasks ? { extensions: [tasksExtension] } : {}),
   });
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     fetch: recordingFetch,
@@ -213,15 +270,27 @@ export function openMcpConnection(url: string, options: McpConnectionOptions): M
 
     async callTool(tool, args, inputSchema) {
       const what = `MCP call to ${tool}`;
-      const answer = await operate("tools/call", what, (request) =>
-        client.callTool(
-          { name: tool, arguments: args },
-          { ...request, toolDefinition: { name: tool, inputSchema: (isRecord(inputSchema) ? inputSchema : { type: "object" }) as Tool["inputSchema"] } },
-        ),
-      );
-      const result = toResult(answer);
+      const answer = await operate("tools/call", what, async (request) => {
+        try {
+          return await client.callTool(
+            { name: tool, arguments: args },
+            { ...request, toolDefinition: { name: tool, inputSchema: (isRecord(inputSchema) ? inputSchema : { type: "object" }) as Tool["inputSchema"] } },
+          );
+        } catch (error) {
+          // The typed call refuses a task answer: it is read from what the server sent, the call is not made again.
+          if (options.tasks && (error as { code?: unknown; data?: { resultType?: unknown } } | null)?.code === SdkErrorCode.UnsupportedResultType && (error as { data?: { resultType?: unknown } }).data?.resultType === "task") return TASK_ANSWER;
+          throw error;
+        }
+      });
       const exchange = exchanges.filter((candidate) => candidate.method === "tools/call").at(-1)!;
       await exchange.read;
+      if (answer === TASK_ANSWER) {
+        const raw = responseOf(exchange)?.result;
+        const task = taskReply.safeParse(raw);
+        if (!task.success) throw new McpToolError(`MCP call to ${tool} failed: the server answer is not a valid MCP answer\nIts task has no id or no status`, { kind: "invalid_answer", sent: true });
+        return { structuredContent: undefined, content: [], isError: false, task: toTask(task.data, secrets), report: serverReport(exchange, secrets) };
+      }
+      const result = toResult(answer);
       result.report = serverReport(exchange, secrets);
       result.redacted = filterSecretsInValue(result.structuredContent, secrets);
       if (!result.isError) return result;
@@ -229,6 +298,12 @@ export function openMcpConnection(url: string, options: McpConnectionOptions): M
       const failed = new McpToolError(`MCP tool error in ${tool}:\n${result.report}`, { kind: "tool_error", envelope, sent: true });
       console.warn(failed.message);
       throw failed;
+    },
+
+    async getTask(taskId) {
+      const what = `MCP read of task ${taskId}`;
+      const raw = await operate("tasks/get", what, (request) => client.request({ method: "tasks/get", params: { taskId } }, taskReply, request));
+      return toTask(raw, secrets);
     },
 
     peer() {

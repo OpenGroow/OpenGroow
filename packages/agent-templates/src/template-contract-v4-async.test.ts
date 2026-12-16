@@ -267,6 +267,23 @@ describe("Template contract v4: the asynchronous composing package", () => {
       accepted(editProfile((y) => y.replace("success: [completed]", "success: [1, 2]").replace("failure: [failed]", "failure: [-1]")));
     });
 
+    describe("followed by Task (ADR-111): `async` without `poll`", () => {
+      const TASK_ASYNC = /      async:\n(?: {8}.*\n)+(?=      artifactInputs:)/;
+      const followedByTask = (async = "      async: {}\n") => editProfile((y) => y.replace(TASK_ASYNC, async));
+
+      it("accepts an async without poll, job id and result, and reads it as empty", () => {
+        accepted(followedByTask());
+        const result = clawPackageToTemplate(asRecord(followedByTask()));
+        if (!result.ok) throw new Error(result.reason);
+        expect(result.template.manifest.missionTypes?.[0]?.production?.async).toEqual({});
+      });
+
+      it("refuses a Task mixed with a job id, a poll or a result", () => {
+        expect(refusals(followedByTask("      async:\n        jobId: /structuredContent/jobId\n"))).toContain(`${at}.async.jobId`);
+        expect(refusals(followedByTask("      async:\n        result:\n          tool: get_video\n          arguments: {}\n"))).toContain(`${at}.async.result`);
+      });
+    });
+
     it("refuses an async without a poll tool", () => {
       const reason = refusals(replaceLine("          tool: get_job_status\n", ""));
       expect(reason).toContain(`${at}.async.poll.tool`);
