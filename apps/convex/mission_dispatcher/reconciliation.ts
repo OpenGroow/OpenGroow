@@ -204,7 +204,7 @@ export function validateDeclaredPublishable(
     if (publishable !== undefined) return mcpOwnedPublishableError(ctx.missionType, ctx.publish.kind);
     // Only the MCP's resource gives the Publishable, after its job: a deliverable without a job has none.
     return result.status === "success" || result.status === "needs_human_review"
-      ? `Mission type "${ctx.missionType}" publishes an ${ctx.publish.kind} that its MCP returns: return an in_progress RunResult with the job, OpenGroow fetches the publishable when it completes`
+      ? `Mission type "${ctx.missionType}" publishes an ${ctx.publish.kind} that its MCP returns: return an in_progress RunResult with the job, OpenGroow fetches the publishable when it completes. If no ${ctx.publish.kind} can be produced, a failed result with the reason is accepted`
       : undefined;
   }
   if (publishable === undefined) {
