@@ -16,7 +16,7 @@
     "@opengroow/reliability": "workspace:*",
     "convex": "^1.0.0",
     "hono": "^4.6.15",
-    "openclaw": "2026.9.1",
+    "openclaw": "2026.12.11",
     "semver": "^7.8.6",
     "tsx": "^4.19.3",
     "ws": "^8.18.3"

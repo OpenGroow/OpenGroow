@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { officialFixtureTemplate } from "./helpers/template_registry.helpers";
 import { checkConfigCompleteness } from "../project_agents/status_check";
@@ -23,7 +24,7 @@ function mcpToolSuccess(payload: unknown) {
 
 function stubFetch(response: unknown) {
   const fetchMock = vi.fn().mockResolvedValue(response);
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", mcpAnswering(fetchMock));
   return fetchMock;
 }
 
@@ -72,12 +73,8 @@ describe("checkConfigCompleteness (issue #320, ADR-034)", () => {
   it("sends the frozen apiKey as a Bearer Authorization header", async () => {
     const fetchMock = stubFetch(mcpToolSuccess({ configured: true, dashboardUrl: "https://x" }));
     await checkConfigCompleteness(seo, SEO_CONTRACT, "secret-key");
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: "Bearer secret-key" }),
-      }),
-    );
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer secret-key");
   });
 
   it("throws when the contract's server is not declared in the template's mcpServers", async () => {

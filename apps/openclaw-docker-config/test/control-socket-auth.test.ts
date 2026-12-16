@@ -5,7 +5,6 @@ const require = createRequire(import.meta.url);
 const {
   appendRecentAuthScreen,
   buildAuthLoginShellCommand,
-  defaultModelForAuthProvider,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
   pluginIdForAuthProvider,
@@ -15,10 +14,10 @@ const {
 } = require("../docker/control-socket-auth.js") as {
   appendRecentAuthScreen: (current: string, next: string) => string;
   buildAuthLoginShellCommand: (provider: string) => string;
-  defaultModelForAuthProvider: (provider: string) => string | null;
   isValidAuthProviderId: (provider: string) => boolean;
   modelCatalogEntryForAuthProvider: (
     provider: string,
+    model: string,
   ) => { id: string; name: string } | null;
   pluginIdForAuthProvider: (provider: string) => string | null;
   resolveAuthOrderTarget: (
@@ -45,21 +44,6 @@ describe("control-socket auth automation", () => {
     expect(screen).not.toContain("[?25l");
   });
 
-  it("resolves the default model for a linked OAuth subscription provider", () => {
-    // "openai" is OpenClaw's canonical provider id for both API-key and
-    // ChatGPT/Codex OAuth auth — see docs/concepts/oauth.md. Older
-    // "openai-codex" ids are legacy state OpenClaw's own `doctor --fix`
-    // repairs; we must not reintroduce it.
-    expect(defaultModelForAuthProvider("openai")).toBe("openai/gpt-5.5");
-    expect(defaultModelForAuthProvider(" openai ")).toBe("openai/gpt-5.5");
-  });
-
-  it("returns null for an unknown or missing auth provider", () => {
-    expect(defaultModelForAuthProvider("xiaomi")).toBeNull();
-    expect(defaultModelForAuthProvider("")).toBeNull();
-    expect(defaultModelForAuthProvider(undefined as unknown as string)).toBeNull();
-  });
-
   it("maps openai's OAuth subscription to the codex runtime plugin", () => {
     // A ChatGPT/Codex OAuth subscription resolves to provider id "openai",
     // but the runtime routes it through the separate "codex" plugin —
@@ -75,21 +59,22 @@ describe("control-socket auth automation", () => {
     expect(pluginIdForAuthProvider(undefined as unknown as string)).toBeNull();
   });
 
-  it("derives the model catalog entry a linked OAuth subscription needs to actually run inference", () => {
-    // Confirmed against a live gateway: `openclaw models list` resolves
-    // openai/gpt-5.5 via live plugin discovery even with no config entry,
+  it("derives the model catalog entry a linked OAuth subscription needs from the chosen model", () => {
+    // Confirmed against a live gateway: `openclaw models list` resolves a
+    // subscription model via live plugin discovery even with no config entry,
     // but real inference fails with FailoverError: Unknown model until
-    // models.providers.openai.models[] contains { id: "gpt-5.5", name:
-    // "gpt-5.5" }.
-    expect(modelCatalogEntryForAuthProvider("openai")).toEqual({
-      id: "gpt-5.5",
-      name: "gpt-5.5",
+    // models.providers.<id>.models[] contains { id, name }.
+    expect(modelCatalogEntryForAuthProvider("openai", "openai/model-1")).toEqual({
+      id: "model-1",
+      name: "model-1",
     });
   });
 
-  it("returns null for a provider with no known default model", () => {
-    expect(modelCatalogEntryForAuthProvider("xiaomi")).toBeNull();
-    expect(modelCatalogEntryForAuthProvider("")).toBeNull();
+  it("has no catalog entry for a model that is not the provider's", () => {
+    expect(modelCatalogEntryForAuthProvider("openai", "model-1")).toBeNull();
+    expect(modelCatalogEntryForAuthProvider("openai", "anthropic/model-1")).toBeNull();
+    expect(modelCatalogEntryForAuthProvider("openai", "openai/")).toBeNull();
+    expect(modelCatalogEntryForAuthProvider("openai", "")).toBeNull();
   });
 
   it("ignores immediate prompt echo right after redirect submission", () => {

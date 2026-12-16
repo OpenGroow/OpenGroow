@@ -5,7 +5,6 @@ import type { Doc } from "../_generated/dataModel.js";
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node.js";
 import { loadProjectAgentApiKey } from "./awaiting_job.js";
-import { callNativeProductionTool } from "./production_node.js";
 import { productionDeclarationFor, productionVersionRefusal } from "./production.js";
 import { readArtifactOutput, readExpiresAt, substituteJobId } from "./native_poll.js";
 
@@ -37,7 +36,7 @@ export async function refreshProducedVideo(
   try {
     const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
     const endpoint = productionEndpoint(ctx, template, { instanceId: run.instanceId, templateId: run.templateId }, production.server, apiKey);
-    const answer = await callNativeProductionTool(endpoint, declared.tool, substituteJobId(declared.arguments, job.jobId) as Record<string, unknown>);
+    const answer = await endpoint.call(declared.tool, substituteJobId(declared.arguments, job.jobId) as Record<string, unknown>).finally(endpoint.close);
     const output = readArtifactOutput(answer, pointer, declared.tool);
     if (!output.ok) return unavailable(`This video link has expired and could not be renewed: ${output.message}.`);
     const expiresAt = readExpiresAt(answer, pointer);

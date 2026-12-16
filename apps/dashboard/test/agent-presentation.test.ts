@@ -26,7 +26,7 @@ describe("agentInitials", () => {
     ["Video Demo Agent", "VD"],
     ["SEO Agent", "SE"],
     ["Source Agent", "SO"],
-    ["openmontage-agent", "OP"],
+    ["example-agent", "EX"],
     ["Visual Social Agent", "VS"],
   ])("%s -> %s", (name, initials) => {
     expect(agentInitials(name)).toBe(initials);

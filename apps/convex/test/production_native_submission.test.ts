@@ -1,155 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
-import { RUNTIME_OPENCLAW_EXEC, RUNTIME_OPENCLAW_EXEC_RESULT, RUNTIME_WORKSPACE_FILE_READ, RUNTIME_WORKSPACE_FILE_READ_RESULT, buildRuntimeResultEventId } from "@opengroow/protocol";
-import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { installTemplateRegistry } from "./helpers/template_registry.helpers";
+import { insertInstance } from "./instance_fixture";
 import { NATIVE_SHAPES, stubNativeProductionMcp, type NativeMcpOptions, type NativeShape, type NativeTool } from "./helpers/native_production_mcp.helpers";
-import { schemaFingerprint } from "../mcp_tool_schemas";
 
 // A fixed-values Mission of a version 4 Mission type, submitted to a native MCP (ADR-094, #283). The seam: run the Mission
 // through the real dispatcher and reconciliation against a fake native MCP built from recorded answers. The same tests run
 // over every shape (the native video MCP and the demo video MCP): there is no code path per MCP.
-
-const modules = {
-  "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../connect_tickets.ts": () => import("../connect_tickets.js"),
-  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../health.ts": () => import("../health.js"),
-  "../http.ts": () => import("../http.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../runs_native_production.ts": () => import("../runs_native_production.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
-  "../mission_dispatcher.ts": () => import("../mission_dispatcher.js"),
-  "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
-  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
-  "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
-};
-
-type T = ReturnType<typeof convexTest>;
-type Json = Record<string, unknown>;
-
-const PROJECT = "inst-native-production";
-const OWNER = "owner-native-production";
-const API_KEY = "key-native-production";
-const TYPE = "render_video";
-const DRAFT = { kind: "video", caption: "Watch this", title: "A clip", tags: ["spring"] };
-
-const templateFor = (shape: NativeShape, options: { kind?: string; idempotent?: boolean } = {}) => {
-  const { idempotent = true, kind = "video" } = options;
-  const { idempotency: _idempotency, ...rest } = shape.production;
-  return fixtureTemplate(shape.templateId, {
-    schemaVersion: 4,
-    mcpServers: [{ name: shape.server, transport: "streamable-http", url: "https://video.example.com/mcp" }],
-    missionTypes: [
-      {
-        type: TYPE, kind: "creative", label: "Render a video", payload: "{}", agentsMd: "render_video.md",
-        production: { server: shape.server, ...rest, ...(idempotent ? { idempotency: shape.production.idempotency } : {}), artifactOutputs: [{ path: "/structuredContent/videoUrl", kind }] },
-        publish: { kind: kind === "audio" ? "video" : kind },
-      },
-    ],
-  } as never);
-};
-
-/** The server's produce tool no longer demands an idempotency key (the idempotency of a server that has none). */
-function withoutKey(tools: NativeTool[], shape: NativeShape): NativeTool[] {
-  const argument = shape.production.idempotency.argument;
-  const strip = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(strip);
-    if (typeof node !== "object" || node === null) return node;
-    return Object.fromEntries(
-      Object.entries(node as Json).map(([key, value]) => [key, key === "required" && Array.isArray(value) ? value.filter((name) => name !== argument) : strip(value)]),
-    );
-  };
-  return tools.map((tool) => (tool.name === shape.production.produceTool ? { ...tool, inputSchema: strip(tool.inputSchema) as Json } : tool));
-}
-
-const discover = (t: T, shape: NativeShape, tools: NativeTool[] = shape.tools, state: "ready" | "unreachable" = "ready") =>
-  t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
-    instanceId: PROJECT,
-    templateId: shape.templateId,
-    discovered: [
-      {
-        server: shape.server,
-        tools: tools.map((tool) => ({ name: tool.name, inputSchemaJson: JSON.stringify(tool.inputSchema), ...(tool.outputSchema ? { outputSchemaJson: JSON.stringify(tool.outputSchema) } : {}) })),
-      },
-    ],
-    states: [{ server: shape.server, state, declarationDigest: "digest" }],
-  });
-
-const fingerprintOf = (shape: NativeShape, tools: NativeTool[] = shape.tools) => {
-  const tool = tools.find((candidate) => candidate.name === shape.production.produceTool)!;
-  return schemaFingerprint(JSON.stringify(tool.inputSchema), tool.outputSchema ? JSON.stringify(tool.outputSchema) : undefined);
-};
-
-/** A Mission pending its first Run, its Recipe Snapshot holding the Technical Recipe and the fingerprint pinned at creation. */
-async function seedPendingRun(t: T, shape: NativeShape, snapshot: { technicalRecipe?: Json; fingerprint?: string } = {}) {
-  return await t.run(async (ctx) => {
-    const now = Date.now();
-    await ctx.db.insert("projectAgents", {
-      instanceId: PROJECT, templateId: shape.templateId, workspaceKey: "ws-native", openclawAgentName: "video", status: "active",
-      mcpServerKeys: [], config: { apiKey: API_KEY }, createdAt: now, updatedAt: now,
-    });
-    const recipeId = await ctx.db.insert("productionRecipes", { instanceId: PROJECT, templateId: shape.templateId, missionType: TYPE, name: "Reel", description: "" });
-    const missionId = await ctx.db.insert("missions", {
-      ownerId: OWNER, instanceId: PROJECT, templateId: shape.templateId, type: TYPE, payload: {}, status: "todo",
-      recipeSnapshot: {
-        recipeId, recipeName: "Reel", version: 1,
-        technicalRecipe: snapshot.technicalRecipe ?? shape.recipe,
-        ...(snapshot.fingerprint === undefined ? {} : { fingerprint: snapshot.fingerprint }),
-        instructions: "Write a calm hook.", constraints: [],
-      },
-      brief: "Announce the spring launch.", createdAt: now, updatedAt: now,
-    });
-    const runId = await ctx.db.insert("runs", {
-      missionId, ownerId: OWNER, instanceId: PROJECT, templateId: shape.templateId, agentName: "video", sessionKey: `mega-mission-${missionId}`,
-      status: "pending", createdAt: now, updatedAt: now,
-    });
-    return { missionId, runId };
-  });
-}
-
-/** The Agent finished: exec ok, then its result file read back by the next tick. */
-async function agentWrites(t: T, runId: Id<"runs">, resultFile: unknown) {
-  const exec = await t.run(async (ctx) => (await ctx.db.get(runId))!.dispatchCommandId!);
-  await t.run(async (ctx) => {
-    const now = Date.now();
-    await ctx.db.insert("events", { instanceId: PROJECT, eventId: buildRuntimeResultEventId(exec), type: RUNTIME_OPENCLAW_EXEC_RESULT, payload: { ok: true }, ts: now, createdAt: now });
-  });
-  await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
-  const read = await t.run(async (ctx) => (await ctx.db.get((await ctx.db.get(runId))!.resultReadCommandId!))!);
-  expect(read.type).toBe(RUNTIME_WORKSPACE_FILE_READ);
-  await t.run(async (ctx) => {
-    const now = Date.now();
-    await ctx.db.insert("events", {
-      instanceId: PROJECT, eventId: buildRuntimeResultEventId(read._id), type: RUNTIME_WORKSPACE_FILE_READ_RESULT,
-      payload: { ok: true, data: { content: JSON.stringify(resultFile) } }, ts: now, createdAt: now,
-    });
-  });
-  await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
-}
-
-const AGENT_RESULT = { status: "success", summary: "Submitted.", content: {}, publishable: DRAFT };
-/** How a failed Run ended: `markFailed` writes `<code>: <message>`. */
-const failure = (run: { status: string; errorMessage?: string | undefined }) => ({ status: run.status, code: run.errorMessage?.split(":")[0] });
-const runOf = (t: T, runId: Id<"runs">) => t.run(async (ctx) => (await ctx.db.get(runId))!);
-const execCommands = (t: T) => t.run(async (ctx) => (await ctx.db.query("commands").collect()).filter((c) => c.type === RUNTIME_OPENCLAW_EXEC));
-const contextOf = (t: T, missionId: Id<"missions">) =>
-  t.run(async (ctx) => {
-    const exec = (await ctx.db.query("commands").collect()).find((c) => c.type === RUNTIME_OPENCLAW_EXEC)!;
-    const files = (exec.payload as { filesToWrite: Array<{ filePath: string; content: string }> }).filesToWrite;
-    return files.find((f) => f.filePath === `missions/${missionId}/context.md`)!.content;
-  });
+import {
+  modules, PROJECT, OWNER, API_KEY, TYPE, DRAFT, templateFor, withoutKey, discover, fingerprintOf, seedPendingRun, agentWrites, AGENT_RESULT, failure, runOf, execCommands, contextOf, type T, type Json,
+} from "./helpers/native_production_run.helpers";
 
 describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fixed-values version 4 production on %s", (_label, shape) => {
   let restore: () => void;
@@ -167,7 +30,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
   async function setup(options: { mcp?: NativeMcpOptions; tools?: NativeTool[]; snapshot?: Parameters<typeof seedPendingRun>[2] } = {}) {
     const t = convexTest(schema, modules);
     const mcp = stubNativeProductionMcp(shape, options.mcp);
-    const seeded = await seedPendingRun(t, shape, { fingerprint: await fingerprintOf(shape, options.tools), ...options.snapshot });
+    const seeded = await seedPendingRun(t, shape, options.snapshot);
     await discover(t, shape, options.tools);
     return { t, mcp, ...seeded };
   }
@@ -201,21 +64,6 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     expect(mcp.calls).toEqual([]);
   });
 
-  it("refuses an older Recipe Snapshot on a Mission that now resolves a native Template", async () => {
-    const { t, mcp, runId, missionId } = await setup();
-    await t.run(async (ctx) => {
-      const mission = (await ctx.db.get(missionId))!;
-      const { fingerprint: _fingerprint, ...olderSnapshot } = mission.recipeSnapshot!;
-      await ctx.db.patch(missionId, { recipeSnapshot: olderSnapshot });
-    });
-
-    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
-
-    expect(failure(await runOf(t, runId))).toEqual({ status: "failed", code: "production_version_unsupported" });
-    expect(await execCommands(t)).toHaveLength(0);
-    expect(mcp.calls).toEqual([]);
-  });
-
   it("reaches the awaiting-job state with the job id persisted, the exact arguments and the key stored before the call", async () => {
     const { t, mcp: calls, runId, missionId } = await setup();
     let storedWhenSubmitted: unknown;
@@ -229,17 +77,15 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     expect(context).toContain("Write a calm hook.");
     await agentWrites(t, runId, AGENT_RESULT);
 
-    const { produceTool, validateTool, idempotency } = shape.production;
+    const { produceTool, idempotency } = shape.production;
     const sent = calls.called(produceTool);
     expect(sent).toHaveLength(1);
     const key = sent[0]!.args[idempotency.argument];
     expect(key).toBe(runId);
     expect(sent[0]!.args).toEqual({ ...shape.recipe, [idempotency.argument]: runId });
     expect(sent[0]!.authorization).toBe(`Bearer ${API_KEY}`);
-    // validateTool ran before submission with the very same arguments; its normalised answer was not used as arguments.
-    expect(calls.calls.map((c) => c.tool)).toEqual([validateTool, produceTool]);
-    expect(calls.called(validateTool)[0]!.args).toEqual(sent[0]!.args);
-    expect(sent[0]!.args).not.toEqual(shape.answers.validate.resolved);
+    // The production tool is the only one called: it checks its own arguments (ADR-110).
+    expect(calls.calls.map((c) => c.tool)).toEqual([produceTool]);
     // Persisted before the call, and equal to what was sent.
     expect(storedWhenSubmitted).toEqual(sent[0]!.args);
     const run = await runOf(t, runId);
@@ -257,20 +103,58 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
   }
   const idempotencyKeyOf = (args: Json) => args[shape.production.idempotency.argument];
 
-  it("fails the Run recipe_invalid, without an Agent retry and before any MCP call, when the fixed arguments fail the schema", async () => {
-    const { t, mcp, runId, missionId } = await submitted({ snapshot: { technicalRecipe: shape.badRecipe } });
+  it("fails the Run with the whole error of a plain tool error, sends nothing again, and a manual Retry gives it to the Agent", async () => {
+    // Not the shared envelope: fields of the service's own, one echoing the Agent's key, one far too long to keep whole.
+    const answer = { why: "The render farm said no", diagnostics: { frame: 12, seen: `key ${API_KEY}`, log: "x".repeat(40_000) } };
+    const { t, mcp, runId, missionId } = await submitted({ mcp: { produceRefusal: answer } });
+    await t.action(internal.mission_dispatcher_node.reconcileRuns, {});
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    for (const part of ["The render farm said no", "frame", "[cut:"]) expect(run.errorMessage).toContain(part);
+    expect(run.errorMessage).not.toContain(API_KEY);
+    expect(run.errorMessage!.length).toBeLessThan(20_000);
+    expect(mcp.called(shape.production.produceTool)).toHaveLength(1);
+    expect(await execCommands(t)).toHaveLength(1);
+
+    const now = new Date().toISOString();
+    await t.run((ctx) => insertInstance(ctx, { jobId: "job-instance", status: "running", runtimeStatus: "linked", runtimeReady: true, createdAt: now, updatedAt: now, openclawId: PROJECT, userId: OWNER }));
+    await t.withIdentity({ subject: OWNER, tokenIdentifier: OWNER }).mutation(api.missions.retryMission, { missionId, sourceRunId: runId });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+
+    const exec = (await execCommands(t)).at(-1)!;
+    // The Run file carries what is particular to this Run.
+    const context = (exec.payload as { filesToWrite: Array<{ filePath: string; content: string }> }).filesToWrite.find((file) => file.filePath.includes("/runs/"))!.content;
+    expect(context).toContain("## Previous Run Failed");
+    expect(context).toContain("The render farm said no");
+    expect(context).not.toContain(API_KEY);
+  });
+
+  it("keeps the code, message and data of a JSON-RPC error on the Run", async () => {
+    const { t, runId } = await submitted({ mcp: { produceRpcError: { code: -32000, message: "Queue closed", data: { opensAt: "09:00" } } } });
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("failed");
+    for (const part of ["-32000", "Queue closed", "opensAt", "09:00"]) expect(run.errorMessage).toContain(part);
+  });
+
+  it("fails the Run recipe_invalid before the Agent runs and before any tool call, when the fixed arguments fail the schema", async () => {
+    const { t, mcp, runId, missionId } = await setup({ snapshot: { technicalRecipe: shape.badRecipe } });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
 
     expect(mcp.calls).toEqual([]);
     const run = await runOf(t, runId);
     expect(failure(run)).toEqual({ status: "failed", code: "recipe_invalid" });
     expect(run.production).toBeUndefined();
-    expect(await execCommands(t)).toHaveLength(1);
+    expect(await execCommands(t)).toEqual([]);
     expect((await t.run(async (ctx) => ctx.db.get(missionId)))?.status).not.toBe("todo");
   });
 
-  it("refuses a Recipe whose marker sits where the schema allows nothing, as a fixed-part fault, before any MCP call", async () => {
+  it("refuses a Recipe whose marker sits where the schema allows nothing, as a fixed-part fault, before any tool call", async () => {
     const withMarker = { ...shape.recipe, extra: { type: "generate", prompt: "a calm hook" } };
-    const { t, mcp, runId } = await submitted({ snapshot: { technicalRecipe: withMarker } });
+    const { t, mcp, runId } = await setup({ snapshot: { technicalRecipe: withMarker } });
+    await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
 
     expect(mcp.calls).toEqual([]);
     const run = await runOf(t, runId);
@@ -278,12 +162,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     expect(run.errorMessage).toContain("/extra");
   });
 
-  it("does not submit when validateTool refuses, and a certain refusal of the production tool is recipe_invalid, not retried", async () => {
-    const refused = await submitted({ mcp: { validateRefusal: shape.answers.validationRefusal } });
-    expect(refused.mcp.called(shape.production.produceTool)).toEqual([]);
-    expect(failure(await runOf(refused.t, refused.runId))).toEqual({ status: "failed", code: "recipe_invalid" });
-    vi.unstubAllGlobals();
-
+  it("fails recipe_invalid on a certain refusal of the production tool, without retry", async () => {
     const produced = await submitted({ mcp: { produceRefusal: shape.answers.validationRefusal } });
     await produced.t.action(internal.mission_dispatcher_node.reconcileRuns, {});
     expect(produced.mcp.called(shape.production.produceTool)).toHaveLength(1);
@@ -386,36 +265,34 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
     });
   });
 
-  describe("the contract pinned at Mission creation", () => {
+  describe("a stored schema that changes while the Agent runs", () => {
     const changed = (change: (schema: Json) => Json): NativeTool[] =>
       shape.tools.map((tool) => (tool.name === shape.production.produceTool ? { ...tool, inputSchema: change(tool.inputSchema) } : tool));
 
-    it("revalidates against the current schema when its fingerprint changed: still valid, it continues and records the new fingerprint on the Run", async () => {
+    it("still accepting the arguments, the production goes on and records the new fingerprint on the Run", async () => {
       const tools = changed((schema) => ({ ...schema, title: "Produce a video, second edition" }));
-      const { t, mcp, runId, missionId } = await setup({ snapshot: { fingerprint: await fingerprintOf(shape) } });
-      await discover(t, shape, tools);
-      const newFingerprint = await fingerprintOf(shape, tools);
-      expect(newFingerprint).not.toBe(await fingerprintOf(shape));
+      const { t, mcp, runId } = await setup();
       await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+      await discover(t, shape, tools);
       await agentWrites(t, runId, AGENT_RESULT);
 
       expect(mcp.called(shape.production.produceTool)).toHaveLength(1);
+      expect(mcp.seen.filter((request) => request.method === "tools/list")).toEqual([]);
       const run = await runOf(t, runId);
       expect(run.status).toBe("awaiting_job");
-      expect(run.production?.fingerprint).toBe(newFingerprint);
-      expect((await t.run(async (ctx) => ctx.db.get(missionId)))?.recipeSnapshot?.fingerprint).toBe(await fingerprintOf(shape));
+      expect(run.production?.fingerprint).toBe(await fingerprintOf(shape, tools));
     });
 
-    it("fails contract_changed with zero MCP calls when the arguments no longer satisfy the changed schema", async () => {
-      const tools = changed((schema) => ({ $schema: schema.$schema, allOf: [{ ...schema, $schema: undefined }, { required: ["mustHaveNewArgument"] }] }));
-      const { t, mcp, runId } = await setup({ snapshot: { fingerprint: await fingerprintOf(shape) } });
-      await discover(t, shape, JSON.parse(JSON.stringify(tools)));
+    it("now refusing them, as the service confirms, fails recipe_invalid with no tool call", async () => {
+      const tools = changed(({ $schema, ...schema }) => ({ $schema, type: "object", allOf: [schema, { required: ["mustHaveNewArgument"] }] }));
+      const { t, mcp, runId } = await setup({ mcp: { tools } });
       await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+      await discover(t, shape, tools);
       await agentWrites(t, runId, AGENT_RESULT);
 
       expect(mcp.calls).toEqual([]);
       const run = await runOf(t, runId);
-      expect(failure(run)).toEqual({ status: "failed", code: "contract_changed" });
+      expect(failure(run)).toEqual({ status: "failed", code: "recipe_invalid" });
       expect(run.errorMessage).toContain("mustHaveNewArgument");
     });
   });
@@ -444,7 +321,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("a fi
   it("refuses to run when the tools of the server were not discovered, before the Agent runs", async () => {
     const t = convexTest(schema, modules);
     const mcp = stubNativeProductionMcp(shape);
-    const { runId } = await seedPendingRun(t, shape, { fingerprint: "sha256:x" });
+    const { runId } = await seedPendingRun(t, shape);
     await discover(t, shape, shape.tools, "unreachable");
     await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
 
@@ -539,7 +416,7 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("gene
   async function setup(options: { mcp?: NativeMcpOptions; recipe?: Json; retryableFailureCount?: number } = {}) {
     const t = convexTest(schema, modules);
     const mcp = stubNativeProductionMcp(shape, options.mcp);
-    const seeded = await seedPendingRun(t, shape, { fingerprint: await fingerprintOf(shape), technicalRecipe: options.recipe ?? scenario.recipe });
+    const seeded = await seedPendingRun(t, shape, { technicalRecipe: options.recipe ?? scenario.recipe });
     await discover(t, shape);
     if (options.retryableFailureCount !== undefined) await t.run(async (ctx) => ctx.db.patch(seeded.missionId, { retryableFailureCount: options.retryableFailureCount }));
     return { t, mcp, ...seeded };
@@ -590,12 +467,11 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("gene
     await t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
     await agentWrites(t, runId, result(scenario.values));
 
-    const { produceTool, validateTool, idempotency } = shape.production;
+    const { produceTool, idempotency } = shape.production;
     const sent = mcp.called(produceTool);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.args).toEqual({ ...scenario.resolved, [idempotency.argument]: runId });
-    expect(mcp.calls.map((call) => call.tool)).toEqual([validateTool, produceTool]);
-    expect(mcp.called(validateTool)[0]!.args).toEqual(sent[0]!.args);
+    expect(mcp.calls.map((call) => call.tool)).toEqual([produceTool]);
     expect(storedWhenSubmitted).toEqual(sent[0]!.args);
     const run = await runOf(t, runId);
     expect(run.status).toBe("awaiting_job");
@@ -658,8 +534,11 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("gene
     expect((await runOf(ctx.t, again._id)).status).toBe("awaiting_job");
   });
 
-  it("fails recipe_invalid with no Agent retry and no MCP call when a FIXED part is refused, whatever the generated values", async () => {
-    const ctx = await written(scenario.values, { recipe: scenario.breakFixed(scenario.recipe) });
+  it("fails recipe_invalid with no Agent retry and no tool call when a FIXED part is refused, whatever the generated values", async () => {
+    const ctx = await setup({ recipe: scenario.breakFixed(scenario.recipe) });
+    await ctx.t.action(internal.mission_dispatcher_node.dispatchPendingRuns, {});
+    // The check before the Agent is lenient around unions: there, the complete arguments tell.
+    if ((await runOf(ctx.t, ctx.runId)).status !== "failed") await agentWrites(ctx.t, ctx.runId, result(scenario.values));
 
     expect(ctx.mcp.calls).toEqual([]);
     const run = await runOf(ctx.t, ctx.runId);
@@ -681,11 +560,12 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("gene
       expect((await runOf(ctx.t, ctx.runId)).status).not.toBe("failed");
     });
 
-    it("also from validateTool, whose path is at a generated value", async () => {
-      const pointer = scenario.invalid.pointer;
-      const ctx = await written(scenario.values, { mcp: { validateRefusal: refusal(pointer) } });
-      expect(ctx.mcp.called(shape.production.produceTool)).toEqual([]);
-      expect((await missionOf(ctx.t, ctx.missionId)).retryableFailureCount).toBe(1);
+    it("as protocol-level invalid arguments, goes back to the Agent with the whole answer", async () => {
+      const ctx = await written(scenario.values, { mcp: { produceRpcError: { code: -32602, message: "Refused by the protocol", data: { why: "too-long" } } } });
+      expect(ctx.mcp.called(shape.production.produceTool)).toHaveLength(1);
+      const mission = await missionOf(ctx.t, ctx.missionId);
+      expect(mission.retryableFailureCount).toBe(1);
+      for (const part of ["-32602", "Refused by the protocol", "too-long"]) expect(mission.lastRetryableFailure?.error).toContain(part);
     });
 
     it("whose path is elsewhere is a fault of the Recipe: recipe_invalid, no Agent retry", async () => {

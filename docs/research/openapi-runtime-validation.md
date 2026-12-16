@@ -26,7 +26,7 @@ A Template therefore needs a configured public base URL when its service returns
 
 The integrated adapter discovered the real service's full OpenAPI 3.1 document with its create, task-poll and health operations selected. Its actual health operation returned the expected JSON success value through `swagger-client`. The integrated functions deployed successfully to the local development Convex backend after review fixes.
 
-Deterministic HTTP lifecycle tests cover submission, persisted Job identity, polling path/query arguments, Review Artifact creation, approval and publication through the standard Publisher with the same media URL, uncertain POST protection, persisted bounded `Retry-After`, and Recipe validation staleness when only the execution route changes. These tests use controlled endpoints and Publisher fixtures; they do not establish publication to a real destination.
+Deterministic HTTP lifecycle tests cover submission, persisted Job identity, polling path/query arguments, Review Artifact creation, approval and publication through the standard Publisher with the same media URL, uncertain POST protection, persisted bounded `Retry-After`, and calls that follow the current execution route (ADR-110). These tests use controlled endpoints and Publisher fixtures; they do not establish publication to a real destination.
 
 ## Manual workflow follow-up
 

@@ -1,7 +1,8 @@
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
 import {
-  fetchExternalJobStatusFromEndpoint,
+  fetchExternalJobStatus,
+  withExternalJobConnection,
   TransientExternalJobPollError,
   type ExternalJobPollResult,
 } from "../mission_dispatcher/external_job_poll_node.js";
@@ -11,6 +12,7 @@ import { declaredEnrichment } from "../source_enrichment.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 import { getTemplateRegistry } from "../template_registry.js";
 import { errorMessage } from "../mission_dispatcher/error_message.js";
+import { forgetPollError, keepPollError, withPollError } from "../mission_dispatcher/poll_error.js";
 
 type EnrichmentOutcome =
   | { kind: "completed"; output: Record<string, unknown> }
@@ -19,7 +21,7 @@ type EnrichmentOutcome =
 /**
  * Poll the external job a SourceJob execution handed off for a Source (issue
  * #533, ADR-051): the Source-side twin of `pollExternalJobRun`, on the same
- * engine (`fetchExternalJobStatusFromEndpoint`, `decideSourceEnrichmentPoll` over the
+ * engine (`fetchExternalJobStatus`, `decideSourceEnrichmentPoll` over the
  * shared `classifyJobPoll`).
  *
  * Every terminal outcome goes through `source_jobs.resumeAfterEnrichment`,
@@ -91,19 +93,18 @@ async function pollAnalysis(
   let job: ExternalJobPollResult;
   try {
     const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-    job = await fetchExternalJobStatusFromEndpoint({
-      endpoint: resolveTemplateMcpEndpoint(template, contract.server, apiKey),
-      contract,
-      jobId,
-    });
+    job = await withExternalJobConnection(ctx, run, resolveTemplateMcpEndpoint(template, contract.server, apiKey), (connection) =>
+      fetchExternalJobStatus({ connection, contract, jobId }));
   } catch (err) {
     if (err instanceof TransientExternalJobPollError) {
       // Unreachable service: leave the Run awaiting; the timeout is the safety net.
-      return opts.timedOut ? failed(`Enrichment exceeded ${opts.maxMs} ms`) : undefined;
+      await keepPollError(ctx, run, err);
+      return opts.timedOut ? failed(withPollError(`Enrichment exceeded ${opts.maxMs} ms`, run)) : undefined;
     }
     return failed(`External job status poll failed: ${errorMessage(err)}`);
   }
 
+  await forgetPollError(ctx, run);
   const decision = decideSourceEnrichmentPoll(job, contract, { maxMs: opts.maxMs }, opts.timedOut);
   if (decision.type === "wait") return undefined;
   if (decision.type === "failed") {

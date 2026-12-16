@@ -1817,7 +1817,6 @@
   ],
   "production": {
     "produceTool": "produce_video",
-    "validateTool": "validate_video",
     "idempotency": {
       "argument": "idempotencyKey"
     },
@@ -1895,49 +1894,6 @@
     "produce": {
       "jobId": "fcbfba9f-0f5a-44e2-a58c-a513311005f2",
       "deduplicated": false
-    },
-    "validate": {
-      "valid": true,
-      "resolved": {
-        "type": "chat-mock",
-        "conversation": {
-          "source": "turns",
-          "turns": [
-            {
-              "speaker": "self",
-              "text": "I feel like you never listen to me.",
-              "avatarLabel": "Sam"
-            },
-            {
-              "speaker": "partner",
-              "text": "I am listening, I just get overwhelmed.",
-              "avatarLabel": "Alex"
-            },
-            {
-              "speaker": "facilitator",
-              "text": "Let us slow down and take turns."
-            }
-          ]
-        },
-        "theme": {
-          "background": "#F5F0E8",
-          "selfBubble": "#EAD9C8",
-          "selfText": "#2A2420",
-          "partnerBubble": "#FFFFFF",
-          "partnerText": "#2A2420",
-          "selfAvatarBg": "#D98E5C",
-          "partnerAvatarBg": "#8A9A6B",
-          "facilitatorBubble": "#EDE6F8",
-          "facilitatorText": "#2A2420",
-          "facilitatorAvatarBg": "#9B7FD4"
-        },
-        "output": {
-          "holdSec": 2,
-          "readingCharsPerSecond": 25,
-          "minTurnSec": 1.2,
-          "maxTurnSec": 7
-        }
-      }
     },
     "validationRefusal": {
       "isError": true,

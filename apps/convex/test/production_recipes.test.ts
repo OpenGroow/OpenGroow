@@ -268,7 +268,7 @@ describe("production_recipes", () => {
     const { t, owner, recipeId } = await setup();
     await customRecipe(t, "Other Template", { templateId: "@example/video-b", missionType: "create_letter_video" });
     const offered = await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, ...TARGET });
-    expect(offered).toEqual([{ selectable: true, _id: recipeId, name: "Recipe A", description: "d", latestVersion: 1, origin: "custom" }]);
+    expect(offered).toEqual([{ _id: recipeId, name: "Recipe A", description: "d", latestVersion: 1, origin: "custom" }]);
     expect(await owner.query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, templateId: TARGET.templateId, missionType: "create_letter_only_video" })).toEqual([]);
     expect(await t.withIdentity(STRANGER).query(api.production_recipes.listForMissionType, { instanceId: INSTANCE_ID, ...TARGET })).toEqual([]);
   });
@@ -298,7 +298,7 @@ describe("production_recipes", () => {
     const args = { instanceId: INSTANCE_ID };
     expect(await owner.query(api.production_recipes.listTargets, args)).toEqual([expect.objectContaining({ templateId: current.manifest.id })]);
     expect(await owner.query(api.production_recipes.listForMissionType, { ...args, ...TARGET })).toEqual([]);
-    expect(await owner.query(api.production_recipes.get, { ...args, recipeId })).toMatchObject({ selectable: false, latest: { version: 1 } });
+    expect(await owner.query(api.production_recipes.get, { ...args, recipeId })).toMatchObject({ latest: { version: 1 } });
     const proposalRunId = await proposalRun(t);
     await expect(owner.mutation(api.production_recipes.create, { ...args, ...TARGET, name: "New", description: "", ...content, proposalRunId })).rejects.toThrow(/outdated/i);
   });

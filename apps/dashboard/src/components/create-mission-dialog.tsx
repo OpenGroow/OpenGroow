@@ -81,7 +81,7 @@ export function CreateMissionDialog({ instanceId, open, onOpenChange, manifests,
   const manifestType = manifest?.missionTypes?.find((t) => t.type === missionType);
   // A creative Mission type requires a Production Recipe (ADR-091): nothing preselected, no fallback.
   const isCreative = manifestType?.kind === "creative";
-  const { offeredRecipes, unavailableRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
+  const { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
     instanceId,
     templateId: agentId,
     type: missionType,
@@ -299,9 +299,7 @@ export function CreateMissionDialog({ instanceId, open, onOpenChange, manifests,
                       {templateOutdated ? <OutdatedTemplateNotice names={[manifest?.name ?? agentId]} /> : null}
                       {isCreative ? (
                         <RecipeCards
-                          instanceId={instanceId}
                           recipes={offeredRecipes}
-                          unavailable={unavailableRecipes}
                           value={chosenRecipeId}
                           onChange={setRecipeId}
                           title={<StepTitle number={3}>Production recipe</StepTitle>}

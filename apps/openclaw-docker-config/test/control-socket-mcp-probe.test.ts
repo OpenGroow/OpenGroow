@@ -18,7 +18,7 @@ const { createMcpWorkflow } = require("../docker/control-socket-mcp-workflow.js"
   };
 };
 
-// Shapes printed by `openclaw mcp probe <key> --json` (OpenClaw 2026.9.1).
+// Shapes printed by `openclaw mcp probe <key> --json` (OpenClaw 2026.12.11).
 const reachable = (key: string): ProbeRun => ({
   stdout: JSON.stringify({ servers: { [key]: {} }, tools: [{ name: "analyze_reel" }], diagnostics: [] }),
   stderr: "",

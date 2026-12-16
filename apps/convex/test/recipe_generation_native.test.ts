@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
+import { stubFakeMcp } from "./helpers/fake_mcp_server.helpers";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, installTemplateRegistry, recipeAgentTemplate } from "./helpers/template_registry.helpers";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
@@ -23,9 +24,11 @@ const modules = {
   "../production_recipes.ts": () => import("../production_recipes.js"),
   "../production_recipe_details.ts": () => import("../production_recipe_details.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../project_templates.ts": () => import("../project_templates.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
   "../recipe_modification.ts": () => import("../recipe_modification.js"),
-  "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
+  "../recipe_save_node.ts": () => import("../recipe_save_node.js"),
   "../schedules.ts": () => import("../schedules.js"),
   "../bundled_recipes.ts": () => import("../bundled_recipes.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
@@ -66,6 +69,8 @@ const owner = () => t.withIdentity(OWNER);
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  // A refusal is confirmed on a freshly read schema (ADR-110): the service lists the same tool.
+  stubFakeMcp(() => ({ result: { tools: [{ name: "produce_video", inputSchema: TOOL_SCHEMA }] } }));
   restore = installTemplateRegistry([INSTANCE], templates());
   t = convexTest(schema, modules);
   await t.run(async (ctx) => {
@@ -101,7 +106,7 @@ async function customRecipe(technicalRecipe: Record<string, unknown> = GOOD) {
   const recipeId = await t.run((ctx) =>
     insertCustomRecipe(ctx, INSTANCE, { templateId: VIDEO, missionType: TYPE, name: "Letter video", description: "A letter read aloud", instructions: "Be calm.", constraints: ["No brand names"] }),
   );
-  await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe, instructions: "Be calm.", constraints: ["No brand names"] });
+  await owner().action(api.recipe_save_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe, instructions: "Be calm.", constraints: ["No brand names"] });
   return recipeId;
 }
 
@@ -176,7 +181,7 @@ describe("the changes of an adaptation", () => {
   it("apply to the pinned version even when a newer version was saved since the start", async () => {
     const recipeId = await customRecipe();
     const runId = await adapting(recipeId);
-    await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: { scenes: [] }, instructions: "Newer.", constraints: [] });
+    await owner().action(api.recipe_save_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: { scenes: [] }, instructions: "Newer.", constraints: [] });
     await persist(runId, proposal());
     expect(await getRun(runId)).toMatchObject({ recipeProposal: { proposal: { technicalRecipe: { scenes: [{ layout: "full" }], style: { tone: "bold" } }, startingRecipe: { version: 2 } } } });
   });
@@ -247,7 +252,7 @@ describe("the changes of an adaptation", () => {
       await ctx.db.delete(row!._id);
     });
     await persist(runId, proposal());
-    expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("validation_unavailable") });
+    expect(await getRun(runId)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("production_unavailable") });
     expect(await runs()).toHaveLength(1);
   });
 
@@ -352,8 +357,6 @@ describe("saving a modification", () => {
     const versions = await versionsOf(recipeId);
     expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
     expect(versions[2]).toMatchObject({ technicalRecipe: { style: { tone: "bold" } }, instructions: "Be calm.", constraints: ["No brand names"] });
-    const validations = await t.run((ctx) => ctx.db.query("recipeVersionValidations").collect());
-    expect(validations.find((r) => r.recipeId === recipeId && r.version === 3)).toMatchObject({ status: "accepted" });
     expect(await getRun(runId)).toMatchObject({ recipeId });
   });
 
@@ -369,7 +372,7 @@ describe("saving a modification", () => {
   it("is refused when the recipe received a newer Version since the start, and writes nothing", async () => {
     const recipeId = await customRecipe();
     const runId = await modifying(recipeId);
-    await owner().action(api.recipe_validation_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: GOOD, instructions: "Be quiet.", constraints: [] });
+    await owner().action(api.recipe_save_node.saveVersion, { instanceId: INSTANCE, recipeId, technicalRecipe: GOOD, instructions: "Be quiet.", constraints: [] });
     await expect(save(runId)).rejects.toThrow(/the recipe changed since the generation started/i);
     expect(await recipe(recipeId)).toMatchObject({ name: "Letter video", description: "A letter read aloud" });
     expect((await versionsOf(recipeId)).map((v) => v.version)).toEqual([1, 2, 3]);

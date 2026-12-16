@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 
-/** Fixes a Schedule whose recipe is unavailable: picks a compatible recipe, which clears the reason but never resumes it. */
+/** Gives a Schedule paused by the system another recipe, which clears the reason but never resumes it. */
 export function ScheduleRecipePicker({ instanceId, schedule }: { instanceId: string; schedule: { _id: Id<"schedules">; templateId: string; type: string } }) {
   const offered = useQuery(api.production_recipes.listForMissionType, { instanceId, templateId: schedule.templateId, missionType: schedule.type });
   const setRecipe = useMutation(api.schedules.setRecipe);
@@ -31,7 +31,7 @@ export function ScheduleRecipePicker({ instanceId, schedule }: { instanceId: str
         <option value="" disabled>
           Select...
         </option>
-        {recipeOptions((offered ?? []).filter((r) => r.selectable !== false))}
+        {recipeOptions(offered ?? [])}
       </NativeSelect>
       {error ? <span role="alert" className="text-destructive">{error}</span> : null}
     </label>

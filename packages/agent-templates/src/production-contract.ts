@@ -8,7 +8,7 @@
  */
 
 import { jsonPointerProblem } from "./json-pointer";
-import { artifactInputsProblem, asyncProblem, idempotencyProblem, validateToolProblem } from "./production-composition";
+import { artifactInputsProblem, asyncProblem, idempotencyProblem } from "./production-composition";
 import { schemaOverridesDeclarationProblem } from "./schema-overrides";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION } from "./schema-version";
 
@@ -37,8 +37,7 @@ export function productionDeclarationProblem(production: unknown, at: string, sc
     artifactOutputsProblem(production.artifactOutputs, where) ??
     artifactInputsProblem(production.artifactInputs, where, ARTIFACT_KINDS) ??
     asyncProblem(production.async, where) ??
-    idempotencyProblem(production.idempotency, where) ??
-    validateToolProblem(production.validateTool, where)
+    idempotencyProblem(production.idempotency, where)
   );
 }
 

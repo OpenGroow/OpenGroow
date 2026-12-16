@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import schema from "../schema";
 import { getTemplateRegistry } from "../template_registry";
 import { readEffectiveToolSchema, schemaFingerprint } from "../mcp_tool_schemas";
+import { fakeMcpFetch } from "./helpers/fake_mcp_server.helpers";
 import { canonicalJson } from "../mcp_tools_list";
 import { insertInstance } from "./instance_fixture";
 import { FAKE_TOOLS_URL, stubToolsListMcp } from "./helpers/fake_tools_list_mcp.helpers";
@@ -22,8 +23,11 @@ const modules = {
   "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
   "../project_agents_node.ts": () => import("../project_agents_node.js"),
   "../project_agents.ts": () => import("../project_agents.js"),
-  "../recipe_validation_node.ts": () => import("../recipe_validation_node.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../project_templates.ts": () => import("../project_templates.js"),
+  "../schedules.ts": () => import("../schedules.js"),
+  "../recipe_save_node.ts": () => import("../recipe_save_node.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
 };
 const DRAFT_07 = "http://json-schema.org/draft-07/schema#";
 const DRAFT_2020 = "https://json-schema.org/draft/2020-12/schema";
@@ -199,7 +203,7 @@ describe.each(SHAPES)("native tool discovery at install: $label", (shape: McpSha
     const t = await seed();
     const withHeader = generic("1.0.0", (p) => p.replace("    url: https://images.example.com/mcp\n", `    url: ${FAKE_TOOLS_URL}\n    headers:\n      X-Api-Key: secret-value-123\n`));
     await addFromGit(t, withHeader);
-    expect(fake.calls[0]!.headers["X-Api-Key"]).toBe("secret-value-123");
+    expect(fake.calls[0]!.headers["x-api-key"]).toBe("secret-value-123");
     const rows = await t.run(async (ctx) => ctx.db.query("mcpToolSchemas").collect());
     expect(rows).not.toHaveLength(0);
     expect(JSON.stringify(rows)).not.toContain("secret-value-123");
@@ -220,28 +224,21 @@ describe.each(SHAPES)("native tool discovery at install: $label", (shape: McpSha
 describe("a server that wants a session", () => {
   it("is initialised once, then asked for its tools with the session id", async () => {
     const seen: Array<{ method: string; session: string | null }> = [];
-    const answer = (body: unknown, headers: Record<string, string> = {}) => ({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      headers: { get: (k: string) => (k.toLowerCase() === "content-type" ? "application/json" : (headers[k.toLowerCase()] ?? null)) },
-      json: async () => body,
-      text: async () => JSON.stringify(body),
-    });
+    const server = fakeMcpFetch((rpc) =>
+      rpc.method === "tools/list" ? { result: { tools: [GENERATE] } } : { error: { code: -32601, message: "Method not found" } });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: string, init: { body: string; headers: Record<string, string> }) => {
-        const rpc = JSON.parse(init.body) as { id: number; method: string };
-        const session = init.headers["Mcp-Session-Id"] ?? null;
-        seen.push({ method: rpc.method, session });
-        if (rpc.method === "initialize") return answer({ jsonrpc: "2.0", id: rpc.id, result: {} }, { "mcp-session-id": "session-1" });
-        if (rpc.method === "tools/list" && session !== "session-1") return answer({ jsonrpc: "2.0", id: rpc.id, error: { code: -32000, message: "Server not initialized" } });
-        return answer({ jsonrpc: "2.0", id: rpc.id, result: { tools: [GENERATE] } });
+      vi.fn(async (url: string, init: RequestInit) => {
+        const response = await server(url, init);
+        const { method } = JSON.parse(String(init.body)) as { method: string };
+        seen.push({ method, session: new Headers(init.headers).get("mcp-session-id") });
+        if (method !== "initialize") return response;
+        return new Response(response.body, { status: 200, headers: { "content-type": "application/json", "mcp-session-id": "session-1" } });
       }),
     );
     const t = await seed();
     await addFromGit(t, generic());
-    expect(seen.map((c) => c.method)).toEqual(["tools/list", "initialize", "notifications/initialized", "tools/list"]);
+    expect(seen.map((c) => c.method)).toEqual(["server/discover", "initialize", "notifications/initialized", "tools/list"]);
     expect(seen[3]!.session).toBe("session-1");
     expect(await effective(t, shape.produceTool)).not.toBeNull();
   });

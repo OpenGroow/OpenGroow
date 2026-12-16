@@ -15,7 +15,7 @@ import { createManualMission, insertMissionAndDispatch } from "./missions.js";
 import { normalizeMissionBrief } from "./mission_brief.js";
 import { newRunBlock } from "./template_runnable.js";
 import { assertValidPublishAt } from "./publish_at.js";
-import { assertScheduleRunnable, bundledRecipeOf, pauseForUnavailableRecipe, resolveScheduleRecipe } from "./schedule_recipes.js";
+import { assertScheduleRunnable, bundledRecipeOf, pauseForUnavailableRecipe, resolveScheduleRecipe, pauseForIncompatibleRecipe } from "./schedule_recipes.js";
 import { isCreativeMissionType } from "./mission_recipe.js";
 import { isBundledRecipeDeleted } from "./deleted_bundled_recipes.js";
 import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets.js";
@@ -159,7 +159,19 @@ export const resume = mutation({
     const nextRunAt = computeNextRunAt(frequency, schedule.timezone, now);
     await assertScheduleRunnable(ctx, schedule);
     // A Mission type that became operational needs no recipe: the stale reason goes with the resume.
-    await ctx.db.patch(args.scheduleId, { status: "active", pausedReason: undefined, nextRunAt, updatedAt: now });
+    await ctx.db.patch(args.scheduleId, { status: "active", pausedReason: undefined, pausedDetail: undefined, nextRunAt, updatedAt: now });
+  },
+});
+
+/** A Run confirmed that the fixed values of its Mission's recipe are refused: its Schedules are paused (ADR-110). */
+export const pauseForIncompatibleRun = internalMutation({
+  args: { runId: v.id("runs"), detail: v.string() },
+  handler: async (ctx, args): Promise<null> => {
+    const run = await ctx.db.get(args.runId);
+    const mission = run && "missionId" in run && run.missionId ? await ctx.db.get(run.missionId) : null;
+    const snapshot = mission?.recipeSnapshot;
+    if (snapshot) await pauseForIncompatibleRecipe(ctx, snapshot.recipeId, snapshot.version, args.detail);
+    return null;
   },
 });
 
@@ -173,7 +185,7 @@ export const setRecipe = mutation({
     const ownerId = await ownerIdFor(ctx, schedule.instanceId);
     if (schedule.ownerId !== ownerId) throw new Error("Forbidden");
     const recipeId = await resolveScheduleRecipe(ctx, { ...schedule, recipeId: args.recipeId });
-    await ctx.db.patch(args.scheduleId, { recipeId, pausedReason: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(args.scheduleId, { recipeId, pausedReason: undefined, pausedDetail: undefined, updatedAt: Date.now() });
   },
 });
 

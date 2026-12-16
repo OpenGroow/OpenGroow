@@ -51,7 +51,7 @@ export function AiConfigSection({
           onChange={(event) => onModelChange(event.target.value)}
           className="w-auto"
           aria-label="ai model"
-          placeholder="Model (e.g. anthropic/claude-sonnet-4-5)"
+          placeholder="Model (provider/model id)"
           style={{ minWidth: 240 }}
         />
         <Button

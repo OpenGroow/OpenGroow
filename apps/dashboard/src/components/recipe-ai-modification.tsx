@@ -81,7 +81,7 @@ export function RecipeAiModification({ instanceId, recipeId, onApply }: Props) {
           Propose a change
         </Button>
         <p className="m-0 text-xs text-muted-foreground">
-          The proposal is shown here for review. It is saved only when you press Validate and save, refused if the recipe changed meanwhile.
+          The proposal is shown here for review. It is saved only when you press Check and save, refused if the recipe changed meanwhile.
         </p>
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}

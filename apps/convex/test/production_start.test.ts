@@ -105,10 +105,10 @@ describe("a refused start", () => {
     await refused(contentId, /Recipe of this content was deleted/, "recipe");
   });
 
-  it("says the Recipe version is not validated, and writes nothing of the attempt", async () => {
+  it("starts a Recipe of a production type without any validation step", async () => {
     serve([mission("make_video", { production: { server: "studio", produceTool: "produce" } })], { schemaVersion: 4 });
-    await refused(await content(), /not validated/, "recipe");
-    expect(await t.run((ctx) => ctx.db.query("projectCounters").collect())).toEqual([]);
+    expect(await start(await content())).toMatchObject({ ok: true });
+    expect(await missions()).toHaveLength(1);
   });
 
   it("is cleared by the next successful start", async () => {

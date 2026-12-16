@@ -4,7 +4,8 @@
 import Swagger from "swagger-client";
 import type { OpenApiExecution } from "./openapi_contract.js";
 import { McpToolError } from "./mcp_errors.js";
-import type { McpToolResult } from "./mcp_node.js";
+import type { McpToolResult } from "./mcp_client.js";
+import { CAPTURE_LIMIT, filterSecretsInValue, headersOf, secretsOf, serverReport } from "./mcp_error_report.js";
 
 export type OpenApiEndpoint = {
   url: string; headers?: Record<string, string>; apiKey?: string;
@@ -13,8 +14,8 @@ export type OpenApiEndpoint = {
   remainingBudgetMs?: number;
 };
 
-function failure(message: string, retryable: boolean, afterSeconds?: number, submissionUncertain = false): McpToolError {
-  return new McpToolError(message, { envelope: { errorCategory: "external_api", isRetryable: retryable, submissionUncertain, ...(afterSeconds === undefined ? {} : { retry: { afterSeconds } }) } });
+function failure(message: string, retryable: boolean, afterSeconds?: number, submissionUncertain = false, status?: number): McpToolError {
+  return new McpToolError(message, { ...(status === undefined ? {} : { status }), envelope: { errorCategory: "external_api", isRetryable: retryable, submissionUncertain, ...(afterSeconds === undefined ? {} : { retry: { afterSeconds } }) } });
 }
 
 /** A single HTTP operation; retry and submission uncertainty remain owned by the native engine. */
@@ -26,6 +27,8 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
   const controller = new AbortController();
   const milliseconds = Math.max(1, Math.min((endpoint.callTimeout ?? 30) * 1000, (endpoint.remainingBudgetMs ?? 540_000) - 5_000));
   const timer = setTimeout(() => controller.abort(), milliseconds);
+  /** The answer without the credentials sent, for when its body says the job failed (ADR-110). */
+  let filtered: Pick<McpToolResult, "report" | "redacted"> = {};
   try {
     const parameters = Object.fromEntries(["path", "query"].flatMap((location) => Object.entries((args[location] ?? {}) as Record<string, unknown>).map(([name, value]) => [`${location}.${name}`, value])));
     const headers = new Headers(endpoint.headers);
@@ -56,19 +59,30 @@ export async function callOpenApiOperation(endpoint: OpenApiEndpoint, executionJ
         } catch {
           throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production network failure", true, undefined, contract.method === "post");
         }
-        if (response.status >= 300 && response.status < 400) throw failure("HTTP production redirect refused", false, undefined, contract.method === "post");
+        const secrets = secretsOf(endpoint.url, headersOf(requestHeaders));
+        /** The whole answer of the server, without the credentials sent to it (ADR-110). */
+        const reportOf = (body: string) => serverReport(
+          { status: response.status, statusText: response.statusText, headers: headersOf(response.headers), body: body.slice(0, CAPTURE_LIMIT), truncated: body.length > CAPTURE_LIMIT },
+          secrets,
+        );
+        const report = async () => reportOf(await response.text().catch(() => ""));
+        if (response.status >= 300 && response.status < 400) throw failure(`HTTP production redirect refused\n${await report()}`, false, undefined, contract.method === "post");
         if (!response.ok) {
           const retryAfter = response.headers.get("retry-after");
           const seconds = retryAfter === null ? undefined : /^\d+$/.test(retryAfter) ? Number(retryAfter) : Math.max(0, Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000));
-          throw failure(`HTTP production operation failed (${response.status})`, response.status === 408 || response.status === 429 || response.status >= 500, seconds !== undefined && Number.isFinite(seconds) ? Math.min(seconds, 3600) : undefined, contract.method === "post" && (response.status === 408 || response.status >= 500));
+          throw failure(`HTTP production operation failed (${response.status})\n${await report()}`, response.status === 408 || response.status === 429 || response.status >= 500, seconds !== undefined && Number.isFinite(seconds) ? Math.min(seconds, 3600) : undefined, contract.method === "post" && (response.status === 408 || response.status >= 500),
+            // The statuses that may come from a stale contract are told apart: the schema is then read again (ADR-110).
+            response.status === 400 || response.status === 422 ? response.status : undefined);
         }
-        if (!(response.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) throw failure("HTTP production response must be JSON", false, undefined, contract.method === "post");
+        if (!(response.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) throw failure(`HTTP production response must be JSON\n${await report()}`, false, undefined, contract.method === "post");
         let body: unknown;
-        try { body = await response.json(); } catch { throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production response was invalid JSON", controller.signal.aborted, undefined, contract.method === "post"); }
+        let text: string;
+        try { text = await response.text(); body = JSON.parse(text); } catch { throw failure(controller.signal.aborted ? "HTTP production request timed out" : "HTTP production response was invalid JSON", controller.signal.aborted, undefined, contract.method === "post"); }
+        filtered = { report: reportOf(text), redacted: filterSecretsInValue(body, secrets) };
         return { status: response.status, body, obj: body, headers: {} };
       },
     });
-    return { structuredContent: result.body, content: [], isError: false };
+    return { structuredContent: result.body, content: [], isError: false, ...filtered };
   } catch (error) {
     if (error instanceof McpToolError) throw error;
     throw failure("HTTP production operation could not be executed", false);

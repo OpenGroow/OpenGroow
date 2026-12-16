@@ -4,7 +4,7 @@ import { hubPackageTables } from "./hub_packages_schema.js";
 import { publisherTables } from "./publisher_schema.js";
 import { analyticsTables } from "./analytics_schema.js";
 import { productionRecordV, startErrorV, strategicDecisionV } from "./planned_content_schema.js";
-import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
+import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_INCOMPATIBLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import {
   commandStatusV,
   jobOutcomeV,
@@ -215,6 +215,14 @@ const runSharedFields = {
   agentName: v.string(),
   sessionKey: v.string(),
   humanFeedback: v.optional(v.string()),
+  // The whole error of the failed Run a manual Retry comes from, for the Agent (ADR-110).
+  previousError: v.optional(v.string()),
+  // The one re-read of a tool schema this Run may make, on a refusal that may come from it (ADR-110).
+  schemaReread: v.optional(v.object({ startedAt: v.number(), done: v.boolean() })),
+  // What the MCP client negotiated with the server of this Run's job, reused by the polls that follow (ADR-110).
+  mcpPeer: v.optional(v.string()),
+  // The last error of a poll that is to be tried again, filtered and bounded: part of the failure if the Run times out.
+  lastPollError: v.optional(v.string()),
   status: runStatusV,
   dispatchedAt: v.optional(v.number()),
   dispatchCommandId: v.optional(v.id("commands")),
@@ -299,9 +307,6 @@ export const startingRecipePinV = v.object({
  * legitimately hold `$ref` / `$defs`, are stored as JSON text instead (mcpToolSchemas).
  */
 export const technicalRecipeV = v.record(v.string(), v.any());
-
-/** The issues of a refused validation, as the production MCP reports them (ADR-092). Stored as reported. */
-export const validationIssuesV = v.optional(v.array(v.any()));
 
 export default defineSchema({
   ...publisherTables,
@@ -517,9 +522,6 @@ export default defineSchema({
         technicalRecipe: v.optional(technicalRecipeV),
         // Historical snapshot metadata, never written on a native production Mission.
         schemaVersion: v.optional(v.string()),
-        // ADR-094 (#283): the fingerprint of the Effective Tool Schema the Recipe Version was validated against, pinned at
-        // Mission creation. The submission compares it with the current one (`contract_changed`). Absent under version 3.
-        fingerprint: v.optional(v.string()),
         instructions: v.string(),
         constraints: v.array(v.string()),
       }),
@@ -941,7 +943,9 @@ export default defineSchema({
     // while the recipe is unavailable (see `pausedReason`).
     recipeId: v.optional(v.id("productionRecipes")),
     // A Recipe became unavailable, or a historical migration or catalogue withdrawal paused the Schedule.
-    pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(RECIPE_WITHDRAWN), v.literal(MIGRATED_TO_GENERIC_VIDEO), v.literal(LEGACY_VIDEO_MIGRATION_REASON))),
+    pausedReason: v.optional(v.union(v.literal(RECIPE_UNAVAILABLE), v.literal(RECIPE_INCOMPATIBLE), v.literal(RECIPE_WITHDRAWN), v.literal(MIGRATED_TO_GENERIC_VIDEO), v.literal(LEGACY_VIDEO_MIGRATION_REASON))),
+    // What the reason is about: the refused fields of an incompatible recipe.
+    pausedDetail: v.optional(v.string()),
     // Default `autoPublish` propagated to every Mission this Schedule creates
     // (issue #330, PRD #326). Same capability restriction as a manually
     // created Mission — see `templateSupportsAutoPublish` in
@@ -1064,20 +1068,6 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_recipe_version", ["recipeId", "version"]),
-  // Each local validation appends a verdict. A production version needs an acceptance with a native schema fingerprint.
-  recipeVersionValidations: defineTable({
-    instanceId: v.string(),
-    recipeId: v.id("productionRecipes"),
-    version: v.number(),
-    status: v.union(v.literal("accepted"), v.literal("rejected"), v.literal("stale")),
-    // Transitional storage for retireRecipeValidationTag.
-    schemaVersion: v.optional(v.string()),
-    // Identity of the effective tool schema checked by native validation.
-    fingerprint: v.optional(v.string()),
-    validatedAt: v.number(),
-    // The validation issues on a rejection.
-    issues: validationIssuesV,
-  }).index("by_recipe_version", ["recipeId", "version", "validatedAt"]),
   // Storage compatibility until clearRetiredRecipeSchemaCache has drained each deployment.
   recipeSchemaCache: defineTable({
     instanceId: v.string(),

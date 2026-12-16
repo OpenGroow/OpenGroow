@@ -172,7 +172,7 @@ export function ProductionRecipeFormDialog(props: Props) {
                   {review.technicalRecipe ? (
                     <GuidelineRow icon={Braces} label="Technical Recipe" summary={technicalUnreadable ? "Invalid JSON" : "JSON"}>
                       <Textarea id="recipe-technical" aria-label="Technical Recipe" className="font-mono text-xs" value={technical} rows={14} spellCheck={false} onChange={(e) => setTechnical(e.target.value)} />
-                      <p className="m-0 text-xs text-muted-foreground">The production tool’s arguments. Saving validates them against its input schema.</p>
+                      <p className="m-0 text-xs text-muted-foreground">The production tool’s arguments. Saving checks them against its input schema.</p>
                     </GuidelineRow>
                   ) : null}
                 </div>
@@ -183,7 +183,7 @@ export function ProductionRecipeFormDialog(props: Props) {
             <div className="flex items-center gap-3 border-t border-border pt-4">
               {target ? (
                 <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <CheckCircle2 className="size-4 text-status-success" /> Production target validated
+                  <CheckCircle2 className="size-4 text-status-success" /> Production target chosen
                 </span>
               ) : null}
               <DialogFooter className="ml-auto">
