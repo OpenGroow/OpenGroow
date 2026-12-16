@@ -10,6 +10,7 @@ import { ownerIdFor } from "./instance_ownership";
 import { ensureLoopRecord } from "./marketing_loop_jobs";
 import { approvalBoundaries, userNoteOf } from "./strategic_cycle_records";
 import { draftStaleReasonOf } from "./strategic_decision_history";
+import { isUnderCheck } from "./feasibility_rules";
 import { channelOf, projectPublishers } from "./project_publishers";
 
 // Decision on a whole Content Plan (ADR-086, issue #181). Each decision is one atomic mutation: the plan is read
@@ -20,7 +21,7 @@ import { channelOf, projectPublishers } from "./project_publishers";
 
 export type DecisionResult =
   | { ok: true }
-  | { ok: false; reason: "not_draft" | "not_preparing" | "stale" | "no_content" | "invalid" | "over_quota"; message: string };
+  | { ok: false; reason: "not_draft" | "not_preparing" | "checking" | "stale" | "no_content" | "invalid" | "over_quota"; message: string };
 
 const refuse = (reason: Extract<DecisionResult, { ok: false }>["reason"], message: string): DecisionResult => ({ ok: false, reason, message });
 
@@ -48,6 +49,8 @@ export const approve = mutation({
     const { plan, retained } = loaded;
     const cycle = await ctx.db.get(plan.strategicCycleId);
     if (cycle?.status !== "preparing") return refuse("not_preparing", `Cycle #${cycle?.number ?? "?"} is no longer being prepared: this draft cannot be approved.`);
+    // An edited content is approved once its new text is checked (ADR-111).
+    if (retained.some(isUnderCheck)) return refuse("checking", "An edited content is still being checked: approve the plan once it is done.");
     const stale = await draftStaleReasonOf(ctx, cycle, plan);
     if (stale) return refuse("stale", stale);
     if (retained.length === 0) return refuse("no_content", "No content is retained: keep at least one content or reject the plan.");

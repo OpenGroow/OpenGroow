@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/opengroow/status-badge";
 import { RegenerateDraftDialog, RejectPlanDialog } from "@/src/components/content-plan-draft-dialogs";
 import { PlanContents } from "@/src/components/content-plan-contents";
 import { PlanDecisions } from "@/src/components/content-plan-decisions";
-import { periodLabel, planTitle, type DraftPlanView } from "@/src/components/content-plan-types";
+import { isUnderCheck, periodLabel, planTitle, type DraftPlanView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
@@ -61,7 +61,7 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="m-0 text-lg font-semibold" title={`${periodLabel(draft)}: its days are dated when the plan is approved`}>{planTitle(draft)}</h3>
           <StatusBadge tone="info" label="Draft" />
-          <PlanDecision planId={draft._id} cycleNumber={draft.cycle?.number} stale={draft.stale !== null} />
+          <PlanDecision planId={draft._id} cycleNumber={draft.cycle?.number} stale={draft.stale !== null} checking={kept.some(isUnderCheck)} />
         </div>
         {draft.stale !== null ? <StaleDraft planId={draft._id} cycleNumber={draft.cycle?.number} reason={draft.stale} /> : null}
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
@@ -97,7 +97,7 @@ export function DraftPlan({ draft }: { draft: DraftPlanView }) {
 }
 
 /** Approve the whole plan (its cycle starts at the next local midnight); Reject and Regenerate are in the menu, each with an optional note. */
-function PlanDecision({ planId, cycleNumber, stale }: { planId: string; cycleNumber?: number; stale: boolean }) {
+function PlanDecision({ planId, cycleNumber, stale, checking }: { planId: string; cycleNumber?: number; stale: boolean; checking: boolean }) {
   const approve = useMutation(api.content_plan_decision.approve);
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -119,7 +119,7 @@ function PlanDecision({ planId, cycleNumber, stale }: { planId: string; cycleNum
   return (
     <>
       <div className="ml-auto flex items-center gap-1">
-        <Button type="button" disabled={pending || stale} onClick={() => void decide()}>
+        <Button type="button" disabled={pending || stale || checking} onClick={() => void decide()}>
           <Check aria-hidden="true" />
           Approve plan
         </Button>
@@ -139,6 +139,7 @@ function PlanDecision({ planId, cycleNumber, stale }: { planId: string; cycleNum
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {checking ? <p className="m-0 w-full text-sm text-muted-foreground">An edited content is being checked: the plan can be approved once it is done.</p> : null}
       {refusal ? (
         <p role="alert" className="m-0 w-full text-sm text-destructive">
           {refusal}

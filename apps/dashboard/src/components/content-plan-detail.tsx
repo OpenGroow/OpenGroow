@@ -123,6 +123,11 @@ export function ContentDetail({
           {content.unmet ? <StatusBadge tone="warning" label="Unmet" /> : null}
         </div>
         {content.unmet ? <p className="m-0 text-sm text-muted-foreground">{content.unmet.message}</p> : null}
+        {content.editRefusal ? (
+          <p className="m-0 break-words rounded-md border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-sm">
+            Your edit was refused and the previous version was restored: {content.editRefusal}
+          </p>
+        ) : null}
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       {editing ? (

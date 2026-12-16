@@ -11,6 +11,7 @@ import { countByContentType } from "./content_plan_counts";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers";
 import { getTemplateRegistry } from "./template_registry";
 import { draftStaleReasonOf } from "./strategic_decision_history";
+import { isUnderCheck } from "./feasibility_rules";
 import { publicationsOfMission } from "./cycle_cancellation";
 import { contentOutcome } from "./late_publication";
 import type { UnmetTarget } from "./unmet_targets";
@@ -121,10 +122,11 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError, feasibility } = content;
+  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError, feasibility, editRefusal } = content;
   return {
     // What production reuses (the payload) stays on the server.
     ...(feasibility ? { feasibility: { status: feasibility.status, ...(feasibility.summary ? { summary: feasibility.summary } : {}), ...(feasibility.reason ? { reason: feasibility.reason } : {}) } } : {}),
+    editRefusal,
     // A started content whose Mission is gone can be started again by hand (ADR-100).
     missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
     instanceId, startError,
@@ -204,7 +206,10 @@ export const planDetail = query({
         const unmet = plan.status === "approved" && cycle
           ? contentOutcome(rows[index]!, mission ? await publicationsOfMission(ctx, mission._id) : [], cycle, mission, Date.now()).unmet
           : undefined;
-        return { ...view, ...(unmet ? { unmet } : {}) } as typeof view & { unmet?: UnmetTarget };
+        // A check still running when the plan was decided never ends: it is not shown.
+        const { feasibility: _underCheck, ...shown } = view;
+        const kept = plan.status !== "draft" && isUnderCheck(rows[index]!) ? shown : view;
+        return { ...kept, ...(unmet ? { unmet } : {}) } as typeof view & { unmet?: UnmetTarget };
       }),
     );
   },
