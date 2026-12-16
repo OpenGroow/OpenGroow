@@ -25,7 +25,6 @@ import { useProviderAuth } from "@/src/hooks/use-provider-auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { StatusBadge } from "@/components/opengroow/status-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -346,7 +345,7 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
 
       <Card className="gap-0 py-0">
         <div className={`${ROW_GRID} border-b border-border px-6 py-4`}>
-          {["Provider", "Model", "Type", "Status", "Actions"].map((label, index) => (
+          {["Provider", "Model", "Type", "Active", "Actions"].map((label, index) => (
             <span
               key={label}
               className={`text-xs font-semibold tracking-wide text-muted-foreground uppercase ${index === 4 ? "text-right" : ""}`}
@@ -400,6 +399,9 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                   }
                   className={`inline-flex items-center gap-2 ${activating ? "cursor-wait" : "cursor-pointer"}`}
                 >
+                  {activating ? (
+                    <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-hidden />
+                  ) : null}
                   <input
                     type="radio"
                     name={`active-provider-${instance?._id ?? "unknown"}`}
@@ -409,19 +411,8 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                       if (!entry.inUse) void handleActivateProvider(entry);
                     }}
                     aria-label={`Activate ${labelForProvider(entry.provider)}`}
-                    className="sr-only"
+                    className={`size-4 cursor-pointer accent-primary disabled:cursor-wait ${activating ? "sr-only" : ""}`}
                   />
-                  {activating ? (
-                    <Badge variant="outline" size="xs" className="text-foreground">
-                      <LoaderCircle className="animate-spin" />
-                      Activating…
-                    </Badge>
-                  ) : (
-                    <StatusBadge
-                      tone={entry.inUse ? "active" : "neutral"}
-                      label={entry.inUse ? "Active" : "Inactive"}
-                    />
-                  )}
                 </label>
               </div>
               <div className="flex items-center justify-end gap-2">
