@@ -55,18 +55,15 @@ function createActions(): {
   actions: ProviderAuthActions;
   startAuth: ReturnType<typeof vi.fn>;
   getAuthJob: ReturnType<typeof vi.fn>;
-  sendAuthInput: ReturnType<typeof vi.fn>;
   cancelAuth: ReturnType<typeof vi.fn>;
 } {
   const startAuth = vi.fn();
   const getAuthJob = vi.fn();
-  const sendAuthInput = vi.fn();
   const cancelAuth = vi.fn();
   return {
-    actions: { startAuth, getAuthJob, sendAuthInput, cancelAuth },
+    actions: { startAuth, getAuthJob, cancelAuth },
     startAuth,
     getAuthJob,
-    sendAuthInput,
     cancelAuth,
   };
 }
@@ -81,15 +78,17 @@ describe("useProviderAuth", () => {
     document.body.innerHTML = "";
   });
 
-  it("goes start -> waiting_input -> success", async () => {
+  it("goes start -> device code to enter -> success", async () => {
     const { actions, startAuth, getAuthJob } = createActions();
-    startAuth.mockResolvedValue({ job: { id: "job-1", status: "queued", awaitingResume: false } });
+    startAuth.mockResolvedValue({ job: { id: "job-1", status: "running", awaitingResume: false } });
     getAuthJob
+      .mockResolvedValueOnce({ job: { status: "running", logs: ["Requesting device code…"] } })
       .mockResolvedValueOnce({
         job: {
-          status: "waiting_input",
-          logs: ["Open this URL in your LOCAL browser: https://auth.example/openai"],
-          awaitingResume: false,
+          status: "running",
+          logs: [],
+          authUrl: "https://auth.example/codex/device",
+          deviceCode: "ABCD-12345",
         },
       })
       .mockResolvedValueOnce({ job: { status: "succeeded", logs: [] } });
@@ -104,15 +103,23 @@ describe("useProviderAuth", () => {
     expect(startAuth).toHaveBeenCalledWith({ instanceId: "inst-1", provider: "openai", model: "openai/model-1" });
     expect(harness.getResult().job.id).toBe("job-1");
 
-    // First poll fires immediately once polling starts.
+    // First poll fires immediately once polling starts: no code yet.
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    expect(harness.getResult().authIsStarting).toBe(true);
+    expect(harness.getResult().authAwaitingAuthorization).toBe(false);
 
-    expect(harness.getResult().job.status).toBe("waiting_input");
-    expect(harness.getResult().authCanAcceptRedirectInput).toBe(true);
-    expect(harness.getResult().authBrowserUrl).toBe("https://auth.example/openai");
+    await act(async () => {
+      vi.advanceTimersByTime(4001);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(harness.getResult().authIsStarting).toBe(false);
+    expect(harness.getResult().authAwaitingAuthorization).toBe(true);
+    expect(harness.getResult().authVerificationUrl).toBe("https://auth.example/codex/device");
+    expect(harness.getResult().authDeviceCode).toBe("ABCD-12345");
 
     await act(async () => {
       vi.advanceTimersByTime(4001);
@@ -122,14 +129,15 @@ describe("useProviderAuth", () => {
 
     expect(harness.getResult().job.status).toBe("succeeded");
     expect(harness.getResult().authSucceeded).toBe(true);
+    expect(harness.getResult().authAwaitingAuthorization).toBe(false);
 
     await harness.unmount();
   });
 
   it("cancels a running auth job and resets the flow", async () => {
     const { actions, startAuth, getAuthJob, cancelAuth } = createActions();
-    startAuth.mockResolvedValue({ job: { id: "job-2", status: "waiting_input", awaitingResume: false } });
-    getAuthJob.mockResolvedValue({ job: { status: "waiting_input", logs: [] } });
+    startAuth.mockResolvedValue({ job: { id: "job-2", status: "running", awaitingResume: false } });
+    getAuthJob.mockResolvedValue({ job: { status: "running", logs: [] } });
     cancelAuth.mockResolvedValue({});
 
     const harness = createHookHarness("inst-1", actions);
@@ -181,11 +189,13 @@ describe("useProviderAuth", () => {
     await harness.unmount();
   });
 
-  it("blocks resume with awaitingResume when the gateway restarted mid-authorization", async () => {
-    const { actions, startAuth, getAuthJob, sendAuthInput } = createActions();
-    startAuth.mockResolvedValue({ job: { id: "job-4", status: "waiting_input", awaitingResume: false } });
-    getAuthJob.mockResolvedValue({ job: { status: "waiting_input", logs: [] } });
-    sendAuthInput.mockResolvedValue({ error: AUTH_RESTART_RECOVERY_MESSAGE });
+  it("asks for a new sign-in when the gateway restarted mid-authorization", async () => {
+    const { actions, startAuth, getAuthJob } = createActions();
+    startAuth.mockResolvedValue({ job: { id: "job-4", status: "running", awaitingResume: false } });
+    getAuthJob.mockResolvedValue({
+      error: AUTH_RESTART_RECOVERY_MESSAGE,
+      job: { status: "failed", logs: [], error: AUTH_RESTART_RECOVERY_MESSAGE, awaitingResume: true },
+    });
 
     const harness = createHookHarness("inst-1", actions);
     await harness.mount();
@@ -198,20 +208,9 @@ describe("useProviderAuth", () => {
       await Promise.resolve();
     });
 
-    act(() => {
-      harness.getResult().setAuthInput("http://localhost:1455/callback?code=abc");
-    });
-
-    await act(async () => {
-      await harness.getResult().sendAuthInput(false);
-    });
-
     expect(harness.getResult().job.status).toBe("failed");
-    expect(harness.getResult().job.error).toBe(AUTH_RESTART_RECOVERY_MESSAGE);
-    expect(harness.getResult().job.awaitingResume).toBe(true);
     expect(harness.getResult().authRestartRecovered).toBe(true);
-    // Input can no longer be accepted on the now-failed job — user must restart.
-    expect(harness.getResult().authCanAcceptRedirectInput).toBe(false);
+    expect(harness.getResult().authAwaitingAuthorization).toBe(false);
 
     await harness.unmount();
   });

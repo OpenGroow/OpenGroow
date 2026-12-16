@@ -7,7 +7,6 @@ const { createAuthWorkflow } = require("../docker/control-socket-auth-workflow.j
   createAuthWorkflow: (options?: Record<string, unknown>) => {
     start(body?: Record<string, unknown>): Promise<any>;
     status(body?: Record<string, unknown>): Promise<any>;
-    input(body?: Record<string, unknown>): Promise<any>;
     cancel(body?: Record<string, unknown>): Promise<any>;
     load(): Promise<void>;
   };
@@ -90,24 +89,19 @@ function makeWorkflow(overrides: Record<string, unknown> = {}) {
 }
 
 describe("createAuthWorkflow", () => {
-  it("transitions start -> waiting input -> input -> succeeded through the workflow boundary", async () => {
+  it("runs start -> device code shown -> signed in -> succeeded through the workflow boundary", async () => {
     const { child, runCommandCapture, workflow } = makeWorkflow();
     const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
     expect(started.body.data.status).toBe("running");
+    expect(started.body.data.deviceCode).toBeUndefined();
 
-    child.stdout.emit("data", "OAuth URL ready: https://auth.example.test/start\n");
+    child.stdout.emit("data", "◇  Open this URL to continue ──╮\r\n│  https://auth.example.test/codex/device  │\r\n");
+    child.stdout.emit("data", "◇  OpenAI Codex device code ─╮\r\n│                           │\r\n│  ABCD-12345               │\r\n");
     const waiting = await workflow.status({ sessionId: started.body.data.sessionId });
-    expect(waiting.body.data.status).toBe("waiting_input");
-    expect(waiting.body.data.authUrl).toBe("https://auth.example.test/start");
+    expect(waiting.body.data.status).toBe("running");
+    expect(waiting.body.data.authUrl).toBe("https://auth.example.test/codex/device");
+    expect(waiting.body.data.deviceCode).toBe("ABCD-12345");
 
-    const submitted = await workflow.input({
-      sessionId: started.body.data.sessionId,
-      input: "http://localhost:1455/callback?code=abc",
-    });
-    expect(submitted.body.ok).toBe(true);
-    expect(child.stdin.writes).toEqual(["http://localhost:1455/callback?code=abc\r\n"]);
-
-    child.stdout.emit("data", "Authorization complete\n");
     child.emit("close", 0, null);
     await new Promise((resolve) => setImmediate(resolve));
 
@@ -115,9 +109,28 @@ describe("createAuthWorkflow", () => {
     expect(succeeded.body.data.status).toBe("succeeded");
     expect(succeeded.body.data.model).toBe("openai/model-1");
     expect(configSet(runCommandCapture, "agents.defaults.model")).toEqual({ primary: "openai/model-1" });
+    expect(configSet(runCommandCapture, "plugins.allow")).toEqual(["codex"]);
     expect(configSet(runCommandCapture, "models.providers.openai.models")).toEqual([
       { id: "model-1", name: "model-1" },
     ]);
+  });
+
+  it("spawns the device-code login, never forced", async () => {
+    const spawnProcess = vi.fn(() => new FakeChild());
+    const { workflow } = makeWorkflow({ spawnProcess });
+    await workflow.start({ provider: "openai", model: "openai/model-1" });
+    const [command, args] = spawnProcess.mock.calls[0] as unknown as [string, string[]];
+    expect(command).toBe("script");
+    expect(args[1]).toContain("'--device-code'");
+    expect(args[1]).not.toContain("--force");
+  });
+
+  it("stops waiting for the code once it is shown: the sign-in then lasts as long as the user takes", async () => {
+    const { child, timers, workflow } = makeWorkflow();
+    await workflow.start({ provider: "openai", model: "openai/model-1" });
+    const promptTimer = timers.find((timer) => timer.delay === 90_000);
+    child.stdout.emit("data", "https://auth.example.test/codex/device\r\n◇  OpenAI Codex device code ─╮\r\n│  ABCD-12345  │\r\n");
+    expect(promptTimer?.cleared).toBe(true);
   });
 
   it.each([
@@ -139,22 +152,7 @@ describe("createAuthWorkflow", () => {
 
     const result = await workflow.status({ sessionId: started.body.data.sessionId });
     expect(result.body.data.status).toBe("failed");
-    expect(result.body.data.error).toMatch(/URL generation timed out/);
-    expect(child.kill).toHaveBeenCalledWith("SIGTERM");
-  });
-
-  it("fails the session when redirect verification times out", async () => {
-    const { child, timers, workflow } = makeWorkflow();
-    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
-    await workflow.input({
-      sessionId: started.body.data.sessionId,
-      input: "http://localhost:1455/callback?code=abc",
-    });
-    timers.find((timer) => timer.delay === 180_000)?.callback();
-
-    const result = await workflow.status({ sessionId: started.body.data.sessionId });
-    expect(result.body.data.status).toBe("failed");
-    expect(result.body.data.error).toMatch(/verification timed out/);
+    expect(result.body.data.error).toMatch(/sign-in code timed out/);
     expect(child.kill).toHaveBeenCalledWith("SIGTERM");
   });
 
@@ -173,17 +171,9 @@ describe("createAuthWorkflow", () => {
     expect(result.body.data.error).toBe("runner unavailable");
   });
 
-  it("rejects unknown sessions and redirect values at the workflow boundary", async () => {
+  it("rejects an unknown session", async () => {
     const { workflow } = makeWorkflow();
     expect((await workflow.status({ sessionId: "missing" })).status).toBe(404);
-
-    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
-    const result = await workflow.input({
-      sessionId: started.body.data.sessionId,
-      input: "https://evil.example.test/callback",
-    });
-    expect(result.status).toBe(400);
-    expect(result.body.error).toMatch(/http:\/\/localhost:1455\//);
   });
 
   it("hydrates an in-flight session as an explicit restart-recovery failure", async () => {
@@ -192,8 +182,8 @@ describe("createAuthWorkflow", () => {
         {
           sessionId: "recovered-session",
           provider: "openai",
-          status: "waiting_input",
-          logs: ["OAuth URL ready: https://auth.example.test/start"],
+          status: "running",
+          logs: ["◇  OpenAI Codex device code ─╮"],
           createdAtMs: 1,
           updatedAtMs: 2,
         },

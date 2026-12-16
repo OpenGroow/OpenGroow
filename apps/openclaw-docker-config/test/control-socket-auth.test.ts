@@ -3,16 +3,14 @@ import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const {
-  appendRecentAuthScreen,
   buildAuthLoginShellCommand,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
   shellQuoteArg,
-  shouldTransitionAuthSessionToWaitingInput,
+  readDeviceCodeSignIn,
 } = require("../docker/control-socket-auth.js") as {
-  appendRecentAuthScreen: (current: string, next: string) => string;
   buildAuthLoginShellCommand: (provider: string) => string;
   isValidAuthProviderId: (provider: string) => boolean;
   modelCatalogEntryForAuthProvider: (
@@ -25,25 +23,10 @@ const {
     kind: "apikey" | "subscription",
   ) => { profileId: string; order: string[] } | null;
   shellQuoteArg: (value: string) => string;
-  shouldTransitionAuthSessionToWaitingInput: (input: {
-    output: string;
-    authInputSubmittedAtMs?: number;
-    now?: number;
-  }) => boolean;
+  readDeviceCodeSignIn: (lines: string[]) => { verificationUrl?: string; deviceCode?: string };
 };
 
 describe("control-socket auth automation", () => {
-  it("keeps a recent normalized screen buffer", () => {
-    const screen = appendRecentAuthScreen(
-      "",
-      "\u001b[?25l│\r\n◆  Enable hooks?\r\n│  ◻ Skip for now\r\n│  ◻ 🚀 boot-md\r\n└",
-    );
-
-    expect(screen).toContain("Enable hooks?");
-    expect(screen).toContain("Skip for now");
-    expect(screen).not.toContain("[?25l");
-  });
-
   it("maps openai's OAuth subscription to the codex runtime plugin", () => {
     // A ChatGPT/Codex OAuth subscription resolves to provider id "openai",
     // but the runtime routes it through the separate "codex" plugin —
@@ -77,22 +60,45 @@ describe("control-socket auth automation", () => {
     expect(modelCatalogEntryForAuthProvider("openai", "")).toBeNull();
   });
 
-  it("ignores immediate prompt echo right after redirect submission", () => {
-    expect(
-      shouldTransitionAuthSessionToWaitingInput({
-        output: "◆  Paste the redirect URL",
-        authInputSubmittedAtMs: 10_000,
-        now: 10_800,
-      }),
-    ).toBe(false);
+  describe("readDeviceCodeSignIn", () => {
+    // The notes OpenClaw 2026.12.11 prints on stderr for the device-code sign-in
+    // (clack boxes: the verification URL, then the one-time code under its title).
+    const SCREEN = [
+      "◇  Open this URL to continue ───────────╮",
+      "│                                        │",
+      "│  https://auth.example.test/codex/device │",
+      "│                                        │",
+      "├────────────────────────────────────────╯",
+      "◇  OpenAI Codex device code ─╮",
+      "│                           │",
+      "│  ABCD-12345               │",
+      "│                           │",
+      "├───────────────────────────╯",
+    ];
 
-    expect(
-      shouldTransitionAuthSessionToWaitingInput({
-        output: "◆  Paste the redirect URL",
-        authInputSubmittedAtMs: 10_000,
-        now: 12_000,
-      }),
-    ).toBe(true);
+    it("reads the verification URL and the one-time code off the boxes", () => {
+      expect(readDeviceCodeSignIn(SCREEN)).toEqual({
+        verificationUrl: "https://auth.example.test/codex/device",
+        deviceCode: "ABCD-12345",
+      });
+    });
+
+    it("reads what is already there while the rest is still to come", () => {
+      expect(readDeviceCodeSignIn(SCREEN.slice(0, 5))).toEqual({
+        verificationUrl: "https://auth.example.test/codex/device",
+        deviceCode: undefined,
+      });
+    });
+
+    it("reads a URL wrapped in angle brackets", () => {
+      expect(readDeviceCodeSignIn(["URL: <https://auth.example.test/codex/device>"]).verificationUrl).toBe(
+        "https://auth.example.test/codex/device",
+      );
+    });
+
+    it("does not take a word of the screen for the code", () => {
+      expect(readDeviceCodeSignIn(["◇  OpenAI Codex device code ─╮", "│  Starting OPENAI-CODEX login…  │"]).deviceCode).toBeUndefined();
+    });
   });
 
   describe("resolveAuthOrderTarget", () => {
@@ -189,8 +195,12 @@ describe("control-socket auth automation", () => {
   describe("buildAuthLoginShellCommand", () => {
     it("builds a fully quoted openclaw models auth login command", () => {
       expect(buildAuthLoginShellCommand("openai")).toBe(
-        "'openclaw' 'models' 'auth' 'login' '--provider' 'openai' '--force' '--agent' 'main'",
+        "'openclaw' 'models' 'auth' 'login' '--provider' 'openai' '--device-code' '--agent' 'main'",
       );
+    });
+
+    it("never forces: OpenClaw refuses --force while the Gateway runs", () => {
+      expect(buildAuthLoginShellCommand("openai")).not.toContain("--force");
     });
 
     it("names the owning agent: OpenClaw refuses the login once Templates have added agents", () => {

@@ -6,13 +6,11 @@ import { internal } from "./_generated/api.js";
 import {
   RUNTIME_AUTH_START,
   RUNTIME_AUTH_STATUS,
-  RUNTIME_AUTH_INPUT,
   RUNTIME_AUTH_CANCEL,
   RUNTIME_AUTH_ACTIVATE,
   RUNTIME_AUTH_ORDER_ACTIVATE,
   RUNTIME_AUTH_START_RESULT,
   RUNTIME_AUTH_STATUS_RESULT,
-  RUNTIME_AUTH_INPUT_RESULT,
   RUNTIME_AUTH_CANCEL_RESULT,
   RUNTIME_AUTH_ACTIVATE_RESULT,
   RUNTIME_AUTH_ORDER_ACTIVATE_RESULT,
@@ -29,6 +27,8 @@ type AuthActionResponse = {
     id?: string;
     status?: string;
     logs?: string[];
+    authUrl?: string;
+    deviceCode?: string;
     error?: string;
     awaitingResume?: boolean;
   };
@@ -46,6 +46,7 @@ type RuntimeAuthResultPayload = {
     status: string;
     logs: string[];
     authUrl?: string;
+    deviceCode?: string;
     error?: string;
     awaitingResume?: boolean;
   };
@@ -345,35 +346,6 @@ export const activateAuthOrderProvider = action({
   },
 });
 
-export const sendAuthInput = action({
-  args: {
-    jobId: v.string(),
-    instanceId: v.optional(v.string()),
-    input: v.optional(v.string()),
-    enter: v.optional(v.boolean()),
-  },
-  handler: async (ctx, args) => {
-    const instanceId = args.instanceId?.trim();
-    if (!instanceId) {
-      return {
-        status: 409,
-        error:
-          "instanceId is required once the runtime is expected to be operational",
-      };
-    }
-    return await dispatchRuntimeAuthCommand(
-      ctx,
-      instanceId,
-      RUNTIME_AUTH_INPUT,
-      {
-        sessionId: args.jobId.trim(),
-        input: args.input,
-        enter: args.enter,
-      },
-    );
-  },
-});
-
 async function dispatchRuntimeAuthCommand(
   ctx: ActionCtx,
   instanceId: string,
@@ -431,6 +403,8 @@ async function dispatchRuntimeAuthCommand(
       id: parsed.data.sessionId,
       status: parsed.data.status,
       logs: parsed.data.logs,
+      authUrl: parsed.data.authUrl,
+      deviceCode: parsed.data.deviceCode,
       error: terminalError,
       awaitingResume: parsed.data.awaitingResume,
     },
@@ -465,7 +439,6 @@ function parseRuntimeAuthPayload(
   if (
     type !== RUNTIME_AUTH_START_RESULT &&
     type !== RUNTIME_AUTH_STATUS_RESULT &&
-    type !== RUNTIME_AUTH_INPUT_RESULT &&
     type !== RUNTIME_AUTH_CANCEL_RESULT
   ) {
     return null;
@@ -530,6 +503,8 @@ function parseRuntimeAuthPayload(
       logs,
       authUrl:
         typeof dataRecord.authUrl === "string" ? dataRecord.authUrl : undefined,
+      deviceCode:
+        typeof dataRecord.deviceCode === "string" ? dataRecord.deviceCode : undefined,
       error:
         typeof dataRecord.error === "string" ? dataRecord.error : undefined,
       awaitingResume: dataRecord.awaitingResume === true,

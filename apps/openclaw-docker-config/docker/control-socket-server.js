@@ -57,9 +57,6 @@ const AUTH_LOG_MAX_LINES = Number(
 const AUTH_PROMPT_TIMEOUT_MS = Number(
   process.env.OPENCLAW_AUTH_PROMPT_TIMEOUT_MS ?? "90000",
 );
-const AUTH_VERIFY_TIMEOUT_MS = Number(
-  process.env.OPENCLAW_AUTH_VERIFY_TIMEOUT_MS ?? "180000",
-);
 const WHATSAPP_PAIR_SESSION_TTL_MS = Number(
   process.env.OPENCLAW_WHATSAPP_PAIR_SESSION_TTL_MS ?? "170000",
 );
@@ -146,7 +143,6 @@ const authWorkflow = createAuthWorkflow({
   authSessionTtlMs: AUTH_SESSION_TTL_MS,
   authLogMaxLines: AUTH_LOG_MAX_LINES,
   authPromptTimeoutMs: AUTH_PROMPT_TIMEOUT_MS,
-  authVerifyTimeoutMs: AUTH_VERIFY_TIMEOUT_MS,
   configTimeoutMs: CONFIG_TIMEOUT_MS,
   fs: fsPromises,
   log,
@@ -380,11 +376,6 @@ async function handleRequest(req, res) {
 
     if (req.method === "POST" && url.pathname === "/auth/status") {
       await handleWorkflowRoute(req, res, authWorkflow.status);
-      return;
-    }
-
-    if (req.method === "POST" && url.pathname === "/auth/input") {
-      await handleWorkflowRoute(req, res, authWorkflow.input);
       return;
     }
 

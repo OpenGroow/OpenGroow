@@ -81,7 +81,6 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
   const startAuthAction = useAction(api.auth_node.startAuth);
   const getAuthJobAction = useAction(api.auth_node.getAuthJob);
   const cancelAuthAction = useAction(api.auth_node.cancelAuth);
-  const sendAuthInputAction = useAction(api.auth_node.sendAuthInput);
   const activateSubscriptionProvider = useAction(api.auth_node.activateSubscriptionProvider);
   const activateAuthOrderProvider = useAction(api.auth_node.activateAuthOrderProvider);
   const updateSubscriptionModel = useAction(api.auth_node.updateSubscriptionModel);
@@ -93,27 +92,20 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
   const runtimeInstanceId = instance?.openclawId;
   const {
     job: authJob,
-    authInput,
-    setAuthInput,
     authCancelling,
-    authSubmittingRedirect,
     authHasStarted,
     authIsStarting,
-    authCanAcceptRedirectInput,
-    authInputValidationError,
-    authIsVerifyingRedirect,
+    authAwaitingAuthorization,
     authSucceeded,
     authRestartRecovered,
-    authBrowserUrl,
-    authCanSubmit,
+    authVerificationUrl,
+    authDeviceCode,
     startAuth,
-    sendAuthInput,
     cancelAuth,
     resetAuthFlow,
   } = useProviderAuth(runtimeInstanceId, {
     startAuth: startAuthAction,
     getAuthJob: getAuthJobAction,
-    sendAuthInput: sendAuthInputAction,
     cancelAuth: cancelAuthAction,
   });
   const isEditMode = editingProvider === aiProvider && !!editingProvider;
@@ -636,11 +628,11 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                       <div className="flex items-start gap-3">
                         <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">1</div>
                         <div className="grid gap-2">
-                          <h4 className="text-base font-semibold text-foreground">Get authorization URL</h4>
+                          <h4 className="text-base font-semibold text-foreground">Get your one-time code</h4>
                           <p className="text-sm leading-6 text-muted-foreground">
                             {authRestartRecovered
                               ? "The gateway restarted before the flow completed. Restart from this page."
-                              : "Log in with your OpenAI account, then keep this page open."}
+                              : "Keep this page open while you sign in with your ChatGPT account."}
                           </p>
                         </div>
                       </div>
@@ -649,42 +641,33 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                           Restart flow
                         </Button>
                       ) : null}
-                      {authIsStarting && !authBrowserUrl ? (
+                      {authIsStarting ? (
                         <div className="flex items-center gap-3 rounded-xl bg-card px-4 py-4 text-sm text-muted-foreground ring-1 ring-inset ring-border">
                           <LoaderCircle className="size-5 animate-spin text-primary" />
-                          <span>Getting your authorization URL…</span>
+                          <span>Getting your one-time code…</span>
                         </div>
                       ) : null}
-                      {authBrowserUrl ? (
+                    </div>
+                    {authAwaitingAuthorization ? (
+                      <div className="grid gap-3 rounded-xl border border-border bg-muted p-5">
+                        <div className="flex items-start gap-3">
+                          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">2</div>
+                          <div className="grid gap-2">
+                            <h4 className="text-base font-semibold text-foreground">Enter the code on the sign-in page</h4>
+                            <p className="text-sm leading-6 text-muted-foreground">Open the page below, sign in, and enter this one-time code. Never share it.</p>
+                          </div>
+                        </div>
                         <div className="grid gap-3">
-                          <a href={authBrowserUrl} target="_blank" rel="noreferrer" className="block w-full rounded-xl border border-border bg-card px-4 py-3 text-sm text-primary underline underline-offset-4 [overflow-wrap:anywhere]">{authBrowserUrl}</a>
-                          <Button variant="secondary" size="lg" type="button" className="w-fit" onClick={() => window.open(authBrowserUrl, "_blank", "noopener,noreferrer")}>Open URL</Button>
+                          <p aria-label="One-time code" className="m-0 w-fit rounded-xl border border-border bg-card px-4 py-3 font-mono text-2xl font-semibold tracking-widest text-foreground">{authDeviceCode}</p>
+                          <a href={authVerificationUrl} target="_blank" rel="noreferrer" className="block w-full rounded-xl border border-border bg-card px-4 py-3 text-sm text-primary underline underline-offset-4 [overflow-wrap:anywhere]">{authVerificationUrl}</a>
+                          <Button variant="secondary" size="lg" type="button" className="w-fit" onClick={() => window.open(authVerificationUrl, "_blank", "noopener,noreferrer")}>Open sign-in page</Button>
                         </div>
-                      ) : null}
-                    </div>
-                    <div className="grid gap-3 rounded-xl border border-border bg-muted p-5">
-                      <div className="flex items-start gap-3">
-                        <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">2</div>
-                        <div className="grid gap-2">
-                          <h4 className="text-base font-semibold text-foreground">Copy redirect URL</h4>
-                          <p className="text-sm leading-6 text-muted-foreground">Once OpenAI finishes, copy the final redirect URL from your browser and paste it here.</p>
-                        </div>
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="subscription-auth-input">Redirect URL</Label>
-                        <Input id="subscription-auth-input" value={authInput} onChange={(e) => setAuthInput(e.target.value)} placeholder="Paste the final redirect URL" disabled={!authCanAcceptRedirectInput || authRestartRecovered || authSubmittingRedirect} className="h-12 rounded-xl border-border bg-card px-4" />
-                        {authInputValidationError ? <p className="text-sm text-destructive">{authInputValidationError}</p> : null}
-                      </div>
-                      {authIsVerifyingRedirect ? (
                         <div className="flex items-center gap-3 rounded-xl bg-card px-4 py-4 text-sm text-muted-foreground ring-1 ring-inset ring-border">
                           <LoaderCircle className="size-5 animate-spin text-primary" />
-                          <span>Verifying your authorization…</span>
+                          <span>Waiting for you to sign in…</span>
                         </div>
-                      ) : null}
-                      <Button variant="secondary" size="lg" type="button" disabled={!authCanSubmit} className="w-fit" onClick={() => void sendAuthInput(false)}>
-                        {authSubmittingRedirect ? "Verifying…" : "Submit URL"}
-                      </Button>
-                    </div>
+                      </div>
+                    ) : null}
                     <Button size="lg" type="button" variant="outline" className="w-fit" disabled={authCancelling} onClick={() => void cancelAuth()}>
                       {authCancelling ? "Cancelling…" : "Cancel"}
                     </Button>

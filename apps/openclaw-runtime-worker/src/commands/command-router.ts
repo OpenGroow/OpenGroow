@@ -4,7 +4,6 @@ import {
   RUNTIME_COMMAND_UNSUPPORTED,
   RUNTIME_AUTH_ACTIVATE,
   RUNTIME_AUTH_CANCEL,
-  RUNTIME_AUTH_INPUT,
   RUNTIME_AUTH_ORDER_ACTIVATE,
   RUNTIME_AUTH_START,
   RUNTIME_AUTH_STATUS,
@@ -39,7 +38,6 @@ import { createEventMessage } from "./event-message.js";
 import {
   handleAuthActivate,
   handleAuthCancel,
-  handleAuthInput,
   handleAuthOrderActivate,
   handleAuthStart,
   handleAuthStatus,
@@ -100,7 +98,6 @@ const COMMAND_HANDLERS = new Map<string, CommandHandler>([
   [RUNTIME_SPEECH_TO_TEXT_CONFIG_SET, handleSpeechToTextConfigSet],
   [RUNTIME_AUTH_START, handleAuthStart],
   [RUNTIME_AUTH_STATUS, handleAuthStatus],
-  [RUNTIME_AUTH_INPUT, handleAuthInput],
   [RUNTIME_AUTH_CANCEL, handleAuthCancel],
   [RUNTIME_AUTH_ACTIVATE, handleAuthActivate],
   [RUNTIME_AUTH_ORDER_ACTIVATE, handleAuthOrderActivate],

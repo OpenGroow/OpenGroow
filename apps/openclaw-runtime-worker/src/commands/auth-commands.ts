@@ -1,14 +1,11 @@
 import {
   RUNTIME_AUTH_ACTIVATE_RESULT,
   RUNTIME_AUTH_CANCEL_RESULT,
-  RUNTIME_AUTH_INPUT_RESULT,
   RUNTIME_AUTH_ORDER_ACTIVATE_RESULT,
   RUNTIME_AUTH_START_RESULT,
   RUNTIME_AUTH_STATUS_RESULT,
 } from "@opengroow/protocol";
 import {
-  readAuthEnter,
-  readAuthInput,
   readAuthKind,
   readAuthModel,
   readAuthProvider,
@@ -98,20 +95,6 @@ export const handleAuthStatus: CommandHandler = makeAuthCommandHandler(
     };
   },
   "Auth status failed",
-);
-
-export const handleAuthInput: CommandHandler = makeAuthCommandHandler(
-  RUNTIME_AUTH_INPUT_RESULT,
-  "/auth/input",
-  (payload) => {
-    const sessionId = readAuthSessionId(payload);
-    return {
-      body: { sessionId, input: readAuthInput(payload), enter: readAuthEnter(payload) },
-      failData: { sessionId, status: "failed", logs: [] },
-      validationError: sessionId ? undefined : "sessionId is required",
-    };
-  },
-  "Auth input failed",
 );
 
 export const handleAuthCancel: CommandHandler = makeAuthCommandHandler(

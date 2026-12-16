@@ -1,5 +1,3 @@
-const AUTH_SCREEN_BUFFER_MAX_LINES = 240;
-const AUTH_WAITING_INPUT_ECHO_GRACE_MS = 1500;
 
 // "openai" is OpenClaw's canonical provider id for OpenAI — both API-key
 // auth and ChatGPT/Codex OAuth subscriptions resolve to it (see
@@ -10,7 +8,7 @@ const AUTH_WAITING_INPUT_ECHO_GRACE_MS = 1500;
 // but the runtime routes it through the separate "codex" plugin (native
 // Codex app-server runtime). `openclaw onboard`'s old guided flow used to
 // allow+enable that plugin as a side effect of its bigger setup; the
-// narrower `openclaw models auth login --provider openai --force` (#291)
+// narrower `openclaw models auth login --provider openai` (#291)
 // only creates the auth.profiles credential and does neither — leaving the
 // plugin blocked by plugins.allow, so the linked model resolves fine via
 // `openclaw models list` (live plugin discovery) but fails at inference
@@ -89,51 +87,36 @@ function stripAnsiTerminalCodes(text) {
     .replace(/\u001b[@-_]/g, "");
 }
 
-function normalizeTerminalScreenText(text) {
-  return stripAnsiTerminalCodes(text)
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n")
-    .replace(/\n{3,}/g, "\n\n");
-}
+// What the device-code sign-in of OpenClaw 2026.12.11 prints on stderr: a clack
+// note holding the verification URL, then one holding the one-time code under
+// its title ("... device code"). Both sit inside box lines ("│  ABCD-12345  │").
+const BOX_EDGE_CHARS = /^[\s│┃|]+|[\s│┃|╮╯╭╰─┐┘]+$/g;
+const DEVICE_CODE_TITLE = /device code/i;
+const DEVICE_CODE_TOKEN = /^[A-Z0-9]{4,}(?:-[A-Z0-9]{3,})*$/;
 
-function appendRecentAuthScreen(current, nextChunk) {
-  const normalizedCurrent = normalizeTerminalScreenText(current).trim();
-  const normalizedNext = normalizeTerminalScreenText(nextChunk).trim();
-  const merged = [normalizedCurrent, normalizedNext].filter(Boolean).join("\n");
-  if (!merged) {
-    return "";
+// Reads the verification URL and the one-time code from the lines the login
+// printed so far. Either is undefined until its note has been printed.
+function readDeviceCodeSignIn(lines) {
+  let verificationUrl;
+  let deviceCode;
+  let afterCodeTitle = false;
+  for (const line of lines) {
+    const url = String(line).match(/https?:\/\/[^\s<>│]+/)?.[0];
+    if (url && !verificationUrl) {
+      verificationUrl = url;
+    }
+    if (DEVICE_CODE_TITLE.test(line)) {
+      afterCodeTitle = true;
+      continue;
+    }
+    if (afterCodeTitle && !deviceCode) {
+      const content = String(line).replace(BOX_EDGE_CHARS, "");
+      if (DEVICE_CODE_TOKEN.test(content)) {
+        deviceCode = content;
+      }
+    }
   }
-  const lines = merged.split("\n");
-  return lines.slice(-AUTH_SCREEN_BUFFER_MAX_LINES).join("\n");
-}
-
-function isAuthWaitingInputMessage(output) {
-  const text = String(output || "");
-  return (
-    text.includes("OAuth URL ready") ||
-    text.includes("Open this URL") ||
-    text.includes("Paste the authorization code") ||
-    text.includes("Paste the redirect URL") ||
-    text.includes("authorization code")
-  );
-}
-
-function shouldTransitionAuthSessionToWaitingInput({
-  output,
-  authInputSubmittedAtMs = 0,
-  now = Date.now(),
-}) {
-  if (!isAuthWaitingInputMessage(output)) {
-    return false;
-  }
-  if (
-    typeof authInputSubmittedAtMs === "number" &&
-    authInputSubmittedAtMs > 0 &&
-    now - authInputSubmittedAtMs < AUTH_WAITING_INPUT_ECHO_GRACE_MS
-  ) {
-    return false;
-  }
-  return true;
+  return { verificationUrl, deviceCode };
 }
 
 // Strict whitelist for provider ids reaching a real shell (see
@@ -165,23 +148,25 @@ const AUTH_AGENT_ID = "main";
 // <logfile>` for #291. All args are quoted, including static literals, so
 // the command stays defensible even if a future edit adds a variable
 // argument without remembering to quote it.
+//
+// `--device-code` is the one sign-in a running Gateway accepts here (the
+// redirect-URL sign-in is not a "credential-only" method), and `--force` is
+// refused by a running Gateway: signing in again replaces the profile of the
+// same account.
 function buildAuthLoginShellCommand(provider) {
-  return ["openclaw", "models", "auth", "login", "--provider", provider, "--force", "--agent", AUTH_AGENT_ID]
+  return ["openclaw", "models", "auth", "login", "--provider", provider, "--device-code", "--agent", AUTH_AGENT_ID]
     .map(shellQuoteArg)
     .join(" ");
 }
 
 module.exports = {
   AUTH_AGENT_ID,
-  appendRecentAuthScreen,
   buildAuthLoginShellCommand,
-  isAuthWaitingInputMessage,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
-  normalizeTerminalScreenText,
+  readDeviceCodeSignIn,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
   shellQuoteArg,
-  shouldTransitionAuthSessionToWaitingInput,
   stripAnsiTerminalCodes,
 };
