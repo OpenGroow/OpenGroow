@@ -61,8 +61,9 @@ export async function learnPhase(ctx: QueryCtx, loop: Loop): Promise<{ view: Loo
 
 export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOptions): Promise<LoopPhaseView> {
   const { instanceId, record } = loop;
-  const [planning, draft, approved] = await Promise.all([
+  const [planning, checking, draft, approved] = await Promise.all([
     chosenFacts(ctx, loop, "content_planning"),
+    ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "checking")).first(),
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "draft")).first(),
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "approved")).order("desc").first(),
   ]);
@@ -79,7 +80,7 @@ export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOpti
   if (planning) operations.push(planning.operation);
   operations.push({ id: "plan-approval", name: "Content Plan approval", kind: "manual", performers: [], trigger: { when: "When a draft is proposed" }, lastAt: approved?.approvedAt, path: "content-plans" });
 
-  return phaseView({ phase: "plan", operations, missing, blockers: [planning?.failure ?? null].filter(present), waiting, running: planning?.operation.job.running });
+  return phaseView({ phase: "plan", operations, missing, blockers: [planning?.failure ?? null].filter(present), waiting, running: planning?.operation.job.running || checking !== null });
 }
 
 /** When the next Strategic Review runs: at the renewal of the active cycle (J−2), if the chosen Review can run. */

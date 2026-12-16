@@ -121,8 +121,10 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError } = content;
+  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError, feasibility } = content;
   return {
+    // What production reuses (the payload) stays on the server.
+    ...(feasibility ? { feasibility: { status: feasibility.status, ...(feasibility.summary ? { summary: feasibility.summary } : {}), ...(feasibility.reason ? { reason: feasibility.reason } : {}) } } : {}),
     // A started content whose Mission is gone can be started again by hand (ADR-100).
     missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
     instanceId, startError,

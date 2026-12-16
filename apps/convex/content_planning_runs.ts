@@ -102,7 +102,7 @@ export async function settleContentPlanningRun(ctx: MutationCtx, run: Doc<"runs"
   if (!job || runtimeOf(job).inFlightRunId !== run._id) return;
   const summary = outcome.planId === null
     ? (outcome.rationale ?? "No content planned")
-    : `Content Plan drafted with ${outcome.count} content${outcome.count === 1 ? "" : "s"}, waiting for review`;
+    : `Content Plan drafted with ${outcome.count} content${outcome.count === 1 ? "" : "s"}, ${outcome.checking ? "checking their feasibility" : "waiting for review"}`;
   await finishContentPlanningJob(ctx, job, "succeeded", summary);
 }
 

@@ -19,6 +19,27 @@ export const startErrorV = v.object({
   fix: v.optional(v.union(...(Object.keys(START_FIXES) as StartFix[]).map((fix) => v.literal(fix)))),
 });
 
+/**
+ * The Feasibility Check of a Planned Content (ADR-111), absent when its Mission type declares none: `pending` until
+ * claimed, `checking` with the `key` its result must carry, then `feasible` with what production reuses, or
+ * `unchecked` with why.
+ */
+export const feasibilityV = v.object({
+  status: v.union(v.literal("pending"), v.literal("checking"), v.literal("feasible"), v.literal("unchecked")),
+  key: v.optional(v.string()),
+  runId: v.optional(v.string()),
+  summary: v.optional(v.string()),
+  reason: v.optional(v.string()),
+  payload: v.optional(v.record(v.string(), v.any())),
+});
+
+/** What one Feasibility Check concluded. */
+export const feasibilityVerdictV = v.union(
+  v.object({ outcome: v.literal("feasible"), summary: v.string(), payload: v.optional(v.record(v.string(), v.any())) }),
+  v.object({ outcome: v.literal("infeasible"), summary: v.string() }),
+  v.object({ outcome: v.literal("unchecked"), reason: v.string() }),
+);
+
 /** A Strategic decision of a Content Plan (issue #419, PRD §11): at most 10 per plan, so kept on the plan itself. */
 export const strategicDecisionV = v.object({
   id: v.string(),

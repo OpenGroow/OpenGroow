@@ -13,7 +13,7 @@ import { producibilityProblem } from "./producible_content";
 import { contentTypeOf } from "./planning_reads";
 import { strategicConfigurationFor } from "./marketing_loop_jobs";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared";
-import { draftOfCycle, nextIterationOf, openPreparation, reviewBlock } from "./strategic_cycle_records";
+import { openPlanOfCycle, nextIterationOf, openPreparation, reviewBlock } from "./strategic_cycle_records";
 import { usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 
 // The `content_planning` Job type (ADR-086, issue #174). A Job of the Strategy
@@ -168,7 +168,7 @@ async function runPass(ctx: MutationCtx, job: Doc<"jobs">, now: number): Promise
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: "a Content Planning Run is already in progress", lastError: undefined });
     return;
   }
-  if (next && (await draftOfCycle(ctx, next._id))) {
+  if (next && (await openPlanOfCycle(ctx, next._id))) {
     await ctx.db.patch(job._id, { ...settled, lastOutcome: "skipped", lastSummary: skipSummary(DRAFT_EXISTS_SUMMARY, ignored), lastError: undefined });
     return;
   }

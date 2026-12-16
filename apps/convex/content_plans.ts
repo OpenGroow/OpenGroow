@@ -2,13 +2,14 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import { countByContentType } from "./content_plan_counts";
+import { advanceChecks } from "./feasibility_checks";
 import { assertRecipeCompatible } from "./mission_recipe";
 import { contentTypeOf } from "./planning_reads";
 import { projectProducibilityProblem } from "./producible_content";
 import { parseContentPlanEnvelope, type PlannedItem } from "./content_plan_rules";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher } from "./project_publishers";
 import { getTemplateRegistry } from "./template_registry";
-import { draftOfCycle } from "./strategic_cycle_records";
+import { openPlanOfCycle } from "./strategic_cycle_records";
 import { earlierPlansOf, existingDecisionRefs } from "./strategic_decision_history";
 import { checkContinuity } from "./strategic_decision_rules";
 
@@ -26,6 +27,8 @@ export type PersistPlanResult =
       uncertain: Array<{ index: number; target: string; reason: string }>;
       /** The Agent's rationale, given when the result plans nothing (no plan is stored to carry it). */
       rationale?: string;
+      /** The plan is stored hidden until the Feasibility Checks of its contents end. */
+      checking?: boolean;
     }
   | { ok: false; reason: "invalid_result"; message: string; errors: string[] }
   | { ok: false; reason: "draft_exists" | "superseded"; message: string };
@@ -41,14 +44,14 @@ export async function pinsOf(ctx: MutationCtx, plan: Doc<"contentPlans">): Promi
   return run?.contentPlanning ? { run, pins: run.contentPlanning } : null;
 }
 
-export type Resolved = { contentType: string; publishTargets: string[] };
+export type Resolved = { contentType: string; publishTargets: string[]; checked: boolean };
 
 type ItemOutcome = { ok: true; value: Resolved; uncertain: Array<{ target: string; reason: string }> } | { ok: false; errors: string[] };
 type ItemToResolve = Pick<PlannedItem, "missionType" | "recipeId" | "sourceId">;
 
 /** What a Recipe and its Mission type give every item that names them, or why they are refused (without the item's position). */
 type RecipeCheck =
-  | { ok: true; contentType: string; platforms: readonly string[] | undefined; publishTargets: readonly string[]; sourceRequired: boolean }
+  | { ok: true; contentType: string; platforms: readonly string[] | undefined; publishTargets: readonly string[]; sourceRequired: boolean; checked: boolean }
   | { ok: false; error: string };
 
 /**
@@ -92,6 +95,7 @@ export function itemResolver(
     return {
       ok: true, contentType: declaration.kind, platforms: declaration.platforms, publishTargets: pinned.publishTargets,
       sourceRequired: contentTypeOf(manifestType, manifest?.contextProviders).sourceRequired,
+      checked: manifestType?.feasibility !== undefined,
     };
   });
 
@@ -123,7 +127,7 @@ export function itemResolver(
     }
     // A content is never kept without a destination: every pinned channel may have been removed since dispatch.
     if (publishTargets.length === 0) errors.push(`${at}: no Publish target of Content Type "${recipe.contentType}" is available any more.`);
-    return errors.length > 0 ? { ok: false, errors } : { ok: true, value: { contentType: recipe.contentType, publishTargets }, uncertain };
+    return errors.length > 0 ? { ok: false, errors } : { ok: true, value: { contentType: recipe.contentType, publishTargets, checked: recipe.checked }, uncertain };
   };
 }
 
@@ -155,7 +159,7 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
   if (discontinuities.length > 0) return invalid(discontinuities);
   if (items.length === 0) return { ok: true, planId: null, created: false, count: 0, uncertain: [], rationale };
 
-  if (await draftOfCycle(ctx, cycle._id)) {
+  if (await openPlanOfCycle(ctx, cycle._id)) {
     return { ok: false, reason: "draft_exists", message: `A draft Content Plan of Cycle #${cycle.number} is waiting for review: approve or reject it before a new one is planned.` };
   }
 
@@ -180,9 +184,11 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
   if (errors.length > 0) return invalid(errors);
 
   const now = Date.now();
+  // Contents to check keep the draft hidden until their checks end (ADR-111).
+  const checking = resolved.some((entry) => entry.checked);
   const planId = await ctx.db.insert("contentPlans", {
     ownerId: run.ownerId, instanceId: run.instanceId, runId: run._id, strategicCycleId: cycle._id,
-    rationale, decisions, status: "draft", createdAt: now,
+    rationale, decisions, status: checking ? "checking" : "draft", createdAt: now,
   });
   for (const [index, item] of items.entries()) {
     await ctx.db.insert("plannedContents", {
@@ -192,7 +198,9 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
       publishTargets: resolved[index]!.publishTargets, title: item.title, brief: item.brief,
       cycleDay: item.cycleDay, plannedTime: item.plannedTime,
       decisionId: item.decision, rationale: item.rationale, status: "proposed", createdAt: now,
+      ...(resolved[index]!.checked ? { feasibility: { status: "pending" as const } } : {}),
     });
   }
-  return { ok: true, planId, created: true, count: items.length, uncertain };
+  if (checking) await advanceChecks(ctx, planId);
+  return { ok: true, planId, created: true, count: items.length, uncertain, ...(checking ? { checking } : {}) };
 }

@@ -197,6 +197,25 @@ describe("ContentPlansContent", () => {
     expect(document.querySelector("li[data-content='pc-2'] button")?.getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("says whether each content passed its Feasibility Check, with the service's summary or why it could not be checked", async () => {
+    await render({
+      draft: makeDraft({
+        contents: [
+          makeContent({ feasibility: { status: "feasible", summary: "Plan of 900 words" } }),
+          makeContent({ _id: "pc-2", title: "Carousel test", feasibility: { status: "unchecked", reason: "The server could not be reached" } }),
+          makeContent({ _id: "pc-3", title: "Not checked" }),
+        ],
+      }),
+    });
+    const row = (id: string) => document.querySelector(`li[data-content='${id}']`)!.textContent;
+    expect(row("pc-1")).toContain("Feasible");
+    expect(row("pc-2")).toContain("Unchecked");
+    expect(row("pc-3")).not.toMatch(/Feasible|Unchecked/);
+    expect((await openContent("pc-1")).querySelector("[aria-label='Feasibility']")?.textContent).toContain("Plan of 900 words");
+    expect((await openContent("pc-2")).querySelector("[aria-label='Feasibility']")?.textContent).toContain("The server could not be reached");
+    expect((await openContent("pc-3")).querySelector("[aria-label='Feasibility']")).toBeNull();
+  });
+
   it("closes the sheet from its menu, which has no corner cross", async () => {
     await render({ draft: makeDraft() });
     await openContent("pc-1");

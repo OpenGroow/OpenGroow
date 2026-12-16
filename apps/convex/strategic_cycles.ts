@@ -8,7 +8,7 @@ import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared";
 import { ownerIdFor, ownerIdsFor } from "./instance_ownership";
 import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs";
 import { contentsOf } from "./content_plan_review";
-import { activateScheduledIfDue, activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records";
+import { activateScheduledIfDue, activeCycleOf, closeCycle, checkingPlanOfCycle, draftOfCycle, openPlanOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records";
 import { assertNewRunAllowed } from "./template_runnable";
 import { cycleExecutionOf, type CycleExecution } from "./late_publication";
 import { cancelCycle, cancellationPreviewOf, type CancellationPreview } from "./cycle_cancellation";
@@ -49,7 +49,7 @@ export const prepare = mutation({
     if (next?.status === "scheduled") throw new ConvexError(`Cycle #${next.number} is already approved and starts when the active cycle ends.`);
     const now = Date.now();
     if (next) {
-      if (next.review?.status === "running" || (await draftOfCycle(ctx, next._id)) !== null || (await hasRunInFlight(ctx, job))) return { cycleId: next._id, number: next.number };
+      if (next.review?.status === "running" || (await openPlanOfCycle(ctx, next._id)) !== null || (await hasRunInFlight(ctx, job))) return { cycleId: next._id, number: next.number };
       const block = reviewBlock(next);
       if (block) throw new ConvexError(block);
       await assertNewRunAllowed(ctx, instanceId, job.templateId);
@@ -231,7 +231,7 @@ function cycleView(cycle: StrategicCycle) {
   };
 }
 
-/** The active cycle and the next iteration of the Project, with whether the next one has a draft waiting. */
+/** The active cycle and the next iteration of the Project, with whether the next one has a draft waiting or being checked. */
 export const current = query({
   args: { instanceId: v.string() },
   handler: async (ctx, { instanceId }) => {
@@ -239,7 +239,9 @@ export const current = query({
     const [active, next] = await Promise.all([activeCycleOf(ctx, instanceId), nextIterationOf(ctx, instanceId)]);
     return {
       active: active ? cycleView(active) : null,
-      next: next ? { ...cycleView(next), hasDraft: (await draftOfCycle(ctx, next._id)) !== null } : null,
+      next: next
+        ? { ...cycleView(next), hasDraft: (await draftOfCycle(ctx, next._id)) !== null, checking: (await checkingPlanOfCycle(ctx, next._id)) !== null }
+        : null,
     };
   },
 });

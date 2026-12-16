@@ -37,6 +37,16 @@ export async function draftOfCycle(ctx: QueryCtx, cycleId: Id<"strategicCycles">
   return await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", "draft")).first();
 }
 
+/** The plan of a preparation whose contents are under Feasibility Check, not shown yet (ADR-111). */
+export async function checkingPlanOfCycle(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
+  return await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", "checking")).first();
+}
+
+/** The plan a preparation already holds, shown or not: nothing is planned beside it. */
+export async function openPlanOfCycle(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
+  return (await draftOfCycle(ctx, cycleId)) ?? (await checkingPlanOfCycle(ctx, cycleId));
+}
+
 /** Opens the preparation of the Project's next cycle, numbered after its latest one, with the Configuration snapshot. */
 export async function openPreparation(ctx: MutationCtx, instanceId: string, ownerId: string, now: number): Promise<StrategicCycle> {
   const latest = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).order("desc").first();

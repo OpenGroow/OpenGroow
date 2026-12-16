@@ -24,7 +24,8 @@ export type DecisionResult =
 
 const refuse = (reason: Extract<DecisionResult, { ok: false }>["reason"], message: string): DecisionResult => ({ ok: false, reason, message });
 
-const notDraft = (status: string) => refuse("not_draft", `This Content Plan is already ${status}; only a draft can be decided.`);
+const notDraft = (status: string) =>
+  refuse("not_draft", status === "checking" ? "This Content Plan is still being checked: it can be decided once it is a draft." : `This Content Plan is already ${status}; only a draft can be decided.`);
 
 /** The plan and its `proposed` contents, after the owner check; a plan that was already decided is refused before any content is read. */
 async function loadDraft(ctx: MutationCtx, planId: Id<"contentPlans">): Promise<{ plan: Doc<"contentPlans">; retained: Doc<"plannedContents">[] } | DecisionResult> {

@@ -112,6 +112,8 @@ describe("EngineNextAction", () => {
     expect(progress?.textContent).toContain("Strategic Review");
     await render({ requirements: { blocking: [], recommended: [] }, nextAction: null, preparation: { number: 2, step: "planning" } });
     expect(container.querySelector('[aria-label="Preparation in progress"]')?.textContent).toContain("Content Planning is writing the draft");
+    await render({ requirements: { blocking: [], recommended: [] }, nextAction: null, preparation: { number: 2, step: "checking" } });
+    expect(container.querySelector('[aria-label="Preparation in progress"]')?.textContent).toContain("Checking that each content can be produced");
   });
 
   it("Generate your first content plan: prepares the first cycle", async () => {

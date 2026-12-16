@@ -257,6 +257,14 @@ describe("MarketingLoopContent", () => {
     expect(mutations["strategic_cycles.prepare"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
   });
 
+  it("offers no preparation while the contents of the next cycle are being checked", async () => {
+    cycles = { active: running(), next: { _id: "cycle-4", number: 4, status: "preparing", hasDraft: false, checking: true } };
+    await render();
+    await show("Plan");
+    expect(prepareButton()).toBeUndefined();
+    expect(section("Plan").textContent).toContain("Cycle #4: its contents are being checked");
+  });
+
   it("shows one Prepare next cycle button: the next action's, not the Plan panel's too", async () => {
     cycles = { active: null, next: null };
     control = { requirements: { blocking: [], recommended: [] }, nextAction: { kind: "prepare_next", label: "Prepare next cycle" } };

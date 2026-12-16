@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema";
 import { publisherTables } from "./publisher_schema";
 import { analyticsTables } from "./analytics_schema";
-import { productionRecordV, startErrorV, strategicDecisionV } from "./planned_content_schema";
+import { productionRecordV, startErrorV, strategicDecisionV, feasibilityV } from "./planned_content_schema";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_INCOMPATIBLE, RECIPE_WITHDRAWN } from "./schedule_reasons";
 import {
   commandStatusV,
@@ -825,7 +825,8 @@ export default defineSchema({
     decisions: v.array(strategicDecisionV),
     // `superseded`: replaced by Regenerate (issue #418). A rejected or superseded draft never starts production.
     // `cancelled`: its cycle was cancelled after approval (issue #422); the plan is then context only.
-    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded"), v.literal("cancelled")),
+    // `checking`: a draft not shown yet, its contents under Feasibility Check (ADR-111).
+    status: v.union(v.literal("checking"), v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded"), v.literal("cancelled")),
     createdAt: v.number(),
     approvedAt: v.optional(v.number()),
     cancelledAt: v.optional(v.number()),
@@ -867,6 +868,7 @@ export default defineSchema({
     status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
     createdAt: v.number(),
     cancelledAt: v.optional(v.number()),
+    feasibility: v.optional(feasibilityV),
     // Production Start (ADR-100). A content with a record has started: it cannot be cancelled and outlives its Recipe.
     production: v.optional(productionRecordV),
     startError: v.optional(startErrorV),

@@ -482,6 +482,36 @@ A linked folder is saved again and again. Discovery runs only for a production s
 
 A Template version stored under `schemaVersion: 1` or `2` is **outdated** (since version 3 a new Run starts from version 3 or above only). It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a package under version 1 or 2. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.
 
+## Feasibility Check of a Mission type (ADR-111)
+
+A Planned Content may be impossible to produce, and only the service that produces it can tell. A `creative` Mission type may declare a **Feasibility Check**: OpenGroow then has the service plan each content of that type before the user sees the Content Plan draft. No Agent takes part. Without the declaration nothing changes; Manual and scheduled Missions are never checked.
+
+```yaml
+missionTypes:
+  - type: create_article
+    kind: creative
+    payload: '{"keyword":"","keywordId":"","articlePlan":null}'
+    feasibility:
+      server: example-mcp                           # one of mcpServers
+      mcpTool: check_article_feasibility            # starts a check
+      statusTool: get_article_feasibility_status    # reads it
+```
+
+Both tools are called with the Project's `apiKey` as `Authorization: Bearer`. Their contract is fixed:
+
+| Tool | Input | Output (`structuredContent`) |
+| --- | --- | --- |
+| `mcpTool` | `{ key, title, brief, taken }` | `{ runId }`; a refusal is a tool error (`isError`) with a `message` |
+| `statusTool` | `{ runId }` | `{ status: "running" }`, `{ status: "failed", error? }` or `{ status: "completed", output: { feasible, summary, payload? } }` |
+
+- `key` identifies the content and its text. The same key must return the same run, so that a repeated call costs nothing.
+- `taken` holds the payloads already given to other contents of the same plan produced by the same Template, so that the service does not repeat them. Checks of one plan run one after the other.
+- Do the production planning itself, not an estimate of it, and put what production reuses in `payload`.
+- `payload` may only fill keys that the Mission type's default `payload` declares. Its keys must be printable ASCII and not start with `$` or `_`. At Production Start it is merged over the defaults, never over `publishTargets` or `publishAt`; OpenGroow interprets none of it. The Mission instructions must say what to do with these values, and what to do when they are empty.
+- `summary` is shown to the user on the content.
+
+A content is shown as **unchecked**, with the reason, when a call fails, an answer does not follow this contract, the payload holds an undeclared key, or the check is still running after 15 minutes. It stays in the plan, and production plans it as it does without a check. For now an infeasible content (`feasible: false`) is shown the same way, with its `summary` as the reason.
+
 ## A default Schedule
 
 A Mission type may declare the cadence of the Schedule OpenGroow creates for it when the Agent is activated:

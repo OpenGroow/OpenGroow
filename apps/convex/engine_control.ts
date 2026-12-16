@@ -12,7 +12,7 @@ import { loopChannelsOf, measurePhase } from "./loop_phase_delivery";
 import { jobFacts, jobLabelOf } from "./loop_phase_facts";
 import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs";
 import { projectPublishers } from "./project_publishers";
-import { activeCycleOf, draftOfCycle, nextIterationOf } from "./strategic_cycle_records";
+import { activeCycleOf, checkingPlanOfCycle, draftOfCycle, nextIterationOf } from "./strategic_cycle_records";
 import { draftStaleReasonOf } from "./strategic_decision_history";
 
 // What The Engine reads to operate the loop (ADR-108, PRD strategic-cycles §9, issue #430): the cycle start
@@ -83,6 +83,7 @@ export async function nextActionOf(ctx: QueryCtx, instanceId: string, requiremen
         ? { kind: "regenerate_draft", label: "Regenerate draft", planId: draft._id }
         : { kind: "review_plan", label: "Review content plan", planId: draft._id };
     }
+    if (await checkingPlanOfCycle(ctx, preparing._id)) return null;
     const job = await chosenJobOf(ctx, instanceId, CONTENT_PLANNING_JOB_TYPE);
     if (await planningBusy(ctx, job)) return null;
     if (job?.lastOutcome === "failed") return { kind: "retry_planning", label: "Retry planning" };
@@ -95,12 +96,14 @@ export async function nextActionOf(ctx: QueryCtx, instanceId: string, requiremen
 
 /**
  * What a preparation is doing right now, for the page to say so while it works: the Strategic Review of the cycle,
- * or its Content Planning Run once queued or in flight. Null with nothing running (a draft waits, a step failed).
+ * its Content Planning Run once queued or in flight, then the Feasibility Checks of its contents (ADR-111). Null
+ * with nothing running (a draft waits, a step failed).
  */
-export async function preparationOf(ctx: QueryCtx, instanceId: string): Promise<{ cycleId: Id<"strategicCycles">; number: number; step: "review" | "planning" } | null> {
+export async function preparationOf(ctx: QueryCtx, instanceId: string): Promise<{ cycleId: Id<"strategicCycles">; number: number; step: "review" | "planning" | "checking" } | null> {
   const next = await nextIterationOf(ctx, instanceId);
   if (next?.status !== "preparing" || (await draftOfCycle(ctx, next._id))) return null;
   if (next.review?.status === "running") return { cycleId: next._id, number: next.number, step: "review" };
+  if (await checkingPlanOfCycle(ctx, next._id)) return { cycleId: next._id, number: next.number, step: "checking" };
   const job = await chosenJobOf(ctx, instanceId, CONTENT_PLANNING_JOB_TYPE);
   return (await planningBusy(ctx, job)) ? { cycleId: next._id, number: next.number, step: "planning" } : null;
 }

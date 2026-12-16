@@ -7,7 +7,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { ContentDetail } from "@/src/components/content-plan-detail";
-import { byDay, byPublication, cycleDayColumn, cycleDayHeading, cycleDaysOf, decisionLabel, decisionTone, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
+import { byDay, byPublication, cycleDayColumn, cycleDayHeading, cycleDaysOf, decisionLabel, decisionTone, feasibilityOf, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 
 // The Planned Contents of one Content Plan (ADR-086). The plan is read at a glance (a compact row per content,
@@ -111,6 +111,7 @@ function ContentRow({ content, plan, selected, onSelect }: { content: PlannedCon
   const TypeIcon = style.icon;
   const removed = content.status === "rejected";
   const cancelled = content.status === "cancelled";
+  const feasibility = feasibilityOf(content);
   return (
     <li data-content={content._id} className={`min-w-0${removed || cancelled ? " opacity-60" : ""}`}>
       <Button type="button" variant="outline" aria-pressed={selected} className="h-auto w-full min-w-0 justify-start gap-3 whitespace-normal p-3 text-left" onClick={onSelect}>
@@ -126,6 +127,7 @@ function ContentRow({ content, plan, selected, onSelect }: { content: PlannedCon
             <span aria-hidden="true">·</span>
             <span title={content.timezone}>{content.plannedTime}</span>
             {decision ? <StatusBadge tone={decisionTone(decision.kind)} label={decisionLabel(decision)} /> : null}
+            {feasibility ? <StatusBadge tone={feasibility.tone} label={feasibility.label} /> : null}
             {removed ? <StatusBadge tone="neutral" label="Removed" /> : null}
             {cancelled ? <StatusBadge tone="neutral" label="Cancelled" /> : null}
           </span>

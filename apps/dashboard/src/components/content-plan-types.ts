@@ -31,12 +31,21 @@ export type PlannedContentView = {
   missionDeleted: boolean;
   /** Why the last start was refused, and where it is fixed. */
   startError?: { message: string; fix?: StartFix };
+  /** Its Feasibility Check (ADR-111), absent when its Mission type declares none. */
+  feasibility?: { status: "pending" | "checking" | "feasible" | "unchecked"; summary?: string; reason?: string };
   publishTargets: PublishTargetView[];
   recipe: { id: string; name: string } | null;
   source: { id: string; label: string } | null;
   /** Set when it is an Unmet target of its approved plan, with why (ADR-108, issue #421). */
   unmet?: { reason: string; message: string };
 };
+
+/** The badge and the service's words of a concluded Feasibility Check, or null. */
+export function feasibilityOf({ feasibility }: Pick<PlannedContentView, "feasibility">): { tone: "active" | "warning"; label: string; text?: string } | null {
+  if (feasibility?.status === "feasible") return { tone: "active", label: "Feasible", text: feasibility.summary };
+  if (feasibility?.status === "unchecked") return { tone: "warning", label: "Unchecked", text: feasibility.reason };
+  return null;
+}
 
 /** A Strategic decision of a plan; `ref` (`C4-d2`) is how later plans follow it, and is never shown. */
 export type DecisionView = { id: string; ref: string; kind: StrategicDecisionKind; statement: string; rationale: string; follows: string[] };
