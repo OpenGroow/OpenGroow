@@ -261,6 +261,23 @@ describe("decideReconciliation — in_progress with publish.resource", () => {
     expect((decision as { error: string }).error).toContain("must not write publishable");
   });
 
+  it.each([
+    ["success", { status: "success", summary: "nothing to write" }],
+    ["needs_human_review", { status: "needs_human_review", summary: "cannot plan", reviewQuestions: ["Why?"] }],
+  ])("refuses a %s result of an article Mission type with no job, and says failed is accepted", (_label, body) => {
+    const decision = decideReconciliation(snapshot(body), ctx(article));
+    expect(decision).toMatchObject({ type: "markFailedRetryable" });
+    expect((decision as { error: string }).error).toContain("in_progress");
+    expect((decision as { error: string }).error).toContain("a failed result");
+    expect((decision as { error: string }).error).toContain("is accepted");
+  });
+
+  it("accepts a failed result of an article Mission type with no job, keeping the reason", () => {
+    const failed = { status: "failed", summary: "No article is possible", error: { code: "NO_ARTICLE", message: "The search results do not suit an article" } };
+    const decision = decideReconciliation(snapshot(failed), ctx(article));
+    expect(decision).toMatchObject({ type: "markCompleted", result: failed });
+  });
+
   it("is unchanged for a Mission type without resource", () => {
     expect(decideReconciliation(snapshot(inProgress), ctx({ kind: "video" }))).toMatchObject({ type: "markAwaitingJob" });
   });
