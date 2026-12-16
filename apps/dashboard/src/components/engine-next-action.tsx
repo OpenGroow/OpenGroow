@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { RegenerateDraftDialog } from "@/src/components/content-plan-draft-dialogs";
+import { InfeasibleContents } from "@/src/components/infeasible-contents";
 import { ReviewFailedButtons, useCycleAction } from "@/src/components/strategic-cycle-prepare";
 import { projectPagePath } from "@/src/lib/project-paths";
 
@@ -20,7 +21,8 @@ import { projectPagePath } from "@/src/lib/project-paths";
 
 type Requirements = { blocking: LoopItem[]; recommended: LoopItem[] };
 type NextAction =
-  | { kind: "complete_setup" | "first_plan" | "retry_planning" | "prepare_next"; label: string }
+  | { kind: "complete_setup" | "first_plan" | "prepare_next"; label: string }
+  | { kind: "retry_planning"; label: string; droppedContents?: { title: string; reason: string }[] }
   | { kind: "retry_review"; label: string; cycleId: string }
   | { kind: "review_plan" | "regenerate_draft"; label: string; planId: string };
 type Preparation = { number: number; step: "review" | "planning" | "checking" };
@@ -134,6 +136,12 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
       </div>
       <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
       <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} heading={blocked} />
+      {action.kind === "retry_planning" && action.droppedContents ? (
+        <div className="grid min-w-0 gap-2">
+          <p className="m-0 text-sm font-medium">Nothing in the last plan was feasible.</p>
+          <InfeasibleContents contents={action.droppedContents} />
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {RENDERERS[action.kind]({
           action, instanceId, from, pending, run,

@@ -162,6 +162,15 @@ describe("ContentPlansContent", () => {
     expect(section.textContent).not.toMatch(/C\d+-d\d+/);
   });
 
+  it("says a decision left without any content had nothing feasible, but not one whose contents were removed", async () => {
+    await render({ draft: makeDraft({ contents: [makeContent({ status: "rejected" })] }) });
+    const [removed, refused, drop] = Array.from(document.querySelectorAll("[aria-label='Strategic decisions'] li[data-decision]"));
+    expect(removed!.textContent).toContain("0 contents");
+    expect(removed!.textContent).not.toContain("No feasible content");
+    expect(refused!.textContent).toContain("No feasible content");
+    expect(drop!.textContent).not.toContain("No feasible content");
+  });
+
   it("does not count removed proposals, and uses the singular for one content", async () => {
     await render({ draft: makeDraft({ contents: [makeContent(), makeContent({ _id: "pc-2", status: "rejected" })] }) });
     expect(document.querySelector("[data-count='contents']")?.textContent).toBe("1Content");

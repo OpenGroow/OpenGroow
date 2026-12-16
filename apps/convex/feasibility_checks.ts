@@ -18,17 +18,38 @@ type Content = Doc<"plannedContents">;
 /** Whether checks may still write on the plan: not superseded, decided or gone. */
 const isOpen = (plan: Plan | null): plan is Plan => plan?.status === "checking" || plan?.status === "draft";
 
-/** Every check of the plan is over: the draft appears. */
-async function finishChecks(ctx: MutationCtx, plan: Plan, contents: readonly Content[]): Promise<void> {
-  if (plan.status !== "checking") return;
-  await ctx.db.patch(plan._id, { status: "draft" });
+/** Records on the Job the outcome of its latest execution, when the plan is still the one of that execution. */
+async function patchPlanningJob(ctx: MutationCtx, plan: Plan, fields: Partial<Doc<"jobs">>): Promise<void> {
   const run = await ctx.db.get(plan.runId);
   const jobId = (run as { jobId?: Id<"jobs"> } | null)?.jobId;
   const job = jobId ? await ctx.db.get(jobId) : null;
-  if (job && job.latestRunId === plan.runId) {
-    const count = contents.filter((content) => content.status === "proposed").length;
-    await ctx.db.patch(job._id, { lastSummary: `Content Plan drafted with ${count} content${count === 1 ? "" : "s"}, waiting for review`, updatedAt: Date.now() });
-  }
+  if (job && job.latestRunId === plan.runId) await ctx.db.patch(job._id, { ...fields, updatedAt: Date.now() });
+}
+
+/** Nothing of the plan can be produced: there is no plan, and the preparation fails with the reasons. */
+async function failPreparation(ctx: MutationCtx, plan: Plan, dropped: readonly { title: string; reason: string }[]): Promise<void> {
+  const error = `Nothing in the Content Plan is feasible. ${dropped.map(({ title, reason }) => `"${title}": ${reason}`).join(" ")}`;
+  await ctx.db.delete(plan._id);
+  if (await ctx.db.get(plan.runId)) await ctx.db.patch(plan.runId, { status: "failed", errorMessage: error, updatedAt: Date.now() });
+  await patchPlanningJob(ctx, plan, { lastOutcome: "failed", lastSummary: undefined, lastError: error });
+}
+
+/**
+ * Every check of the plan is over: the infeasible contents are dropped, their reasons kept on the planning Run, and the
+ * draft appears with what is left.
+ */
+async function finishChecks(ctx: MutationCtx, plan: Plan, contents: readonly Content[]): Promise<void> {
+  if (plan.status !== "checking") return;
+  const refused = contents.filter((content) => content.feasibility?.status === "infeasible");
+  const dropped = refused.map((content) => ({ title: content.title, reason: content.feasibility!.reason! }));
+  for (const content of refused) await ctx.db.delete(content._id);
+  if (dropped.length > 0 && (await ctx.db.get(plan.runId))) await ctx.db.patch(plan.runId, { droppedContents: dropped });
+  const count = contents.length - refused.length;
+  if (count === 0) return await failPreparation(ctx, plan, dropped);
+
+  await ctx.db.patch(plan._id, { status: "draft" });
+  const left = dropped.length > 0 ? `, ${dropped.length} dropped as infeasible` : "";
+  await patchPlanningJob(ctx, plan, { lastSummary: `Content Plan drafted with ${count} content${count === 1 ? "" : "s"}${left}, waiting for review` });
 }
 
 /**
@@ -52,21 +73,21 @@ export async function advanceChecks(ctx: MutationCtx, planId: Id<"contentPlans">
   await ctx.scheduler.runAfter(CHECK_TIMEOUT_MS, internal.feasibility_checks.expire, check);
 }
 
-/** What the content holds once its check is over. */
-function checkedAs(verdict: FeasibilityVerdict): NonNullable<Content["feasibility"]> {
+/** What the content holds once its check is over. Only a plan not shown yet drops what is infeasible. */
+function checkedAs(verdict: FeasibilityVerdict, beforeDraft: boolean): NonNullable<Content["feasibility"]> {
   if (verdict.outcome === "feasible") return { status: "feasible", summary: verdict.summary, ...(verdict.payload ? { payload: verdict.payload } : {}) };
-  // Until infeasible contents are dropped (#459), one is kept, unchecked, with the service's reason.
+  if (verdict.outcome === "infeasible" && beforeDraft) return { status: "infeasible", reason: verdict.summary };
   return { status: "unchecked", reason: verdict.outcome === "infeasible" ? verdict.summary : verdict.reason };
 }
 
 /** A refused edit goes back to the previous text and payload: a retouch never loses a content, so never drops it. */
-function settled(content: Content, verdict: FeasibilityVerdict): Partial<Content> {
+function settled(content: Content, verdict: FeasibilityVerdict, beforeDraft: boolean): Partial<Content> {
   const { previous } = content;
   if (previous && verdict.outcome === "infeasible") {
     const { title, brief, feasibility } = previous;
     return { title, brief, feasibility, previous: undefined, editRefusal: verdict.summary };
   }
-  return { feasibility: checkedAs(verdict), previous: undefined };
+  return { feasibility: checkedAs(verdict, beforeDraft), previous: undefined };
 }
 
 /** The content the check `key` still runs for: a changed text, a removed content or a closed plan ignore its result. */
@@ -77,7 +98,10 @@ async function checkedContent(ctx: QueryCtx | MutationCtx, planId: Id<"contentPl
 
 async function endCheck(ctx: MutationCtx, planId: Id<"contentPlans">, contentId: Id<"plannedContents">, key: string, verdict: FeasibilityVerdict): Promise<void> {
   const content = await checkedContent(ctx, planId, contentId, key);
-  if (content) await ctx.db.patch(content._id, settled(content, verdict));
+  if (content) {
+    const beforeDraft = (await ctx.db.get(planId))!.status === "checking";
+    await ctx.db.patch(content._id, settled(content, verdict, beforeDraft));
+  }
   await advanceChecks(ctx, planId);
 }
 

@@ -9,6 +9,8 @@ import { stubFakeMcp, type FakeAnswer, type RpcRequest } from "./helpers/fake_mc
 import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 import { D1 } from "./helpers/decisions.helpers";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
+import { earlierPlanInfo } from "../strategic_decision_history";
+import { parseCycleFindings } from "../strategic_review_rules";
 
 // ADR-111 (#458): the Planned Contents of a Mission type declaring a Feasibility Check are planned by its service
 // before the draft is shown. The fake MCP server plays that service.
@@ -39,6 +41,7 @@ const STRATEGY = "strategy-capable";
 const PRODUCER = "producer-checked";
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-fc", subject: "owner-fc" };
 const NOW = Date.UTC(2030, 2, 4, 10);
+const D2 = { id: "d2", kind: "explore" as const, statement: "Try the other subject", rationale: "Never tried", follows: [] as string[] };
 const PLAN_PAYLOAD = { keyword: "letter", articlePlan: { steps: ["outline"], words: 900 } };
 
 function producer() {
@@ -109,7 +112,7 @@ function service({ start, status = () => feasible() }: Service = {}) {
 }
 
 /** A planning Run returns `titles` of one Mission type; the result is persisted, no check has run yet. */
-async function planned(titles: string[] = ["First", "Second"], missionType = "make_checked") {
+async function planned(titles: string[] = ["First", "Second"], missionType = "make_checked", decisions: Array<typeof D1 | typeof D2> = [D1]) {
   await prepareWithoutReview(t, owner(), INSTANCE);
   await t.mutation(internal.content_planning_jobs.tick, {});
   const job = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((row) => row.type === "content_planning")!;
@@ -119,10 +122,12 @@ async function planned(titles: string[] = ["First", "Second"], missionType = "ma
   await t.mutation(internal.runs.markCompleted, {
     runId, result: { status: "success", summary: "ok" },
     contentPlanEnvelope: {
-      rationale: "plan", decisions: [D1],
-      items: titles.map((title, index) => ({ missionType, recipeId, title, brief: `Brief of ${title}`, cycleDay: index + 1, plannedTime: "09:00", decision: "d1", rationale: "w" })),
+      rationale: "plan", decisions,
+      // Each decision is carried out by the title at its position, the last one by every title left.
+      items: titles.map((title, index) => ({ missionType, recipeId, title, brief: `Brief of ${title}`, cycleDay: index + 1, plannedTime: "09:00", decision: decisions[Math.min(index, decisions.length - 1)]!.id, rationale: "w" })),
     },
   });
+  return runId;
 }
 
 /** Time passes in steps, so that a call is answered before a later timer fires, until no check is left to make. */
@@ -207,7 +212,6 @@ describe("a check that does not say feasible", () => {
     ["an undeclared payload key", { status: () => feasible({ keywordId: "7" }) }, /keywordId/],
     ["a payload key Convex cannot store", { status: () => feasible({ articlePlan: { $ref: "x" } }) }, /\$ref/],
     ["a check still running after 15 minutes", { status: () => ({ status: "running" }) }, /15 minutes/],
-    ["an infeasible content", { status: () => completed({ feasible: false, summary: "Only shops rank for it" }) }, /Only shops rank for it/],
   ];
 
   it.each(failures)("leaves the content unchecked on %s, and the plan can be approved", async (_what, answers, reason) => {
@@ -218,6 +222,61 @@ describe("a check that does not say feasible", () => {
     expect(await checksOf()).toEqual([{ status: "unchecked", reason: expect.stringMatching(reason) }]);
     expect(await approve()).toEqual({ ok: true });
     expect((await missionOfFirstContent()).payload).toEqual({ keyword: "", articlePlan: null, publishTargets: ["blog:example"], publishAt: expect.any(Number) });
+  });
+});
+
+const infeasible = (summary: string) => completed({ feasible: false, summary });
+/** The service refuses the runs named here, with their reason. */
+const refusing = (reasons: Record<string, string>): Service => ({ status: (runId) => (reasons[runId] ? infeasible(reasons[runId]!) : feasible()) });
+const runOf = (runId: Id<"runs">) => owner().query(api.runs.get, { runId });
+
+describe("an infeasible content", () => {
+  it("is not stored in the draft, and its reason stays on the planning Run", async () => {
+    service(refusing({ "run-2": "Only shops rank for it" }));
+    const runId = await planned();
+    await runChecks();
+
+    expect((await draft())!.contents.map((content) => content.title)).toEqual(["First"]);
+    expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toHaveLength(1);
+    expect(await runOf(runId)).toMatchObject({ status: "completed", droppedContents: [{ title: "Second", reason: "Only shops rank for it" }] });
+    expect(await engine()).toMatchObject({ nextAction: { kind: "review_plan" } });
+  });
+
+  it("leaves a plan below its targets that can be approved, its decision left without content not executed", async () => {
+    service(refusing({ "run-2": "Only shops rank for it" }));
+    await planned(["First", "Second"], "make_checked", [D1, D2]);
+    await runChecks();
+
+    expect((await draft())!.decisions.map((decision) => decision.id)).toEqual(["d1", "d2"]);
+    expect(await approve()).toEqual({ ok: true });
+
+    const report = await t.run(async (ctx) => {
+      const plan = (await ctx.db.query("contentPlans").first())!;
+      const cycle = (await ctx.db.get(plan.strategicCycleId))!;
+      const { decisions } = await earlierPlanInfo(ctx, { cycle, plan }, { asOf: NOW });
+      return [{ cycleId: cycle._id, number: cycle.number, digest: "x", basis: "evaluated", decisions: decisions.map((d, index) => ({ ...d, id: ["d1", "d2"][index] })) }] as unknown as Parameters<typeof parseCycleFindings>[1];
+    });
+    const assessed = parseCycleFindings(
+      [{ cycleId: report[0]!.cycleId, markdown: "m", decisionAssessments: ["d1", "d2"].map((decisionId) => ({ decisionId, verdict: "inconclusive", justification: "j" })) }],
+      report,
+    );
+    expect(assessed).toMatchObject({ ok: true, value: [{ decisionAssessments: [{ decisionId: "d1" }, { decisionId: "d2", verdict: "not_executed" }] }] });
+  });
+
+  it("fails the preparation and lists the reasons when nothing is left", async () => {
+    service(refusing({ "run-1": "Only shops rank for it", "run-2": "No search volume" }));
+    const runId = await planned();
+    await runChecks();
+
+    expect(await draft()).toBeNull();
+    expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toEqual([]);
+    const reasons = [{ title: "First", reason: "Only shops rank for it" }, { title: "Second", reason: "No search volume" }];
+    const message = 'Nothing in the Content Plan is feasible. "First": Only shops rank for it "Second": No search volume';
+    expect(await runOf(runId)).toMatchObject({ status: "failed", errorMessage: message, droppedContents: reasons });
+    const job = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((row) => row.type === "content_planning")!;
+    expect(job).toMatchObject({ lastOutcome: "failed", lastError: message });
+    expect(await engine()).toMatchObject({ nextAction: { kind: "retry_planning", droppedContents: reasons }, preparation: null });
   });
 });
 
