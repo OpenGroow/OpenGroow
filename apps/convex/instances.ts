@@ -5,7 +5,7 @@ import { isOptionalPluginEnabled } from "./optional_plugins.js";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc } from "./_generated/dataModel.js";
-import { instanceJobStatusV, runtimeStatusV } from "./validators.js";
+import { instanceJobStatusV, reasoningEffortV, runtimeStatusV } from "./validators.js";
 import {
   insertProject,
   ownerOfInstance,
@@ -378,7 +378,8 @@ function withProviderInUse(
   if (matchIndex === -1) {
     return [...cleared, { ...next, inUse: true }];
   }
-  cleared[matchIndex] = { ...next, inUse: true };
+  // The effort is chosen apart from the model: relinking or editing keeps it.
+  cleared[matchIndex] = { reasoningEffort: existing[matchIndex].reasoningEffort, ...next, inUse: true };
   return cleared;
 }
 
@@ -467,6 +468,7 @@ export const setProviderActiveByOpenclawId = internalMutation({
           provider: match.provider,
           model: match.model,
           baseUrl: match.baseUrl,
+          reasoningEffort: match.reasoningEffort,
           updatedAt: args.updatedAt
         })
       });
@@ -474,6 +476,30 @@ export const setProviderActiveByOpenclawId = internalMutation({
     }
 
     return { updated };
+  }
+});
+
+export const setProviderReasoningEffortByOpenclawId = internalMutation({
+  args: {
+    openclawId: v.string(),
+    kind: providerKindV,
+    provider: v.string(),
+    reasoningEffort: v.optional(reasoningEffortV)
+  },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("instances")
+      .withIndex("by_openclaw_id", (q) => q.eq("openclawId", args.openclawId))
+      .collect();
+    for (const row of rows) {
+      await ctx.db.patch(row._id, {
+        providers: (row.providers ?? []).map((entry) =>
+          entry.provider === args.provider && entry.kind === args.kind
+            ? { ...entry, reasoningEffort: args.reasoningEffort }
+            : entry
+        )
+      });
+    }
   }
 });
 

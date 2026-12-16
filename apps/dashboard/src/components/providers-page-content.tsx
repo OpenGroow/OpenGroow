@@ -5,6 +5,7 @@ import { useAction, useMutation } from "convex/react";
 import { CheckCircle2, Cpu, CreditCard, KeyRound, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { REASONING_EFFORTS, type ReasoningEffort } from "@opengroow/protocol/runtime-ai";
 
 const DEFAULT_SUBSCRIPTION_PROVIDER = "openai";
 
@@ -36,7 +37,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-const ROW_GRID = "grid grid-cols-[1.4fr_1.2fr_9rem_8rem_6rem] gap-4";
+const ROW_GRID = "grid grid-cols-[1.4fr_1.2fr_9rem_9rem_6rem_6rem] gap-4";
+
+const EFFORT_LABELS: Record<ReasoningEffort | "default", string> = {
+  default: "Default",
+  off: "Off",
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+};
 
 type Props = { resolvedInstanceId: string };
 
@@ -45,6 +56,7 @@ type ProviderEntry = {
   provider: string;
   model: string;
   baseUrl?: string;
+  reasoningEffort?: ReasoningEffort;
   inUse: boolean;
   updatedAt: string;
 };
@@ -66,6 +78,7 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
   const [addType, setAddType] = useState<"subscription" | "subscription-edit" | "apikey" | null>(null);
   const [aiConfig, setAiConfig] = useState<AiConfigState>({});
   const [activatingKey, setActivatingKey] = useState<string | null>(null);
+  const [savingEffortKey, setSavingEffortKey] = useState<string | null>(null);
   const [activateError, setActivateError] = useState<string | null>(null);
   const [editingSubscriptionProvider, setEditingSubscriptionProvider] = useState<string | null>(null);
   const [subscriptionModelInput, setSubscriptionModelInput] = useState("");
@@ -75,6 +88,9 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
   const instances = useAuthenticatedInstances<InstanceRecord>();
   const configureAiProvider = useAction(
     api.project_provider_operations.configureAiProvider,
+  );
+  const setReasoningEffort = useAction(
+    api.project_provider_operations.setReasoningEffort,
   );
   const removeProvider = useMutation(api.instances.removeProvider);
   const startAuthAction = useAction(api.auth_node.startAuth);
@@ -196,6 +212,25 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
     setAiApiKey("");
     setEditingProvider(provider);
     setAiConfig({});
+  }
+
+  async function handleEffortChange(entry: ProviderEntry, value: string): Promise<void> {
+    if (!instance?.openclawId) return;
+    setActivateError(null);
+    setSavingEffortKey(providerKey(entry));
+    try {
+      const result = await setReasoningEffort({
+        instanceId: instance.openclawId,
+        kind: entry.kind,
+        provider: entry.provider,
+        reasoningEffort: REASONING_EFFORTS.find((effort) => effort === value),
+      });
+      if (result.error) setActivateError(result.error);
+    } catch (error: unknown) {
+      setActivateError(error instanceof Error ? error.message : "Failed to set the reasoning effort");
+    } finally {
+      setSavingEffortKey(null);
+    }
   }
 
   async function handleRemoveProvider(entry: ProviderEntry): Promise<void> {
@@ -337,10 +372,10 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
 
       <Card className="gap-0 py-0">
         <div className={`${ROW_GRID} border-b border-border px-6 py-4`}>
-          {["Provider", "Model", "Type", "Active", "Actions"].map((label, index) => (
+          {["Provider", "Model", "Type", "Effort", "Active", "Actions"].map((label, index) => (
             <span
               key={label}
-              className={`text-xs font-semibold tracking-wide text-muted-foreground uppercase ${index === 4 ? "text-right" : ""}`}
+              className={`text-xs font-semibold tracking-wide text-muted-foreground uppercase ${index === 5 ? "text-right" : ""}`}
             >
               {label}
             </span>
@@ -381,6 +416,28 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                 <Badge variant="tag">
                   {isSubscription ? "Subscription" : "Direct API key"}
                 </Badge>
+              </div>
+              <div>
+                {entry.provider === "openai" ? (
+                  <Select
+                    value={entry.reasoningEffort ?? "default"}
+                    onValueChange={(value) => void handleEffortChange(entry, value ?? "default")}
+                    disabled={savingEffortKey === key || activating}
+                  >
+                    <SelectTrigger aria-label={`Reasoning effort of ${name}`} className="w-full">
+                      <SelectValue>{EFFORT_LABELS[entry.reasoningEffort ?? "default"]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(["default", ...REASONING_EFFORTS] as const).map((effort) => (
+                        <SelectItem key={effort} value={effort}>
+                          {EFFORT_LABELS[effort]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className="text-sm text-muted-foreground">—</span>
+                )}
               </div>
               <div>
                 <label
