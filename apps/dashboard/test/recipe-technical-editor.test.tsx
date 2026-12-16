@@ -10,11 +10,10 @@ globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The Recipe Editor of a production recipe (ADR-092, #238): Technical Recipe as JSON, Creative Instructions as text,
-// local validation against the discovered input schema.
+// a check on save against the discovered input schema.
 
 const actions: Record<string, ReturnType<typeof vi.fn>> = {
   "validation.save": vi.fn(),
-  "validation.revalidate": vi.fn(),
 };
 let recipe: unknown;
 let cached: unknown;
@@ -37,7 +36,7 @@ vi.mock("@convex/_generated/api", () => ({
       listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", listBundledTechnicalRecipes: "recipes.bundledSources", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
     },
     production_recipe_details: { update: "recipes.updateDetails" },
-    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
+    recipe_save_node: { saveVersion: "validation.save" },
     mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation: { generateRecipe: "generation.start" },
     recipe_generation_node: { saveModification: "generation.saveModification" },
@@ -52,8 +51,6 @@ const LATEST = {
   instructions: "Be calm",
   constraints: ["No dialogue"],
   createdAt: Date.UTC(2026, 0, 2),
-  validation: { status: "accepted", fingerprint: "sha256:example", validatedAt: 1 },
-  usable: true,
 };
 const RECIPE = { _id: "rec-1", templateId: "@example/video", missionType: "create_letter_video", name: "Reel", description: "d", origin: "custom", production: true, latest: LATEST };
 
@@ -74,6 +71,13 @@ describe("Recipe Editor of a production recipe", () => {
     container.remove();
   });
 
+  // Edit sits in the page's "More actions" menu.
+  const chooseAction = async (label: string) => {
+    await act(async () => (document.body.querySelector('[aria-label="More actions"]') as HTMLElement).click());
+    const item = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent?.trim() === label);
+    expect(item, `menu item ${label}`).toBeDefined();
+    await act(async () => item!.click());
+  };
   const press = async (label: string) => {
     const button = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
     expect(button, `button ${label}`).toBeDefined();
@@ -89,14 +93,13 @@ describe("Recipe Editor of a production recipe", () => {
   const submit = async () => act(async () => (document.body.querySelector("form") as HTMLFormElement).requestSubmit());
   const open = async () => {
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Edit");
+    await chooseAction("Edit");
   };
-  const saveButton = () => Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Validate and save") as HTMLButtonElement;
+  const saveButton = () => Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Check and save") as HTMLButtonElement;
 
   it("shows the Technical Recipe structured by default, labelled from the tool schema, and as JSON on demand", async () => {
     cached = { fingerprint: "sha256:example", schemaJson: JSON.stringify({ type: "object", properties: { scenes: { title: "Video scenes" } } }) };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    expect(container.textContent).toContain("Validated (tool schema sha256:example)");
     const section = container.querySelector('[aria-label="Technical Recipe"]')!;
     expect(section.textContent).toContain("Video scenes");
     expect(section.querySelector("pre")).toBeNull();
@@ -104,12 +107,7 @@ describe("Recipe Editor of a production recipe", () => {
     expect(section.querySelector("pre")?.textContent).toContain('"layout": "full"');
   });
 
-  it("keeps the validation status in the page header", async () => {
-    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    expect(container.querySelector("header")?.textContent).toContain("Validated");
-  });
-
-  it("edits the Technical Recipe as JSON and saves through the validating action", async () => {
+  it("edits the Technical Recipe as JSON and saves through the checking action", async () => {
     actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, fingerprint: "sha256:example" });
     await open();
     expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe(JSON.stringify(GOOD, null, 2));
@@ -170,48 +168,25 @@ describe("Recipe Editor of a production recipe", () => {
     expect(actions["validation.save"]).not.toHaveBeenCalled();
   });
 
-  it("validates a version again from the page", async () => {
-    actions["validation.revalidate"]!.mockResolvedValue({ ok: true, version: 2, fingerprint: "sha256:example" });
+  it("shows the shown version without any validation status or button", async () => {
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Validate again");
-    expect(actions["validation.revalidate"]).toHaveBeenCalledWith({ instanceId: "p1", recipeId: "rec-1", version: 2 });
-  });
-
-  it("says a version without an accepted record cannot be used, and shows a rejection's issues", async () => {
-    recipe = {
-      ...RECIPE,
-      latest: { ...LATEST, usable: false, validation: { status: "rejected", fingerprint: "sha256:example", validatedAt: 1, issues: [{ path: "/scenes", problem: "is required" }] } },
-    };
-    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    expect(container.textContent).toContain("Failed schema validation");
-    expect(container.textContent).toContain("cannot be used");
-    expect(container.textContent).toContain("/scenes");
-  });
-
-  it("shows a pre-schema rejection and its reason", async () => {
-    recipe = {
-      ...RECIPE,
-      latest: { ...LATEST, usable: false, validation: { status: "rejected", validatedAt: 1, issues: [{ path: "/", problem: "This Artifact Output kind is unsupported" }] } },
-    };
-    await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    expect(container.textContent).toContain("Validation rejected");
-    expect(container.textContent).toContain("This Artifact Output kind is unsupported");
+    expect(container.textContent).toContain("Version 2");
+    expect(container.textContent).not.toMatch(/validat/i);
   });
 
   it("offers to complete the technical part of a legacy recipe", async () => {
-    recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
+    recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined } };
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    expect(container.textContent).toContain("Not validated yet");
-    await press("Complete the technical part");
+    await chooseAction("Complete the technical part");
     expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
   });
 
   it("copies the Technical Recipe of a Bundled Recipe into the editor of a legacy recipe, then saves the edited copy", async () => {
-    recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined, validation: null, usable: false } };
+    recipe = { ...RECIPE, latest: { ...LATEST, technicalRecipe: undefined } };
     sources = [{ recipeId: "b1", name: "Bundled reel", version: 3, technicalRecipe: { scenes: [{ layout: "split" }] } }];
     actions["validation.save"]!.mockResolvedValue({ ok: true, version: 3, fingerprint: "sha256:example" });
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Complete the technical part");
+    await chooseAction("Complete the technical part");
     expect((document.body.querySelector("#recipe-technical") as HTMLTextAreaElement).value).toBe("{}");
     const select = document.body.querySelector("#recipe-bundled-source") as HTMLSelectElement;
     expect(select.textContent).toContain("Bundled reel (v3)");

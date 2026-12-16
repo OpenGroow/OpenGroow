@@ -1,7 +1,7 @@
 "use node";
 
 import type { AgentTemplate, ConfigCompletenessStatus, StatusCheckContract } from "@opengroow/agent-templates";
-import { callMcpTool } from "../mcp_node.js";
+import { callMcpTool } from "../mcp_client.js";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
 
 // Bounded timeout for a Config Completeness check (issue #320, ADR-034) — this
@@ -34,18 +34,14 @@ export async function checkConfigCompleteness(
 ): Promise<ConfigCompletenessResult> {
   const { mcpUrl, headers } = resolveTemplateMcpEndpoint(template, contract.server, apiKey);
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), CONFIG_COMPLETENESS_TIMEOUT_MS);
   let raw: unknown;
   try {
-    raw = await callMcpTool(mcpUrl, contract.mcpTool, {}, { headers, signal: controller.signal });
+    raw = (await callMcpTool(mcpUrl, contract.mcpTool, {}, { headers, timeoutMs: CONFIG_COMPLETENESS_TIMEOUT_MS })).structuredContent;
   } catch (err) {
     return {
       outcome: "key_rejected",
       message: `The API key was rejected by ${contract.server}: ${err instanceof Error ? err.message : "Unknown error"}`,
     };
-  } finally {
-    clearTimeout(timeout);
   }
 
   // The wire payload is untrusted MCP output, not a validated

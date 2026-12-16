@@ -70,6 +70,8 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
   const [activateError, setActivateError] = useState<string | null>(null);
   const [editingSubscriptionProvider, setEditingSubscriptionProvider] = useState<string | null>(null);
   const [subscriptionModelInput, setSubscriptionModelInput] = useState("");
+  // The model the subscription being linked will use: never picked for the user.
+  const [linkModelInput, setLinkModelInput] = useState("");
 
   const instances = useAuthenticatedInstances<InstanceRecord>();
   const configureAiProvider = useAction(
@@ -140,6 +142,14 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
     setAiConfig({});
     setEditingSubscriptionProvider(null);
     setSubscriptionModelInput("");
+    setLinkModelInput("");
+  }
+
+  function linkSubscription(): void {
+    void startAuth(
+      DEFAULT_SUBSCRIPTION_PROVIDER,
+      qualifyModelForProvider(DEFAULT_SUBSCRIPTION_PROVIDER, linkModelInput),
+    );
   }
 
   async function handleSaveAiConfig(): Promise<void> {
@@ -266,7 +276,7 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
   // rather than a parallel status object.
   async function handleUpdateSubscriptionModel(): Promise<void> {
     if (!instance?.openclawId || !editingSubscriptionProvider) return;
-    const model = subscriptionModelInput.trim();
+    const model = qualifyModelForProvider(editingSubscriptionProvider, subscriptionModelInput);
     if (!model) {
       setActivateError("Model is required");
       return;
@@ -536,7 +546,7 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                     id="subscription-model"
                     value={subscriptionModelInput}
                     onChange={(e) => setSubscriptionModelInput(e.target.value)}
-                    placeholder="openai/gpt-5.5"
+                    placeholder="openai/<model id>"
                     className="h-12 rounded-xl border-border bg-card px-4"
                   />
                 </div>
@@ -576,11 +586,24 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                 </Button>
               </div>
               <div className="grid gap-5">
+                {!authHasStarted || authRestartRecovered ? (
+                  <div className="grid gap-2">
+                    <Label htmlFor="subscription-link-model">Model</Label>
+                    <Input
+                      id="subscription-link-model"
+                      required
+                      value={linkModelInput}
+                      onChange={(e) => setLinkModelInput(e.target.value)}
+                      placeholder="openai/<model id>"
+                      className="h-12 rounded-xl border-border bg-card px-4"
+                    />
+                  </div>
+                ) : null}
                 {!authHasStarted ? (
                   <Button size="lg"
                     type="button"
-                    disabled={authIsStarting}
-                    onClick={() => void startAuth(DEFAULT_SUBSCRIPTION_PROVIDER)}
+                    disabled={authIsStarting || !linkModelInput.trim()}
+                    onClick={linkSubscription}
                     className="w-fit"
                   >
                     {managedAuthLinked ? "Relink OpenAI Subscription" : "Link OpenAI Subscription"}
@@ -622,7 +645,7 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                         </div>
                       </div>
                       {authRestartRecovered ? (
-                        <Button size="lg" type="button" className="w-fit" onClick={() => void startAuth(DEFAULT_SUBSCRIPTION_PROVIDER)}>
+                        <Button size="lg" type="button" className="w-fit" disabled={!linkModelInput.trim()} onClick={linkSubscription}>
                           Restart flow
                         </Button>
                       ) : null}
@@ -734,7 +757,7 @@ export function ProvidersPageContent({ resolvedInstanceId }: Props) {
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="ai-model">Model</Label>
-                  <Input id="ai-model" value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder="gpt-4o, deepseek/deepseek-v4.1-flash…" className="h-12 rounded-xl border-border bg-card px-4" />
+                  <Input id="ai-model" value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder="Model id, as your provider names it" className="h-12 rounded-xl border-border bg-card px-4" />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="ai-base-url">Base URL <span className="text-xs text-muted-foreground">(optional)</span></Label>

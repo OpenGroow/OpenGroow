@@ -68,7 +68,7 @@ const PIN = { instanceId: INSTANCE_ID, adapter: "postiz", channelId: "ch-2", cha
 
 const PUBLISHABLE = { kind: "image", imageUrl: "https://cdn.example.com/i.png", caption: "Hello world" };
 
-async function seed(opts: { publishable?: Record<string, unknown>; map?: boolean; payload?: Record<string, unknown>; templateId?: string; type?: string } = {}) {
+async function seed(opts: { publishable?: Record<string, unknown>; map?: boolean; payload?: Record<string, unknown>; templateId?: string; type?: string; cycle?: boolean } = {}) {
   const t = convexTest(schema, modules);
   await installPostiz(t);
   await t.run(async (ctx) => {
@@ -99,8 +99,18 @@ async function seed(opts: { publishable?: Record<string, unknown>; map?: boolean
     });
   }
   const now = Date.now();
+  // A Mission of a Strategic Cycle (ADR-108): produced from the approved Content Plan of an active cycle.
+  const strategicCycleId = opts.cycle
+    ? await t.run(async (ctx) =>
+        ctx.db.insert("strategicCycles", {
+          ownerId: OWNER.subject, instanceId: INSTANCE_ID, number: 1, status: "active", createdAt: now, startedAt: now, expectedEndAt: now + 7 * 86_400_000,
+          configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+        }),
+      )
+    : undefined;
   const missionId = await t.run(async (ctx) =>
     ctx.db.insert("missions", {
+      ...(strategicCycleId ? { strategicCycleId } : {}),
       ownerId: OWNER.subject,
       instanceId: INSTANCE_ID,
       templateId: opts.templateId ?? TEMPLATE_ID,
@@ -250,6 +260,42 @@ describe("Publish target", () => {
     await expect(
       t.withIdentity(OTHER).mutation(api.publications.setTargets, { missionId, targets: ["instagram:love_youmake"] }),
     ).rejects.toThrow();
+  });
+});
+
+describe("a Mission of a Strategic Cycle (ADR-108, issue #421)", () => {
+  const LOCKED = /approved Content Plan.*cannot change/;
+
+  it("refuses a change of its Publish targets, with the reason, and keeps them", async () => {
+    const { t, owner, missionId } = await seed({ cycle: true });
+    await owner.mutation(api.publishers.addChannel, PIN);
+    await expect(owner.mutation(api.publications.setTargets, { missionId, targets: ["pinterest:pins"] })).rejects.toThrow(LOCKED);
+    const mission = await t.run((ctx) => ctx.db.get(missionId));
+    expect(mission!.payload).toEqual({ publishTargets: ["instagram:love_youmake"] });
+  });
+
+  it("refuses a change of its publication time, set or cleared, with the reason, and keeps it", async () => {
+    const publishAt = Date.now() + 3 * 86_400_000;
+    const { t, owner, missionId } = await seed({ cycle: true, payload: { publishTargets: ["instagram:love_youmake"], publishAt } });
+    await expect(owner.mutation(api.publications.setPublishAt, { missionId, publishAt: publishAt + 3_600_000 })).rejects.toThrow(LOCKED);
+    await expect(owner.mutation(api.publications.setPublishAt, { missionId, publishAt: null })).rejects.toThrow(LOCKED);
+    const mission = await t.run((ctx) => ctx.db.get(missionId));
+    expect((mission!.payload as { publishAt: number }).publishAt).toBe(publishAt);
+  });
+
+  it("is shown locked, with the reason, in the review projection; a standalone Mission is not", async () => {
+    const cycle = await seed({ cycle: true });
+    expect((await cycle.owner.action(api.missions_node.getReview, { missionId: cycle.missionId })).publish).toMatchObject({ locked: expect.stringMatching(LOCKED) });
+    const standalone = await seed();
+    expect((await standalone.owner.action(api.missions_node.getReview, { missionId: standalone.missionId })).publish).not.toHaveProperty("locked");
+  });
+
+  it("leaves a standalone Mission free to change its targets and time", async () => {
+    const { t, owner, missionId } = await seed();
+    await owner.mutation(api.publishers.addChannel, PIN);
+    await owner.mutation(api.publications.setTargets, { missionId, targets: ["pinterest:pins"] });
+    await owner.mutation(api.publications.setPublishAt, { missionId, publishAt: null });
+    expect((await t.run((ctx) => ctx.db.get(missionId)))!.payload).toEqual({ publishTargets: ["pinterest:pins"] });
   });
 });
 

@@ -108,6 +108,11 @@ describe("InstanceSchedulesContent", () => {
     };
   }
 
+  it("says Schedules run outside Strategic Cycles", async () => {
+    await render([]);
+    expect(document.body.textContent).toContain("outside Strategic Cycles");
+  });
+
   it("lists a schedule with its type and readable daily cadence", async () => {
     useQueryMock.mockImplementation((key: string) => {
       if (key === "schedules.listByInstance") return [makeSchedule()];
@@ -600,6 +605,18 @@ describe("InstanceSchedulesContent", () => {
         picker.dispatchEvent(new Event("change", { bubbles: true }));
       });
       expect(setRecipe).toHaveBeenCalledWith({ scheduleId: "schedule-1", recipeId: "recipe-freeform" });
+    });
+
+    it("shows why a recipe is incompatible and lets the user resume the Schedule", async () => {
+      serve([makeSchedule({ status: "paused", pausedReason: "recipe incompatible", pausedDetail: "/duration: is above the maximum" })]);
+      const resume = vi.fn().mockResolvedValue(null);
+      useMutationMock.mockImplementation((ref: string) => (ref === "schedules.resume" ? resume : vi.fn()));
+      await render([creative(seoManifest), socialEngagementManifest]);
+      expect(document.body.textContent).toContain("Paused: recipe incompatible");
+      expect(document.body.textContent).toContain("/duration: is above the maximum");
+      expect(document.querySelector<HTMLButtonElement>('button[data-action="run-now"]')!.disabled).toBe(false);
+      await act(async () => document.querySelector<HTMLButtonElement>('button[data-action="resume"]')!.click());
+      expect(resume).toHaveBeenCalledWith({ scheduleId: "schedule-1" });
     });
   });
 

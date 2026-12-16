@@ -11,12 +11,12 @@ import { ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
+import { plural } from "@/src/lib/plural";
 
 // Family Suggestion (ADR-103) on the Unclassified Sources page: the Suggest families button and the banner of a
 // suggestion running or a Classification Proposal waiting. The review page itself is /library/suggestion.
 
 /** "1 Source", "2 Sources": the counts of the Family Suggestion pages. */
-export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const tooManyMessage = (selected: number, max = MAX_FAMILY_SUGGESTION_SOURCES) =>
   `${selected} Sources are selected, a Family Suggestion reads at most ${max}: unselect some.`;

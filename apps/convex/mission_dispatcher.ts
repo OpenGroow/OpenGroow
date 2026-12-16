@@ -6,6 +6,7 @@ import { runParent, type RunParent } from "./run_parent.js";
 import { SOURCE_ENRICHMENT_JOB_TYPE } from "./enrichment_agent.js";
 import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
 import type { Id } from "./_generated/dataModel.js";
+import { strategicContextOf } from "./mission_strategic_context.js";
 
 export const loadDispatchInputs = internalQuery({
   args: { runId: v.id("runs") },
@@ -29,6 +30,7 @@ export const loadDispatchInputs = internalQuery({
       .query("brandCores")
       .withIndex("by_instance", (q) => q.eq("instanceId", run.instanceId))
       .unique();
+    const strategic = await strategicContextOf(ctx, mission);
 
     return {
       mission: {
@@ -40,6 +42,10 @@ export const loadDispatchInputs = internalQuery({
         ...(mission.recipeSnapshot !== undefined ? { recipeSnapshot: mission.recipeSnapshot } : {}),
         ...(mission.brief !== undefined ? { brief: mission.brief } : {}),
         ...(mission.sourceObservationId !== undefined ? { sourceObservationId: mission.sourceObservationId } : {}),
+        // The Strategic context of a cycle Mission (issue #420), rendered by the dispatcher.
+        ...(strategic
+          ? { strategicContext: { cycleNumber: strategic.cycle.number, decision: { ref: strategic.decision.ref, kind: strategic.decision.kind, statement: strategic.decision.statement, rationale: strategic.decision.rationale }, contentRationale: strategic.content.rationale } }
+          : {}),
         type: mission.type,
         payload: mission.payload,
         ...(mission.lastResult !== undefined ? { lastResult: mission.lastResult } : {}),
@@ -74,6 +80,7 @@ export const loadDispatchInputs = internalQuery({
         agentName: run.agentName,
         sessionKey: run.sessionKey,
         ...(run.humanFeedback !== undefined ? { humanFeedback: run.humanFeedback } : {}),
+        ...(run.previousError !== undefined ? { previousError: run.previousError } : {}),
       },
       workspaceKey: projectAgent.workspaceKey,
       mcpServerKeys: projectAgent.mcpServerKeys,
@@ -126,6 +133,8 @@ export const listRunsToReconcile = internalQuery({
           dispatchCommandId: r.dispatchCommandId,
           resultReadCommandId: r.resultReadCommandId,
           mcpJob: r.mcpJob,
+          ...(r.mcpPeer === undefined ? {} : { mcpPeer: r.mcpPeer }),
+          ...(r.lastPollError === undefined ? {} : { lastPollError: r.lastPollError }),
           ...(r.production ? { productionFingerprint: r.production.fingerprint ?? null } : {}),
           missionType: mission?.type ?? r.mcpJob?.missionType ?? "",
           missionPayload: mission?.payload,

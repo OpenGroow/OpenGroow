@@ -430,8 +430,6 @@ export type MissionTypeProduction = {
    * input and/or output schema (no merge). Each is optional and independent.
    */
   schemaOverrides?: { input?: string; output?: string };
-  /** Version 4: an optional technical validation call before submission. */
-  validateTool?: string;
 };
 
 /**

@@ -1,4 +1,9 @@
 // Shared types and date helpers of the Editorial Calendar page (ADR-086).
+import type { Doc } from "@convex/_generated/dataModel";
+import type { PlannedContentView } from "@/src/components/content-plan-types";
+import type { StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
+
+type MissionStatus = Doc<"missions">["status"];
 
 export type CalendarTarget = { target: string; label: string; service?: string; adapter?: string };
 
@@ -9,12 +14,21 @@ export type CalendarItem = {
   title: string;
   brief: string;
   plannedAt: string;
-  intent: "explore" | "exploit";
+  /** The Strategic decision of its plan it carries out (issue #419). */
+  decision: { ref: string; kind: StrategicDecisionKind; statement: string } | null;
   rationale: string;
   publishTargets: string[];
   targets?: CalendarTarget[];
-  plan: { periodStart: string; periodEnd: string } | null;
+  /** The plan's Strategic Cycle and its dates (ADR-108). */
+  plan: { cycleNumber: number | null; periodStart: string | null; periodEnd: string | null } | null;
   templateId?: string;
+  instanceId: string;
+  status: PlannedContentView["status"];
+  production?: PlannedContentView["production"];
+  startError?: PlannedContentView["startError"];
+  publicationAt?: number;
+  missionDeleted: boolean;
+  missionStatus: MissionStatus | null;
 };
 
 /** How a calendar entry identifies the Agent producing its content. */

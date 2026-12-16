@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LoopPhase } from "@opengroow/protocol/marketing-loop";
 import { api } from "../_generated/api";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
+import { setProductionTargets } from "./helpers/strategic_configuration.helpers";
 import { content, INSTANCE, missions, newRecipe, NOW, owner, setUpProduction, t, tearDownProduction } from "./helpers/production.helpers";
 
 // Source requirement, Create, Publish and Measure of the Loop phases view (issue #361).
@@ -115,9 +116,9 @@ describe("a loop with everything it needs", () => {
   it("is ready", async () => {
     await configured();
     await installAnalyticsAdapter(t, POSTIZ_ANALYTICS);
+    await setProductionTargets(t, INSTANCE, [{ contentType: "video", quantity: 1, publishTargets: ["social:example"] }]);
     await t.run(async (ctx) => {
       const planning = (await ctx.db.query("jobs").first())!;
-      await ctx.db.patch(planning._id, { config: { planningDays: 7, productionTargets: [{ contentType: "video", quantity: 1, publishTargets: ["social:example"] }] } });
       const { _id, _creationTime, ...rest } = planning;
       await ctx.db.insert("jobs", { ...rest, type: "strategic_review", config: {} });
     });

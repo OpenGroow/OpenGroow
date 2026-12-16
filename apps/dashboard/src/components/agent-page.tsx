@@ -90,7 +90,7 @@ function useAgentActions(runtimeInstanceId: string, templateId: string, agentsHr
     deactivate: async () => {
       if (await run("deactivate", "Deactivation failed", () => deactivateAction(target))) router.push(agentsHref);
     },
-    // Deletes the Agent and its whole history: the page no longer exists afterwards.
+    // Deletes the Agent and its history, unless it holds cycle history (refused with its reason): the page no longer exists afterwards.
     remove: async () => {
       if (await run("delete", "Deletion failed", () => deleteAction(target))) router.push(agentsHref);
     },
@@ -341,7 +341,8 @@ function AgentSettingsContent({
 /**
  * Deactivate (reversible: the Agent leaves OpenClaw, its configuration and
  * history stay) and Delete (irreversible: the Agent, its Template, Schedules
- * and every Mission with its history), each confirmed in a dialog that says
+ * and every Mission with its history; refused, with the reason, while the
+ * Agent holds cycle history), each confirmed in a dialog that says
  * what it does.
  */
 function AgentDangerZone({
@@ -369,7 +370,7 @@ function AgentDangerZone({
           <PanelIcon icon={TriangleAlert} tone="danger" />
           <div className="grid gap-1">
             <h2 className="m-0 text-lg font-semibold text-foreground">Danger zone</h2>
-            <p className="m-0 text-sm text-muted-foreground">Deactivate this Agent, or delete it with its whole history.</p>
+            <p className="m-0 text-sm text-muted-foreground">Deactivate this Agent, or delete it. An Agent that holds Strategic Cycle history cannot be deleted: deactivate it instead.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -390,7 +391,7 @@ function AgentDangerZone({
               <DialogTitle>{confirming === "delete" ? `Delete ${name}?` : `Deactivate ${name}?`}</DialogTitle>
               <DialogDescription>
                 {confirming === "delete"
-                  ? "The Agent, its configuration, its Template, its Schedules and all its Missions with their Runs and publications are deleted. This cannot be undone."
+                  ? "The Agent, its configuration, its Template, its Schedules and all its Missions with their Runs and publications are deleted. This cannot be undone. An Agent that holds Strategic Cycle history is refused: its cycle history is kept, deactivate it instead."
                   : "This Agent will be deactivated. Its configuration and its Missions are kept, but it can no longer take new Missions until you activate it again."}
               </DialogDescription>
             </DialogHeader>

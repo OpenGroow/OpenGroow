@@ -51,7 +51,7 @@ vi.mock("@convex/_generated/api", () => ({
     production_recipe_details: { update: "recipes.updateDetails" },
     recipe_generation: { generateRecipe: "generation.generate" },
     recipe_generation_node: { createFromProposal: "generation.createFromProposal", saveModification: "generation.saveModification" },
-    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
+    recipe_save_node: { saveVersion: "validation.save" },
     mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation_views: { listGenerations: "generation.list" },
     creative_families: { list: "families.list" },
@@ -85,7 +85,7 @@ describe("Production Recipes UI", () => {
 
   beforeEach(() => {
     for (const m of Object.values(mutations)) m.mockReset().mockResolvedValue(null);
-    convexQuery.mockReset().mockResolvedValue({ plannedContents: 0 });
+    convexQuery.mockReset().mockResolvedValue({ draftContents: 0, unstartedContents: 0, schedules: [] });
     recipes = [];
     summary = { groupBy: "recipe", recipes: [] };
     targets = TARGETS;
@@ -153,7 +153,7 @@ describe("Production Recipes UI", () => {
   });
 
   const REC = (over: Record<string, unknown>) => ({ _id: "rec-1", createdAt: 1, templateId: "@example/video-demo", missionType: "create_letter_video", name: "Reaction clip", description: "A reaction", latestVersion: 1, ...over });
-  const names = () => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li a')).map((a) => a.textContent);
+  const names = () => Array.from(container.querySelectorAll('[aria-label="Production Recipes"] li a [data-testid="recipe-name"]')).map((a) => a.textContent);
   const change = async (label: string, value: string) => {
     const select = container.querySelector(`[aria-label="${label}"]`)!.closest('[data-slot="native-select-wrapper"]')!.querySelector("select") as HTMLSelectElement;
     await act(async () => {
@@ -362,13 +362,16 @@ describe("Production Recipes UI", () => {
     confirm.mockRestore();
   });
 
-  it("says how many planned contents not produced yet go with the recipe, and cancels without deleting", async () => {
-    convexQuery.mockResolvedValue({ plannedContents: 3 });
+  it("says which draft contents go with the recipe and which approved ones will no longer run, and cancels without deleting", async () => {
+    convexQuery.mockResolvedValue({ draftContents: 3, unstartedContents: 1, schedules: [] });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
     await pressMenuItem("Delete");
     expect(convexQuery).toHaveBeenCalledWith("recipes.deletionImpact", { instanceId: "p1", recipeId: "rec-1" });
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("3 planned contents that are not produced yet will also be deleted."));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("3 proposed contents of a draft Content Plan will also be deleted."));
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("1 approved planned content not started yet is kept but can no longer be produced: it will count as an Unmet target of its cycle."),
+    );
     expect(mutations["recipes.remove"]).not.toHaveBeenCalled();
     confirm.mockRestore();
   });

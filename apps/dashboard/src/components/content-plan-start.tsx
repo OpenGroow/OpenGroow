@@ -15,7 +15,9 @@ import { refusalMessage } from "@/src/lib/convex-error";
 // The production of an approved Planned Content (ADR-100): its Mission, or the action that creates it and the reason
 // the last attempt was refused.
 
-export function ContentProduction({ content }: { content: PlannedContentView }) {
+type Produced = Pick<PlannedContentView, "_id" | "instanceId" | "production" | "startError" | "missionDeleted" | "publicationAt">;
+
+export function ContentProduction({ content }: { content: Produced }) {
   const start = useMutation(api.production_start.start);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -45,7 +47,7 @@ export function ContentProduction({ content }: { content: PlannedContentView }) 
   };
   const fix = startError?.fix ? START_FIXES[startError.fix] : null;
   // Nothing starts automatically after the publication date; a deleted Mission was not missed.
-  const missed = !production && content.publicationAt <= Date.now();
+  const missed = !production && content.publicationAt !== undefined && content.publicationAt <= Date.now();
 
   return (
     <div className="grid justify-items-start gap-2">

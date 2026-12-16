@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { checkRecipeAgainstSchema } from "../recipe_schema_check_node";
 
 // Ajv validation of a Technical Recipe against an Effective Tool Schema (ADR-094, #282). Pure: the Convex action wiring is
-// tested in recipe_validation_native.test.ts. The recorded schemas are the real answer of a native video MCP.
+// tested in recipe_save_check.test.ts. The recorded schemas are the real answer of a native video MCP.
 
 type Tool = { name: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown> };
 const pages = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures/mcp/recordings/native-video.json"), "utf8")) as { tools: Tool[] }[];
@@ -170,5 +170,31 @@ describe("dialects", () => {
         }
       }
     }
+  });
+});
+
+describe("a constraint over several values", () => {
+  const list = (extra: object) => ({ type: "object", properties: { tags: { type: "array", items: { type: "string" }, ...extra } } });
+  const generated = { generated: ["/tags/0", "/tags/1"], resolved: true };
+
+  it("says nothing of a Recipe when it rests on a value not written yet", () => {
+    expect(checkRecipeAgainstSchema(list({ uniqueItems: true }), { tags: [marker(), marker()] })).toEqual({ ok: true });
+    expect(checkRecipeAgainstSchema(list({ not: { const: ["x", "x"] } }), { tags: [marker(), marker()] })).toEqual({ ok: true });
+    const conditional = {
+      type: "object", properties: { kind: { type: "string" }, extra: { type: "string" } },
+      if: { properties: { kind: { const: "x" } } }, then: { required: ["extra"] },
+    };
+    expect(checkRecipeAgainstSchema(conditional, { kind: marker() })).toEqual({ ok: true });
+    expect(pathsOf(checkRecipeAgainstSchema(conditional, { kind: "x" }))).toContain("/extra");
+  });
+
+  it("still refuses duplicate fixed values", () => {
+    expect(pathsOf(checkRecipeAgainstSchema(list({ uniqueItems: true }), { tags: ["a", "a", marker()] }))).toEqual(["/tags"]);
+  });
+
+  it("is the Agent's when its values cause it, the Recipe's otherwise", () => {
+    const schema = list({ uniqueItems: true });
+    expect(checkRecipeAgainstSchema(schema, { tags: ["a", "a"] }, generated)).toMatchObject({ attribution: { fixed: [], generated: [{ path: "/tags" }] } });
+    expect(checkRecipeAgainstSchema(schema, { tags: ["b", "c", "a", "a"] }, generated)).toMatchObject({ attribution: { generated: [], fixed: [{ path: "/tags" }] } });
   });
 });

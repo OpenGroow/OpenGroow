@@ -45,7 +45,7 @@ type AuthActionResult = {
 // Injected rather than resolved internally via useAction(api.auth_node.*) so
 // the hook can be unit tested without a Convex provider.
 export type ProviderAuthActions = {
-  startAuth: (args: { instanceId: string; provider: string }) => Promise<AuthActionResult>;
+  startAuth: (args: { instanceId: string; provider: string; model: string }) => Promise<AuthActionResult>;
   getAuthJob: (args: { jobId: string; instanceId?: string }) => Promise<AuthActionResult>;
   sendAuthInput: (args: {
     jobId: string;
@@ -62,7 +62,7 @@ export type UseProviderAuthResult = ProviderAuthUiState & {
   setAuthInput: (value: string) => void;
   authCancelling: boolean;
   authSubmittingRedirect: boolean;
-  startAuth: (provider: string) => Promise<void>;
+  startAuth: (provider: string, model: string) => Promise<void>;
   sendAuthInput: (enter?: boolean) => Promise<void>;
   cancelAuth: () => Promise<void>;
   resetAuthFlow: (nextError?: string) => void;
@@ -127,7 +127,7 @@ export function useProviderAuth(
     );
   }
 
-  async function startAuth(provider: string): Promise<void> {
+  async function startAuth(provider: string, model: string): Promise<void> {
     if (!runtimeInstanceId) {
       setJob({
         status: "failed",
@@ -141,7 +141,7 @@ export function useProviderAuth(
     setJob({ status: "queued", logs: [], error: undefined });
 
     try {
-      const data = await actions.startAuth({ instanceId: runtimeInstanceId, provider });
+      const data = await actions.startAuth({ instanceId: runtimeInstanceId, provider, model });
 
       if (data.error) {
         setJob({ status: "failed", error: data.error });

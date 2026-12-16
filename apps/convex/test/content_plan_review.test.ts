@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #179: the dashboard reads of Content Plans (current draft with its contents, then the history).
 
@@ -57,10 +58,17 @@ afterEach(() => restoreRegistry());
 const owner = () => t.withIdentity(OWNER);
 const stranger = () => t.withIdentity(STRANGER);
 
-async function plan(fields: { status?: "draft" | "approved" | "rejected"; createdAt?: number; instanceId?: string; periodEnd?: string } = {}) {
+async function plan(fields: { status?: "draft" | "approved" | "rejected"; createdAt?: number; instanceId?: string } = {}) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     const instanceId = fields.instanceId ?? INSTANCE;
+    const status = fields.status ?? "draft";
+    // An approved plan's cycle runs from 2030-03-05 to 2030-03-11; a draft's cycle has no dates yet.
+    const dates = status === "approved" ? { approvedAt: now, startedAt: Date.UTC(2030, 2, 5), expectedEndAt: Date.UTC(2030, 2, 12) } : {};
+    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+      ownerId: OWNER.subject, instanceId, number: 1, status: status === "approved" ? "active" : "preparing", createdAt: now, ...dates,
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+    });
     const jobId = await ctx.db.insert("jobs", {
       ownerId: OWNER.subject, instanceId, templateId: "tpl", type: "custom", state: "active", config: {}, runtime: {},
       unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: now, createdAt: now, updatedAt: now,
@@ -70,8 +78,8 @@ async function plan(fields: { status?: "draft" | "approved" | "rejected"; create
       status: "running", createdAt: now, updatedAt: now,
     });
     return await ctx.db.insert("contentPlans", {
-      ownerId: OWNER.subject, instanceId, runId, periodStart: "2030-03-05", periodEnd: fields.periodEnd ?? "2030-03-11",
-      rationale: "## Why\n\nBecause.", status: fields.status ?? "draft", createdAt: fields.createdAt ?? now,
+      ownerId: OWNER.subject, instanceId, runId, strategicCycleId,
+      rationale: "## Why\n\nBecause.", decisions: [D1], status, createdAt: fields.createdAt ?? now,
     });
   });
 }
@@ -80,7 +88,7 @@ const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {})
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId, sourceId,
-      publishTargets: ["social:example"], title: "A title", brief: "A brief", plannedAt: "2030-03-06", intent: "exploit",
+      publishTargets: ["social:example"], title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", decisionId: "d1",
       rationale: "Why", status: "proposed", createdAt: 1, ...over,
     } as never),
   );
@@ -94,19 +102,24 @@ describe("content_plan_review.current", () => {
 
   it("returns the draft with its contents, Recipe and Source resolved", async () => {
     const planId = await plan();
-    await content(planId, { plannedAt: "2030-03-08", title: "Later" });
-    await content(planId, { plannedAt: "2030-03-06", title: "Sooner", intent: "explore" });
+    await content(planId, { cycleDay: 4, title: "Later" });
+    await content(planId, { cycleDay: 2, plannedTime: "18:00", title: "Sooner", decisionId: "d1" });
     const draft = (await owner().query(api.content_plan_review.current, { instanceId: INSTANCE }))!;
-    expect(draft).toMatchObject({ periodStart: "2030-03-05", periodEnd: "2030-03-11", rationale: "## Why\n\nBecause.", status: "draft" });
+    expect(draft).toMatchObject({ cycle: { number: 1, status: "preparing", durationDays: 7 }, rationale: "## Why\n\nBecause.", status: "draft" });
+    // Its cycle starts at approval: a draft has no dates, its contents a cycle day and a local time.
+    expect(draft).not.toHaveProperty("periodStart");
+    expect(draft.contents[0]).toMatchObject({ cycleDay: 2, plannedTime: "18:00" });
+    expect(draft.contents[0]!.plannedAt).toBeUndefined();
     expect(draft).not.toHaveProperty("ownerId");
     expect(draft.contents.map((c) => c.title)).toEqual(["Sooner", "Later"]);
     expect(draft.contents[0]).toMatchObject({
-      contentType: "video", intent: "explore", brief: "A brief", rationale: "Why",
+      contentType: "video", decisionId: "d1", brief: "A brief", rationale: "Why",
       recipe: { id: recipeId, name: "Reel recipe" }, source: { id: sourceId, label: "Article 1" },
     });
     expect(draft.contents[0]).not.toHaveProperty("ownerId");
     expect(draft.quantities).toEqual([{ contentType: "video", count: 2 }]);
-    expect(draft.distribution).toEqual({ explore: 1, exploit: 1 });
+    // Its strategy, each decision with the reference later plans follow it by (issue #419).
+    expect(draft.decisions).toEqual([{ ...D1, ref: "C1-d1" }]);
   });
 
   it("recomputes Publisher compatibility: a channel the capabilities do not state is flagged uncertain", async () => {
@@ -142,7 +155,7 @@ describe("content_plan_review.history", () => {
     await plan({ status: "approved", createdAt: 40, instanceId: OTHER_INSTANCE });
     const history = await owner().query(api.content_plan_review.history, { instanceId: INSTANCE });
     expect(history.map((p) => [p.status, p.createdAt])).toEqual([["rejected", 20], ["approved", 10]]);
-    expect(history[1]).toMatchObject({ periodStart: "2030-03-05", periodEnd: "2030-03-11", rationale: "## Why\n\nBecause.", counts: { total: 2, approved: 1, rejected: 1 } });
+    expect(history[1]).toMatchObject({ cycle: { number: 1 }, periodStart: "2030-03-05", periodEnd: "2030-03-11", rationale: "## Why\n\nBecause.", counts: { total: 2, approved: 1, rejected: 1 } });
     expect(history[0]).not.toHaveProperty("ownerId");
     expect(await stranger().query(api.content_plan_review.history, { instanceId: INSTANCE })).toEqual([]);
   });
@@ -151,8 +164,8 @@ describe("content_plan_review.history", () => {
 describe("content_plan_review.planDetail", () => {
   it("returns the contents of a decided plan by date, rejected ones included, with references resolved", async () => {
     const planId = await plan({ status: "approved" });
-    await content(planId, { plannedAt: "2030-03-08", title: "Later", status: "approved" });
-    await content(planId, { plannedAt: "2030-03-06", title: "Sooner", status: "rejected" });
+    await content(planId, { cycleDay: 4, title: "Later", status: "approved", publishAt: Date.UTC(2030, 2, 8, 9) });
+    await content(planId, { cycleDay: 2, title: "Sooner", status: "rejected" });
     const contents = (await owner().query(api.content_plan_review.planDetail, { planId }))!;
     expect(contents.map((c) => [c.title, c.status])).toEqual([["Sooner", "rejected"], ["Later", "approved"]]);
     expect(contents[0]).toMatchObject({
@@ -172,5 +185,57 @@ describe("content_plan_review.planDetail", () => {
     const planId = await plan({ status: "rejected" });
     await t.run((ctx) => ctx.db.delete(planId));
     expect(await owner().query(api.content_plan_review.planDetail, { planId })).toBeNull();
+  });
+});
+
+describe("Unmet targets of an approved plan (ADR-108, issue #421)", () => {
+  /** A Mission of the content, in the given status, linked as its production. */
+  const produced = async (contentId: Id<"plannedContents">, status: string) =>
+    t.run(async (ctx) => {
+      const missionId = await ctx.db.insert("missions", {
+        ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "producer-cpv", type: "make_video", payload: {}, status, createdAt: 1, updatedAt: 1,
+      } as never);
+      await ctx.db.patch(contentId, { production: { startedAt: 1, missionId, trigger: "automatic" } });
+      return missionId;
+    });
+  const setCycle = (planId: Id<"contentPlans">, status: "active" | "closed") =>
+    t.run(async (ctx) => ctx.db.patch((await ctx.db.get(planId))!.strategicCycleId, { status }));
+  const unmetOf = async (planId: Id<"contentPlans">) =>
+    Object.fromEntries((await owner().query(api.content_plan_review.planDetail, { planId }))!.map((c) => [c.title, c.unmet ?? null]));
+
+  it("while the cycle runs: only a stopped Mission and a cancelled content are Unmet, with their reason", async () => {
+    const planId = await plan({ status: "approved" });
+    await content(planId, { title: "Waiting", status: "approved" });
+    await produced(await content(planId, { title: "Producing", status: "approved" }), "doing");
+    await produced(await content(planId, { title: "Stopped", status: "approved" }), "cancelled");
+    await content(planId, { title: "Cancelled", status: "cancelled" });
+    expect(await unmetOf(planId)).toEqual({
+      Waiting: null,
+      Producing: null,
+      Stopped: { reason: "stopped", message: "Its Mission was stopped." },
+      Cancelled: { reason: "cancelled", message: "Cancelled with its cycle." },
+    });
+  });
+
+  it("once the cycle is closed: every content not published is Unmet, with its reason", async () => {
+    const planId = await plan({ status: "approved" });
+    await content(planId, { title: "Never started", status: "approved" });
+    const deleted = await produced(await content(planId, { title: "Mission gone", status: "approved" }), "todo");
+    await t.run((ctx) => ctx.db.delete(deleted));
+    await produced(await content(planId, { title: "In review", status: "approved" }), "to_validate");
+    await produced(await content(planId, { title: "Failed", status: "approved" }), "failed");
+    await produced(await content(planId, { title: "Approved", status: "approved" }), "approved");
+    await produced(await content(planId, { title: "Published", status: "approved" }), "done");
+    await content(planId, { title: "Removed", status: "rejected" });
+    await setCycle(planId, "closed");
+    expect(await unmetOf(planId)).toEqual({
+      "Never started": { reason: "not_produced", message: "It was never produced." },
+      "Mission gone": { reason: "not_produced", message: "It was never produced." },
+      "In review": { reason: "not_approved", message: "Its deliverable was never approved." },
+      Failed: { reason: "not_approved", message: "Its deliverable was never approved." },
+      Approved: { reason: "not_published", message: "It was approved but not published within its cycle." },
+      Published: null,
+      Removed: null,
+    });
   });
 });

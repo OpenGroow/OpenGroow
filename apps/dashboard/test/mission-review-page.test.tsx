@@ -540,6 +540,19 @@ describe("MissionReviewContent", () => {
       expect(card.querySelector('[data-testid="publish-at"]')).toBeNull();
     });
 
+    it("locks the channels and the date of a Mission of a Strategic Cycle while validating, and says why (issue #421)", async () => {
+      const locked = "This Mission carries out an approved Content Plan: you cannot change its publication time or its Publish targets.";
+      withPublish({ ...PUBLISH, publishAt: Date.UTC(2030, 2, 6, 9), locked });
+      setStatus("to_validate");
+      await renderEmbedded();
+      const card = document.querySelector('[data-testid="publish-section"]')!;
+      expect(card.querySelector('[data-testid="publish-channel-select"]')).toBeNull();
+      expect(card.querySelector('[data-testid="publish-at"]')).toBeNull();
+      expect(card.querySelector('[data-testid="publish-row-instagram:myinsta"]')?.textContent).toContain("@myinsta");
+      expect(card.querySelector('[data-testid="publish-at-readonly"]')?.textContent).not.toBe("Immediately");
+      expect(card.querySelector('[data-testid="publish-locked"]')?.textContent).toBe(locked);
+    });
+
     it.each(["to_validate", "done"])("shows the planned day and Publish manually on a %s Mission without a date (ADR-100)", async (status) => {
       withPublish({ ...PUBLISH, plannedAt: "2030-03-06" });
       setStatus(status);

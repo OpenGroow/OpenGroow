@@ -8,25 +8,29 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { PlatformLogo } from "@/src/components/platform-logo";
+import { ContentProduction } from "@/src/components/content-plan-start";
+import { AgentThumb, ProductionState } from "@/src/components/editorial-calendar-grid";
 import { formatIcon } from "@/src/components/editorial-calendar-format";
-import { formatDay, intentLabel } from "@/src/components/content-plan-types";
-import { formatLabel, type CalendarItem, type CalendarTarget } from "@/src/components/editorial-calendar-types";
+import { decisionLabel, decisionTone, formatDay } from "@/src/components/content-plan-types";
+import { formatLabel, type CalendarAgent, type CalendarItem, type CalendarTarget } from "@/src/components/editorial-calendar-types";
+
+/** " (Cycle #2, Mar 5, 2030 to Mar 11, 2030)" for the originating plan, as far as it is known. */
+function planLabel(plan: CalendarItem["plan"]): string {
+  if (!plan) return "";
+  const cycle = plan.cycleNumber !== null ? `Cycle #${plan.cycleNumber}` : null;
+  const dates = plan.periodStart && plan.periodEnd ? `${formatDay(plan.periodStart)} to ${formatDay(plan.periodEnd)}` : null;
+  const parts = [cycle, dates].filter((part): part is string => part !== null);
+  return parts.length > 0 ? ` (${parts.join(", ")})` : "";
+}
 
 const LONG_BRIEF = 280;
 
-/**
- * The media of a content. `thumbnailUrl` is for when a Mission has produced a media: nothing feeds it yet, so the
- * neutral placeholder with the format icon is what shows today.
- */
-export function ContentThumbnail({ contentType, thumbnailUrl }: { contentType: string; thumbnailUrl?: string }) {
+/** The producing Agent's image, square like Template images; the format icon while the Agent is unknown. */
+export function ContentThumbnail({ contentType, agent }: { contentType: string; agent?: CalendarAgent }) {
   const Icon = formatIcon(contentType);
-  if (thumbnailUrl) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={thumbnailUrl} alt="" className="aspect-video w-full rounded-xl border object-cover" />;
-  }
   return (
-    <div data-slot="content-thumbnail" aria-hidden="true" className="flex aspect-video w-full items-center justify-center rounded-xl border bg-muted/50 text-muted-foreground">
-      <Icon className="size-10" />
+    <div data-slot="content-thumbnail" className="flex size-32 items-center justify-center rounded-xl border bg-muted/50 text-muted-foreground">
+      {agent ? <AgentThumb agent={agent} className="size-full" /> : <Icon aria-hidden="true" className="size-10" />}
     </div>
   );
 }
@@ -58,23 +62,33 @@ function Brief({ brief }: { brief: string }) {
   );
 }
 
-export function Details({ item, instanceId }: { item: CalendarItem; instanceId: string }) {
+export function Details({ item, instanceId, agent }: { item: CalendarItem; instanceId: string; agent?: CalendarAgent }) {
   const Icon = formatIcon(item.contentType);
   const targets: CalendarTarget[] = item.targets ?? item.publishTargets.map((target) => ({ target, label: target }));
   return (
     <section aria-label="Content details" className="min-w-0">
       <Card className="grid min-w-0 gap-6 bg-gradient-to-br from-primary/10 via-card to-card p-5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.4fr)]">
         <div className="grid min-w-0 content-start gap-4">
-          <ContentThumbnail contentType={item.contentType} />
+          <ContentThumbnail contentType={item.contentType} agent={agent} />
           <h3 className="m-0 break-words text-2xl font-semibold">{item.title}</h3>
+          <div className="grid justify-items-start gap-3">
+            <ProductionState item={item} />
+            {/* Keyed: a refusal shown for one content must not follow to the next. */}
+            <ContentProduction key={item._id} content={item} />
+          </div>
           <div className="grid gap-2">
             <Row icon={<CalendarDays aria-hidden="true" />} label="">{formatDay(item.plannedAt)}</Row>
             <Row icon={<Shapes aria-hidden="true" />} label="Type:">
               <Badge variant="tag" size="xs"><Icon aria-hidden="true" />{formatLabel(item.contentType)}</Badge>
             </Row>
-            <Row icon={<Target aria-hidden="true" />} label="Intent:">
-              <StatusBadge tone={item.intent === "explore" ? "info" : "neutral"} label={intentLabel(item.intent)} />
-            </Row>
+            {item.decision ? (
+              <Row icon={<Target aria-hidden="true" />} label="Decision:">
+                <span className="grid min-w-0 gap-1">
+                  <StatusBadge tone={decisionTone(item.decision.kind)} label={decisionLabel(item.decision)} />
+                  <span className="break-words text-sm">{item.decision.statement}</span>
+                </span>
+              </Row>
+            ) : null}
           </div>
           <div className="grid gap-2 border-t pt-4">
             <h4 className="m-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">Publish targets</h4>
@@ -100,7 +114,7 @@ export function Details({ item, instanceId }: { item: CalendarItem; instanceId: 
           </div>
           <Button variant="outline" nativeButton={false} className="h-auto w-fit max-w-full whitespace-normal text-left" render={<Link href={`/projects/${encodeURIComponent(instanceId)}/content-plans#plan-${item.planId}`} />}>
             <ExternalLink aria-hidden="true" />
-            View the originating plan{item.plan ? ` (${formatDay(item.plan.periodStart)} to ${formatDay(item.plan.periodEnd)})` : ""}
+            View the originating plan{planLabel(item.plan)}
           </Button>
         </div>
       </Card>

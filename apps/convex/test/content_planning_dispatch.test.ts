@@ -7,8 +7,10 @@ import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
 import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 import { appendContextProviders } from "../mission_dispatcher/context_providers";
+import { D1 } from "./helpers/decisions.helpers";
+import { prepareNextCycle, queuePlanningClaim } from "./helpers/planning_request.helpers";
 
-// Issue #175: Planning period, remaining quantities and pinned dispatch (ADR-086).
+// Issue #175, #416: the Strategic Cycle and targets pinned on a Content Planning Run, and its dispatch (ADR-086, ADR-108).
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
@@ -17,15 +19,17 @@ const modules = {
   "../project_agents.ts": () => import("../project_agents.js"),
   "../runs.ts": () => import("../runs.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
 };
 
 const INSTANCE = "instance-cp-dispatch";
 const TEMPLATE = "strategy-capable";
 const PRODUCER = "producer-capable";
 const OWNER = { name: "Owner", email: "owner@example.com", tokenIdentifier: "test|owner-cpd", subject: "owner-cpd" };
-// A Monday, 2030-03-04 10:00 UTC: the period is 2030-03-05 to 2030-03-11 for 7 days.
+// A Monday, 2030-03-04 10:00 UTC: a cycle approved now starts on 2030-03-05.
 const NOW = Date.UTC(2030, 2, 4, 10, 0, 0);
 const DAY = 86_400_000;
 
@@ -69,166 +73,168 @@ const planningJob = async () => (await t.run((ctx) => ctx.db.query("jobs").colle
 const reload = (jobId: Id<"jobs">) => t.run((ctx) => ctx.db.get(jobId));
 const runs = () => t.run((ctx) => ctx.db.query("runs").collect());
 const target = (contentType: string, quantity: number, publishTargets = ["social:example"]) => ({ contentType, quantity, publishTargets });
-const configure = async (productionTargets: ReturnType<typeof target>[], planningDays = 7) => {
+const configure = async (productionTargets: ReturnType<typeof target>[], cycleDurationDays = 7) => {
   const job = await planningJob();
-  await owner().mutation(api.content_planning_jobs.setConfig, { jobId: job._id, planningDays, productionTargets });
+  await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays, observationDays: 30, productionTargets });
   return job._id;
 };
 const tickNow = async (jobId: Id<"jobs">) => {
-  await owner().mutation(api.jobs.runNow, { jobId });
+  await queuePlanningClaim(t, INSTANCE);
   await t.mutation(internal.content_planning_jobs.tick, {});
   return (await reload(jobId))!;
 };
 
-const seedPlan = (status: "draft" | "approved" | "rejected") =>
+const seedCycle = (status: "preparing" | "scheduled" | "active", number = 1) =>
+  t.run((ctx) =>
+    ctx.db.insert("strategicCycles", {
+      ownerId: OWNER.subject, instanceId: INSTANCE, number, status, createdAt: NOW,
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [target("video", 3)], timezone: "UTC" },
+    }),
+  );
+const seedPlan = (status: "draft" | "approved" | "rejected", strategicCycleId: Id<"strategicCycles">) =>
   t.run(async (ctx) => {
     const jobId = (await ctx.db.query("jobs").collect()).find((job) => job.type === "content_planning")!._id;
     const runId = await ctx.db.insert("runs", { jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, agentName: "a", sessionKey: "s", status: "completed", createdAt: NOW, updatedAt: NOW } as never);
-    return ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, periodStart: "2030-03-05", periodEnd: "2030-03-11", rationale: "r", status, createdAt: NOW });
+    return ctx.db.insert("contentPlans", { ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId, rationale: "r", decisions: [D1], status, createdAt: NOW });
   });
-const seedContent = (planId: Id<"contentPlans">, contentType: string, plannedAt: string, status: "proposed" | "approved" | "rejected") =>
-  t.run(async (ctx) => {
-    const creativeFamilyId = await ctx.db.insert("creativeFamilies", { instanceId: INSTANCE, slug: `f-${plannedAt}-${contentType}-${status}`, name: "F", description: "d" });
-    const recipeId = await ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType: "make_video", name: "R", description: "d" } as never);
-    return ctx.db.insert("plannedContents", {
-      ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType, missionType: "make_video", recipeId, publishTargets: ["social:example"],
-      title: "T", brief: "B", plannedAt, intent: "explore", rationale: "r", status, createdAt: NOW,
-    });
-  });
+const cycles = () => t.run((ctx) => ctx.db.query("strategicCycles").collect());
+const planningRuns = async () => (await runs()).filter((r) => r.contentPlanning !== undefined);
 
 describe("pre-dispatch skips", () => {
-  it("skips while a draft Content Plan exists: no Run, summary set, next run advanced", async () => {
+  it("skips while the preparing cycle has a draft: no Run, summary set, Run Now consumed", async () => {
     const jobId = await configure([target("video", 3)]);
-    await seedPlan("draft");
+    await seedPlan("draft", await seedCycle("preparing"));
     const job = await tickNow(jobId);
     expect(job).toMatchObject({ lastOutcome: "skipped", state: "active" });
     expect(job.lastSummary).toMatch(/draft/i);
-    expect(job.nextRunAt).toBeGreaterThan(NOW + 6 * DAY);
     expect(job.runNowAt).toBeUndefined();
-    expect((await runs()).filter((r) => r.contentPlanning !== undefined)).toHaveLength(0);
+    expect(await planningRuns()).toHaveLength(0);
   });
 
-  it("an approved or rejected plan is not a draft", async () => {
+  it("skips when the next cycle is already approved and scheduled", async () => {
     const jobId = await configure([target("video", 3)]);
-    await seedPlan("approved");
-    await seedPlan("rejected");
-    expect((await tickNow(jobId)).lastOutcome).not.toBe("skipped");
-    expect((await runs()).filter((r) => r.contentPlanning !== undefined)).toHaveLength(1);
+    await seedCycle("active", 1);
+    await seedCycle("scheduled", 2);
+    expect(await tickNow(jobId)).toMatchObject({ lastOutcome: "skipped", lastSummary: "the next Strategic Cycle is already approved" });
+    expect(await planningRuns()).toHaveLength(0);
   });
 
-  it("succeeds without a Run when every target is already met by approved contents of the period", async () => {
-    const jobId = await configure([target("video", 2), target("image", 1)]);
-    const plan = await seedPlan("approved");
-    await seedContent(plan, "video", "2030-03-05", "approved");
-    await seedContent(plan, "video", "2030-03-11", "approved");
-    await seedContent(plan, "image", "2030-03-08", "approved");
-    const job = await tickNow(jobId);
-    expect(job).toMatchObject({ lastOutcome: "succeeded", lastSummary: "targets already met" });
-    expect(job.nextRunAt).toBeGreaterThan(NOW + 6 * DAY);
-    expect((await runs()).filter((r) => r.contentPlanning !== undefined)).toHaveLength(0);
+  it("plans a preparing cycle again once its draft was rejected", async () => {
+    const jobId = await configure([target("video", 3)]);
+    const cycleId = await seedCycle("preparing");
+    await seedPlan("rejected", cycleId);
+    await tickNow(jobId);
+    expect((await planningRuns())[0]!.contentPlanning!.strategicCycleId).toBe(cycleId);
+    expect(await cycles()).toHaveLength(1);
   });
 });
 
 describe("Run with pins", () => {
-  it("counts only approved contents of the format dated in the period, from any plan", async () => {
+  it("pins the cycle it prepares and each Content Type's target for the whole cycle", async () => {
     const jobId = await configure([target("video", 5, ["social:example", "blog:example"]), target("image", 2, ["blog:example"])]);
-    const a = await seedPlan("approved");
-    const b = await seedPlan("draft");
-    await seedContent(a, "video", "2030-03-05", "approved");
-    await seedContent(b, "video", "2030-03-11", "approved"); // another plan counts
-    await seedContent(a, "video", "2030-03-04", "approved"); // before the period
-    await seedContent(a, "video", "2030-03-12", "approved"); // after the period
-    await seedContent(a, "video", "2030-03-07", "proposed");
-    await seedContent(a, "video", "2030-03-07", "rejected");
-    await seedContent(a, "image", "2030-03-07", "approved"); // another format
-    // A Mission of the same format outside any plan does not count.
-    await t.run((ctx) => ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: PRODUCER, type: "make_video", status: "approved", payload: {}, createdAt: NOW, updatedAt: NOW } as never));
-    // The draft makes the pass skip: take it out of the way.
-    await t.run((ctx) => ctx.db.patch(b, { status: "approved" }));
+    // Contents approved for another cycle never count: targets are per cycle.
+    await seedPlan("approved", await seedCycle("active", 1));
     const job = await tickNow(jobId);
-    const [run] = await runs().then((all) => all.filter((r) => r.contentPlanning !== undefined));
+    const [run] = await planningRuns();
+    const preparing = (await cycles()).find((cycle) => cycle.status === "preparing")!;
+    expect(preparing.number).toBe(2);
     expect(run).toMatchObject({ status: "pending", sessionKey: `mega-run-${run!._id}` });
     expect(run!.contentPlanning).toEqual({
-      periodStart: "2030-03-05",
-      periodEnd: "2030-03-11",
+      strategicCycleId: preparing._id,
       targets: [
-        { contentType: "video", target: 5, existing: 2, remaining: 3, publishTargets: ["social:example", "blog:example"] },
-        { contentType: "image", target: 2, existing: 1, remaining: 1, publishTargets: ["blog:example"] },
+        { contentType: "video", target: 5, publishTargets: ["social:example", "blog:example"] },
+        { contentType: "image", target: 2, publishTargets: ["blog:example"] },
       ],
       ignored: [],
     });
     expect(job.latestRunId).toBe(run!._id);
     expect(job.runtime).toMatchObject({ inFlightRunId: run!._id });
-    expect(job.nextRunAt).toBeGreaterThan(NOW + 6 * DAY);
     expect(job.runNowAt).toBeUndefined();
   });
 
-  it("keeps a format with nothing left to plan in the pins when another still has room", async () => {
-    const jobId = await configure([target("video", 1), target("image", 2)]);
-    await seedContent(await seedPlan("approved"), "video", "2030-03-06", "approved");
+  it("plans with the cycle's Configuration snapshot: a later configuration edit changes neither the cycle nor the Run", async () => {
+    const jobId = await configure([target("video", 3)], 14);
     await tickNow(jobId);
-    const run = (await runs()).find((r) => r.contentPlanning !== undefined)!;
-    expect(run.contentPlanning!.targets.map((x: { contentType: string; remaining: number }) => [x.contentType, x.remaining])).toEqual([["video", 0], ["image", 2]]);
+    const [run] = await planningRuns();
+    const [cycle] = await cycles();
+    expect(cycle!.configuration).toMatchObject({ cycleDurationDays: 14, productionTargets: [target("video", 3)] });
+    await t.run((ctx) => ctx.db.patch(run!._id, { status: "completed" }));
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 30, observationDays: 30, productionTargets: [target("video", 9)] });
+    expect((await t.run((ctx) => ctx.db.get(run!._id)))!.contentPlanning).toEqual(run!.contentPlanning);
+    expect((await cycles())[0]!.configuration).toEqual(cycle!.configuration);
   });
 
-  it("uses the pinned period length, and a later config edit never changes the Run", async () => {
-    const jobId = await configure([target("video", 3)], 3);
-    await tickNow(jobId);
-    const run = (await runs()).find((r) => r.contentPlanning !== undefined)!;
-    expect(run.contentPlanning).toMatchObject({ periodStart: "2030-03-05", periodEnd: "2030-03-07" });
-    await t.run((ctx) => ctx.db.patch(run._id, { status: "completed" }));
-    await owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 30, productionTargets: [target("video", 9)] });
-    const after = await t.run((ctx) => ctx.db.get(run._id));
-    expect(after!.contentPlanning).toEqual(run.contentPlanning);
-  });
-
-  it("ignores a vanished Publish target, reports it on the Run and leaves the stored config alone", async () => {
+  it("ignores a vanished Publish target, reports it on the Run and leaves the stored configuration alone", async () => {
     const jobId = await configure([target("video", 3, ["social:example", "blog:example"])]);
     await t.run(async (ctx) => {
       const publisher = (await ctx.db.query("publishers").collect())[0]!;
       await ctx.db.patch(publisher._id, { targets: [{ target: "social:example" }] });
     });
     await tickNow(jobId);
-    const run = (await runs()).find((r) => r.contentPlanning !== undefined)!;
-    expect(run.contentPlanning!.targets[0]!.publishTargets).toEqual(["social:example"]);
-    expect(run.contentPlanning!.ignored.join(" ")).toContain("blog:example");
-    expect((await reload(jobId))!.config).toMatchObject({ productionTargets: [target("video", 3, ["social:example", "blog:example"])] });
+    const [run] = await planningRuns();
+    expect(run!.contentPlanning!.targets[0]!.publishTargets).toEqual(["social:example"]);
+    expect(run!.contentPlanning!.ignored.join(" ")).toContain("blog:example");
+    expect(await owner().query(api.strategic_configuration.get, { instanceId: INSTANCE })).toMatchObject({ productionTargets: [target("video", 3, ["social:example", "blog:example"])] });
   });
 
-  it("blocks Run Now while a Run is in flight", async () => {
+  it("starts no second Run when the cycle is prepared again while a Run is in flight", async () => {
     const jobId = await configure([target("video", 3)]);
     await tickNow(jobId);
-    await expect(owner().mutation(api.jobs.runNow, { jobId })).rejects.toThrow(/already running/);
+    await prepareNextCycle(owner(), INSTANCE);
+    await t.mutation(internal.content_planning_jobs.tick, {});
+    expect(await planningRuns()).toHaveLength(1);
   });
 
-  it("dispatch inputs carry the Run's pins, and a failed Run ends the Job as failed", async () => {
+  it("dispatch inputs carry the Run's pins and its cycle, and a failed Run ends the Job as failed", async () => {
     const jobId = await configure([target("video", 3)]);
     await tickNow(jobId);
-    const run = (await runs()).find((r) => r.contentPlanning !== undefined)!;
-    const inputs = await t.query(internal.content_planning_dispatch.loadDispatchInputs, { runId: run._id });
-    expect(inputs).toMatchObject({ workspaceKey: `ws-${TEMPLATE}`, jobId, pins: run.contentPlanning });
-    expect(await t.query(internal.content_planning_dispatch.isContentPlanningRun, { runId: run._id })).toBe(true);
-    await t.run((ctx) => ctx.db.patch(run._id, { status: "running" }));
-    await t.mutation(internal.runs.markFailed, { runId: run._id, code: "dispatch_failed", message: "boom" });
+    const [run] = await planningRuns();
+    const inputs = await t.query(internal.content_planning_dispatch.loadDispatchInputs, { runId: run!._id });
+    expect(inputs).toMatchObject({
+      workspaceKey: `ws-${TEMPLATE}`, jobId, pins: run!.contentPlanning,
+      cycle: { cycleNumber: 1, cycleDurationDays: 7, observationDays: 30, timezone: "UTC", start: { after: "approval", earliest: "2030-03-05" } },
+    });
+    expect(await t.query(internal.content_planning_dispatch.isContentPlanningRun, { runId: run!._id })).toBe(true);
+    await t.run((ctx) => ctx.db.patch(run!._id, { status: "running" }));
+    await t.mutation(internal.runs.markFailed, { runId: run!._id, code: "dispatch_failed", message: "boom" });
     expect(await reload(jobId)).toMatchObject({ lastOutcome: "failed", lastError: expect.stringContaining("boom") });
+  });
+
+  it("tells a preparation that follows an active cycle when it starts", async () => {
+    const jobId = await configure([target("video", 3)]);
+    const active = await seedCycle("active", 4);
+    await t.run((ctx) => ctx.db.patch(active, { startedAt: Date.UTC(2030, 2, 1), expectedEndAt: Date.UTC(2030, 2, 8) }));
+    await tickNow(jobId);
+    const [run] = await planningRuns();
+    expect((await t.query(internal.content_planning_dispatch.loadDispatchInputs, { runId: run!._id }))!.cycle).toMatchObject({
+      cycleNumber: 5, start: { after: "cycle", cycleNumber: 4, date: "2030-03-08" },
+    });
   });
 });
 
 describe("run.md", () => {
-  const pins = {
-    periodStart: "2030-03-05", periodEnd: "2030-03-11",
-    targets: [{ contentType: "video", target: 5, existing: 2, remaining: 3, publishTargets: ["social:example"] }],
+  const cycle = {
+    cycleNumber: 2, cycleDurationDays: 7, observationDays: 30, timezone: "Europe/Paris",
+    targets: [{ contentType: "video", target: 5, publishTargets: ["social:example"] }],
     ignored: ["image: no longer produced"],
+    start: { after: "approval" as const, earliest: "2030-03-05" },
+    reference: null, cancelled: null,
   };
-  it("shows the period, per-format quantities and destinations, and what was ignored", () => {
-    const md = buildContentPlanningRunFile(pins);
-    expect(md).toContain("2030-03-05 to 2030-03-11");
-    expect(md).toContain("| video | 5 | 2 | 3 | social:example |");
+  it("shows the cycle, its days, its targets and destinations, and what was ignored", () => {
+    const md = buildContentPlanningRunFile(cycle);
+    expect(md).toContain("# Strategic Cycle #2");
+    expect(md).toContain("7 days: give every content a `cycleDay` from 1 to 7");
+    expect(md).toContain("Europe/Paris");
+    expect(md).toContain("2030-03-05 if the plan is approved today");
+    expect(md).toContain("| video | 5 | social:example |");
     expect(md).toContain("image: no longer produced");
     expect(md).toMatch(/jobs\/content-planning\.md/);
   });
-  it("is a context provider named content-planning-targets", () => {
-    expect(appendContextProviders("base", ["content-planning-targets"], { "content-planning-targets": pins })).toContain("| video | 5 | 2 | 3 | social:example |");
-    expect(appendContextProviders("base", ["content-planning-targets"], { "content-planning-targets": null })).toBe("base");
+  it("says when a scheduled cycle starts", () => {
+    expect(buildContentPlanningRunFile({ ...cycle, start: { after: "cycle", cycleNumber: 1, date: "2030-03-09" } })).toContain("at the end of the active Cycle #1, on 2030-03-09");
+  });
+  it("is a context provider named strategic-cycle-plan", () => {
+    expect(appendContextProviders("base", ["strategic-cycle-plan"], { "strategic-cycle-plan": cycle })).toContain("| video | 5 | social:example |");
+    expect(appendContextProviders("base", ["strategic-cycle-plan"], { "strategic-cycle-plan": null })).toBe("base");
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import type { PlanningOptions } from "@opengroow/protocol/content-planning-config";
+import type { PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 
 /** The formats one of the Project's Mission types declares but none can produce, with why (issue #356). */
 export function UnavailableFormats({ unavailable }: { unavailable: PlanningOptions["unavailable"] }) {

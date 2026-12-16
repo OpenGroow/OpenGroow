@@ -1,12 +1,12 @@
 import type { InternalMcpToolName } from "@opengroow/agent-templates";
-import { DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, listPublicationReadings, resolveWindow, summarizeProject } from "../analytics_summary.js";
-import { summarizeByRecipe } from "../analytics_recipe.js";
+import { DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, resolveWindow } from "../analytics_summary.js";
 import { recipeCatalog } from "../recipe_usage.js";
 import { contentPlanningRunning, listPlannedContents, listSources, missionTypeContentTypes } from "../planning_reads.js";
 import { getProductionRecipe, getSource, listGenerationSources, pinnedGeneration } from "../recipe_generation_reads.js";
 import { getProductionManifest } from "../production_manifest_reads.js";
 import { readStrategicMemory } from "../strategic_reviews.js";
 import type { QueryCtx } from "../_generated/server.js";
+import { cycleListing, cycleOfProject, cycleSummary } from "../strategic_cycle_agent_reads.js";
 import { listMissionTypes, producibleOnly } from "./mission_types.js";
 
 /**
@@ -22,7 +22,12 @@ import { listMissionTypes, producibleOnly } from "./mission_types.js";
  * not ask approval on each call. A tool never takes the Project from its arguments: the scope comes
  * from the authenticated token.
  */
-export type InternalMcpScope = { instanceId: string; templateId: string };
+export type InternalMcpScope = {
+  instanceId: string;
+  templateId: string;
+  /** The start of the Agent's Run in progress (epoch ms): analytics tools read the Project as it was then (ADR-108). */
+  asOf?: number;
+};
 
 export type InternalMcpTool = {
   description: string;
@@ -46,9 +51,13 @@ function boundedInt(value: unknown, fallback: number, max: number) {
 
 const numberArg = (value: unknown) => (value === undefined || value === null ? undefined : (value as number));
 
-/** The period of a call: `days`, or `from` and `to` (never both); a bad one is an error the Agent can read. */
-function windowOf(args: Record<string, unknown>) {
-  return resolveWindow({ days: numberArg(args.days), from: numberArg(args.from), to: numberArg(args.to) });
+/**
+ * The period of a call: `days`, or `from` and `to` (never both); a bad one is an error the Agent can read. It never
+ * reaches past the start of the Agent's Run: `days` count back from it and a later `to` is brought back to it.
+ */
+function windowOf(args: Record<string, unknown>, asOf?: number) {
+  const window = resolveWindow({ days: numberArg(args.days), from: numberArg(args.from), to: numberArg(args.to) }, asOf);
+  return asOf === undefined ? window : { from: Math.min(window.from, asOf), to: Math.min(window.to, asOf) };
 }
 
 const DAYS_PROPERTY = { type: "integer", minimum: 1, maximum: MAX_WINDOW_DAYS, description: `Look-back window in days, by publication date (default ${DEFAULT_WINDOW_DAYS}). Not with from/to.` } as const;
@@ -56,6 +65,18 @@ const RANGE_PROPERTIES = {
   from: { type: "integer", description: `Start of a custom period (ms timestamp), by publication date. Needs to; at most ${MAX_WINDOW_DAYS} days before it. Not with days.` },
   to: { type: "integer", description: "End of a custom period (ms timestamp). Needs from." },
 } as const;
+const CYCLE_PROPERTY = {
+  type: "string",
+  description:
+    "A Strategic Cycle id (from your planning context or Cycle Report): read that cycle's Publications and their observations by age (provisional at day 7, mature at its Observation period, never zero: a measure that could not be taken is unsupported, missed or unavailable), as the Project was when your Run started.",
+} as const;
+
+/** The cycle a call asks for: these tools read cycles, never a free period (ADR-108). */
+async function cycleOfCall(ctx: QueryCtx, scope: InternalMcpScope, args: Record<string, unknown>) {
+  if (args.cycleId === undefined) throw new Error("cycleId is required: these tools read one Strategic Cycle at a time.");
+  return await cycleOfProject(ctx, scope.instanceId, args.cycleId);
+}
+
 const PLATFORM_PROPERTY = { type: "string", description: "Only this platform (for instance instagram)." } as const;
 
 /** The Project's most recently updated Missions, newest first, with their status and outcome. */
@@ -108,43 +129,31 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   get_analytics_summary: {
     description:
-      "How the Project's Publications performed, aggregated by Analytics Adapter, platform, format and Mission type: counters summed, derived levels recomputed from the sums, plus the direction (better: higher or lower) of each metric. With groupBy recipe the figures are grouped by Production Recipe (read through the Mission's Recipe Snapshot): per recipe, its versions, last publication date, Publication age, then per adapter and platform each metric's observations, sum (counters), mean and median, and for a ratio the value recomputed from the sums and the mean and median of per-Publication ratios; a missing metric is absent, never zero, and unattributed Publications are counted apart. recipeId narrows to one recipe. A group with status no_data is linked to analytics but not read yet; `unavailable` lists Publications whose channel has no Analytics Adapter, which is not the same as no data.",
-    inputSchema: { type: "object", properties: {
-        days: DAYS_PROPERTY,
-        ...RANGE_PROPERTIES,
-        platform: PLATFORM_PROPERTY,
-        groupBy: { type: "string", enum: ["recipe"], description: "Group by Production Recipe instead of platform, format and Mission type." },
-        recipeId: { type: "string", description: 'Only this Production Recipe (needs groupBy "recipe").' },
-      },
-      additionalProperties: false,
-    },
-    run: (ctx, scope, args) => {
+      "How one Strategic Cycle's Publications performed: its maturity and Measurement coverage, then per age (provisional at day 7, mature at its Observation period) how many Publications were observed, pending, missed, unavailable or unsupported, and the figures of the observation by Analytics Adapter and platform (counters summed, derived levels recomputed from the sums, with the direction, better higher or lower, of each metric; a missing figure is absent, never zero; adapters and platforms are never combined). cycleId is required: there is no free period. Everything is read as of the start of your Run: later readings and Publications are not known.",
+    inputSchema: { type: "object", properties: { cycleId: CYCLE_PROPERTY, platform: PLATFORM_PROPERTY }, required: ["cycleId"], additionalProperties: false },
+    run: async (ctx, scope, args) => {
       const platform = typeof args.platform === "string" ? args.platform : undefined;
-      if (args.groupBy === "recipe") return summarizeByRecipe(ctx, scope.instanceId, windowOf(args), { platform, recipeId: typeof args.recipeId === "string" ? args.recipeId : undefined });
-      if (args.groupBy !== undefined) throw new Error('groupBy must be "recipe".');
-      if (args.recipeId !== undefined) throw new Error('recipeId needs groupBy "recipe".');
-      return summarizeProject(ctx, scope.instanceId, windowOf(args), { platform });
+      return cycleSummary(ctx, scope.instanceId, await cycleOfCall(ctx, scope, args), { asOf: scope.asOf, platform });
     },
   },
   list_publications: {
     description:
-      "The Project's published Publications of the period, newest first, each with its platform, format, Mission, link, Run (runId), age in days, attribution and latest measurements per Analytics Adapter. attribution is attributed (recipe and recipe version, read from the Mission's Recipe Snapshot) or unattributed. recipeId keeps only that recipe's Publications. status is data (measured), no_data (linked, nothing read yet) or unavailable (the channel has no Analytics Adapter). The result says truncated when more matched than limit, and partial (scanLimited) when the read stopped at its scan limit so older Publications may be missing; unattributed counts the period's Publications with no Recipe Snapshot.",
+      "The published Publications of one Strategic Cycle, newest first, each with its platform, format, Mission, link, age in days, attribution (attributed: recipe and recipe version, read from the Mission's Recipe Snapshot; or unattributed) and its observations by age (observations.provisional at day 7, observations.mature at the Observation period: state observed with the measurements of the reading taken in the window, pending, missed, unavailable or unsupported; never zero). cycleId is required: there is no free period. The result says truncated when more matched than limit. Everything is read as of the start of your Run.",
     inputSchema: {
       type: "object",
       properties: {
-        days: DAYS_PROPERTY,
-        ...RANGE_PROPERTIES,
+        cycleId: CYCLE_PROPERTY,
         platform: PLATFORM_PROPERTY,
-        recipeId: { type: "string", description: "Only Publications of this Production Recipe." },
         limit: { type: "integer", minimum: 1, maximum: PUBLICATIONS_MAX_LIMIT, description: `At most this many (default ${PUBLICATIONS_DEFAULT_LIMIT}).` },
       },
+      required: ["cycleId"],
       additionalProperties: false,
     },
-    run: (ctx, scope, args) =>
-      listPublicationReadings(ctx, scope.instanceId, windowOf(args), boundedInt(args.limit, PUBLICATIONS_DEFAULT_LIMIT, PUBLICATIONS_MAX_LIMIT), {
-        platform: typeof args.platform === "string" ? args.platform : undefined,
-        recipeId: typeof args.recipeId === "string" ? args.recipeId : undefined,
-      }),
+    run: async (ctx, scope, args) => {
+      const limit = boundedInt(args.limit, PUBLICATIONS_DEFAULT_LIMIT, PUBLICATIONS_MAX_LIMIT);
+      const platform = typeof args.platform === "string" ? args.platform : undefined;
+      return cycleListing(ctx, scope.instanceId, await cycleOfCall(ctx, scope, args), { asOf: scope.asOf, platform, limit });
+    },
   },
   list_recent_missions: {
     description: "The Project's most recent Missions, newest first, with their type, status and outcome (the Run's summary, and the error when it failed).",
@@ -162,10 +171,14 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_production_recipes: {
     description:
-      "The Project's Production Recipes, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut. During a Content Planning Run only the recipes of Mission types that can be produced and published are listed.",
-    inputSchema: { type: "object", properties: { days: DAYS_PROPERTY, ...RANGE_PROPERTIES }, additionalProperties: false },
+      "The Project's Production Recipes as a light list, like a catalog of descriptions: for each, its recipeId, name, description, templateId, missionType, origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), contentType and sourceRequired (from its Mission type). Read one in full with get_production_recipe. Pass usage: true to add the usage below (heavier: use it only when you need it, with days, or from and to). Usage is, each with its origin (bundled: shipped by its Template and read-only, a base you may read and copy; custom: written in this Project), its contentType and sourceRequired (from its Mission type), and its usage, step by step: Missions created with the recipe (even cancelled before any Run), Production Attempts (Runs sent to the Agent) and successful ones, Publications and measured Publications, each over the recipe's lifetime and over the period (by its own date; days, or an explicit from and to), with the last Mission, attempt and publication dates. Includes recipes that never produced a Publication. This is the frequency of use of a recipe over a free window, not its strategic performance: whether a content type or a decision worked is judged per Strategic Cycle, on mature observations, never from these counts. neverUsedEver and neverPublishedEver are present only when the data read was complete; otherwise they are absent (unknown). `partial` says a read hit its limit, `truncated` that the list was cut. During a Content Planning Run only the recipes of Mission types that can be produced and published are listed.",
+    inputSchema: {
+      type: "object",
+      properties: { usage: { type: "boolean", description: "Add each recipe's usage counts (default false: names and descriptions only)." }, days: DAYS_PROPERTY, ...RANGE_PROPERTIES },
+      additionalProperties: false,
+    },
     run: async (ctx, scope, args) => {
-      const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args));
+      const catalog = await recipeCatalog(ctx, scope.instanceId, windowOf(args, scope.asOf), { asOf: scope.asOf, usage: args.usage === true });
       const contentTypeOfRecipe = missionTypeContentTypes(ctx, scope.instanceId);
       const listed = (await contentPlanningRunning(ctx, scope.instanceId, scope.templateId))
         ? await producibleOnly(ctx, scope.instanceId, catalog.recipes)
@@ -176,7 +189,9 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
           return { ...recipe, contentType, sourceRequired };
         }),
       );
-      return { ...catalog, recipes };
+      if (args.usage === true) return { ...catalog, recipes };
+      // The light list: nothing that grows with the Project's history, so it fits whatever the number of recipes.
+      return { total: catalog.total, truncated: catalog.truncated, recipes: recipes.map(({ usage: _usage, neverUsedEver: _used, neverPublishedEver: _published, ...light }) => light) };
     },
   },
   list_sources: {
@@ -228,7 +243,7 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   list_planned_contents: {
     description:
-      "The Project's Planned Contents (editorial calendar entries) whose planned date falls in a range, by date, bounded. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date, intent (explore or exploit), rationale and status (proposed, approved, rejected, cancelled; all by default). truncated says more matched than limit.",
+      "The Project's Planned Contents (editorial calendar entries) whose planned publication time falls in a range, by date, bounded. A content gets that time when its Content Plan is approved: a draft content has none and is not listed. Give both from and to (YYYY-MM-DD, UTC, at most 92 days apart), or neither for the next 30 days from today. Each has its id, Content Plan, contentType, Mission type, Recipe, Source, Publish targets, title, brief, date (plannedAt, UTC) and instant (publishAt, epoch ms), its cycle day and local time (cycleDay, plannedTime), the Strategic decision it carries out (decision: its reference such as C4-d2, kind maintain, adapt, explore or drop, and statement), rationale and status (approved, cancelled; all by default). truncated says more matched than limit.",
     inputSchema: {
       type: "object",
       properties: {
@@ -243,7 +258,7 @@ export const INTERNAL_MCP_CATALOG: Record<InternalMcpToolName, InternalMcpTool> 
   },
   get_strategic_memory: {
     description:
-      "The Project's current Strategic Memory: the consolidated Markdown knowledge kept by its latest Strategic Review. Returns exists (false, with a message, when no Review has been persisted yet), then the Review's id, the period it analyzed (periodStart, periodEnd), the memory, the entities it references (recipeIds, publicationIds) and its creation date. Never returns the Performance Report.",
+      "The Project's current Strategic Memory: the consolidated Markdown knowledge kept by its latest Strategic Review (knowledge, never a log of decisions or findings). Returns exists (false, with a message, when no Review has been persisted yet), then the Review's id, the memory, the entities it references (recipeIds, publicationIds) and its creation date. Never returns the Performance Report.",
     inputSchema: NO_ARGUMENTS,
     run: (ctx, scope) => readStrategicMemory(ctx, scope),
   },

@@ -479,6 +479,21 @@ describe("missions.resumeMissionAfterRetryableFailure (internal)", () => {
     });
   });
 
+  it("keeps the human feedback of the Run it resumes, resume after resume", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedActiveAgent(t);
+    const missionId = await seedMissionToValidate(t, "doing");
+    const feedback = "add a background image";
+    const first = await t.mutation(internal.missions.resumeMissionAfterRetryableFailure, { missionId, error: "seed" });
+    await t.run((ctx) => ctx.db.patch(first.runId!, { humanFeedback: feedback }));
+
+    await t.mutation(internal.missions.resumeMissionAfterRetryableFailure, { missionId, error: "refused" });
+    const { runId } = await t.mutation(internal.missions.resumeMission, { missionId, intermediateResult: {} });
+
+    expect((await t.run((ctx) => ctx.db.get(runId!)))!.humanFeedback).toBe(feedback);
+  });
+
   it("increments retryableFailureCount on each successive call instead of resetting it", async () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);

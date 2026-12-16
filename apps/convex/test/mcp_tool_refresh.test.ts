@@ -22,7 +22,8 @@ const modules = {
   "../project_agents.ts": () => import("../project_agents.js"),
   "../project_templates.ts": () => import("../project_templates.js"),
   "../template_mcp_overrides.ts": () => import("../template_mcp_overrides.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
+  "../schedules.ts": () => import("../schedules.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
   "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
 };
@@ -134,7 +135,7 @@ describe.each(SHAPES)("refresh: $label", (shape: McpShape) => {
     it("sends the Agent's apiKey to the server and never stores it", async () => {
       const { t, fake, owner } = await setup();
       await refresh(owner);
-      expect(fake.calls[0]!.headers.Authorization).toBe("Bearer agent-key-123");
+      expect(fake.calls[0]!.headers.authorization).toBe("Bearer agent-key-123");
       expect(JSON.stringify([await rows(t), await t.run((ctx) => ctx.db.query("mcpToolSchemaHistory").collect())])).not.toContain("agent-key-123");
     });
 

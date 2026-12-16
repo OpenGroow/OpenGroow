@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { insertInstance } from "./instance_fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
@@ -147,10 +148,10 @@ const handoff = (sources: unknown[], position: number | undefined, extra: Record
   job: { mcpServer: "analysis-mcp", jobId: "job-1", jobType: "analyze", ...(position !== undefined ? { sourcePosition: position } : {}), ...extra },
 });
 const mockJob = (payload: Record<string, unknown>) =>
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+  vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue({
     ok: true, status: 200, statusText: "OK", headers: { get: () => "application/json" },
     json: async () => ({ result: { content: [{ type: "text", text: JSON.stringify(payload) }], isError: false } }),
-  }));
+  })));
 
 describe("SourceJob: enrichment handoff through the result file (#568)", () => {
   it("inserts the Sources, links the external job to the one named by position, then completes it on resume", async () => {

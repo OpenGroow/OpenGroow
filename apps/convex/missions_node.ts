@@ -647,6 +647,7 @@ async function schedulePlannedPublication(ctx: ActionCtx, template: AgentTemplat
   const mission = await ctx.runQuery(internal.missions.getByIdInternal, { missionId });
   if (!mission?.plannedContentId || mission.status !== "approved" || !publishDeclarationFor(template.manifest, mission.type)) return;
   if (effectivePublishAt(mission.payload, Date.now()) === undefined) return;
+  if (!(await ctx.runQuery(internal.missions.publishesAutomatically, { missionId }))) return;
   await publishApproved(ctx, template, mission);
 }
 
@@ -746,6 +747,23 @@ export const cancelMission = action({
 });
 
 /**
+ * Tells the runtime to kill the sessions of the Runs a Strategic Cycle cancellation stopped (issue #422). Best effort:
+ * the Runs are already `cancelled` in OpenGroow, so a session that outlives its kill can no longer record anything.
+ */
+export const stopSessions = internalAction({
+  args: { sessions: v.array(v.object({ instanceId: v.string(), sessionKey: v.string() })) },
+  handler: async (ctx, { sessions }): Promise<void> => {
+    for (const { instanceId, sessionKey } of sessions) {
+      try {
+        await enqueueInteractiveCommand(ctx, { instanceId, type: RUNTIME_OPENCLAW_EXEC_CANCEL, payload: { sessionId: sessionKey } });
+      } catch (error) {
+        console.error(`Could not ask the runtime to stop session ${sessionKey}:`, error);
+      }
+    }
+  },
+});
+
+/**
  * Automatic approve → publish chain (issue #329), scheduled from
  * `runs.markCompleted` (zero-delay, `ctx.scheduler.runAfter(0, ...)`) when a
  * Run ends `needs_human_review` on a Mission with `autoPublish === true`.
@@ -819,6 +837,10 @@ export const autoPublishChain = internalAction({
     // A Mission type that publishes through the Publisher (ADR-069): a failed
     // publish is not a failed Mission. It stays `approved` with a `failed`
     // Publication carrying the error, retryable via `retryPublication`.
+    // Closure stops nothing, but a Mission of an ended Strategic Cycle is published only by hand (issue #423): it
+    // stays `approved`, and publishing it then makes a Late publication.
+    if (!(await ctx.runQuery(internal.missions.publishesAutomatically, { missionId: args.missionId }))) return;
+
     const declaration = publishDeclarationFor(template.manifest, approvedMission.type);
     if (declaration) {
       await publishApproved(ctx, template, approvedMission);

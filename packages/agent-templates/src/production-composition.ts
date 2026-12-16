@@ -1,7 +1,7 @@
 /**
  * Validation of the composing and asynchronous parts of a `production` block
- * (ADR-094): Artifact Inputs, the `async` lifecycle, `idempotency` and
- * `validateTool`. Declarations only, nothing is executed, and no expression
+ * (ADR-094): Artifact Inputs, the `async` lifecycle and
+ * `idempotency`. Declarations only, nothing is executed, and no expression
  * language is accepted: the only dynamic parts are the closed placeholder sets
  * below. Pure, shared by the Template reader, the validation command and the hub CLI.
  */
@@ -190,7 +190,3 @@ export function idempotencyProblem(value: unknown, where: string): string | unde
   if (unknown) return unknown;
   return isNonEmptyString(value.argument) ? undefined : `${at}.argument is required (the name of the tool's idempotency argument)`;
 }
-
-/** Why `validateTool` is malformed, or `undefined`. */
-export const validateToolProblem = (value: unknown, where: string): string | undefined =>
-  value === undefined || isNonEmptyString(value) ? undefined : `${where}.validateTool must be the name of an MCP tool (a non-empty string)`;

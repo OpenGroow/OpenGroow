@@ -32,7 +32,10 @@ const modules = {
   "../mission_dispatcher_node.ts": () => import("../mission_dispatcher_node.js"),
   "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
   "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
-  "../recipe_validation.ts": () => import("../recipe_validation.js"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
+  "../project_templates.ts": () => import("../project_templates.js"),
+  "../schedules.ts": () => import("../schedules.js"),
+  "../recipe_save.ts": () => import("../recipe_save.js"),
 };
 
 type T = ReturnType<typeof convexTest>;
@@ -99,6 +102,12 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
       });
       return { runId, missionId };
     });
+    // The stored schema a resubmission is checked against, as the install leaves it.
+    await t.mutation(internal.mcp_tool_schemas.recordDiscovery, {
+      instanceId: PROJECT, templateId: shape.templateId,
+      discovered: [{ server: shape.server, tools: shape.tools.map((tool) => ({ name: tool.name, inputSchemaJson: JSON.stringify(tool.inputSchema) })) }],
+      states: [{ server: shape.server, state: "ready", declarationDigest: "digest" }],
+    });
     return { t, mcp, runId, missionId };
   }
   const poll = (t: T) => t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
@@ -107,6 +116,44 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
   const settle = (t: T, runId: Id<"runs">) => t.run(async (ctx) => ctx.db.patch(runId, { production: { ...(await ctx.db.get(runId))!.production!, retryNotBefore: Date.now() - 1 } }));
 
   const { poll: pollDeclaration, result: resultDeclaration } = shape.production.async as { poll: { tool: string }; result: { tool: string } };
+
+  describe.each([
+    ["older revisions", "legacy", ["server/discover", "initialize", "notifications/initialized", "tools/call"], ["initialize", "notifications/initialized", "tools/call"]],
+    ["2026-07-28", "modern", ["server/discover", "tools/call"], ["tools/call"]],
+  ] as const)("against a server of the %s", (_name, generation, first, later) => {
+    it("follows the job to its video, negotiating the protocol once", async () => {
+      const { t, mcp, runId } = await setup({ generation, outcome: (_jobId, n) => (n < 3 ? "running" : "completed") });
+      const tick = async () => {
+        mcp.seen.length = 0;
+        await poll(t);
+        return mcp.seen.map((request) => request.method);
+      };
+
+      expect(await tick()).toEqual(first);
+      expect(await tick()).toEqual(later);
+      // The completed job is read with one more call: the result tool.
+      expect(await tick()).toEqual([...later, "tools/call"]);
+      expect((await runOf(t, runId)).status).toBe("completed");
+    });
+  });
+
+  it("waits, and negotiates again, when the server no longer accepts what the last tick negotiated", async () => {
+    const { t, mcp, runId } = await setup({ outcome: () => "running" });
+    await poll(t);
+    expect((await runOf(t, runId)).mcpPeer).toBeDefined();
+    const server = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Unsupported protocol version", { status: 400 })));
+
+    await poll(t);
+
+    const run = await runOf(t, runId);
+    expect(run.status).toBe("awaiting_job");
+    expect(run.mcpPeer).toBeUndefined();
+    vi.stubGlobal("fetch", server);
+    mcp.seen.length = 0;
+    await poll(t);
+    expect(mcp.seen.map((request) => request.method)).toContain("server/discover");
+  });
 
   it("refuses an archived production contract before polling its persisted job", async () => {
     register(undefined, undefined, 3);
@@ -202,6 +249,27 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
     const run = await runOf(t, runId);
     expect(run.status).toBe("failed");
     expect(code(run)).toBe("timeout");
+    expect(run.errorMessage).toContain("fetch failed");
+  });
+
+  it("keeps what the service last answered when a later tick makes no call, and forgets it once the service answers", async () => {
+    const { t, runId } = await setup({ outcome: () => "running" });
+    const server = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Render farm is down", { status: 503 })));
+    await poll(t);
+    expect((await runOf(t, runId)).lastPollError).toContain("Render farm is down");
+
+    vi.stubGlobal("fetch", server);
+    await poll(t);
+    expect((await runOf(t, runId)).lastPollError).toBeUndefined();
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Render farm is down", { status: 503 })));
+    await poll(t);
+    await t.run(async (ctx) => ctx.db.patch(runId, { dispatchedAt: 1, production: { ...(await ctx.db.get(runId))!.production!, callRetryNotBefore: Date.now() + 60_000 } }));
+    await poll(t);
+    const run = await runOf(t, runId);
+    expect(code(run)).toBe("timeout");
+    expect(run.errorMessage).toContain("Render farm is down");
   });
 
   it("takes the Artifact Output from the terminal poll answer when no result tool is declared", async () => {
@@ -252,6 +320,22 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
 
       await poll(t);
       expect((await runOf(t, runId)).status).toBe("completed");
+    });
+
+    it("never sends the new attempt again after an HTTP 400, whatever was negotiated before", async () => {
+      const { t, mcp, runId } = await setup(failed({ isRetryable: true }));
+      await poll(t);
+      expect((await runOf(t, runId)).mcpPeer).toBeDefined();
+      await settle(t, runId);
+      mcp.options.produceStatus = 400;
+      await poll(t);
+      await poll(t);
+
+      expect(mcp.called(shape.production.produceTool)).toHaveLength(1);
+      const run = await runOf(t, runId);
+      expect(run.status).toBe("failed");
+      expect(code(run)).toBe("external_job_failed");
+      expect(run.errorMessage).toContain("HTTP 400");
     });
 
     it("is retried a bounded number of times", async () => {

@@ -76,9 +76,11 @@ export const handleAuthStart: CommandHandler = makeAuthCommandHandler(
   "/auth/start",
   (payload) => {
     const provider = readAuthProvider(payload);
+    const model = readAuthModel(payload);
     return {
-      body: { provider },
+      body: { provider, model },
       failData: { sessionId: "", provider, status: "failed", logs: [] },
+      validationError: model ? undefined : "model is required",
     };
   },
   "Auth start failed",
@@ -127,9 +129,9 @@ export const handleAuthCancel: CommandHandler = makeAuthCommandHandler(
 );
 
 // Reactivates a provider already linked/configured from an earlier
-// handleAuthStart or ai-config-set call, without repeating that flow. An
-// optional model overrides the provider's hardcoded default — this is also
-// how the dashboard edits a linked subscription's model in place.
+// handleAuthStart or ai-config-set call, without repeating that flow, on the
+// model the user names — this is also how the dashboard edits a linked
+// subscription's model in place.
 export const handleAuthActivate: CommandHandler = makeAuthCommandHandler(
   RUNTIME_AUTH_ACTIVATE_RESULT,
   "/auth/activate",
@@ -137,8 +139,9 @@ export const handleAuthActivate: CommandHandler = makeAuthCommandHandler(
     const provider = readAuthProvider(payload);
     const model = readAuthModel(payload);
     return {
-      body: { provider, ...(model ? { model } : {}) },
+      body: { provider, model },
       failData: { provider },
+      validationError: model ? undefined : "model is required",
     };
   },
   "Auth activate failed",

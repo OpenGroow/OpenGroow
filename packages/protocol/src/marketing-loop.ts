@@ -30,6 +30,16 @@ export function isSingleJobType(type: string): type is SingleJobType {
   return (SINGLE_JOB_TYPES as readonly string[]).includes(type);
 }
 
+/**
+ * The Jobs a Strategic Cycle's preparation runs (ADR-108, issue #417): they have no recurrence, only the preparation
+ * and a Run Now start them.
+ */
+export const CYCLE_JOB_TYPES = ["strategic_review", "content_planning"] as const;
+
+export function hasRecurrence(type: string): boolean {
+  return !(CYCLE_JOB_TYPES as readonly string[]).includes(type);
+}
+
 export const SINGLE_JOB_TYPE_LABELS: Record<SingleJobType, string> = {
   source_enrichment: "Source enrichment",
   strategic_review: "Strategic Review",

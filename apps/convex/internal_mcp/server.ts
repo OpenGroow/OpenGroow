@@ -3,7 +3,7 @@ import { internalQuery, type QueryCtx } from "../_generated/server.js";
 import { getTemplateRegistry } from "../template_registry.js";
 import { INTERNAL_MCP_CATALOG, catalogTool, type InternalMcpScope } from "./catalog.js";
 import { parseAgentToken, tokensMatch } from "./agent_token.js";
-import { hasRunInProgress } from "./run_liveness.js";
+import { runInProgress } from "./run_liveness.js";
 
 /**
  * Everything the Internal MCP decides, in one transaction (ADR-080): who the
@@ -60,16 +60,17 @@ export const handle = internalQuery({
     }
 
     // Reading the Project's data is what the Run-only rule protects (ADR-080).
-    if (!(await hasRunInProgress(ctx, agent.scope.instanceId, agent.scope.templateId))) {
-      return { kind: "refused", status: 403, message: "The Agent has no Run in progress" };
-    }
+    const run = await runInProgress(ctx, agent.scope.instanceId, agent.scope.templateId);
+    if (!run) return { kind: "refused", status: 403, message: "The Agent has no Run in progress" };
+    // Everything is read as of the Run's start (a Strategic Review Run carries it, so a retry reads the same instant): a reading taken or a Publication made later is not known to it.
+    const scope: InternalMcpScope = { ...agent.scope, asOf: run.strategicReview?.asOf ?? run.createdAt };
 
     const name = args.toolName ?? "";
     const tool = agent.declaredTools.has(name) ? catalogTool(name) : undefined;
     if (!tool) return { kind: "unknown_tool", name };
     const toolArguments = args.toolArguments && typeof args.toolArguments === "object" && !Array.isArray(args.toolArguments) ? args.toolArguments : {};
     try {
-      return { kind: "tool_result", text: JSON.stringify(await tool.run(ctx, agent.scope, toolArguments)), isError: false };
+      return { kind: "tool_result", text: JSON.stringify(await tool.run(ctx, scope, toolArguments)), isError: false };
     } catch (error) {
       return { kind: "tool_result", text: error instanceof Error ? error.message : "The tool failed", isError: true };
     }

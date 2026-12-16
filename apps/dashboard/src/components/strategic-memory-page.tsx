@@ -19,8 +19,6 @@ const PAGE_SIZE = 10;
 
 type Review = {
   _id: string;
-  periodStart: number;
-  periodEnd: number;
   report: string;
   consolidatedMemory: string;
   memoryChanged: boolean;
@@ -33,7 +31,6 @@ type ReviewReferences = {
 };
 
 const formatDay = (timestamp: number) => new Date(timestamp).toLocaleDateString("en-US", { dateStyle: "medium" });
-const periodLabel = (review: Review) => `${formatDay(review.periodStart)} to ${formatDay(review.periodEnd)}`;
 
 type Props = { params: Promise<{ instanceId: string }> };
 
@@ -72,7 +69,7 @@ export function StrategicMemoryContent({ instanceId }: { instanceId: string }) {
             <h2 className="m-0 text-xl font-semibold">Current memory</h2>
             <Card className="grid gap-4 p-6">
               <p className="m-0 text-sm text-muted-foreground">
-                Period {periodLabel(current)} · reviewed {formatDay(current.createdAt)}
+                Reviewed {formatDay(current.createdAt)}
               </p>
               <section aria-label="Current memory">
                 {current.consolidatedMemory.trim() === "" ? (
@@ -111,7 +108,6 @@ function ReviewEntry({ instanceId, review }: { instanceId: string; review: Revie
         <Button type="button" variant="ghost" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="h-auto w-full justify-start gap-3 whitespace-normal p-2 text-left">
           <Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="text-base font-semibold">{formatDay(review.createdAt)}</span>
-          <span className="text-sm text-muted-foreground">Period {periodLabel(review)}</span>
           {review.memoryChanged ? null : <StatusBadge tone="neutral" label="Memory unchanged" />}
         </Button>
         {open ? <ReviewDetail instanceId={instanceId} review={review} /> : null}

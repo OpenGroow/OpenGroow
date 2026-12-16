@@ -24,7 +24,8 @@ import { projectPagePath } from "@/src/lib/project-paths";
 /** How the Overview presents a phase; "not set up" is not a problem and blocks nothing. */
 type Presentation = "not_set_up" | "running" | "blocked" | "configured";
 
-type Action = { label: string; href: string } | { label: string; runJobId: string };
+/** A link, a Run Now of a Job, or the preparation of the next Strategic Cycle (ADR-108). */
+type Action = { label: string; href: string } | { label: string; runJobId: string } | { label: string; prepare: true; jobId: string };
 
 type CardView = { presentation: Presentation; line: string; action: Action; secondary?: { label: string; href: string } };
 
@@ -34,6 +35,7 @@ type Readings = {
   /** An Agent of the Project declares a Source type: Sources can be brought in, by hand or by a Job. */
   canBringSources: boolean;
   plan: LoopOutcomes["plan"]["period"];
+  latestCycleNumber: number | undefined;
   review: LoopOutcomes["learn"];
 };
 
@@ -93,12 +95,13 @@ const PHASE_RULES: Record<LoopPhase, PhaseRules> = {
       if (readings.plan?.status === "draft") return { line: state("A Content Plan is waiting for your approval."), action: { label: "Review plan", href: "content-plans" } };
       if (readings.plan?.status === "approved") {
         return {
-          line: state(`Plan approved until ${readings.plan.end}.`),
+          line: state(`Cycle #${readings.plan.cycleNumber} approved, until ${readings.plan.end}.`),
           action: { label: "View plan", href: "content-plans" },
           secondary: { label: "Editorial Calendar", href: "editorial-calendar" },
         };
       }
-      return { line: state("No plan for the coming period."), action: { label: "Build plan", runJobId: job.job.id } };
+      const label = readings.latestCycleNumber === undefined ? "Generate your first content plan" : "Prepare next cycle";
+      return { line: state("No cycle is planned."), action: { label, prepare: true, jobId: job.job.id } };
     },
   },
   create: {
@@ -169,13 +172,15 @@ function cardOf(view: LoopPhaseView, readings: Readings): CardView {
 
 /** Why Run Now cannot start the action's Job right now, as the Jobs page says; null when it can. */
 function refusalOf(view: LoopPhaseView, action: Action): string | null {
-  if (!("runJobId" in action)) return null;
-  const job = view.operations.find((operation) => operation.job?.id === action.runJobId)?.job;
+  const jobId = "runJobId" in action ? action.runJobId : "prepare" in action ? action.jobId : null;
+  if (jobId === null) return null;
+  const job = view.operations.find((operation) => operation.job?.id === jobId)?.job;
   return job ? runNowRefusal(job) : null;
 }
 
 function PhaseCard({ view, readings, projectId }: { view: LoopPhaseView; readings: Readings; projectId: string }) {
   const runNow = useMutation(api.jobs.runNow);
+  const prepare = useMutation(api.strategic_cycles.prepare);
   const [starting, setStarting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const look = LOOP_PHASE_LOOK[view.phase];
@@ -184,11 +189,12 @@ function PhaseCard({ view, readings, projectId }: { view: LoopPhaseView; reading
   const refusal = refusalOf(view, action);
   const href = (path: string) => projectPagePath(projectId, path);
 
-  async function start(jobId: string) {
+  async function start(started: Exclude<Action, { href: string }>) {
     setError(null);
     setStarting(true);
     try {
-      await runNow({ jobId: jobId as Id<"jobs"> });
+      if ("prepare" in started) await prepare({ instanceId: projectId });
+      else await runNow({ jobId: started.runJobId as Id<"jobs"> });
     } catch (reason: unknown) {
       setError(refusalMessage(reason, `Failed to run ${LOOP_PHASE_LABELS[view.phase]}.`));
     } finally {
@@ -221,7 +227,7 @@ function PhaseCard({ view, readings, projectId }: { view: LoopPhaseView; reading
           <span>{line}</span>
         </p>
         <div className="mt-auto flex flex-wrap items-center gap-3">
-          {"runJobId" in action ? (
+          {!("href" in action) ? (
             <Button
               type="button"
               variant="accent"
@@ -230,7 +236,7 @@ function PhaseCard({ view, readings, projectId }: { view: LoopPhaseView; reading
               disabled={refusal !== null}
               loading={starting}
               title={refusal ?? undefined}
-              onClick={() => void start(action.runJobId)}
+              onClick={() => void start(action)}
             >
               {action.label}
             </Button>
@@ -261,7 +267,7 @@ export function ProjectLoopCards({ projectId }: { projectId: string }) {
   const platforms = useQuery(api.source_platforms.forInstance, { instanceId: projectId });
   if (!loop || !outcomes || !sources || !platforms) return null;
 
-  const readings: Readings = { sources: sources.total, canBringSources: platforms.length > 0, plan: outcomes.plan.period, review: outcomes.learn };
+  const readings: Readings = { sources: sources.total, canBringSources: platforms.length > 0, plan: outcomes.plan.period, latestCycleNumber: outcomes.plan.latestCycleNumber, review: outcomes.learn };
   return (
     <section aria-label="Marketing Loop" data-slot="loop-phases">
       <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3">

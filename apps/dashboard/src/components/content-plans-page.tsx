@@ -8,10 +8,10 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/opengroow/page-header";
 import { DraftPlan } from "@/src/components/content-plan-draft";
 import { HistoryPlan } from "@/src/components/content-plan-history";
+import { projectPagePath } from "@/src/lib/project-paths";
 import { type DraftPlanView, type PlanHistoryView } from "@/src/components/content-plan-types";
 
-// The Content Plans page (ADR-086): the current draft Content Plan to review, then the history of approved and
-// rejected plans.
+// The Content Plans page (ADR-086): the current draft Content Plan to review, then the history of approved, rejected, cancelled and superseded plans.
 
 type Props = { params: Promise<{ instanceId: string }> };
 
@@ -26,7 +26,7 @@ export function ContentPlansContent({ instanceId }: { instanceId: string }) {
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
-      <PageHeader title="Content Plans" description="The contents your Planning Agent proposes for the coming period, and the plans you have already decided on." />
+      <PageHeader title="Content Plans" description="The contents your Planning Agent proposes for its next Strategic Cycle, and the plans you have already decided on." />
       <section aria-label="Current draft" className="grid min-w-0 gap-3">
         <h2 className="m-0 text-xl font-semibold">Current draft</h2>
         {draft === undefined ? (
@@ -35,11 +35,11 @@ export function ContentPlansContent({ instanceId }: { instanceId: string }) {
           <Card className="grid gap-2 p-6">
             <p className="m-0 text-base font-semibold">No draft Content Plan</p>
             <p className="m-0 text-sm text-muted-foreground">
-              Content Plans are produced by a Content Planning Job. Schedule one or run it now from the{" "}
-              <Link href={`/projects/${encodeURIComponent(instanceId)}/jobs`} className="text-primary underline underline-offset-4">
-                Jobs
-              </Link>{" "}
-              page.
+              A Content Plan is prepared for a Strategic Cycle: prepare the next one from{" "}
+              <Link href={projectPagePath(instanceId, "marketing-loop")} className="text-primary underline underline-offset-4">
+                The Engine
+              </Link>
+              .
             </p>
           </Card>
         ) : (
@@ -51,7 +51,7 @@ export function ContentPlansContent({ instanceId }: { instanceId: string }) {
         {history === undefined ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : history.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">No approved or rejected plan yet.</p>
+          <p className="m-0 text-sm text-muted-foreground">No Content Plan decided yet.</p>
         ) : (
           <ul className="m-0 grid min-w-0 list-none gap-3 p-0">
             {history.map((plan) => (

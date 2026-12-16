@@ -48,14 +48,11 @@ export const AGENT_STATUS: Record<"inactive" | "activating" | "active" | "error"
 // `slug`) so a Template republished under another scope keeps its text.
 // Renamed slugs are aliases. Absent = fall back to the manifest description.
 const MONEYPRINTERTURBO = "Creates short-form videos from a single prompt."
-const OPENMONTAGE = "Turns storyboards into finished videos."
 const ENGAGEMENT = "Discovers and engages with relevant social posts."
 
 const SHORT_DESCRIPTIONS: Record<string, string> = {
   moneyprinterturbo: MONEYPRINTERTURBO,
   "moneyprinterturbo-agent": MONEYPRINTERTURBO,
-  openmontage: OPENMONTAGE,
-  "openmontage-agent": OPENMONTAGE,
   seo: "Researches keywords and creates SEO content.",
   engagement: ENGAGEMENT,
   "social-engagement": ENGAGEMENT,

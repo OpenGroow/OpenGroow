@@ -2,15 +2,22 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { canonicalJson } from "./mcp_tools_list.js";
 import type { DiscoveredTool } from "./mcp_schema_overrides.js";
-import { updateRecipeValidationsForToolSchema } from "./recipe_validation.js";
 import { readOwnerId } from "./instance_ownership.js";
 import { getTemplateRegistry } from "./template_registry.js";
-import { isNativeProduction, productionOf } from "./recipe_validation_reads.js";
+import { isNativeProduction, productionOf } from "./production_declaration.js";
 import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
 
 // The persistent cache of the tools a production server exposes (ADR-094, #273).
 // Two operations: `storeNativeTools` after a discovery, `readEffectiveToolSchema` for every reader. The
 // Schema Overrides (#274, `applyOverrides`) set the effective schema and its origin; the refresh (#275) calls the store again.
+
+/** The stored Effective Tool Schema of one tool, as a Run or a save reads it. */
+export type StoredToolSchema = { input: unknown; fingerprint: string; executionJson?: string };
+
+export type ToolSchemaTarget = { instanceId: string; templateId: string; server: string; tool: string };
+
+/** `fresh`: the schema just read. `unavailable`: it cannot be read. `busy`: another tick is reading it. */
+export type Reread = { type: "fresh"; schema: StoredToolSchema } | { type: "unavailable"; message: string } | { type: "busy" };
 
 export const nativeToolV = v.object({
   name: v.string(),
@@ -97,8 +104,6 @@ export async function storeNativeTools(ctx: MutationCtx, target: ToolTarget, too
         ...(previous ? { previousFingerprint: previous.fingerprint } : {}),
         recordedAt: fetchedAt,
       });
-      // A schema the Recipes were validated against changed (#282): their verdicts go stale and their Schedules pause.
-      await updateRecipeValidationsForToolSchema(ctx, { ...target, tool: tool.name }, fingerprint, previous === undefined);
     }
   }
   return changed;

@@ -32,7 +32,7 @@ export async function summarizeByRecipe(
   ctx: Pick<QueryCtx, "db">,
   instanceId: string,
   window: { from: number; to: number },
-  options: { scanLimit?: number; platform?: string; recipeId?: string; now?: number } = {},
+  options: { scanLimit?: number; platform?: string; recipeId?: string; now?: number; asOf?: number } = {},
 ): Promise<RecipeSummary> {
   const read = await readAttributed(ctx, instanceId, window, {
     keyOf: (mission) => mission.recipeSnapshot?.recipeId,
@@ -41,6 +41,7 @@ export async function summarizeByRecipe(
     scanLimit: options.scanLimit,
     platform: options.platform,
     now: options.now,
+    asOf: options.asOf,
   });
   const recipeNameOf = recipeNames(ctx, instanceId);
   const recipes: RecipePerformance[] = [];

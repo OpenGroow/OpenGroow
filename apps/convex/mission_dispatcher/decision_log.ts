@@ -82,7 +82,6 @@ export const reconcileDecisionLogV = v.union(
       async: v.optional(v.any()),
       idempotency: v.optional(v.any()),
       schemaOverrides: v.optional(v.any()),
-      validateTool: v.optional(v.string()),
     }),
   }),
   v.object({

@@ -17,7 +17,7 @@ async function migrate(t: ReturnType<typeof convexTest>, migration: Parameters<t
 }
 
 describe("retiring the proprietary Recipe contract", () => {
-  it("preserves references and creative content, keeps native verdicts, and requires revalidation of old approvals", async () => {
+  it("preserves references and creative content and leaves the Schedules as their owner had them", async () => {
     const t = convexTest(schema, modules);
     migrationsComponent.register(t);
     const instanceId = "example-project";
@@ -29,16 +29,14 @@ describe("retiring the proprietary Recipe contract", () => {
       const version = await ctx.db.insert("productionRecipeVersions", {
         instanceId, recipeId, version: 1, schemaVersion: "1", technicalRecipe: { scenes: [] }, instructions: "", constraints: [], createdAt: 1,
       });
-      const old = await ctx.db.insert("recipeVersionValidations", { instanceId, recipeId, version: 1, schemaVersion: "1", status: "accepted", validatedAt: 1 });
-      const native = await ctx.db.insert("recipeVersionValidations", { instanceId, recipeId, version: 2, fingerprint: "native", status: "accepted", validatedAt: 2 });
       const cache = await ctx.db.insert("recipeSchemaCache", { instanceId, templateId: "example/studio", server: "studio", schemaVersion: "1", revision: "r", schema: {}, fetchedAt: 1 });
       const sched = { instanceId, templateId: "example/studio", type: "render", recipeId, ownerId: "example", payload: {}, unit: "daily" as const, hour: 9, minute: 0, timezone: "UTC", nextRunAt: 0, createdAt: 0, updatedAt: 0 };
       const schedule = await ctx.db.insert("schedules", { ...sched, status: "active" });
       const withdrawn = await ctx.db.insert("schedules", { ...sched, status: "paused", pausedReason: "recipe_withdrawn" });
-      return { recipeId, version, old, native, schedule, withdrawn, cache };
+      return { recipeId, version, schedule, withdrawn, cache };
     });
     const steps = [
-      internal.migrations.retireRecipeVersionTag, internal.migrations.retireRecipeCatalogue, internal.migrations.retireRecipeValidationTag,
+      internal.migrations.retireRecipeVersionTag, internal.migrations.retireRecipeCatalogue,
       internal.migrations.retireRecipeScheduleState, internal.migrations.clearRetiredRecipeSchemaCache,
     ];
     for (const step of steps) await migrate(t, step);
@@ -48,9 +46,7 @@ describe("retiring the proprietary Recipe contract", () => {
       expect(recipe).not.toHaveProperty("isDefault");
       expect(await ctx.db.get(ids.version)).toMatchObject({ recipeId: ids.recipeId, version: 1, instructions: "Use a neutral tone.", technicalRecipe: { scenes: [] } });
       expect(await ctx.db.get(ids.version)).not.toHaveProperty("schemaVersion");
-      expect(await ctx.db.get(ids.old)).toMatchObject({ status: "stale", validatedAt: 1 });
-      expect(await ctx.db.get(ids.native)).toMatchObject({ status: "accepted", fingerprint: "native" });
-      expect(await ctx.db.get(ids.schedule)).toMatchObject({ recipeId: ids.recipeId, status: "paused", pausedReason: "recipe unavailable" });
+      expect(await ctx.db.get(ids.schedule)).toMatchObject({ recipeId: ids.recipeId, status: "active" });
       expect(await ctx.db.get(ids.withdrawn)).not.toHaveProperty("pausedReason");
       expect(await ctx.db.get(ids.withdrawn)).toMatchObject({ status: "paused" });
       expect(await ctx.db.get(ids.cache)).toBeNull();

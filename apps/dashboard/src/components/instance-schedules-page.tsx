@@ -16,7 +16,7 @@ import {
   supportsAutoPublish,
 } from "./auto-publish-toggle";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
-import { pausedReasonLabel } from "@/src/lib/recipe-origin";
+import { needsAnotherRecipe, pausedReasonLabel } from "@/src/lib/recipe-origin";
 import { OUTDATED_SCHEDULE_LABEL, OUTDATED_TEMPLATE_REASON, isTemplateOutdated } from "@/src/components/outdated-template-notice";
 import {
   missionTypesForManifest,
@@ -180,7 +180,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
   // A creative Mission type needs a recipe (ADR-091): nothing is preselected, there is no fallback to another one.
   const isCreative = effectiveManifest?.missionTypes?.find((t) => t.type === type.trim())?.kind === "creative";
   const [createOpen, setCreateOpen] = useState(false);
-  const { offeredRecipes, unavailableRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
+  const { offeredRecipes, chosenRecipeId, setRecipeId, recipeMissing } = useRecipeChoice({
     instanceId,
     templateId: effectiveTemplateId,
     type: type.trim(),
@@ -332,7 +332,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
     <div className="grid gap-8">
       <PageHeader
         title="Scheduler"
-        description="Missions created automatically at the cadence you set."
+        description="Missions created automatically at the cadence you set. Schedules run outside Strategic Cycles: their Missions belong to no cycle plan."
         action={
           <Button variant="glow" size="lg" type="button" onClick={() => setCreateOpen(true)}>
             <Plus />
@@ -422,7 +422,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
             </label>
 
             {isCreative ? (
-              <RecipeField instanceId={instanceId} recipes={offeredRecipes} unavailable={unavailableRecipes} value={chosenRecipeId} onChange={setRecipeId} testId="schedule-recipe" />
+              <RecipeField recipes={offeredRecipes} value={chosenRecipeId} onChange={setRecipeId} testId="schedule-recipe" />
             ) : null}
 
             <MissionBriefField value={brief} onChange={setBrief} />
@@ -698,6 +698,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
                                 {schedule.pausedReason ? (
                                   <>
                                     <StatusBadge tone="warning" label={`Paused: ${pausedReasonLabel(schedule.pausedReason)}`} />
+                                    {schedule.pausedDetail ? <span className="text-sm text-muted-foreground">{schedule.pausedDetail}</span> : null}
                                     <ScheduleRecipePicker instanceId={instanceId} schedule={schedule} />
                                   </>
                                 ) : null}
@@ -706,7 +707,7 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
                                   <RunNowButton
                                     {...(templateOutdated
                                       ? { blockedReason: OUTDATED_TEMPLATE_REASON }
-                                      : schedule.pausedReason
+                                      : needsAnotherRecipe(schedule.pausedReason)
                                         ? { blockedReason: "Recipe unavailable: choose a compatible recipe first." }
                                         : {})}
                                     run={() => runScheduleNow({ scheduleId: schedule._id })}
@@ -716,8 +717,8 @@ export function InstanceSchedulesContent({ instanceId }: { instanceId: string })
                                       variant="outline"
                                       className="rounded-full"
                                       data-action="resume"
-                                      disabled={schedule.pausedReason !== undefined}
-                                      title={schedule.pausedReason ? "Choose a compatible recipe before resuming" : undefined}
+                                      disabled={needsAnotherRecipe(schedule.pausedReason)}
+                                      title={needsAnotherRecipe(schedule.pausedReason) ? "Choose a compatible recipe before resuming" : undefined}
                                       onClick={() => { void resumeSchedule({ scheduleId: schedule._id }); }}
                                     >
                                       <Play />

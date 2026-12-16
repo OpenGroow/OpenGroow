@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { recipeFor } from "./helpers/mission_recipe.helpers";
 import { insertInstance } from "./instance_fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,13 +158,10 @@ describe("Missions pinned to their Template version (#651)", () => {
     expect(review.actions.find((a) => a.key === "approve")?.label).toBe("Approve");
 
     const calls: string[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(async (url: string) => {
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockImplementation(async (url: string) => {
         calls.push(String(url));
         return { ok: true, status: 200, statusText: "OK", json: async () => ({}) };
-      }),
-    );
+      })));
     await as.action(api.missions_node.performReviewAction, { missionId, actionKey: "approve" });
     expect(calls.some((u) => u.includes("/articles/art-1/approve"))).toBe(true);
     expect(calls.some((u) => u.includes("/accept"))).toBe(false);
@@ -216,7 +214,7 @@ describe("Missions pinned to their Template version (#651)", () => {
         result: { content: [{ type: "text", text: JSON.stringify({ status: "running" }) }], isError: false },
       }),
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", mcpAnswering(fetchMock));
 
     await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
 

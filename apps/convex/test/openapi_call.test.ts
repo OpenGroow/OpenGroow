@@ -24,13 +24,17 @@ describe('OpenAPI execution', () => {
     expect(new Headers(options.headers).get('authorization')).toBe('Bearer secret');
     expect(contract()).not.toContain('secret');
   });
-  it('normalizes transient HTTP failures and Retry-After without returning sensitive response bodies', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('secret upstream error', { status: 429, headers: { 'retry-after': '12' } })));
+  it('normalizes transient HTTP failures and Retry-After, keeping the response body without its secrets', async () => {
+    const body = 'quota reached for Bearer upstream-token-123 (see https://configured.example/q?token=abc123456)';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 429, headers: { 'retry-after': '12' } })));
     const error = await callOpenApiOperation({ url: 'https://configured.example' }, contract(), { path: { id: 'a' } }).catch((error) => error);
     expect(error).toBeInstanceOf(McpToolError);
     expect(classifyMcpFailure(error)).toBe('transient');
     expect(error.envelope.retry.afterSeconds).toBe(12);
-    expect(error.message).not.toContain('secret');
+    expect(error.message).toContain('HTTP 429');
+    expect(error.message).toContain('quota reached');
+    expect(error.message).not.toContain('upstream-token-123');
+    expect(error.message).not.toContain('abc123456');
   });
   it('refuses redirects away from the configured origin', async () => {
     const request = vi.fn(async () => new Response(null, { status: 307, headers: { location: 'https://untrusted.example/job' } }));
@@ -106,4 +110,12 @@ it.each([302, 200])('marks an unreadable POST outcome (%s) uncertain', async (st
   vi.stubGlobal('fetch', vi.fn(async () => new Response('unusable response', { status, headers: { 'content-type': 'text/html' } })));
   const error = await callOpenApiOperation({ url: 'https://configured.example' }, contract(), { path: { id: 'a' } }).catch((error) => error);
   expect(error.envelope.submissionUncertain).toBe(true);
+});
+
+it('keeps the sent credential out of what a successful answer reports', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'failed', debug: 'sent opaque-key-123' }), { headers: { 'content-type': 'application/json' } })));
+  const result = await callOpenApiOperation({ url: 'https://configured.example', apiKey: 'opaque-key-123' }, contract(), { path: { id: 'a' } });
+  expect(result.report).toContain('failed');
+  expect(result.report).not.toContain('opaque-key-123');
+  expect(JSON.stringify(result.redacted)).not.toContain('opaque-key-123');
 });

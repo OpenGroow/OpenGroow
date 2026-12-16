@@ -18,13 +18,8 @@
     "nativeSkills": "auto"
   },
 
-  "agents": {
-    "defaults": {
-      "heartbeat": { "every": "0m" }
-    }
-  },
-
   "tools": {
+    "toolSearch": false,
     "exec": {
       "notifyOnExit": false
     },

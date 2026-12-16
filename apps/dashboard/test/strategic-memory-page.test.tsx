@@ -28,8 +28,6 @@ const DAY = Date.UTC(2026, 5, 10, 12);
 function makeReview(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     _id: "rev-1",
-    periodStart: Date.UTC(2026, 4, 11, 12),
-    periodEnd: DAY,
     report: "## Performance\n\nReaction clips led.",
     consolidatedMemory: "## Memory\n\n- Reactions work",
     memoryChanged: true,
@@ -92,11 +90,10 @@ describe("StrategicMemoryContent", () => {
     expect(link?.getAttribute("href")).toBe("/projects/instance-1/jobs");
   });
 
-  it("shows the current memory as rendered Markdown with its period and date", async () => {
+  it("shows the current memory as rendered Markdown with its review date", async () => {
     await render({ current: makeReview(), reviews: [makeReview()] });
     expect(document.querySelector("section[aria-label='Current memory'] h2")?.textContent).toBe("Memory");
     expect(document.querySelector("section[aria-label='Current memory'] li")?.textContent).toBe("Reactions work");
-    expect(text()).toContain("May 11, 2026");
     expect(text()).toContain("Jun 10, 2026");
   });
 

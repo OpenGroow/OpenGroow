@@ -16,6 +16,8 @@ import { Ring } from "@/src/components/marketing-loop-ring";
 import { PhaseAction, PhaseAttention } from "@/src/components/marketing-loop-panel";
 import { PhaseResults } from "@/src/components/marketing-loop-results";
 import { StrategicReviewSchedule } from "@/src/components/marketing-loop-schedule";
+import { PrepareCycleButton } from "@/src/components/strategic-cycle-prepare";
+import { CancelCycleButtons } from "@/src/components/strategic-cycle-cancel";
 
 /** The most issues the panel lists: the rest is on the page that handles them. */
 const SHOWN = 3;
@@ -74,6 +76,7 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
             </Tooltip>
           </div>
           <p className="m-0 text-sm text-muted-foreground">{description}</p>
+          {phase === "learn" || phase === "plan" ? null : <p className="m-0 text-xs text-muted-foreground">Last {outcomes.window.days} days</p>}
           {attention.length > 0 ? (
             <div className="mt-1">
               <PhaseAttention instanceId={instanceId} items={attention} more={lines.length - Math.min(lines.length, SHOWN)} />
@@ -86,7 +89,11 @@ export function MarketingLoopPhase({ instanceId, view, overview, outcomes, singl
         ) : create || phase === "measure" ? (
           <HeadlineBlock metric={metrics.find((metric) => metric.short === (create ? "approved" : "measured"))} color={text} />
         ) : phase === "plan" ? (
-          <PlanRing metrics={metrics} period={outcomes.plan.period} />
+          <>
+            <PlanRing metrics={metrics} period={outcomes.plan.period} />
+            <PrepareCycleButton instanceId={instanceId} />
+            <CancelCycleButtons instanceId={instanceId} />
+          </>
         ) : phase === "discover" ? (
           <>
             <HeadlineBlock metric={discovered && { ...discovered, label: "New sources discovered" }} color={text} />
@@ -165,7 +172,7 @@ function AnalysisFigures({ metrics, color }: { metrics: LoopMetric[]; color: str
   );
 }
 
-/** What was planned in the reporting window, approved or not yet, under the period of the current plan. */
+/** What was planned in the reporting window, approved or not yet, under the cycle of the current plan. */
 function PlanRing({ metrics, period }: { metrics: LoopMetric[]; period: LoopOutcomes["plan"]["period"] }) {
   const segments = [
     { short: "approved", label: "Approved", color: "text-tone-cyan" },
@@ -179,7 +186,8 @@ function PlanRing({ metrics, period }: { metrics: LoopMetric[]; period: LoopOutc
     <div className="grid gap-3">
       {period ? (
         <h3 className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {period.status === "draft" ? "Proposed" : "Current"} content plan · {formatCalendarDay(period.start)} – {formatCalendarDay(period.end)}
+          {period.status === "draft" ? "Proposed" : "Current"} content plan · Cycle #{period.cycleNumber}
+          {period.start && period.end ? ` · ${formatCalendarDay(period.start)} – ${formatCalendarDay(period.end)}` : ""}
         </h3>
       ) : null}
       <Ring segments={segments} total={planned ? metricValue(planned) : "0"} label="Planned" />

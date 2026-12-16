@@ -4,7 +4,8 @@ import { startProduction } from "../production_start";
 import type { Id } from "../_generated/dataModel";
 import {
   content, INSTANCE, mission, missions, missionTypes, newRecipe, NOW, OWNER, owner, planId, publisherPackage, recipeId,
-  reload, serve, setUpProduction, STRANGER, t, TEMPLATE, tearDownProduction,
+  reload, serve, setUpProduction, STRANGER, strategicCycleId, t, TEMPLATE, tearDownProduction,
+  removeMission,
 } from "./helpers/production.helpers";
 
 // Issue #358 (ADR-100, PRD marketing-loop-v1 §5): Production Start by hand.
@@ -104,10 +105,10 @@ describe("a refused start", () => {
     await refused(contentId, /Recipe of this content was deleted/, "recipe");
   });
 
-  it("says the Recipe version is not validated, and writes nothing of the attempt", async () => {
+  it("starts a Recipe of a production type without any validation step", async () => {
     serve([mission("make_video", { production: { server: "studio", produceTool: "produce" } })], { schemaVersion: 4 });
-    await refused(await content(), /not validated/, "recipe");
-    expect(await t.run((ctx) => ctx.db.query("projectCounters").collect())).toEqual([]);
+    expect(await start(await content())).toMatchObject({ ok: true });
+    expect(await missions()).toHaveLength(1);
   });
 
   it("is cleared by the next successful start", async () => {
@@ -192,12 +193,12 @@ describe("one Mission per content", () => {
     await start(contentId);
     await expect(start(contentId)).rejects.toThrow(ALREADY);
     const first = (await missions())[0]!._id;
-    await owner().mutation(api.missions.deleteMission, { missionId: first });
+    await removeMission(first);
 
     vi.setSystemTime(NOW + 1000);
     await start(contentId);
     const second = (await missions())[0]!._id;
-    await owner().mutation(api.missions.deleteMission, { missionId: second });
+    await removeMission(second);
     vi.setSystemTime(NOW + 2000);
     await start(contentId);
 
@@ -212,7 +213,7 @@ describe("one Mission per content", () => {
     const automatically = () => t.run((ctx) => startProduction(ctx, contentId, "automatic"));
     await automatically();
     expect((await reload(contentId)).production).toMatchObject({ trigger: "automatic" });
-    await owner().mutation(api.missions.deleteMission, { missionId: (await missions())[0]!._id });
+    await removeMission((await missions())[0]!._id);
     await expect(automatically()).rejects.toThrow(/only you can start this content again/);
     expect(await missions()).toEqual([]);
   });
@@ -227,6 +228,25 @@ describe("one Mission per content", () => {
   });
 });
 
+describe("retry with the latest Recipe", () => {
+  it("is offered once a newer version exists, and replaces the Recipe Snapshot", async () => {
+    await start(await content());
+    const [{ _id: missionId }] = (await missions()) as [{ _id: Id<"missions"> }];
+    const [run] = await t.run((ctx) => ctx.db.query("runs").collect()).then((runs) => runs.filter((r) => r.missionId === missionId));
+    const view = () => owner().query(api.missions.get, { missionId });
+    expect(await view()).toMatchObject({ latestRecipeVersion: null });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("productionRecipeVersions", { instanceId: INSTANCE, recipeId, version: 3, instructions: "instructions 3", constraints: [], createdAt: NOW });
+      await ctx.db.patch(missionId, { status: "failed" });
+    });
+    expect(await view()).toMatchObject({ latestRecipeVersion: 3 });
+
+    await owner().mutation(api.missions.retryMission, { missionId, sourceRunId: run!._id, latestRecipe: true });
+
+    expect(await view()).toMatchObject({ status: "doing", latestRecipeVersion: null, recipeSnapshot: { version: 3, instructions: "instructions 3" } });
+  });
+});
+
 describe("what the dashboard reads", () => {
   const detail = async () => (await owner().query(api.content_plan_review.planDetail, { planId }))![0]!;
 
@@ -234,7 +254,7 @@ describe("what the dashboard reads", () => {
     const contentId = await content();
     await start(contentId);
     expect(await detail()).toMatchObject({ instanceId: INSTANCE, missionDeleted: false });
-    await owner().mutation(api.missions.deleteMission, { missionId: (await missions())[0]!._id });
+    await removeMission((await missions())[0]!._id);
     expect(await detail()).toMatchObject({ missionDeleted: true, production: { trigger: "manual" } });
   });
 
@@ -248,5 +268,12 @@ describe("what the dashboard reads", () => {
     await start(await content({ plannedAt: "2030-03-03" }));
     const missionId = (await missions())[0]!._id;
     expect(await t.query(internal.publications.reviewState, { missionId })).toMatchObject({ plannedAt: "2030-03-03" });
+  });
+});
+
+describe("a production started after its cycle was evaluated", () => {
+  it("marks the cycle, whose execution changed", async () => {
+    await start(await content());
+    expect((await t.run((ctx) => ctx.db.get(strategicCycleId)))!.evaluationDueAt).toBe(NOW);
   });
 });

@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { internal } from "../_generated/api";
@@ -1517,7 +1518,7 @@ describe("mission_dispatcher_node.reconcileRuns", () => {
         },
       }),
     });
-    vi.stubGlobal("fetch", mockFetch);
+    vi.stubGlobal("fetch", mcpAnswering(mockFetch));
     return mockFetch;
   }
 
@@ -1622,7 +1623,8 @@ describe("mission_dispatcher_node.reconcileRuns", () => {
       expect(mission?.retryableFailureCount).toBe(1);
       expect(mission?.lastRetryableFailure).toEqual({
         jobType: "produce_video",
-        error: "Letter service failed: 400 Bad Request — title too long",
+        // The message, then the whole answer of the server (ADR-110).
+        error: expect.stringMatching(/^Letter service failed: 400 Bad Request — title too long\nHTTP 200\n.*"jsonrpc"/),
       });
     });
   });
@@ -1718,7 +1720,7 @@ describe("mission_dispatcher_node.reconcileRuns", () => {
     const t = convexTest(schema, modules);
     const { runId, missionId } = await setupAwaitingJobVideoRun(t);
     // The external service is unreachable on this tick — fetch rejects.
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockRejectedValue(new Error("ECONNREFUSED"))));
 
     await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
 
@@ -1884,7 +1886,7 @@ describe("mission_dispatcher_node.reconcileRuns", () => {
     });
     // The timeout path is only reached when the poll itself is transient
     // (service unreachable) — a network failure, not a 4xx/5xx response.
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockRejectedValue(new Error("ECONNREFUSED"))));
 
     await t.action(internal.mission_dispatcher_node.pollExternalJobs, {});
 

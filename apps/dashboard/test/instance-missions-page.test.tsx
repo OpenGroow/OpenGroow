@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { ConvexError } from "convex/values";
 import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -8,6 +9,9 @@ import { manifestFixture, serveProjectManifests, useQueryWithTemplates } from ".
 import { InstanceMissionsContent } from "../src/components/instance-missions-page";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// jsdom has no PointerEvent, which the radio cards dispatch on click.
+window.PointerEvent ??= window.MouseEvent as typeof PointerEvent;
 
 const useQueryMock = vi.fn();
 const useMutationMock = vi.fn();
@@ -125,6 +129,14 @@ describe("InstanceMissionsContent — mission list", () => {
     });
   }
 
+  const press = async (selector: string) => {
+    await act(async () => document.querySelector<HTMLElement>(selector)?.click());
+  };
+  /** Step 1 preselects nothing: the Agent is chosen first. */
+  const chooseAgent = (templateId: string) => press(`[data-testid="agent-card-${templateId}"]`);
+  const continueButton = () => document.querySelector<HTMLButtonElement>('[data-testid="create-mission-continue"]')!;
+  const toBrief = () => press('[data-testid="create-mission-continue"]');
+
   function makeMission(overrides: Partial<{
     status: string;
     /** Pass false to omit external.id (simulates unmigrated legacy shape) */
@@ -155,7 +167,7 @@ describe("InstanceMissionsContent — mission list", () => {
 
   it("deletes the selected missions in one go, and keeps selected the ones the server refused", async () => {
     const deleteMission = vi.fn(async ({ missionId }: { missionId: string }) => {
-      if (missionId === "m-c") throw new Error("Cannot delete a mission while its run is in flight on the Project");
+      if (missionId === "m-c") throw new ConvexError("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted.");
     });
     useMutationMock.mockReturnValue(deleteMission);
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -182,6 +194,7 @@ describe("InstanceMissionsContent — mission list", () => {
     await press("Delete");
     expect(deleteMission).toHaveBeenCalledTimes(2);
     expect(alert).toHaveBeenCalledWith(expect.stringContaining("1 of 2"));
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted."));
     expect(document.body.textContent).toContain("1 selected");
   });
 
@@ -193,9 +206,9 @@ describe("InstanceMissionsContent — mission list", () => {
 
     await render([{ ...seoManifest, schemaVersion: 1 }, videoManifest]);
 
+    await chooseAgent("@opengroow/seo");
     expect(document.querySelector('[data-testid="outdated-template-notice"]')?.textContent).toMatch(/outdated.*update/i);
-    const submit = document.querySelector('form button[type="submit"]') as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
+    expect(continueButton().disabled).toBe(true);
   });
 
   it("shows no outdated notice in Create Mission for a current Template", async () => {
@@ -206,8 +219,10 @@ describe("InstanceMissionsContent — mission list", () => {
 
     await render();
 
+    expect(continueButton().disabled).toBe(true);
+    await chooseAgent("@opengroow/seo");
     expect(document.querySelector('[data-testid="outdated-template-notice"]')).toBeNull();
-    expect((document.querySelector('form button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(continueButton().disabled).toBe(false);
   });
 
   it("titles the page Missions and never says 'Instance'", async () => {
@@ -323,7 +338,7 @@ describe("InstanceMissionsContent — mission list", () => {
     expect(reviewLink).toBeFalsy();
   });
 
-  it("labels the Agent select with the Template's name, not the OpenClaw agent id", async () => {
+  it("shows each Agent as a card named after its Template, not the OpenClaw agent id, with none chosen", async () => {
     useQueryMock.mockImplementation((key: string) => {
       if (key === "missions.listActiveByInstance") return [];
       if (key === "project_agents.listByInstance") return [
@@ -334,9 +349,67 @@ describe("InstanceMissionsContent — mission list", () => {
 
     await render();
 
-    const options = Array.from(document.body.querySelectorAll("option")).map((option) => option.textContent);
-    expect(options).toContain(seoManifest.name);
-    expect(options).not.toContain("opengroow--seo");
+    const card = document.querySelector('[data-testid="agent-card-@opengroow/seo"]')!;
+    expect(card.textContent).toContain(seoManifest.name);
+    expect(card.textContent).not.toContain("opengroow--seo");
+    expect(card.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("offers no Agent whose Template declares no Mission type", async () => {
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.listActiveByInstance") return [];
+      if (key === "project_agents.listByInstance") return [
+        { templateId: "@opengroow/seo", status: "active", openclawAgentName: "seo" },
+        { templateId: "@opengroow/recipe", status: "active", openclawAgentName: "recipe" },
+      ];
+      return undefined;
+    });
+
+    await render([seoManifest, { ...seoManifest, id: "@opengroow/recipe", name: "Recipe Agent", missionTypes: undefined }]);
+
+    expect(document.querySelectorAll('[data-testid^="agent-card-"]')).toHaveLength(1);
+    expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain("Recipe Agent");
+  });
+
+  it("shows only the chosen Agent, and brings the list back when it is clicked", async () => {
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.listActiveByInstance") return [];
+      if (key === "project_agents.listByInstance") return [
+        { templateId: "@opengroow/seo", status: "active", openclawAgentName: "seo" },
+        { templateId: "@opengroow/video-demo", status: "active", openclawAgentName: "video-demo" },
+      ];
+      return undefined;
+    });
+    const cards = () => document.querySelectorAll('[data-testid^="agent-card-"]');
+
+    await render();
+    await chooseAgent("@opengroow/seo");
+    expect(cards()).toHaveLength(0);
+    expect(document.querySelector('[data-testid="create-mission-chosen-agent"]')!.textContent).toContain(seoManifest.name);
+
+    await press('[data-testid="create-mission-chosen-agent"]');
+    expect(cards()).toHaveLength(2);
+    expect(continueButton().disabled).toBe(true);
+  });
+
+  it("starts over when it is closed and opened again", async () => {
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.listActiveByInstance") return [];
+      if (key === "project_agents.listByInstance") return [{ templateId: "@opengroow/seo", status: "active", openclawAgentName: "seo" }];
+      return undefined;
+    });
+
+    await render();
+    await chooseAgent("@opengroow/seo");
+    await toBrief();
+    await press('[role="dialog"] button[aria-label="Close"]');
+    await act(async () => {
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Create Mission")?.click();
+    });
+
+    expect(document.querySelector('[data-testid="agent-card-@opengroow/seo"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="create-mission-chosen-agent"]')).toBeNull();
+    expect(continueButton().disabled).toBe(true);
   });
 
   it("shows an optional Name field in the Create Mission form (auto-derived when blank)", async () => {
@@ -349,6 +422,8 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render();
+    await chooseAgent("@opengroow/seo");
+    await toBrief();
 
     const nameInput = document.body.querySelector("input[name='name'], input[placeholder*='Name'], input[placeholder*='name']") as HTMLInputElement | null;
     const labels = Array.from(document.querySelectorAll("label, span"));
@@ -370,14 +445,17 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render([...allManifests, manifestFixture("engagement")]);
+    await chooseAgent("@opengroow/engagement");
 
-    const selects = Array.from(document.querySelectorAll("select"));
+    let selects = Array.from(document.querySelectorAll("select"));
     const typeSelect = selects.find((select) =>
       Array.from(select.options).some((option) => option.value === "engage"),
     );
     expect(typeSelect).toBeTruthy();
     expect(typeSelect?.value).toBe("engage");
     expect(typeSelect?.textContent).toContain("Engage");
+    await toBrief();
+    selects = Array.from(document.querySelectorAll("select"));
 
     // engage now declares a `fields` schema (issue #352: the variant is chosen
     // per Mission, not frozen on the Agent) — the payload editor renders the
@@ -422,6 +500,7 @@ describe("InstanceMissionsContent — mission list", () => {
     expect(document.querySelector("form")).toBeNull();
 
     await render([manifestFixture("engagement")]);
+    await chooseAgent("@opengroow/engagement");
     expect(engageSelect()?.value).toBe("engage");
   });
 
@@ -437,6 +516,8 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render([...allManifests, manifestFixture("engagement")]);
+    await chooseAgent("@opengroow/engagement");
+    await toBrief();
 
     // engage declares `variant` as a field: the raw JSON holds only the extra
     // options (sessionDurationMs), and clearing it leaves the field intact.
@@ -489,6 +570,9 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render();
+    await chooseAgent("@opengroow/video-demo");
+
+    await toBrief();
 
     const form = document.querySelector("form") as HTMLFormElement;
     await act(async () => {
@@ -521,6 +605,7 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render();
+    await chooseAgent("@opengroow/video-demo");
 
     const options = Array.from(document.querySelectorAll("option")).map((o) => (o as HTMLOptionElement).value);
     expect(options).not.toContain("create_letter_video");
@@ -549,11 +634,11 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render();
+    await chooseAgent("@opengroow/video-demo");
 
     expect(document.body.textContent).toContain("Every Mission type of this agent is hidden");
     expect(document.querySelector("input[placeholder='e.g. seo.audit']")).toBeNull();
-    const submit = document.querySelector("button[type='submit']") as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
+    expect(continueButton().disabled).toBe(true);
   });
 
   it("renders labeled inputs (not a raw JSON textarea) when the selected mission type declares fields (issue #300)", async () => {
@@ -566,6 +651,7 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render();
+    await chooseAgent("@opengroow/video-demo");
 
     // Select create_marketing_video, the type that declares a fields schema.
     const selects = Array.from(document.querySelectorAll("select"));
@@ -580,6 +666,8 @@ describe("InstanceMissionsContent — mission list", () => {
       nativeSelectValueSetter?.call(missionTypeSelect, "create_marketing_video");
       missionTypeSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
+
+    await toBrief();
 
     expect(document.querySelector("textarea:not([aria-label=\"Brief\"])")).toBeNull();
     const labels = Array.from(document.querySelectorAll("label")).map((l) => l.textContent);
@@ -602,6 +690,7 @@ describe("InstanceMissionsContent — mission list", () => {
     });
 
     await render();
+    await chooseAgent("@opengroow/video-demo");
 
     const selects = Array.from(document.querySelectorAll("select"));
     const missionTypeSelect = selects.find((s) =>
@@ -615,6 +704,8 @@ describe("InstanceMissionsContent — mission list", () => {
       nativeSelectValueSetter?.call(missionTypeSelect, "create_marketing_video");
       missionTypeSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
+
+    await toBrief();
 
     const form = document.querySelector("form") as HTMLFormElement;
     await act(async () => {
@@ -636,6 +727,8 @@ describe("InstanceMissionsContent — mission list", () => {
         return undefined;
       });
       await render([seoManifest]);
+      await chooseAgent("@opengroow/seo");
+      await toBrief();
       return createMission;
     }
     const briefField = () => document.querySelector('textarea[aria-label="Brief"]') as HTMLTextAreaElement | null;
@@ -678,7 +771,6 @@ describe("InstanceMissionsContent — mission list", () => {
       missionTypes: videoManifest.missionTypes?.map((t) => ({ ...t, kind: t.type === "create_letter_video" ? "creative" : "operational" })),
     } as typeof videoManifest;
 
-    let recipeDetail: unknown;
     async function renderVideoForm(recipes: unknown) {
       const createMission = vi.fn();
       useMutationMock.mockReturnValue(createMission);
@@ -688,16 +780,16 @@ describe("InstanceMissionsContent — mission list", () => {
           { templateId: "@opengroow/video-demo", status: "active", openclawAgentName: "video-demo" },
         ];
         if (key === "production_recipes.listForMissionType") return recipes;
-        if (key === "production_recipes.get") return recipeDetail;
         return undefined;
       });
       await render([seoManifest, kinded]);
+      await chooseAgent("@opengroow/video-demo");
       return createMission;
     }
-    const recipeSelect = () =>
-      Array.from(document.querySelectorAll("select")).find((s) =>
-        Array.from(s.options).some((o) => o.value === "recipe-default"),
-      ) as HTMLSelectElement | undefined;
+    const recipeCard = (id: string) => document.querySelector(`[data-testid="recipe-card-${id}"]`);
+    const recipeCards = () => [...document.querySelectorAll('[data-testid^="recipe-card-"]')];
+    const chosen = () => recipeCards().filter((card) => card.getAttribute("aria-checked") === "true");
+    const pick = (id: string) => press(`[data-testid="recipe-card-${id}"]`);
     const typeSelect = () =>
       Array.from(document.querySelectorAll("select")).find((x) =>
         Array.from(x.options).some((o) => o.value === "create_marketing_video"),
@@ -708,73 +800,62 @@ describe("InstanceMissionsContent — mission list", () => {
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
     const submit = async () => {
+      await toBrief();
       const form = document.querySelector("form") as HTMLFormElement;
       await act(async () => {
         form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
     };
 
-    it("preselects nothing, marks no Default, and refuses to submit until one is chosen", async () => {
+    it("preselects nothing, marks no Default, and goes no further until one is chosen", async () => {
       const createMission = await renderVideoForm(RECIPES);
-      expect(recipeSelect()?.value).toBe("");
-      expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Choose a recipe...", "Calm reaction (v2)", "Freeform (v1)"]);
-      await submit();
-      expect(createMission).not.toHaveBeenCalled();
-      await setValue(recipeSelect()!, "recipe-custom");
+      expect(recipeCards().map((card) => card.textContent)).toEqual(["Calm reaction", "Freeform"]);
+      expect(chosen()).toHaveLength(0);
+      expect(continueButton().disabled).toBe(true);
+      await pick("recipe-custom");
       await submit();
       expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ recipe: { recipeId: "recipe-custom" } }));
     });
 
-    it("lists only selectable recipes, says why the others cannot be chosen and shows their validation issues", async () => {
-      recipeDetail = { latest: { validation: { status: "rejected", issues: [{ path: "duration", problem: "is too long", expected: "at most 10" }] } } };
-      await renderVideoForm([
-        { _id: "recipe-default", name: "Freeform", description: "", latestVersion: 1, origin: "bundled", selectable: true },
-        { _id: "recipe-bad", name: "Broken clip", description: "", latestVersion: 1, origin: "custom", selectable: false },
-      ]);
-      expect(Array.from(recipeSelect()!.options).map((o) => o.textContent)).toEqual(["Choose a recipe...", "Freeform (v1)"]);
-      const unavailable = document.querySelector('[data-testid="unavailable-recipes"]')!;
-      expect(unavailable.textContent).toContain("Broken clip");
-      expect(unavailable.textContent).toContain("Needs validation");
-      expect(unavailable.textContent).toContain("duration");
-      expect(unavailable.textContent).toContain("is too long");
-    });
-
-    it("explains that none can be chosen when every recipe is unselectable", async () => {
-      recipeDetail = undefined;
-      await renderVideoForm([{ _id: "recipe-old", name: "Gone clip", description: "", latestVersion: 1, origin: "custom", selectable: false }]);
-      expect(document.body.textContent).toContain("none is available");
-      expect(document.querySelector('[data-testid="unavailable-recipes"]')!.textContent).toContain("Gone clip");
-    });
-
-    it("sends another recipe when the user picks it", async () => {
-      const createMission = await renderVideoForm(RECIPES);
-      await setValue(recipeSelect()!, "recipe-custom");
-      await submit();
-      expect(createMission).toHaveBeenCalledWith(expect.objectContaining({ recipe: { recipeId: "recipe-custom" } }));
+    it("recalls the choice at step 2 and keeps what was typed when going back through Edit", async () => {
+      await renderVideoForm(RECIPES);
+      await pick("recipe-custom");
+      await toBrief();
+      const summary = () => document.querySelector('[data-testid="create-mission-summary"]')!;
+      expect(summary().textContent).toContain("Calm reaction");
+      const nameInput = () => document.querySelector<HTMLInputElement>("input[name='name']")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(nameInput(), "Spring");
+        nameInput().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const edit = [...summary().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Edit")!;
+      await act(async () => edit.click());
+      expect(chosen()).toEqual([recipeCard("recipe-custom")]);
+      await toBrief();
+      expect(nameInput().value).toBe("Spring");
     });
 
     it("falls back to no choice when the Mission type changes and comes back", async () => {
       await renderVideoForm(RECIPES);
-      await setValue(recipeSelect()!, "recipe-custom");
+      await pick("recipe-custom");
       const first = typeSelect().value;
       await setValue(typeSelect(), "create_marketing_video");
       await setValue(typeSelect(), first);
-      expect(recipeSelect()!.value).toBe("");
+      expect(chosen()).toHaveLength(0);
     });
 
     it("shows no recipe choice for an operational Mission type", async () => {
       const createMission = await renderVideoForm(RECIPES);
       await setValue(typeSelect(), "create_marketing_video");
-      expect(recipeSelect()).toBeUndefined();
-      expect(document.body.textContent).not.toContain("Production Recipe");
+      expect(recipeCards()).toHaveLength(0);
+      expect(document.body.textContent).not.toContain("Production recipe");
       expect(createMission).not.toHaveBeenCalled();
     });
 
-    it("explains and refuses to submit when a creative Mission type has no recipe", async () => {
-      const createMission = await renderVideoForm([]);
+    it("explains and goes no further when a creative Mission type has no recipe", async () => {
+      await renderVideoForm([]);
       expect(document.body.textContent).toContain("needs a Production Recipe");
-      await submit();
-      expect(createMission).not.toHaveBeenCalled();
+      expect(continueButton().disabled).toBe(true);
     });
   });
 });

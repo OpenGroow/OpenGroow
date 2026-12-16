@@ -47,6 +47,13 @@ crons.interval(
   internal.content_planning_jobs.tick,
 );
 
+// Strategic Cycle renewal (J−2) and closure are scheduled at approval; this pass is their safety net (ADR-108).
+crons.interval(
+  "strategic-cycle-tick",
+  { minutes: 1 },
+  internal.strategic_cycles.tick,
+);
+
 // Automatic Production Start (ADR-100): the contents entering their lead window, and the retries of refused starts.
 crons.interval(
   "production-start-tick",

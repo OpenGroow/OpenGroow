@@ -1,6 +1,10 @@
 "use strict";
 
 const { spawn } = require("node:child_process");
+const fsPromises = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { readOpenClawConfig } = require("./control-socket-mcp");
 const { driveChildToCompletion } = require("./control-socket-run-command");
 const { resolveOpenClawBinaryAndEnv } = require("./control-socket-openclaw");
 
@@ -36,10 +40,24 @@ function parseMcpProbeOutput(key, { stdout, stderr, exitCode }) {
   return { key, ok: false, error: lastLine(stderr) || lastLine(stdout) || `MCP probe exited with code ${exitCode}` };
 }
 
-function defaultRunProbe(key, timeoutMs) {
-  const { binary, env } = resolveOpenClawBinaryAndEnv();
-  const child = spawn(binary, ["mcp", "probe", key, "--json"], { env, stdio: ["ignore", "pipe", "pipe"] });
-  return driveChildToCompletion(child, timeoutMs, { timeoutLabel: `openclaw mcp probe ${key}` });
+// `openclaw mcp probe` is offline-only: it refuses the state directory a running
+// Gateway owns. Each probe therefore gets a state directory of its own, holding
+// the one server it connects to, removed once the CLI has answered.
+async function defaultRunProbe(key, timeoutMs) {
+  const saved = (await readOpenClawConfig()).mcp?.servers?.[key];
+  const stateDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), "openclaw-mcp-probe-"));
+  try {
+    const configPath = path.join(stateDir, "openclaw.json");
+    await fsPromises.writeFile(configPath, JSON.stringify({ mcp: { servers: saved ? { [key]: saved } : {} } }), { mode: 0o600 });
+    const { binary, env } = resolveOpenClawBinaryAndEnv();
+    const child = spawn(binary, ["mcp", "probe", key, "--json"], {
+      env: { ...env, OPENCLAW_STATE_DIR: stateDir, OPENCLAW_CONFIG_PATH: configPath },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return await driveChildToCompletion(child, timeoutMs, { timeoutLabel: `openclaw mcp probe ${key}` });
+  } finally {
+    await fsPromises.rm(stateDir, { recursive: true, force: true });
+  }
 }
 
 /**

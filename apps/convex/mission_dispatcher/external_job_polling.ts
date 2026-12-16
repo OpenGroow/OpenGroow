@@ -10,7 +10,15 @@ export type ExternalJobStatus = {
   status: string;
   error?: string;
   output?: Record<string, unknown>;
+  /** What a failed job's answer says, without its secrets, and the whole answer (ADR-110). */
+  failure?: { error?: string; output?: Record<string, unknown>; report?: string };
 };
+
+/** A failed job's message: what it says of itself, then everything the server returned. The job's own text classifies it. */
+function failedJobMessage(job: ExternalJobStatus): string {
+  const head = (job.failure ? job.failure.error : job.error) ?? `External job status: ${job.status}`;
+  return job.failure?.report === undefined ? head : `${head}\n${job.failure.report}`;
+}
 
 /**
  * Cap on how many times a single Mission may be resumed after a retryable
@@ -97,7 +105,7 @@ export function classifyJobPoll(
 /**
  * Decide the next step for an `awaiting_job` Run given the External Job's
  * latest polled status and the Template's declared polling contract. Pure —
- * no MCP call, no Convex ctx. `fetchExternalJobStatusFromEndpoint` (the I/O) and
+ * no MCP call, no Convex ctx. `fetchExternalJobStatus` (the I/O) and
  * `resolveExternalJobContract` (the Template lookup) stay in the caller;
  * this is only the branch that used to be inlined after both were resolved.
  *
@@ -192,15 +200,15 @@ export function decideExternalJobPoll(
         return {
           type: "markFailedRetryable",
           jobType: ctx.jobType,
-          error: job.error ?? `External job status: ${job.status}`,
-          details: job.output,
+          error: failedJobMessage(job),
+          details: job.failure ? job.failure.output : job.output,
         };
       }
     }
     return {
       type: "markFailed",
       code: "external_job_failed",
-      message: job.error ?? `External job status: ${job.status}`,
+      message: failedJobMessage(job),
     };
   }
 
@@ -264,7 +272,7 @@ export function decideSourceEnrichmentPoll(
       return {
         type: "failed",
         sourceStatus: unavailable ? "unavailable" : "failed",
-        message: job.error ?? `External job status: ${job.status}`,
+        message: failedJobMessage(job),
       };
     }
     case "malformed":

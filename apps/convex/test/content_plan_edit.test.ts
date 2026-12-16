@@ -5,6 +5,7 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
 
 // Issue #180: editing a draft Content Plan (title, brief, date, Recipe, Publish targets) and removing proposals.
 
@@ -61,9 +62,13 @@ afterEach(() => restoreRegistry());
 const owner = () => t.withIdentity(OWNER);
 const stranger = () => t.withIdentity(STRANGER);
 
-async function plan(fields: { status?: "draft" | "approved" | "rejected"; periodStart?: string } = {}) {
+async function plan(fields: { status?: "draft" | "approved" | "rejected" } = {}) {
   return await t.run(async (ctx) => {
     const now = Date.now();
+    const strategicCycleId = await ctx.db.insert("strategicCycles", {
+      ownerId: OWNER.subject, instanceId: INSTANCE, number: 1, status: "preparing", createdAt: now,
+      configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+    });
     const jobId = await ctx.db.insert("jobs", {
       ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", type: "custom", state: "active", config: {}, runtime: {},
       unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: now, createdAt: now, updatedAt: now,
@@ -71,14 +76,11 @@ async function plan(fields: { status?: "draft" | "approved" | "rejected"; period
     const runId = await ctx.db.insert("runs", {
       jobId, ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "tpl", agentName: "planner", sessionKey: `s-${Math.random()}`,
       status: "running", createdAt: now, updatedAt: now,
-      contentPlanning: {
-        periodStart: "2030-03-05", periodEnd: "2030-03-11",
-        targets: [{ contentType: "video", target: 5, existing: 0, remaining: 5, publishTargets: ["social:example"] }], ignored: [],
-      },
+      contentPlanning: { strategicCycleId, targets: [{ contentType: "video", target: 5, publishTargets: ["social:example"] }], ignored: [] },
     } as never);
     return await ctx.db.insert("contentPlans", {
-      ownerId: OWNER.subject, instanceId: INSTANCE, runId, periodStart: fields.periodStart ?? "2030-03-05", periodEnd: "2030-03-11",
-      rationale: "Because.", status: fields.status ?? "draft", createdAt: now,
+      ownerId: OWNER.subject, instanceId: INSTANCE, runId, strategicCycleId,
+      rationale: "Because.", decisions: [D1], status: fields.status ?? "draft", createdAt: now,
     });
   });
 }
@@ -87,23 +89,24 @@ const content = (planId: Id<"contentPlans">, over: Record<string, unknown> = {})
   t.run((ctx) =>
     ctx.db.insert("plannedContents", {
       ownerId: OWNER.subject, instanceId: INSTANCE, planId, contentType: "video", missionType: "make_video", recipeId, sourceId,
-      publishTargets: ["social:example", "blog:example"], title: "A title", brief: "A brief", plannedAt: "2030-03-06", intent: "exploit",
+      publishTargets: ["social:example", "blog:example"], title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", decisionId: "d1",
       rationale: "Why", status: "proposed", createdAt: 1, ...over,
     } as never),
   );
 const row = (id: Id<"plannedContents">) => t.run((ctx) => ctx.db.get(id));
+const IMMUTABLE = "An approved Content Plan cannot be changed: no content is added, removed or edited, and its times and Publish targets are fixed.";
 
 describe("content_plan_edit.update", () => {
-  it("edits the title, brief and date, and leaves the rest untouched", async () => {
+  it("edits the title, brief and cycle day, and leaves the rest untouched", async () => {
     const id = await content(await plan());
-    await owner().mutation(api.content_plan_edit.update, { contentId: id, title: "New title", brief: "New brief", plannedAt: "2030-03-09" });
-    expect(await row(id)).toMatchObject({ title: "New title", brief: "New brief", plannedAt: "2030-03-09", recipeId, publishTargets: ["social:example", "blog:example"], intent: "exploit" });
+    await owner().mutation(api.content_plan_edit.update, { contentId: id, title: "New title", brief: "New brief", cycleDay: 5 });
+    expect(await row(id)).toMatchObject({ title: "New title", brief: "New brief", cycleDay: 5, recipeId, publishTargets: ["social:example", "blog:example"], decisionId: "d1" });
   });
 
   it("edits the time, written HH:MM", async () => {
     const id = await content(await plan());
     await owner().mutation(api.content_plan_edit.update, { contentId: id, plannedTime: "07:45" });
-    expect(await row(id)).toMatchObject({ plannedAt: "2030-03-06", plannedTime: "07:45" });
+    expect(await row(id)).toMatchObject({ cycleDay: 2, plannedTime: "07:45" });
     await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, plannedTime: "25:00" })).rejects.toThrow(/HH:MM/);
   });
 
@@ -115,14 +118,11 @@ describe("content_plan_edit.update", () => {
     await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, brief: "x".repeat(4001) })).rejects.toThrow(/brief/);
   });
 
-  it("refuses a date outside the Planning period, malformed, or in the past", async () => {
+  it("refuses a day outside the cycle", async () => {
     const id = await content(await plan());
-    await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, plannedAt: "2030-03-12" })).rejects.toThrow(/Planning period/);
-    await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, plannedAt: "2030-03-04" })).rejects.toThrow(/Planning period/);
-    await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, plannedAt: "March 7" })).rejects.toThrow(/YYYY-MM-DD/);
-    const pastPlan = await plan({ periodStart: "2020-01-01" });
-    const pastId = await content(pastPlan, { plannedAt: "2030-03-06" });
-    await expect(owner().mutation(api.content_plan_edit.update, { contentId: pastId, plannedAt: "2020-06-01" })).rejects.toThrow(/past/);
+    for (const cycleDay of [0, 8, 2.5]) {
+      await expect(owner().mutation(api.content_plan_edit.update, { contentId: id, cycleDay })).rejects.toThrow("The day must be a day of the cycle, from 1 to 7.");
+    }
   });
 
   it("changes the Recipe to another Recipe of the same Mission type only", async () => {
@@ -174,7 +174,13 @@ describe("content_plan_edit.update", () => {
 
   it("is refused outside a draft, for a removed proposal, and for another owner", async () => {
     const approved = await content(await plan({ status: "approved" }), { status: "approved" });
-    await expect(owner().mutation(api.content_plan_edit.update, { contentId: approved, title: "x" })).rejects.toThrow(/draft/);
+    // Immutable once approved (ADR-108, issue #421): no title, time, Recipe or Publish target changes, with the reason.
+    for (const edit of [{ title: "x" }, { cycleDay: 3 }, { plannedTime: "10:00" }, { recipeId }, { publishTargets: ["blog:example"] }]) {
+      await expect(owner().mutation(api.content_plan_edit.update, { contentId: approved, ...edit })).rejects.toThrow(IMMUTABLE);
+    }
+    expect((await row(approved))!).toMatchObject({ title: "A title", cycleDay: 2, plannedTime: "09:00", publishTargets: ["social:example", "blog:example"] });
+    const rejectedPlan = await content(await plan({ status: "rejected" }), { status: "rejected" });
+    await expect(owner().mutation(api.content_plan_edit.update, { contentId: rejectedPlan, title: "x" })).rejects.toThrow(/draft/);
     const draft = await plan();
     const removed = await content(draft, { status: "rejected" });
     await expect(owner().mutation(api.content_plan_edit.update, { contentId: removed, title: "x" })).rejects.toThrow(/removed/);
@@ -188,18 +194,18 @@ describe("content_plan_edit.remove", () => {
   it("rejects the proposal, keeps it, and excludes it from the draft counts", async () => {
     const planId = await plan();
     const id = await content(planId);
-    await content(planId, { intent: "explore" });
+    await content(planId, { decisionId: "d1" });
     await owner().mutation(api.content_plan_edit.remove, { contentId: id });
     expect((await row(id))!.status).toBe("rejected");
     const draft = (await owner().query(api.content_plan_review.current, { instanceId: INSTANCE }))!;
     expect(draft.contents.map((c) => c.status).sort()).toEqual(["proposed", "rejected"]);
     expect(draft.quantities).toEqual([{ contentType: "video", count: 1 }]);
-    expect(draft.distribution).toEqual({ explore: 1, exploit: 0 });
   });
 
   it("is refused outside a draft and for another owner", async () => {
     const approved = await content(await plan({ status: "approved" }), { status: "approved" });
-    await expect(owner().mutation(api.content_plan_edit.remove, { contentId: approved })).rejects.toThrow(/draft/);
+    await expect(owner().mutation(api.content_plan_edit.remove, { contentId: approved })).rejects.toThrow(IMMUTABLE);
+    expect((await row(approved))!.status).toBe("approved");
     const mine = await content(await plan());
     await expect(stranger().mutation(api.content_plan_edit.remove, { contentId: mine })).rejects.toThrow(/Forbidden/);
     expect((await row(mine))!.status).toBe("proposed");

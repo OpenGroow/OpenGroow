@@ -1,4 +1,5 @@
 import {
+  hasRecurrence,
   SINGLE_JOB_TYPE_LABELS,
   type LoopPhase,
   type SingleJobType,
@@ -98,9 +99,10 @@ export async function jobFacts(ctx: QueryCtx, job: Doc<"jobs">, name: string): P
       name,
       kind: "job",
       performers: [agentName],
-      trigger: { recurrence: { unit, dayOfWeek, dayOfMonth, hour, minute, timezone } },
+      // The Strategic Review and Content Planning have no recurrence: a cycle's preparation runs them (ADR-108).
+      trigger: hasRecurrence(job.type) ? { recurrence: { unit, dayOfWeek, dayOfMonth, hour, minute, timezone } } : { when: "When a Strategic Cycle is prepared" },
       lastAt: job.lastRunAt,
-      nextAt: job.state === "active" ? job.nextRunAt : undefined,
+      nextAt: job.state === "active" && hasRecurrence(job.type) ? job.nextRunAt : undefined,
       job: {
         id: job._id,
         templateId,

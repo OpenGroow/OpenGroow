@@ -7,13 +7,14 @@ import { CalendarDays, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
-import { AgentThumb, MonthGrid } from "@/src/components/editorial-calendar-grid";
+import { AgentThumb, MonthGrid, ProductionState } from "@/src/components/editorial-calendar-grid";
 import { Details } from "@/src/components/editorial-calendar-details";
 import { formatDay } from "@/src/components/content-plan-types";
 import { dayKey, daysIn, monthLabel, shift, type CalendarItem, type MonthKey } from "@/src/components/editorial-calendar-types";
 
 // The Editorial Calendar page (ADR-086): the approved Planned Contents of every Content Plan of the Project, by planned
-// day. Strictly read-only. A planned day is an intention: nothing here is a scheduled Publication.
+// day, each with where its production stands; it is started from its details. A planned day is an
+// intention: nothing here is a scheduled Publication.
 
 type Props = { params: Promise<{ instanceId: string }> };
 
@@ -110,13 +111,14 @@ export function EditorialCalendarContent({ instanceId }: { instanceId: string })
                       <span className="text-sm text-muted-foreground">{formatDay(item.plannedAt)}</span>
                       <span className="font-semibold">{item.title}</span>
                       <span className="text-sm font-normal text-muted-foreground">{item.contentType} · {item.publishTargets.join(", ")}</span>
+                      <ProductionState item={item} />
                     </Button>
                   </li>
                 );
               })}
             </ul>
           )}
-          {selected ? <Details item={selected} instanceId={instanceId} /> : null}
+          {selected ? <Details item={selected} instanceId={instanceId} agent={selected.templateId ? agents.get(selected.templateId) : undefined} /> : null}
         </>
       )}
     </div>

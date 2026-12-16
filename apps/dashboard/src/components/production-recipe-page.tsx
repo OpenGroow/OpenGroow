@@ -3,10 +3,10 @@
 import { use, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAction, useConvex, useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ArrowLeft, BadgeCheck, Braces, Check, ChevronDown, CircleAlert, CircleCheck, Copy, Ellipsis, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Braces, Check, ChevronDown, Copy, Ellipsis, FileText, History, Layers, Pencil, Play, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -20,7 +20,7 @@ import type { JsonSchema } from "@/src/components/schema-value";
 import { IconChip, type IconTone } from "@/src/components/icon-chip";
 import { ProductionRecipeFormDialog } from "@/src/components/production-recipe-form-dialog";
 import { RecipeDetailsDialog } from "@/src/components/recipe-details-dialog";
-import { IssueList, TechnicalRecipeEditorDialog, type Issue } from "@/src/components/recipe-technical-editor";
+import { TechnicalRecipeEditorDialog } from "@/src/components/recipe-technical-editor";
 import { isReadOnlyRecipe, type RecipeOrigin } from "@/src/lib/recipe-origin";
 import { GenerateRecipeButton } from "@/src/components/recipe-generation";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
@@ -29,15 +29,11 @@ import { recipeDeletionMessage, recipeTargetLabel, type RecipeTarget, type Recip
 // One Production Recipe (issue #143, ADR-088): its content, version history, edit
 // (saves a new version), delete, and the Mission type it is written for.
 
-type Validation = { status: "accepted" | "rejected" | "stale"; fingerprint?: string; validatedAt: number; issues?: Issue[] };
 type Version = RecipeVersionContent & {
   version: number;
   createdAt: number;
   /** Native arguments of the production tool. */
   technicalRecipe?: Record<string, unknown>;
-  /** The latest local validation, when available. */
-  validation?: Validation | null;
-  usable?: boolean;
 };
 type RecipeDetail = {
   _id: string;
@@ -46,7 +42,7 @@ type RecipeDetail = {
   name: string;
   description: string;
   latest: Version | null;
-  /** Its Mission type is produced through an MCP: a version needs an accepted validation to be usable. */
+  /** Its Mission type is produced through the MCP: it is edited as a Technical Recipe. */
   production?: boolean;
   /** Bundled Recipes are read-only. */
   origin?: RecipeOrigin;
@@ -75,15 +71,12 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
   const setTarget = useMutation(api.production_recipes.setTarget);
   const removeRecipe = useMutation(api.production_recipes.remove);
   const duplicateRecipe = useMutation(api.production_recipes.duplicate);
-  const revalidate = useAction(api.recipe_validation_node.revalidate);
   const convex = useConvex();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [validating, setValidating] = useState(false);
-  const [validationNote, setValidationNote] = useState<string | null>(null);
 
   if (recipe === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (recipe === null) {
@@ -104,21 +97,6 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
 
   const bundled = isReadOnlyRecipe(recipe.origin);
 
-  async function handleRevalidate(version: number) {
-    setError(null);
-    setValidationNote(null);
-    setValidating(true);
-    try {
-      const result = await revalidate({ instanceId, recipeId: id, version });
-      if (!result.ok && result.kind === "unavailable") setValidationNote(result.message);
-      else if (!result.ok && result.kind === "error") setError(result.message);
-    } catch (e) {
-      setError(extractConvexErrorMessage(e, "Could not validate the recipe."));
-    } finally {
-      setValidating(false);
-    }
-  }
-
   async function handleDuplicate() {
     setError(null);
     try {
@@ -133,7 +111,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
     setError(null);
     try {
       const impact = await convex.query(api.production_recipes.deletionImpact, { instanceId, recipeId: id });
-      if (!window.confirm(recipeDeletionMessage(impact?.plannedContents ?? 0, { bundled }))) return;
+      if (!window.confirm(recipeDeletionMessage(impact ?? { draftContents: 0, unstartedContents: 0 }, { bundled }))) return;
       await removeRecipe({ instanceId, recipeId: id });
       router.replace(`/projects/${encodeURIComponent(instanceId)}/recipes`);
     } catch (e) {
@@ -162,7 +140,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
               {targets !== undefined && !compatible ? <Badge variant="outline">No compatible Agent</Badge> : null}
             </div>
             {recipe.description ? <p className="m-0 text-base text-muted-foreground">{recipe.description}</p> : null}
-            <RecipeMeta recipe={recipe} shown={shown} />
+            <RecipeMeta shown={shown} />
           </div>
           {currentTarget ? <ProductionTarget target={currentTarget} agentImage={agentImages?.[recipe.templateId]} /> : null}
           <div className="ml-auto flex flex-wrap items-center gap-2 self-start">
@@ -218,7 +196,7 @@ export function ProductionRecipeContent({ instanceId, recipeId }: { instanceId: 
       ) : null}
 
       {shown && recipe.production ? (
-        <TechnicalRecipeCard version={shown} schema={parseSchema(toolSchema?.schemaJson)} validating={validating} note={validationNote} onValidate={() => handleRevalidate(shown.version)} />
+        <TechnicalRecipeCard version={shown} schema={parseSchema(toolSchema?.schemaJson)} />
       ) : null}
 
       <section aria-label="Configuration" className="grid gap-3">
@@ -344,39 +322,9 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-const VALIDATION_LABEL = { accepted: "Validated", rejected: "Failed schema validation", stale: "Tool schema changed" } as const;
-
-function validationLabel(validation: Validation | null): string {
-  if (!validation) return "Not validated yet";
-  if (validation.status === "rejected" && validation.fingerprint === undefined) return "Validation rejected";
-  return VALIDATION_LABEL[validation.status];
-}
-
-/** Status line under the title: validation and shown version. */
-function RecipeMeta({ recipe, shown }: { recipe: RecipeDetail; shown: Version | null }) {
-  const validation = shown?.validation ?? null;
-  const accepted = validation?.status === "accepted";
-  const items: ReactNode[] = [];
-  if (recipe.production && shown) {
-    items.push(
-      <span key="validation" className={cn("inline-flex items-center gap-1.5", accepted ? "text-status-success" : "text-status-warning")}>
-        {accepted ? <CircleCheck aria-hidden="true" className="size-4" /> : <CircleAlert aria-hidden="true" className="size-4" />}
-        {validationLabel(validation)}
-      </span>,
-    );
-  }
-  if (shown) items.push(<span key="version">Version {shown.version}</span>);
-  if (items.length === 0) return null;
-  return (
-    <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-      {items.map((item, i) => (
-        <span key={i} className="inline-flex items-center gap-2">
-          {i > 0 ? <span aria-hidden="true">·</span> : null}
-          {item}
-        </span>
-      ))}
-    </p>
-  );
+/** Status line under the title: the shown version. */
+function RecipeMeta({ shown }: { shown: Version | null }) {
+  return shown ? <p className="m-0 text-sm text-muted-foreground">Version {shown.version}</p> : null;
 }
 
 /** Who produces with this recipe: the Agent, then the Mission type it runs. */
@@ -504,21 +452,8 @@ function schemaVersionOf(technical: Record<string, unknown>): unknown {
   return undefined;
 }
 
-function TechnicalRecipeCard({
-  version,
-  schema,
-  validating,
-  note,
-  onValidate,
-}: {
-  version: Version;
-  schema: JsonSchema | null;
-  validating: boolean;
-  note: string | null;
-  onValidate: () => void;
-}) {
+function TechnicalRecipeCard({ version, schema }: { version: Version; schema: JsonSchema | null }) {
   const technical = version.technicalRecipe;
-  const validation = version.validation ?? null;
   if (!technical) {
     return (
       <Card aria-label="Technical Recipe" className="grid gap-3 px-6 py-5">
@@ -538,20 +473,7 @@ function TechnicalRecipeCard({
             <span className="text-sm text-muted-foreground">{schemaVersion !== undefined ? `JSON configuration · Schema v${String(schemaVersion)}` : "JSON configuration"}</span>
           </div>
         </div>
-        <div aria-label="Validation" role="group" className="flex flex-wrap items-center gap-3">
-          <p className="m-0 text-xs text-muted-foreground">
-            {validationLabel(validation)}
-            {validation?.fingerprint !== undefined ? ` (tool schema ${validation.fingerprint.slice(0, 15)})` : null}
-            {validation?.status === "accepted" ? "" : ": this version cannot be used for a production Mission, Schedule or Planned Content."}
-          </p>
-          <Button type="button" variant="outline" size="sm" disabled={validating} onClick={onValidate}>
-            <BadgeCheck className="size-4" />
-            Validate again
-          </Button>
-        </div>
       </div>
-      {validation?.issues ? <IssueList issues={validation.issues} /> : null}
-      {note ? <p role="status" className="m-0 text-sm text-muted-foreground">{note}</p> : null}
       <TechnicalRecipeViewer technicalRecipe={technical} schema={schema} />
     </Card>
   );

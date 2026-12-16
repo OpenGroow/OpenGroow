@@ -854,7 +854,8 @@ type DeletionResult = { status: "deleted" } | { status: "error"; errorMessage: s
  * Schedules, Missions with their Runs and Publications, Jobs, installed
  * Template versions and MCP URL overrides are deleted in batches
  * (`agent_deletion.purgeBatch`). Sources outlive it (ADR-051). Refused while a
- * Run is in flight. Irreversible. The workspace folder stays on the
+ * Run is in flight, and while it holds cycle history (ADR-108): it can then be
+ * deactivated instead. Irreversible. The workspace folder stays on the
  * Instance's disk: the runtime has no command to delete it.
  */
 export const deleteProjectAgent = action({
@@ -864,6 +865,9 @@ export const deleteProjectAgent = action({
     const ownership = await requireInstanceOwner(ctx, instanceId, user);
     if (!ownership.ok) return { status: "error", errorMessage: ownership.errorMessage };
 
+    // Cycle history is never deleted (ADR-108): refused before the Agent is deactivated.
+    const refusal = await ctx.runQuery(internal.agent_deletion.cycleHistoryRefusal, { instanceId, templateId });
+    if (refusal) return { status: "error", errorMessage: refusal };
     const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
     if (agent && agent.status !== "inactive") {
       const deactivated = await deactivateAgent(ctx, instanceId, templateId);

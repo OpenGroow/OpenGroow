@@ -5,6 +5,8 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template_registry.helpers";
+import { D1 } from "./helpers/decisions.helpers";
+import { prepareWithoutReview, queuePlanningClaim } from "./helpers/planning_request.helpers";
 
 // Issue #356: Content Planning never proposes, and the user never approves, a content that cannot be produced
 // (PRD marketing-loop-v1 §4).
@@ -16,10 +18,12 @@ const modules = {
   "../project_agents.ts": () => import("../project_agents.js"),
   "../runs.ts": () => import("../runs.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
   "../content_plan_edit.ts": () => import("../content_plan_edit.js"),
   "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
   "../source_jobs.ts": () => import("../source_jobs.js"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
 };
 
 const INSTANCE = "instance-producible";
@@ -80,11 +84,11 @@ afterEach(() => {
 const owner = () => t.withIdentity(OWNER);
 const options = () => owner().query(api.content_planning_jobs.options, { instanceId: INSTANCE });
 const target = (contentType: string) => ({ contentType, quantity: 2, publishTargets: ["social:example"] });
-const configure = (...formats: string[]) => owner().mutation(api.content_planning_jobs.setConfig, { jobId, planningDays: 7, productionTargets: formats.map(target) });
+const configure = (...formats: string[]) => owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets: formats.map(target) });
 const recipe = (missionType: string) =>
   t.run((ctx) => ctx.db.insert("productionRecipes", { instanceId: INSTANCE, templateId: PRODUCER, missionType, name: "R", description: "d" } as never));
 async function runNow() {
-  await owner().mutation(api.jobs.runNow, { jobId });
+  await prepareWithoutReview(t, owner(), INSTANCE);
   await t.mutation(internal.content_planning_jobs.tick, {});
   return (await t.run((ctx) => ctx.db.get(jobId)))!;
 }
@@ -94,8 +98,8 @@ async function planKeywordPost(beforeResult?: () => void) {
   const runId = ((await runNow()).runtime as { inFlightRunId: Id<"runs"> }).inFlightRunId;
   await t.run((ctx) => ctx.db.patch(runId, { status: "running" }));
   beforeResult?.();
-  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", plannedAt: "2030-03-06", plannedTime: "09:00", intent: "exploit", rationale: "Why" };
-  await t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "Content Plan received" }, contentPlanEnvelope: { rationale: "r", items: [item] } });
+  const item = { missionType: "make_keyword_post", recipeId: await recipe("make_keyword_post"), title: "A title", brief: "A brief", cycleDay: 2, plannedTime: "09:00", decision: "d1", rationale: "Why" };
+  await t.mutation(internal.runs.markCompleted, { runId, result: { status: "success", summary: "Content Plan received" }, contentPlanEnvelope: { rationale: "r", decisions: [D1], items: [item] } });
   return (await t.run((ctx) => ctx.db.get(runId)))!;
 }
 const draftContent = async () => (await t.run((ctx) => ctx.db.query("plannedContents").collect()))[0]!;
@@ -140,7 +144,9 @@ describe("planning formats", () => {
     serve(lenient());
     await configure("image");
     serve(missionTypes());
-    const job = await runNow();
+    await queuePlanningClaim(t, INSTANCE);
+    await t.mutation(internal.content_planning_jobs.tick, {});
+    const job = (await t.run((ctx) => ctx.db.get(jobId)))!;
     expect(job.lastOutcome).toBe("skipped");
     expect(job.lastSummary).toMatch(KEYWORD_REFUSAL);
   });
@@ -155,7 +161,7 @@ describe("a Mission type that cannot be produced", () => {
     expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([]);
   });
 
-  it.each([{ title: "Another" }, { brief: "Another" }, { plannedAt: "2030-03-07" }])("is refused on a draft edit %j", async (change) => {
+  it.each([{ title: "Another" }, { brief: "Another" }, { cycleDay: 3 }])("is refused on a draft edit %j", async (change) => {
     await planKeywordPost();
     serve(missionTypes());
     const content = await draftContent();

@@ -81,7 +81,7 @@ const MISSION_TYPE = keySetOf<MissionType>({
 });
 const PRODUCTION = keySetOf<MissionTypeProduction>({
   server: true, produceTool: true, artifactOutputs: true, schemaOverrides: true,
-  artifactInputs: true, async: true, idempotency: true, validateTool: true,
+  artifactInputs: true, async: true, idempotency: true,
 });
 const PAYLOAD_FIELD = keySetOf<MissionPayloadField>({
   key: true, label: true, required: true, type: true, options: true, min: true, max: true,

@@ -1,8 +1,9 @@
+import { errorMessage } from "./error_message.js";
 import { z } from "zod";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
 import { publishableDraftSchema } from "../publishable.js";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
-import { classifyMcpFailure, McpToolError } from "../mcp_errors.js";
+import { classifyMcpFailure } from "../mcp_errors.js";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 
 /** A historical production declaration is readable, but cannot execute. */
@@ -15,10 +16,10 @@ export function productionVersionRefusal(manifest: AgentTemplate["manifest"]) {
   };
 }
 
-/** Native production snapshots and persisted jobs identify the schema they were validated against. */
+/** A persisted job identifies the tool schema its arguments were checked against. */
 export const MISSING_PRODUCTION_FINGERPRINT = {
   code: "production_version_unsupported",
-  message: "This production has no native tool schema fingerprint. Validate the Recipe with the current Template and create a new Mission.",
+  message: "This production has no native tool schema fingerprint. Create a new Mission with the current Template.",
 };
 
 /** The `production` declaration of a Mission type, or undefined when it has none. */
@@ -49,18 +50,13 @@ export type ProductionFailureDecision =
   // Everything else, and any budget spent: the Run fails with an explicit code, the Agent never runs again.
   | { type: "fail"; code: string; message: string };
 
-function describeFailure(err: unknown): string {
-  const envelope = err instanceof McpToolError ? err.envelope : undefined;
-  if (envelope?.message) return envelope.message;
-  return err instanceof Error ? err.message : String(err);
-}
-
 /** Applies the bounded retry policy to transport and service failures. */
 export function decideProductionFailure(
   err: unknown,
   state: { submitAttempts: number },
 ): ProductionFailureDecision {
-  const reason = describeFailure(err);
+  // The whole failure: the shared envelope classifies it, it never stands for it.
+  const reason = errorMessage(err);
   switch (classifyMcpFailure(err)) {
     case "transient": {
       const budget = decideBoundedRetry({ attempts: state.submitAttempts - 1 }, { maxAttempts: MAX_PRODUCTION_SUBMIT_ATTEMPTS });

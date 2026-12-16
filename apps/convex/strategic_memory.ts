@@ -13,8 +13,8 @@ const EMPTY_PAGE = { page: [], isDone: true, continueCursor: "" };
 
 /** What the page shows of a Review (never its `ownerId`). */
 function reviewView(review: Doc<"strategicReviews">) {
-  const { _id, periodStart, periodEnd, report, consolidatedMemory, memoryChanged, createdAt } = review;
-  return { _id, periodStart, periodEnd, report, consolidatedMemory, memoryChanged, createdAt };
+  const { _id, report, consolidatedMemory, memoryChanged, createdAt } = review;
+  return { _id, report, consolidatedMemory, memoryChanged, createdAt };
 }
 
 /** The Project's current Strategic Memory (its latest Review), or null. */

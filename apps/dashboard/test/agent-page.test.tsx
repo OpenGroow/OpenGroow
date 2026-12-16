@@ -397,6 +397,20 @@ describe("Agent page", () => {
       expect(pushMock).toHaveBeenCalledWith("/projects/instance-1/agents");
     });
 
+    it("says cycle history prevents deletion and shows the refusal reason", async () => {
+      agents({ templateId: "@opengroow/hello", status: "inactive" });
+      const reason = "This Agent produced Missions of a Strategic Cycle: its history is kept, so it cannot be deleted. Deactivate it instead.";
+      deleteMock.mockResolvedValueOnce({ status: "error", errorMessage: reason });
+      await render(<AgentSettings instanceId="instance-1" templateId="@opengroow/hello" />);
+
+      expect(document.body.textContent).toContain("Strategic Cycle history cannot be deleted");
+      await act(async () => button("Delete")!.click());
+      expect(document.body.textContent).toContain("deactivate it instead");
+      await act(async () => button("Delete Hello")!.click());
+      expect(document.querySelector('[role="alert"]')?.textContent).toBe(reason);
+      expect(pushMock).not.toHaveBeenCalled();
+    });
+
     it("offers Edit config only when the Template has editable fields", async () => {
       agents({ templateId: "@opengroow/engagement", status: "active", workspaceKey: "ws-se" });
       await render(<AgentSettings instanceId="instance-1" templateId="@opengroow/engagement" />);

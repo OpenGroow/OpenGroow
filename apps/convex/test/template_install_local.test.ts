@@ -1,3 +1,4 @@
+import { mcpAnswering } from "./helpers/fake_mcp_server.helpers";
 import { recipeFor } from "./helpers/mission_recipe.helpers";
 import { insertInstance } from "./instance_fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -139,9 +140,7 @@ async function activate(as: ReturnType<ReturnType<typeof convexTest>["withIdenti
 
 describe("Template installed from a local folder, Instance reconciled from the registry", () => {
   beforeEach(() => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
+    vi.stubGlobal("fetch", mcpAnswering(vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
         statusText: "OK",
@@ -149,8 +148,7 @@ describe("Template installed from a local folder, Instance reconciled from the r
         json: async () => ({
           result: { content: [{ type: "text", text: JSON.stringify({ configured: true, dashboardUrl: "https://seo.example/p" }) }] },
         }),
-      }),
-    );
+      })));
   });
   afterEach(() => {
     vi.unstubAllGlobals();

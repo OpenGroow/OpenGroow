@@ -1,6 +1,6 @@
 # ADR-110: Production services are called through the official MCP SDK, and Recipes carry no validation verdict
 
-**Status:** Proposed, not implemented. Amends ADR-094 (and the OpenAPI adapter behaviour built on it).
+**Status:** Accepted (implemented by #435, #436 and #441, spec #434). Amends ADR-094 (and the OpenAPI adapter behaviour built on it).
 
 ## Context
 

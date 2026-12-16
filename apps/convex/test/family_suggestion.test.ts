@@ -9,11 +9,13 @@ import { fixtureTemplate, installTemplateRegistry, loadFixtureTemplate, recipeAg
 import { RECIPE_AGENT_TEMPLATE_ID } from "../recipe_agent";
 import { SOURCE_TEMPLATE_ID } from "../source_agent";
 import { latestCompletedSuggestion } from "../family_suggestion";
+import { queuePlanningClaim } from "./helpers/planning_request.helpers";
 
 // ADR-103 (ticket #387): suggestFamilies, the batch it pins, the Agent it picks (the Source Agent) and the per-Agent
 // exclusion on that Agent's Runs.
 
 const modules = {
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../instances.ts": () => import("../instances.js"),
   "../jobs.ts": () => import("../jobs.js"),
@@ -293,7 +295,8 @@ describe("the per-Agent lock", () => {
     it.each(["strategic_review", "content_planning"])("%s: a Run Now starts, not postponed by the Source Agent's suggestion", async (type) => {
       const jobId = (await job(type))._id;
       await t.run((ctx) => ctx.db.patch(jobId, { nextRunAt: NOW - 1000 }));
-      await owner().mutation(api.jobs.runNow, { jobId });
+      if (type === "content_planning") await queuePlanningClaim(t, INSTANCE);
+      else await owner().mutation(api.jobs.runNow, { jobId });
       await addSource();
       const { runId } = await suggest();
       await running(runId);

@@ -17,8 +17,6 @@ import { isSingleJobType } from "@opengroow/protocol/marketing-loop";
 import { adoptSingleType } from "./marketing_loop_jobs.js";
 import { MAX_GENERATION_SOURCES, isReadableSource } from "./recipe_generation_shared.js";
 import { describe as describeHubPackage } from "./hub_package_kinds";
-import { pauseUntilRecipeValidated } from "./schedule_recipes.js";
-import { latestValidation } from "./recipe_validation_reads.js";
 import { latestVersion } from "./production_recipe_reads.js";
 import { RECIPE_WITHDRAWN } from "./schedule_reasons.js";
 import { provisionCurrentTemplate } from "./bundled_recipes";
@@ -366,7 +364,7 @@ export const retireRecipeCatalogue = migrations.define({
   },
 });
 
-/** Native Recipe Versions carry their contract identity on the validation record. */
+/** A Recipe Version carries no contract identity of its own (ADR-110). */
 export const retireRecipeVersionTag = migrations.define({
   table: "productionRecipeVersions",
   migrateOne: async (ctx, row) => {
@@ -378,32 +376,11 @@ export const retireRecipeVersionTag = migrations.define({
   },
 });
 
-/** A proprietary acceptance cannot authorize a production with a native tool. Preserve the historical verdict date and issues. */
-export const retireRecipeValidationTag = migrations.define({
-  table: "recipeVersionValidations",
-  migrateOne: async (ctx, row) => {
-    if (row.schemaVersion !== undefined || (row.status === "accepted" && row.fingerprint === undefined)) {
-      await ctx.db.patch(row._id, {
-        schemaVersion: undefined,
-        status: row.status === "accepted" && row.fingerprint === undefined ? "stale" : row.status,
-      });
-    }
-  },
-});
-
-/** Keep manually resumed Schedules paused. Wait for native revalidation when the current version lost its old acceptance. */
+/** A withdrawn Provided Recipe no longer pauses anything: the reason is cleared, the Schedule keeps its status. */
 export const retireRecipeScheduleState = migrations.define({
   table: "schedules",
   migrateOne: async (ctx, schedule) => {
-    if (schedule.pausedReason === RECIPE_WITHDRAWN) {
-      await ctx.db.patch(schedule._id, { pausedReason: undefined });
-      return;
-    }
-    if (schedule.status !== "active" || !schedule.recipeId) return;
-    const version = await latestVersion(ctx, schedule.recipeId);
-    if (!version) return;
-    const record = await latestValidation(ctx, schedule.recipeId, version.version);
-    if (record?.status === "stale" && record.fingerprint === undefined) await pauseUntilRecipeValidated(ctx, schedule);
+    if (schedule.pausedReason === RECIPE_WITHDRAWN) await ctx.db.patch(schedule._id, { pausedReason: undefined });
   },
 });
 
@@ -631,7 +608,6 @@ const PENDING_MIGRATIONS: MigrationFunctionReference[] = [
   internal.migrations.provisionBundledRecipes,
   internal.migrations.retireRecipeVersionTag,
   internal.migrations.retireRecipeCatalogue,
-  internal.migrations.retireRecipeValidationTag,
   internal.migrations.retireRecipeScheduleState,
   internal.migrations.clearRetiredRecipeSchemaCache,
   internal.migrations.chooseLoopJobs,

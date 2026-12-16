@@ -8,6 +8,7 @@ import { installPostiz } from "./postiz_fixture";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS, WEB_ANALYTICS } from "./analytics_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import { recipeCatalog } from "../recipe_usage";
+import { catalogTool } from "../internal_mcp/catalog";
 import type { Id } from "../_generated/dataModel";
 
 // Issue #158: the Internal MCP's recipe catalog with its usage history.
@@ -35,6 +36,7 @@ const PROJECT_B = "project-b";
 const STRATEGIST = "example/strategist";
 const OWNER = { name: "Owner", email: "o@e.com", tokenIdentifier: "test|owner", subject: "owner" };
 const DAY = 24 * 3_600_000;
+const HOUR = 3_600_000;
 const internalServer = (tools: string[]) => ({ name: "opengroow", transport: "streamable-http", url: "", internal: { tools } });
 
 useTemplateRegistry([PROJECT_A, PROJECT_B, "project-idle"], [fixtureTemplate(STRATEGIST, { mcpServers: [internalServer(["list_production_recipes"])] })]);
@@ -52,7 +54,8 @@ async function seedProject(projectId: string, withRun = true) {
     await ctx.db.insert("projectAgents", { instanceId: projectId, templateId: STRATEGIST, status: "active", mcpServerKeys: ["opengroow"], config: { apiKey: token }, createdAt: now, updatedAt: now });
     if (withRun) {
       const missionId = await ctx.db.insert("missions", { ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, type: "report", payload: {}, status: "doing", createdAt: now, updatedAt: now });
-      await ctx.db.insert("runs", { missionId, ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, agentName: "a", sessionKey: `s-${projectId}`, status: "running", createdAt: now, updatedAt: now });
+      // The Run started after everything the test seeds: tools read as of its start.
+    await ctx.db.insert("runs", { missionId, ownerId: "owner", instanceId: projectId, templateId: STRATEGIST, agentName: "a", sessionKey: `s-${projectId}`, status: "running", createdAt: now + HOUR, updatedAt: now });
     }
   });
   return token;
@@ -66,8 +69,12 @@ async function call(token: string, name: string, args: unknown = {}) {
   });
   return response.json();
 }
-async function recipes(token: string, args: unknown = {}) {
-  return JSON.parse((await call(token, "list_production_recipes", args)).result.content[0].text);
+async function recipes(token: string, args: Record<string, unknown> = {}) {
+  return JSON.parse((await call(token, "list_production_recipes", { usage: true, ...args })).result.content[0].text);
+}
+/** The default answer: the light list. */
+async function lightRecipes(token: string) {
+  return JSON.parse((await call(token, "list_production_recipes", {})).result.content[0].text);
 }
 type Entry = { name: string; neverUsedEver?: boolean; neverPublishedEver?: boolean; usage: { lifetime: Record<string, number>; period: Record<string, number>; lastMissionAt?: number; lastAttemptAt?: number; lastPublicationAt?: number } };
 const entry = (answer: { recipes: Entry[] }, name: string) => answer.recipes.find((r) => r.name === name)!;
@@ -110,6 +117,31 @@ async function setupPublishing(projectId: string) {
   await owner.mutation(api.publishers.save, { instanceId: projectId, adapter: "postiz", url: "https://postiz.example.com", apiKey: "secret" });
   await owner.mutation(api.publishers.addChannel, { adapter: "postiz", instanceId: projectId, channelId: "ch-1", channelName: "My IG", channelService: "instagram", channelProfile: "me" });
 }
+
+describe("list_production_recipes description (ADR-109)", () => {
+  it("keeps its free windows and says that usage is not strategic performance", () => {
+    const tool = catalogTool("list_production_recipes")!;
+    expect(Object.keys((tool.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(["usage", "days", "from", "to"]));
+    expect(tool.description).toMatch(/frequency of use/);
+    expect(tool.description).toMatch(/not its strategic performance/);
+  });
+});
+
+describe("list_production_recipes light list", () => {
+  it("lists only what describes a recipe by default, with no usage, and adds the usage on request", async () => {
+    const token = await seedProject(PROJECT_A);
+    const r = await recipe(PROJECT_A, "R");
+    await mission(PROJECT_A, r, { ageDays: 2 });
+    const light = await lightRecipes(token);
+    expect(Object.keys(light).sort()).toEqual(["recipes", "total", "truncated"]);
+    const [first] = light.recipes as Array<Record<string, unknown>>;
+    expect(first).toMatchObject({ name: "R", description: expect.any(String), recipeId: expect.any(String), origin: expect.any(String) });
+    for (const heavy of ["usage", "neverUsedEver", "neverPublishedEver"]) expect(first).not.toHaveProperty(heavy);
+    const full = await recipes(token);
+    expect((full.recipes as Array<Record<string, unknown>>)[0]).toHaveProperty("usage");
+    expect(full).toHaveProperty("from");
+  });
+});
 
 describe("list_production_recipes period", () => {
   async function seedPeriod() {

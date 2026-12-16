@@ -72,8 +72,8 @@ describe("Template contract v4: the asynchronous composing package", () => {
     });
   });
 
-  it("accepts an Artifact Output of kind carousel pointing at a list, a validateTool and a result-less async", () => {
-    accepted(editProfile((y) => y.replace("kind: video\n    publish", "kind: carousel\n    publish").replace("      idempotency:", "      validateTool: validate_video\n      idempotency:")));
+  it("accepts an Artifact Output of kind carousel pointing at a list and a result-less async", () => {
+    accepted(editProfile((y) => y.replace("kind: video\n    publish", "kind: carousel\n    publish")));
     accepted(editProfile((y) => y.replace(/ {8}result:\n {10}tool: get_video\n {10}arguments:\n {12}jobId: "\{jobId\}"\n/, "")));
   });
 
@@ -303,7 +303,7 @@ describe("Template contract v4: the asynchronous composing package", () => {
     });
   });
 
-  describe("idempotency and validateTool", () => {
+  describe("idempotency", () => {
     it("refuses an idempotency without an argument name", () => {
       const reason = refusals(replaceLine("        argument: clientRequestId", "        key: clientRequestId"));
       expect(reason).toContain(`${at}.idempotency`);
@@ -313,9 +313,5 @@ describe("Template contract v4: the asynchronous composing package", () => {
       expect(refusals(replaceLine("argument: clientRequestId", 'argument: ""'))).toContain(`${at}.idempotency.argument`);
     });
 
-    it("refuses a validateTool that is not a name", () => {
-      const reason = refusals(replaceLine("      idempotency:", "      validateTool: [a]\n      idempotency:"));
-      expect(reason).toContain(`${at}.validateTool`);
-    });
   });
 });

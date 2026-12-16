@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { callMcpTool } from "../mcp_node";
+import { callMcpTool } from "../mcp_client";
 import { classifyMcpFailure, McpToolError } from "../mcp_errors";
+import { fakeMcpFetch, httpAnswer, type FakeAnswer } from "./helpers/fake_mcp_server.helpers";
 
 const URL = "https://article-mcp.test/mcp";
 
@@ -8,38 +9,14 @@ function envelope(fields: Record<string, unknown>) {
   return { isError: true, hint: "h", message: "m", ...fields };
 }
 
-function jsonAnswer(body: unknown) {
-  return {
-    ok: true,
-    status: 200,
-    statusText: "OK",
-    headers: { get: (k: string) => (k === "content-type" ? "application/json" : null) },
-    json: async () => body,
-    text: async () => JSON.stringify(body),
-  };
+function toolErrorResponse(env: unknown, rawText?: string): FakeAnswer {
+  return { result: { isError: true, content: [{ type: "text", text: rawText ?? JSON.stringify(env) }] } };
 }
 
-function toolErrorResponse(env: unknown, rawText?: string) {
-  return jsonAnswer({
-    result: { isError: true, content: [{ type: "text", text: rawText ?? JSON.stringify(env) }] },
-  });
-}
-
-function httpResponse(status: number, statusText: string) {
-  return {
-    ok: false,
-    status,
-    statusText,
-    headers: { get: () => null },
-    json: async () => ({}),
-    text: async () => "",
-  };
-}
-
-async function failureOf(response: unknown): Promise<unknown> {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+async function failureOf(answer: FakeAnswer): Promise<unknown> {
+  vi.stubGlobal("fetch", vi.fn(fakeMcpFetch(() => answer)));
   try {
-    await callMcpTool(URL, "some_tool", {});
+    await callMcpTool(URL, "some_tool", {}, { timeoutMs: 2_000 });
   } catch (err) {
     return err;
   }
@@ -51,19 +28,20 @@ describe("typed MCP errors", () => {
     vi.unstubAllGlobals();
   });
 
-  it("carries the parsed envelope and keeps the historical message", async () => {
+  it("carries the parsed envelope, and the whole answer as its message", async () => {
     const env = envelope({ errorCategory: "validation", errorCode: "recipe_invalid" });
     const err = await failureOf(toolErrorResponse(env));
     expect(err).toBeInstanceOf(McpToolError);
     expect((err as McpToolError).envelope).toMatchObject(env);
-    expect((err as Error).message).toBe(`MCP tool error in some_tool: ${JSON.stringify(env)}`);
+    expect((err as Error).message).toContain("MCP tool error in some_tool");
+    expect((err as Error).message).toContain("recipe_invalid");
   });
 
   it("carries the HTTP status of a failed call", async () => {
-    const err = await failureOf(httpResponse(503, "Service Unavailable"));
+    const err = await failureOf(httpAnswer(503));
     expect(err).toBeInstanceOf(McpToolError);
     expect((err as McpToolError).status).toBe(503);
-    expect((err as Error).message).toMatch(/503 Service Unavailable/);
+    expect((err as Error).message).toContain("HTTP 503");
   });
 });
 
@@ -94,39 +72,18 @@ describe("classifyMcpFailure", () => {
   }
 
   it("ranks a 5xx answer as transient and a 4xx answer as other", async () => {
-    expect(classifyMcpFailure(await failureOf(httpResponse(502, "Bad Gateway")))).toBe("transient");
-    expect(classifyMcpFailure(await failureOf(httpResponse(404, "Not Found")))).toBe("other");
-  });
-
-  it("ranks network failures and timeouts as transient", () => {
-    expect(classifyMcpFailure(new TypeError("fetch failed"))).toBe("transient");
-    const abort = new Error("This operation was aborted");
-    abort.name = "AbortError";
-    expect(classifyMcpFailure(abort)).toBe("transient");
-    expect(classifyMcpFailure(new Error("connect ECONNREFUSED 127.0.0.1:1"))).toBe("transient");
-    expect(classifyMcpFailure(new Error("getaddrinfo ENOTFOUND example.com"))).toBe("transient");
+    expect(classifyMcpFailure(await failureOf(httpAnswer(502)))).toBe("transient");
+    expect(classifyMcpFailure(await failureOf(httpAnswer(404)))).toBe("other");
   });
 
   it("ranks unreadable answers as other, never transient", async () => {
     // Text that mentions a network word but is no envelope must not be taken for a network failure.
     expect(classifyMcpFailure(await failureOf(toolErrorResponse(null, "upstream exploded, ECONNRESET")))).toBe("other");
-    expect(classifyMcpFailure(await failureOf(jsonAnswer({ result: { content: [] } })))).toBe("other");
-    expect(
-      classifyMcpFailure(await failureOf(jsonAnswer({ result: { content: [{ type: "text", text: "not json" }] } }))),
-    ).toBe("other");
-    const sseNoData = {
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      headers: { get: () => "text/event-stream" },
-      json: async () => ({}),
-      text: async () => "event: message\n\n",
-    };
-    expect(classifyMcpFailure(await failureOf(sseNoData))).toBe("other");
+    expect(classifyMcpFailure(await failureOf({ result: { content: [{ type: "mystery" }] } }))).toBe("other");
   });
 
   it("ranks a JSON-RPC protocol error and anything unknown as other", async () => {
-    expect(classifyMcpFailure(await failureOf(jsonAnswer({ error: { message: "boom" } })))).toBe("other");
+    expect(classifyMcpFailure(await failureOf({ error: { code: -32603, message: "boom" } }))).toBe("other");
     expect(classifyMcpFailure(new Error("whatever"))).toBe("other");
     expect(classifyMcpFailure("string")).toBe("other");
   });

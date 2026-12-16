@@ -188,6 +188,19 @@ describe("generic Jobs", () => {
     ]);
   });
 
+  it("refuses Run Now on the Content Planning Job: a preparation goes through its Strategic Review", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const jobId = await t.run((ctx) => ctx.db.insert("jobs", {
+      ownerId: OWNER.subject, instanceId: INSTANCE, templateId: TEMPLATE, type: "content_planning", state: "active",
+      config: {}, runtime: {}, unit: "daily", hour: 6, minute: 0, timezone: "UTC", nextRunAt: NOW, createdAt: NOW, updatedAt: NOW,
+    }));
+
+    await expect(t.withIdentity(OWNER).mutation(api.jobs.runNow, { jobId })).rejects.toThrow(/Prepare the next cycle/);
+    expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ runtime: {}, nextRunAt: NOW });
+    expect((await t.run((ctx) => ctx.db.get(jobId)))?.runNowAt).toBeUndefined();
+  });
+
   it("does not queue a custom capability without a registered executor", async () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);

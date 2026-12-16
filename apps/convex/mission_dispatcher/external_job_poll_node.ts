@@ -15,31 +15,32 @@ import type {
 } from "@opengroow/agent-templates";
 import type { TemplateRegistry } from "@opengroow/agent-templates/registry";
 import { runTemplateVersion } from "../template_registry.js";
-import { callMcpTool } from "../mcp_node.js";
+import { openMcpConnection, type McpConnection } from "../mcp_client.js";
+import { classifyMcpFailure, McpToolError } from "../mcp_errors.js";
+import { filterSecretsInValue } from "../mcp_error_report.js";
 import { errorMessage } from "./error_message.js";
 import { validateTerminalRunResult } from "./blocker_codes.js";
 import { parentMissionId, type RunParent } from "../run_parent.js";
 import { mergePublishResource, publishResourceCall } from "./publish_resource.js";
 import { MISSING_PRODUCTION_FINGERPRINT, productionDeclarationFor, productionVersionRefusal } from "./production.js";
-import { loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
+import { keepPeerAndClose, loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
+import { forgetPollError, keepPollError, withPollError } from "./poll_error.js";
 import { pollNativeProductionJob } from "./native_poll_node.js";
 import type { PollDecision } from "./external_job_polling.js";
 
-const MCP_JOB_STATUS_TIMEOUT_MS = 30_000;
+const MCP_CALL_TIMEOUT_MS = 30_000;
 
 export class TransientExternalJobPollError extends Error {
   constructor(cause: unknown) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    super(message);
+    super(errorMessage(cause));
     this.name = "TransientExternalJobPollError";
   }
 }
 
+/** No answer, or a server that no longer speaks what an earlier tick negotiated: a later tick asks again. */
 function isTransientMcpStatusPollFailure(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  if (err.name === "AbortError") return true;
-  if (err instanceof TypeError && /fetch failed/i.test(err.message)) return true;
-  return /ECONN|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|aborted/i.test(err.message);
+  return classifyMcpFailure(err) === "transient" && !(err instanceof McpToolError && err.status !== undefined)
+    || err instanceof McpToolError && err.stalePeer === true;
 }
 
 /**
@@ -51,19 +52,19 @@ export type ExternalJobPollResult = {
   status: string;
   error?: string;
   output?: Record<string, unknown>;
+  /** What a failed job's answer says, without its secrets, and the whole answer: what the Run and the Agent are given. */
+  failure?: { error?: string; output?: Record<string, unknown>; report?: string };
 };
 
 /**
  * Some External Job services (e.g. a video MCP's `get_run_status`) surface
  * an async render-step failure — a 400 from a downstream service like the
- * Letter renderer rejecting an over-length title — as an MCP tool-call error
- * (`callMcpTool` in mcp_node.ts throws `MCP tool error in <tool>: <text>`)
- * instead of a normal 200 response with a "failed" status field. Left as-is,
- * that exception would hit `fetchExternalJobStatusFromEndpoint`'s catch and go straight
- * to a permanent `markFailed`, bypassing `decideExternalJobPoll` (and its
- * `onFail: "resume_mission"` retry path) entirely.
+ * Letter renderer rejecting an over-length title — as a tool error instead of
+ * a normal answer with a "failed" status field. Left as-is, that error would
+ * go straight to a permanent `markFailed`, bypassing `decideExternalJobPoll`
+ * (and its `onFail: "resume_mission"` retry path) entirely.
  *
- * This recovers the job's actual terminal status from that error text when
+ * This recovers the job's actual terminal status from that error when
  * the tool's own error payload embeds one (`{ isError, details: { status } }`
  * — the shape a video MCP uses), so the failure flows through
  * `decideExternalJobPoll` like any other declared-failed status instead of
@@ -72,27 +73,13 @@ export type ExternalJobPollResult = {
  * through to the caller's permanent-failure path unchanged.
  */
 function tryRecoverJobFailureFromToolError(err: unknown): ExternalJobPollResult | null {
-  if (!(err instanceof Error)) return null;
-  const match = /^MCP tool error in [^:]+: ([\s\S]+)$/.exec(err.message);
-  if (!match) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(match[1]);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object") return null;
-  const p = parsed as Record<string, unknown>;
-  if (p.isError !== true) return null;
-  const details = p.details;
+  if (!(err instanceof McpToolError) || err.envelope?.isError !== true) return null;
+  const details = err.envelope.details;
   if (!details || typeof details !== "object" || Array.isArray(details)) return null;
-  const status = (details as Record<string, unknown>).status;
+  const status = details.status;
   if (typeof status !== "string" || status === "") return null;
-  return {
-    status,
-    error: typeof p.message === "string" ? p.message : undefined,
-    output: details as Record<string, unknown>,
-  };
+  const error = typeof err.envelope.message === "string" ? err.envelope.message : undefined;
+  return { status, error, output: details, failure: { error, output: details, report: err.message } };
 }
 
 /**
@@ -189,26 +176,20 @@ export function normalizeExternalJobPollPayload(
  * leave the run for a later tick. Throws a permanent error for non-transient
  * failures (misconfiguration, bad response shape).
  *
- * The endpoint comes from a Template the caller resolved through the registry
- * (`resolveTemplateMcpEndpoint`), never from the built-in Templates directly.
+ * The connection is opened on an endpoint of a Template the caller resolved
+ * through the registry (`resolveTemplateMcpEndpoint`), never from the built-in
+ * Templates directly.
  */
-export async function fetchExternalJobStatusFromEndpoint(opts: {
-  endpoint: { mcpUrl: string; headers: Record<string, string> };
+export async function fetchExternalJobStatus(opts: {
+  connection: McpConnection;
   contract: ExternalJobPollingCore;
   jobId: string;
 }): Promise<ExternalJobPollResult> {
-  const { mcpUrl, headers } = opts.endpoint;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), MCP_JOB_STATUS_TIMEOUT_MS);
   try {
-    const raw = await callMcpTool(
-      mcpUrl,
-      opts.contract.mcpTool,
-      { runId: opts.jobId },
-      { headers, signal: controller.signal },
-    );
-    return normalizeExternalJobPollPayload((raw ?? {}) as Record<string, unknown>, opts.contract);
+    const answer = await opts.connection.callTool(opts.contract.mcpTool, { runId: opts.jobId });
+    const normalize = (payload: unknown) => normalizeExternalJobPollPayload((payload ?? {}) as Record<string, unknown>, opts.contract);
+    const safe = normalize(answer.redacted);
+    return { ...normalize(answer.structuredContent), failure: { error: safe.error, output: safe.output, report: answer.report } };
   } catch (err) {
     if (isTransientMcpStatusPollFailure(err)) {
       throw new TransientExternalJobPollError(err);
@@ -216,12 +197,26 @@ export async function fetchExternalJobStatusFromEndpoint(opts: {
     const recovered = tryRecoverJobFailureFromToolError(err);
     if (recovered) return recovered;
     throw err;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
-const MCP_PUBLISH_RESOURCE_TIMEOUT_MS = 30_000;
+/**
+ * The connection of one tick to an External Job's server: it serves every call of the tick, reuses what an earlier tick
+ * negotiated and keeps what this one negotiated for the next.
+ */
+export async function withExternalJobConnection<T>(
+  ctx: ActionCtx,
+  run: AwaitingJobRun,
+  endpoint: { mcpUrl: string; headers: Record<string, string> },
+  work: (connection: McpConnection) => Promise<T>,
+): Promise<T> {
+  const connection = openMcpConnection(endpoint.mcpUrl, { headers: endpoint.headers, timeoutMs: MCP_CALL_TIMEOUT_MS, peer: run.mcpPeer });
+  try {
+    return await work(connection);
+  } finally {
+    await keepPeerAndClose(ctx, run, connection);
+  }
+}
 
 /**
  * A Mission type that declares `publish.resource` gets its media from the MCP
@@ -240,6 +235,7 @@ async function attachPublishResource(
     contract: ExternalJobPollingContract;
     run: AwaitingJobRun;
     jobId: string;
+    connection: McpConnection;
   },
 ): Promise<PollDecision> {
   if (decision.type !== "markCompleted") return decision;
@@ -256,22 +252,13 @@ async function attachPublishResource(
   // review and `onPublished` use too. A tool reading an article takes the article's id, not the run's.
   const resultId = "artifact" in decision.result && decision.result.artifact?.external ? decision.result.artifact.external.id : opts.jobId;
   const call = publishResourceCall(resource, resultId);
-  // Loaded only now: most polls never reach a completed job with a resource.
-  const apiKey = await loadProjectAgentApiKey(opts.ctx, opts.run.instanceId, opts.run.templateId);
-  const endpoint = resolveTemplateMcpEndpoint(opts.template, opts.contract.server, apiKey);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), MCP_PUBLISH_RESOURCE_TIMEOUT_MS);
   let toolOutput: unknown;
+  let report: string | undefined;
   try {
-    toolOutput = await callMcpTool(endpoint.mcpUrl, call.tool, call.args, {
-      headers: endpoint.headers,
-      signal: controller.signal,
-    });
+    ({ structuredContent: toolOutput, report } = await opts.connection.callTool(call.tool, call.args));
   } catch (err) {
     if (isTransientMcpStatusPollFailure(err)) throw new TransientExternalJobPollError(err);
     return fail(errorMessage(err));
-  } finally {
-    clearTimeout(timeout);
   }
 
   const merged = mergePublishResource({
@@ -280,7 +267,7 @@ async function attachPublishResource(
     draft: opts.run.mcpJob?.publishableDraft,
     toolOutput,
   });
-  if (!merged.ok) return fail(merged.message);
+  if (!merged.ok) return fail([merged.message, report].filter(Boolean).join("\n"));
   const { result } = decision;
   if (result.status !== "success" && result.status !== "needs_human_review") return decision;
   return {
@@ -439,24 +426,11 @@ export async function pollExternalJobRun(
     return;
   }
 
-  let job: ExternalJobPollResult;
+  const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
+  let endpoint: ReturnType<typeof resolveTemplateMcpEndpoint>;
   try {
-    const apiKey = await loadProjectAgentApiKey(ctx, run.instanceId, run.templateId);
-    job = await fetchExternalJobStatusFromEndpoint({
-      endpoint: resolveTemplateMcpEndpoint(template, contract.server, apiKey),
-      contract,
-      jobId,
-    });
+    endpoint = resolveTemplateMcpEndpoint(template, contract.server, apiKey);
   } catch (err) {
-    if (err instanceof TransientExternalJobPollError) {
-      // The service was unreachable. Leave the run in awaiting_job so a
-      // later tick retries; the timeout is the only safety net.
-      if (opts.timedOut) {
-        await applyDecision({ type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` });
-      }
-      return;
-    }
-    // Non-transient poll failure (e.g. bad response shape, 4xx from service).
     await ctx.runMutation(internal.runs.markFailed, {
       runId: run._id,
       code: "external_job_poll_failed",
@@ -464,31 +438,56 @@ export async function pollExternalJobRun(
     });
     return;
   }
-
-  let decision = decideExternalJobPoll(
-    job,
-    contract,
-    {
-      serverName,
-      jobId,
-      summary,
-      reviewQuestions,
-      maxMs: opts.maxMs,
-      jobType,
-      retryableFailureCount: run.retryableFailureCount,
-    },
-    opts.timedOut,
-  );
-  try {
-    decision = await attachPublishResource(decision, { ctx, template, contract, run, jobId });
-  } catch (err) {
-    if (!(err instanceof TransientExternalJobPollError)) throw err;
-    // The MCP was unreachable: the Run stays `awaiting_job`, the next tick
-    // polls and fetches again. The timeout is the only safety net.
-    if (opts.timedOut) {
-      await applyDecision({ type: "markFailed", code: "timeout", message: `Run exceeded ${opts.maxMs} ms` });
+  /** Leaves the Run waiting with what the service said, or fails it when its time is up. */
+  const retryLater = async (error: unknown): Promise<PollDecision | undefined> => {
+    await keepPollError(ctx, run, error);
+    return opts.timedOut ? { type: "markFailed", code: "timeout", message: withPollError(`Run exceeded ${opts.maxMs} ms`, run) } : undefined;
+  };
+  // The status call and, once the job completed, the `publish.resource` call share the connection.
+  const decision = await withExternalJobConnection(ctx, run, endpoint, async (connection): Promise<PollDecision | undefined> => {
+    let job: ExternalJobPollResult;
+    try {
+      job = await fetchExternalJobStatus({ connection, contract, jobId });
+    } catch (err) {
+      if (err instanceof TransientExternalJobPollError) {
+        // The service was unreachable. Leave the run in awaiting_job so a
+        // later tick retries; the timeout is the only safety net.
+        return await retryLater(err);
+      }
+      // Non-transient poll failure (e.g. bad response shape, 4xx from service).
+      await ctx.runMutation(internal.runs.markFailed, {
+        runId: run._id,
+        code: "external_job_poll_failed",
+        message: `External job status poll failed: ${errorMessage(err)}`,
+      });
+      return undefined;
     }
-    return;
-  }
+
+    const polled = decideExternalJobPoll(
+      job,
+      contract,
+      {
+        serverName,
+        jobId,
+        summary,
+        reviewQuestions,
+        maxMs: opts.maxMs,
+        jobType,
+        retryableFailureCount: run.retryableFailureCount,
+      },
+      opts.timedOut,
+    );
+    try {
+      const attached = await attachPublishResource(polled, { ctx, template, contract, run, jobId, connection });
+      await forgetPollError(ctx, run);
+      return attached;
+    } catch (err) {
+      if (!(err instanceof TransientExternalJobPollError)) throw err;
+      // The MCP was unreachable: the Run stays `awaiting_job`, the next tick
+      // polls and fetches again. The timeout is the only safety net.
+      return await retryLater(err);
+    }
+  });
+  if (decision === undefined) return;
   await applyDecision(decision);
 }

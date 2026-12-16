@@ -15,6 +15,11 @@ export function publishedOf(ctx: Pick<QueryCtx, "db">, instanceId: string, limit
     .take(limit);
 }
 
+/** The readings known at `asOf` (the Strategy Agent's Run start); all of them without it. */
+export function knownAt<T extends { takenAt: number }>(snapshots: T[], asOf?: number): T[] {
+  return asOf === undefined ? snapshots : snapshots.filter((s) => s.takenAt <= asOf);
+}
+
 /** The most published Publications the summary reads, newest created first (ADR-084). It bounds the database reads. */
 export const SCAN_LIMIT = 2000;
 
@@ -42,7 +47,7 @@ export async function publicationsInWindow(ctx: Pick<QueryCtx, "db">, instanceId
       .query("publicationAnalytics")
       .withIndex("by_publication_and_series", (q) => q.eq("publicationId", publication._id).eq("postSeries", series))
       .first();
-    const publishedAt = analytics?.publishedAt ?? publication.updatedAt;
+    const publishedAt = analytics?.publishedAt ?? publication.publishedAt ?? publication.updatedAt;
     if (publishedAt < window.from || publishedAt > window.to) continue;
     const found = channelOf(publishers, publication.target);
     const platform = found?.channel.channelService ?? publication.target.split(":")[0];

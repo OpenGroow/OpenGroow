@@ -5,11 +5,14 @@ import schema from "../schema";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { readClawPackageFixture, readHostedClawPackageFixture, withFile, type PackageFile } from "../../../packages/agent-templates/src/__fixtures__/claw-package";
+import { D1 } from "./helpers/decisions.helpers";
+import { prepareWithoutReview } from "./helpers/planning_request.helpers";
 
 // Issue #355 (ADR-098): a community Template declaring the strategy Job types is installed with what their Runs
 // need, chosen as the Project's Job, and its results become a Strategic Review and a Content Plan.
 
 const modules = {
+  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
   "../_generated/api.ts": () => import("../_generated/api.js"),
   "../template_install_local.ts": () => import("../template_install_local.js"),
   "../instances.ts": () => import("../instances.js"),
@@ -21,6 +24,7 @@ const modules = {
   "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
   "../strategic_reviews.ts": () => import("../strategic_reviews.js"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
+  "../strategic_configuration.ts": () => import("../strategic_configuration.js"),
   "../content_planning_dispatch.ts": () => import("../content_planning_dispatch.js"),
 };
 
@@ -72,19 +76,19 @@ describe("installing a third-party Strategy Agent", () => {
   });
 
   it("refuses it, naming what is missing, and stores nothing", async () => {
-    const files = strategyWith((text) => text.replace("        - list_sources\n", "").replace("  - content-planning-targets\n", ""));
+    const files = strategyWith((text) => text.replace("        - list_sources\n", "").replace("  - strategic-cycle-plan\n", ""));
     await expect(install(files)).rejects.toThrow(
-      /"content_planning" needs the Internal MCP tool list_sources and the context provider "content-planning-targets"/,
+      /"content_planning" needs the Internal MCP tool list_sources and the context provider "strategic-cycle-plan"/,
     );
     expect(await installed()).toEqual([]);
   });
 
   it("refuses an offered update that drops what a Job needs", async () => {
     await install(strategy());
-    const next = edit(strategyWith((text) => text.replace("  - strategic-review-period\n", "")), "package.json", (text) => text.replace("0.0.1", "0.0.2"));
+    const next = edit(strategyWith((text) => text.replace("  - strategic-cycle-report\n", "")), "package.json", (text) => text.replace("0.0.1", "0.0.2"));
     await expect(
       t.mutation(internal.template_install_local.offerHubUpdate, { projectId: PROJECT, files: next, gitOrigin: GIT_ORIGIN }),
-    ).rejects.toThrow(/"strategic_review" needs the context provider "strategic-review-period"/);
+    ).rejects.toThrow(/"strategic_review" needs the context provider "strategic-cycle-report"/);
   });
 
   it("applies the same requirement on a self-hosted deployment", async () => {
@@ -143,25 +147,24 @@ describe("a third-party Strategy Agent chosen for the Project", () => {
       await owner().mutation(api.jobs.resume, { jobId: job._id });
     }
 
-    vi.setSystemTime((await t.run((ctx) => ctx.db.get(jobs.review._id)))!.nextRunAt!);
+    await owner().mutation(api.jobs.runNow, { jobId: jobs.review._id });
     await t.mutation(internal.strategic_review_jobs.tick, {});
     await t.mutation(internal.runs.markCompleted, {
       runId: await runningRunOf(jobs.review._id), result: SUCCESS,
-      strategicReviewEnvelope: { report: "Report", consolidatedMemory: "Memory", references: {} },
+      strategicReviewEnvelope: { report: "Report", consolidatedMemory: "Memory", references: {}, cycleFindings: [] },
     });
     expect(await t.run((ctx) => ctx.db.query("strategicReviews").collect())).toEqual([expect.objectContaining({ consolidatedMemory: "Memory" })]);
 
-    await owner().mutation(api.content_planning_jobs.setConfig, {
-      jobId: jobs.planning._id, planningDays: 7, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["blog:example"] }],
+    await owner().mutation(api.strategic_configuration.save, {
+      instanceId: PROJECT, cycleDurationDays: 7, observationDays: 30, productionTargets: [{ contentType: "image", quantity: 1, publishTargets: ["blog:example"] }],
     });
-    await owner().mutation(api.jobs.runNow, { jobId: jobs.planning._id });
+    await prepareWithoutReview(t, owner(), PROJECT);
     await t.mutation(internal.content_planning_jobs.tick, {});
     const runId = await runningRunOf(jobs.planning._id);
-    const plannedAt = (await t.run((ctx) => ctx.db.get(runId)))!.contentPlanning!.periodStart;
     const recipeId = (await t.run((ctx) => ctx.db.query("productionRecipes").collect()))[0]!._id;
     await t.mutation(internal.runs.markCompleted, {
       runId, result: SUCCESS,
-      contentPlanEnvelope: { rationale: "The plan", items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", plannedAt, plannedTime: "09:00", intent: "explore", rationale: "Why" }] },
+      contentPlanEnvelope: { rationale: "The plan", decisions: [D1], items: [{ missionType: "create_article", recipeId, title: "A title", brief: "A brief", cycleDay: 1, plannedTime: "09:00", decision: "d1", rationale: "Why" }] },
     });
     expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([expect.objectContaining({ runId, status: "draft" })]);
     expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toEqual([

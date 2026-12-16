@@ -9,14 +9,15 @@ import { EditorialCalendarContent } from "../src/components/editorial-calendar-p
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const useQueryMock = vi.fn();
-vi.mock("convex/react", () => ({ useQuery: (...args: unknown[]) => useQueryMock(...args) }));
-vi.mock("@convex/_generated/api", () => ({ api: { editorial_calendar: { range: "editorial_calendar.range" }, project_templates: { listForProject: "project_templates.listForProject" }, template_images: { agentImages: "template_images.agentImages" } } }));
+const mutationMock = vi.fn();
+vi.mock("convex/react", () => ({ useQuery: (...args: unknown[]) => useQueryMock(...args), useMutation: (key: string) => (args: unknown) => mutationMock(key, args) }));
+vi.mock("@convex/_generated/api", () => ({ api: { production_start: { start: "production_start.start" }, editorial_calendar: { range: "editorial_calendar.range" }, project_templates: { listForProject: "project_templates.listForProject" }, template_images: { agentImages: "template_images.agentImages" } } }));
 
 vi.mock("../src/components/platform-logo", () => ({ PlatformLogo: ({ service }: { service: string }) => <span data-logo={service} /> }));
 
 const item = (over: Record<string, unknown> = {}) => ({
   _id: "pc-1", planId: "plan-1", contentType: "video", title: "Reaction to article 1", brief: "Film a silent close-up reaction.", plannedAt: "2030-03-06",
-  intent: "exploit", rationale: "Reactions led last month.", publishTargets: ["social:example"], targets: [{ target: "social:example", label: "@handle1", service: "social", adapter: "example" }], creativeFamily: { name: "Reaction" }, plan: { periodStart: "2030-03-04", periodEnd: "2030-03-10" }, ...over,
+  decision: { ref: "C2-d1", kind: "maintain", statement: "Keep the silent reactions" }, rationale: "Reactions led last month.", publishTargets: ["social:example"], targets: [{ target: "social:example", label: "@handle1", service: "social", adapter: "example" }], creativeFamily: { name: "Reaction" }, plan: { periodStart: "2030-03-04", periodEnd: "2030-03-10" }, instanceId: "instance-1", status: "approved", missionDeleted: false, missionStatus: null, ...over,
 });
 
 describe("EditorialCalendarContent", () => {
@@ -53,6 +54,14 @@ describe("EditorialCalendarContent", () => {
     expect(document.querySelector("[data-day='2030-03-20']")?.textContent).toContain("From another plan");
   });
 
+  it("says where each production stands, and links the Mission of a started content from its details", async () => {
+    await render([item({ production: { startedAt: 1, missionId: "m-1", trigger: "automatic" }, missionStatus: "to_validate" }), item({ _id: "pc-2", plannedAt: "2030-03-20" })]);
+    expect(document.querySelector("[data-day='2030-03-06']")?.textContent).toContain("To validate");
+    expect(document.querySelector("[data-day='2030-03-20']")?.textContent).toContain("No Mission");
+    await click(document.querySelector("[data-day='2030-03-06'] button"));
+    expect(document.querySelector("[aria-label='Content details'] a[href='/projects/instance-1/missions/m-1']")).not.toBeNull();
+  });
+
   it("navigates across months", async () => {
     await render([item({ _id: "pc-3", title: "April content", plannedAt: "2030-04-02" })]);
     expect(text()).not.toContain("April content");
@@ -74,17 +83,17 @@ describe("EditorialCalendarContent", () => {
     await render([item()]);
     await click(document.querySelector("[data-day='2030-03-06'] button"));
     const details = document.querySelector("[aria-label='Content details']")!;
-    for (const expected of ["Reaction to article 1", "Film a silent close-up reaction.", "Reactions led last month.", "@handle1", "Exploit", "Video", "Production Brief", "Why This Content", "Publish targets", "Reaction"]) expect(details.textContent).toContain(expected);
+    for (const expected of ["Reaction to article 1", "Film a silent close-up reaction.", "Reactions led last month.", "@handle1", "Maintain", "Keep the silent reactions", "Video", "Production Brief", "Why This Content", "Publish targets", "Reaction"]) expect(details.textContent).toContain(expected);
     expect(details.querySelector("[data-logo='social']")).not.toBeNull();
     expect(details.querySelector("[data-slot='content-thumbnail']")).not.toBeNull();
     expect(details.querySelector("a")?.getAttribute("href")).toBe("/projects/instance-1/content-plans#plan-plan-1");
   });
 
-  it("marks the selected content and shows the format, not the intent, in its chip", async () => {
+  it("marks the selected content and shows the format, not the decision, in its chip", async () => {
     await render([item()]);
     const chip = document.querySelector("[data-day='2030-03-06'] button")!;
     expect(chip.textContent).toContain("Video");
-    expect(chip.textContent).not.toContain("Exploit");
+    expect(chip.textContent).not.toContain("Maintain");
     expect(chip.getAttribute("aria-pressed")).toBe("false");
     await click(chip);
     expect(chip.getAttribute("aria-pressed")).toBe("true");
@@ -110,12 +119,12 @@ describe("EditorialCalendarContent", () => {
     expect(document.querySelector("[aria-label='Content details']")?.textContent).toContain("social:example");
   });
 
-  it("is read-only and never speaks of scheduled Publication", async () => {
+  it("edits nothing, only starts a production, and never speaks of scheduled Publication", async () => {
     await render([item()]);
     await click(document.querySelector("[data-day='2030-03-06'] button"));
     expect(document.querySelectorAll("input, textarea, select, [draggable='true']").length).toBe(0);
     const labels = Array.from(document.querySelectorAll("button")).map((b) => b.getAttribute("aria-label") || b.textContent?.trim());
-    expect(labels.every((l) => ["List", "Month", "Previous month", "Next month", "Today", undefined, null].includes(l) || /^Reaction/.test(l ?? ""))).toBe(true);
+    expect(labels.every((l) => ["List", "Month", "Previous month", "Next month", "Today", "Start production", undefined, null].includes(l) || /Reaction to article/.test(l ?? ""))).toBe(true);
     expect(text()).not.toMatch(/scheduled|publication|publishes on|will be published|\bedit\b|delete|produce/i);
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   RUNTIME_AI_CONFIG_SET,
   RUNTIME_AUTH_ACTIVATE,
+  RUNTIME_AUTH_START,
   RUNTIME_AUTH_ORDER_ACTIVATE,
   RUNTIME_MCP_SERVERS_MERGE,
   RUNTIME_MCP_SERVERS_REMOVE,
@@ -864,15 +865,9 @@ describe("CommandRouter", () => {
     });
   });
 
-  it("omits model from POST /auth/activate when not provided", async () => {
+  async function runAuthCommand(type: Command["type"], payload: Record<string, unknown>) {
     const queuedMessages: EventMessage[] = [];
-    const gatewayClient = {
-      requestGatewayControl: vi.fn().mockResolvedValue({
-        provider: "openai",
-        model: "openai/gpt-5.5",
-      }),
-    };
-
+    const gatewayClient = { requestGatewayControl: vi.fn().mockResolvedValue({ sessionId: "s-1", status: "running", logs: [] }) };
     const router = new CommandRouter({
       broker: {
         enqueueAck: () => {},
@@ -886,20 +881,25 @@ describe("CommandRouter", () => {
       log: () => {},
       warn: () => {},
     });
+    await router.handleCommand({ id: "cmd-auth", type, ts: Date.now(), payload });
+    return { gatewayClient, result: queuedMessages[0] };
+  }
 
-    const command: Command = {
-      id: "cmd-auth-activate-no-model-1",
-      type: RUNTIME_AUTH_ACTIVATE,
-      ts: Date.now(),
-      payload: { provider: "openai" },
-    };
+  it("forwards the chosen model to POST /auth/start", async () => {
+    const { gatewayClient } = await runAuthCommand(RUNTIME_AUTH_START, { provider: "openai", model: "openai/model-1" });
+    expect(gatewayClient.requestGatewayControl).toHaveBeenCalledWith("/auth/start", {
+      provider: "openai",
+      model: "openai/model-1",
+    });
+  });
 
-    await router.handleCommand(command);
-
-    expect(gatewayClient.requestGatewayControl).toHaveBeenCalledWith(
-      "/auth/activate",
-      { provider: "openai" },
-    );
+  it.each([
+    ["sign-in", RUNTIME_AUTH_START],
+    ["activation", RUNTIME_AUTH_ACTIVATE],
+  ])("refuses a %s that names no model", async (_label, type) => {
+    const { gatewayClient, result } = await runAuthCommand(type, { provider: "openai" });
+    expect(gatewayClient.requestGatewayControl).not.toHaveBeenCalled();
+    expect(result?.event.payload).toMatchObject({ ok: false, error: "model is required" });
   });
 
   it("routes auth order activate commands to POST /auth/order-activate", async () => {

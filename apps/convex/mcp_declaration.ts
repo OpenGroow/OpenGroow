@@ -9,12 +9,11 @@ import { canonicalJson } from "./mcp_tools_list.js";
 
 export type DeclaredTool = { missionType: string; field: string; tool: string };
 
-/** Every tool a production declaration names: the produce tool and, when declared, the validate, poll and result tools. */
+/** Every tool a production declaration names: the produce tool and, when declared, the poll and result tools. */
 function declaredTools(production: Record<string, unknown>, missionType: string): DeclaredTool[] {
   const async = (production.async ?? {}) as { poll?: { tool?: unknown }; result?: { tool?: unknown } };
   const candidates: Array<[string, unknown]> = [
     ["produceTool", production.produceTool],
-    ["validateTool", production.validateTool],
     ["async.poll.tool", async.poll?.tool],
     ["async.result.tool", async.result?.tool],
   ];

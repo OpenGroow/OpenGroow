@@ -1,17 +1,23 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
-import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server.js";
+import { ConvexError, v } from "convex/values";
+import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
+import { boundReport, filterSecrets, filterSecretsInValue, MAX_REPORT_CHARS, MAX_FAILURE_CHARS } from "./mcp_error_report.js";
 import { activeProjectAgent, assertMissionCreatable } from "./mission_validation.js";
 import { indexingOutcomeV } from "./indexing.js";
 import { findLiveRunForMission } from "./runs.js";
 import { currentTemplateVersion, getTemplateRegistry } from "./template_registry.js";
-import { recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg } from "./mission_recipe.js";
+import { buildRecipeSnapshot, recipeArgV, resolveMissionRecipeSnapshot, type RecipeArg, type RecipeSnapshot } from "./mission_recipe.js";
+import { latestVersion } from "./production_recipe_reads.js";
 import { normalizeMissionBrief } from "./mission_brief.js";
 import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
-import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion.js";
+import { deletePublication, PUBLICATION_IN_FLIGHT, unsentPublications } from "./publication_deletion.js";
+import { cycleHasEnded } from "./late_publication.js";
+import { assertCycleNotCancelled, cancelledCycleOf } from "./cycle_cancellation.js";
+import { markCycleOfMission } from "./strategic_cycle_evaluation.js";
+import { missionDeletionRefusal } from "./cycle_history.js";
 
 // Inserts a pending Run for a mission against its active projectAgent. Shared by
 // `create` (initial run) and `rejectMission` (revision run with feedback) so the
@@ -19,12 +25,16 @@ import { deletePublication, PUBLICATION_IN_FLIGHT } from "./publication_deletion
 async function dispatchRun(
   ctx: MutationCtx,
   args: {
-    mission: Pick<Doc<"missions">, "_id" | "instanceId" | "templateId" | "templateVersion">;
+    mission: Pick<Doc<"missions">, "_id" | "instanceId" | "templateId" | "templateVersion" | "strategicCycleId">;
     ownerId: string;
     humanFeedback?: string;
+    previousError?: string;
   },
 ): Promise<Id<"runs">> {
-  const { mission, ownerId, humanFeedback } = args;
+  const { mission, ownerId, humanFeedback, previousError } = args;
+
+  // Nothing of a cancelled Strategic Cycle restarts: no retry, revision or resume dispatches a Run (issue #422).
+  await assertCycleNotCancelled(ctx, mission.strategicCycleId);
 
   // The one place a Mission's Run is inserted (create, Run now, retry, revision, resume): an outdated Template
   // version starts nothing new (ADR-091). The throw rolls the whole mutation back, so a refusal leaves nothing.
@@ -42,6 +52,7 @@ async function dispatchRun(
     // Placeholder — patched below with the runId-based key.
     sessionKey: "",
     ...(humanFeedback !== undefined ? { humanFeedback } : {}),
+    ...(previousError !== undefined ? { previousError } : {}),
     status: "pending",
     createdAt: now,
     updatedAt: now,
@@ -51,6 +62,26 @@ async function dispatchRun(
   await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}` });
 
   return runId;
+}
+
+/** A failure's details as they are kept: without secrets, and as a cut text when too large. */
+function boundedDetails(details: unknown): unknown {
+  const safe = filterSecretsInValue(details, []);
+  const text = JSON.stringify(safe) ?? "";
+  return text.length <= MAX_REPORT_CHARS ? safe : boundReport(text);
+}
+
+/** What the latest Run of a Mission carried from a human: a resume is the same revision or retry going on, so it keeps it. */
+async function feedbackToCarry(ctx: QueryCtx, missionId: Id<"missions">): Promise<{ humanFeedback?: string; previousError?: string }> {
+  const latest = await ctx.db
+    .query("runs")
+    .withIndex("by_mission", (q) => q.eq("missionId", missionId))
+    .order("desc")
+    .first();
+  return {
+    ...(latest?.humanFeedback !== undefined ? { humanFeedback: latest.humanFeedback } : {}),
+    ...(latest?.previousError !== undefined ? { previousError: latest.previousError } : {}),
+  };
 }
 
 // A resume comes from a background poll, with nobody to show a refusal to: when the Mission's Template version is
@@ -102,6 +133,8 @@ export async function insertMissionAndDispatch(
     sourceObservationId?: Id<"sources">;
     /** The Planned Content this Mission produces (ADR-100). */
     plannedContentId?: Id<"plannedContents">;
+    /** The Strategic Cycle of that Planned Content (ADR-108): only Production Start passes it. */
+    strategicCycleId?: Id<"strategicCycles">;
     /** Pins this installed version instead of the current one (already checked by the caller). */
     templateVersion?: string;
     /** The explicit Production Recipe; required for a creative Mission type, refused for any other. */
@@ -140,12 +173,13 @@ export async function insertMissionAndDispatch(
       ? { sourceObservationId: args.sourceObservationId }
       : {}),
     ...(args.plannedContentId !== undefined ? { plannedContentId: args.plannedContentId } : {}),
+    ...(args.strategicCycleId !== undefined ? { strategicCycleId: args.strategicCycleId } : {}),
     createdAt: now,
     updatedAt: now,
   });
 
   const runId = await dispatchRun(ctx, {
-    mission: { _id: missionId, instanceId: args.instanceId, templateId: args.templateId, templateVersion },
+    mission: { _id: missionId, instanceId: args.instanceId, templateId: args.templateId, templateVersion, strategicCycleId: args.strategicCycleId },
     ownerId: args.ownerId,
   });
 
@@ -244,9 +278,17 @@ export const get = query({
     if (!mission) return null;
     const ownerId = await readOwnerId(ctx, mission.instanceId);
     if (ownerId !== mission.ownerId) return null;
-    return mission;
+    // A Mission of a cancelled Strategic Cycle never restarts (issue #422): the screen offers no Retry for it.
+    return { ...mission, cycleCancelled: (await cancelledCycleOf(ctx, mission.strategicCycleId)) !== null, latestRecipeVersion: await newerRecipeVersion(ctx, mission) };
   },
 });
+
+/** The latest version of the Mission's Recipe when it is newer than the one the Mission froze. */
+async function newerRecipeVersion(ctx: QueryCtx, mission: Doc<"missions">): Promise<number | null> {
+  const snapshot = mission.recipeSnapshot;
+  const latest = snapshot && (await latestVersion(ctx, snapshot.recipeId))?.version;
+  return snapshot && latest !== undefined && latest > snapshot.version ? latest : null;
+}
 
 export const getByIdInternal = internalQuery({
   args: { missionId: v.id("missions") },
@@ -255,9 +297,23 @@ export const getByIdInternal = internalQuery({
   },
 });
 
+/** Whether a Mission may be published without a human asking: never once its Strategic Cycle has ended (issue #423). */
+export const publishesAutomatically = internalQuery({
+  args: { missionId: v.id("missions") },
+  handler: async (ctx, { missionId }): Promise<boolean> => {
+    const mission = await ctx.db.get(missionId);
+    const cycle = mission?.strategicCycleId ? await ctx.db.get(mission.strategicCycleId) : null;
+    return !cycle || (cycle.status !== "cancelled" && !cycleHasEnded(cycle, Date.now()));
+  },
+});
+
 export const markApproved = internalMutation({
   args: { missionId: v.id("missions") },
   handler: async (ctx, args) => {
+    const mission = await ctx.db.get(args.missionId);
+    // A stopped Mission is never approved, and nothing of a cancelled cycle is (issue #422).
+    await assertCycleNotCancelled(ctx, mission?.strategicCycleId);
+    if (mission?.status === "cancelled") throw new Error("This Mission was stopped: it cannot be approved.");
     await ctx.db.patch(args.missionId, { status: "approved", updatedAt: Date.now() });
   },
 });
@@ -364,12 +420,13 @@ export const resumeMission = internalMutation({
     // mutation — without this guard it would dispatch a brand-new Run for a
     // Mission the operator just stopped (or is in the process of stopping),
     // which is exactly the quota burn Stop exists to end.
-    if (mission.status === "cancelled" || mission.cancelling === true) return { runId: null };
+    if (mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
     if (await stopOnOutdatedTemplate(ctx, mission)) return { runId: null };
 
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId: mission.ownerId,
+      ...(await feedbackToCarry(ctx, args.missionId)),
     });
 
     await ctx.db.patch(args.missionId, {
@@ -407,19 +464,20 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
     if (!mission) throw new Error("Mission not found");
     // See resumeMission: never dispatch a new Run for a Mission an operator
     // stopped, or is in the process of stopping (issue #482).
-    if (mission.status === "cancelled" || mission.cancelling === true) return { runId: null };
+    if (mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
     if (await stopOnOutdatedTemplate(ctx, mission)) return { runId: null };
 
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId: mission.ownerId,
+      ...(await feedbackToCarry(ctx, args.missionId)),
     });
 
     await ctx.db.patch(args.missionId, {
       lastRetryableFailure: {
         jobType: args.jobType,
-        error: args.error,
-        ...(args.details !== undefined ? { details: args.details } : {}),
+        error: boundReport(filterSecrets(args.error, []), MAX_FAILURE_CHARS),
+        ...(args.details !== undefined ? { details: boundedDetails(args.details) } : {}),
       },
       retryableFailureCount: (mission.retryableFailureCount ?? 0) + 1,
       updatedAt: Date.now(),
@@ -433,6 +491,8 @@ export const retryMission = mutation({
   args: {
     missionId: v.id("missions"),
     sourceRunId: v.id("runs"),
+    /** Replaces the Recipe Snapshot by the latest version of the same Recipe before the new Run. */
+    latestRecipe: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const mission = await ctx.db.get(args.missionId);
@@ -442,10 +502,15 @@ export const retryMission = mutation({
     const ownerId = await ownerIdFor(ctx, mission.instanceId);
     if (mission.ownerId !== ownerId) throw new Error("Forbidden");
 
-    if (mission.status !== "failed" && mission.status !== "blocked") {
-      throw new Error(
-        "Mission is not failed or blocked — only failed or blocked missions can be retried",
-      );
+    if (mission.status === "todo" || mission.status === "doing" || mission.status === "done") {
+      throw new Error(`A Mission that is "${mission.status}" cannot be retried`);
+    }
+    // A produced result, or a new Recipe version, is produced from scratch: only while nothing has left for a Publisher.
+    const redo = mission.status === "to_validate" || mission.status === "approved" || args.latestRecipe === true;
+    if (redo) {
+      const publications = await unsentPublications(ctx, args.missionId);
+      if (!publications) throw new ConvexError("This Mission cannot be retried: a Publication of it is being sent, scheduled or published.");
+      for (const publication of publications) await deletePublication(ctx, publication._id);
     }
 
     // Inherit humanFeedback from the source run if present.
@@ -454,14 +519,35 @@ export const retryMission = mutation({
       throw new Error("sourceRun does not belong to this mission");
     }
     const humanFeedback = sourceRun?.humanFeedback;
+    // A manual Retry of a failed Run gives the Agent its whole error (ADR-110).
+    const previousError = sourceRun?.status === "failed" ? sourceRun.errorMessage : undefined;
+
+    let recipeSnapshot: RecipeSnapshot | undefined;
+    if (args.latestRecipe) {
+      const { instanceId, templateId, type, templateVersion } = mission;
+      if (!mission.recipeSnapshot) throw new ConvexError("This Mission has no Recipe.");
+      try {
+        recipeSnapshot = await buildRecipeSnapshot(ctx, { instanceId, templateId, type, pinnedVersion: templateVersion, recipe: { recipeId: mission.recipeSnapshot.recipeId } });
+      } catch (error) {
+        // Why the latest version cannot be used, shown as is.
+        throw new ConvexError(error instanceof Error ? error.message : String(error));
+      }
+    }
 
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId,
       ...(humanFeedback !== undefined ? { humanFeedback } : {}),
+      ...(previousError !== undefined ? { previousError } : {}),
     });
 
-    await ctx.db.patch(args.missionId, { status: "doing", updatedAt: Date.now() });
+    await ctx.db.patch(args.missionId, {
+      status: "doing",
+      updatedAt: Date.now(),
+      ...(recipeSnapshot ? { recipeSnapshot } : {}),
+      // The new Run must not take the earlier production for done.
+      ...(redo ? { lastIntermediateResult: undefined, lastRetryableFailure: undefined, retryableFailureCount: undefined } : {}),
+    });
 
     return { runId };
   },
@@ -538,6 +624,8 @@ export async function markMissionDone(
   missionId: Id<"missions">,
   indexing?: Doc<"missions">["indexing"],
 ): Promise<void> {
+  // A Mission stopped with its cancelled cycle stays stopped: what went out is kept in its Publications (issue #422).
+  if ((await ctx.db.get(missionId))?.status === "cancelled") return;
   // The indexing mirror is written atomically with the done transition
   // (ADR-015), so the outcome and the terminal state can never diverge.
   await ctx.db.patch(missionId, {
@@ -545,6 +633,8 @@ export async function markMissionDone(
     updatedAt: Date.now(),
     ...(indexing !== undefined ? { indexing } : {}),
   });
+  // Its cycle's execution counts changed: it may deserve an evaluation (ADR-109).
+  await markCycleOfMission(ctx, missionId, Date.now());
 }
 
 export const markDone = internalMutation({
@@ -568,6 +658,10 @@ export const deleteMission = mutation({
     // Validate instance ownership.
     const ownerId = await ownerIdFor(ctx, mission.instanceId);
     if (mission.ownerId !== ownerId) throw new Error("Forbidden");
+
+    // Cycle history is never deleted (ADR-108).
+    const refusal = await missionDeletionRefusal(ctx, mission);
+    if (refusal) throw new ConvexError(refusal);
 
     // Server-side eligibility guard: refuse while a Run is *live on the
     // Instance* — i.e. `dispatching` (exec command being enqueued) or `running`.

@@ -5,13 +5,12 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-templates";
 import { outdatedTemplateMessage } from "./template_runnable.js";
-import { utcDateOf } from "@opengroow/protocol/content-planning-pins";
 import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
 import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_recipe_rules.js";
 import { getTemplateRegistry } from "./template_registry.js";
 import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
 import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
-import { latestValidation, productionOf } from "./recipe_validation_reads.js";
+import { productionOf } from "./production_declaration.js";
 import type { RecipeOrigin } from "./recipe_origin.js";
 import { recipeImageReader } from "./template_image_store.js";
 
@@ -130,11 +129,6 @@ export const originOf = (recipe: Doc<"productionRecipes">): { origin: RecipeOrig
   origin: recipe.bundledId === undefined ? "custom" : "bundled",
 });
 
-async function selectableOf(ctx: QueryCtx, recipe: Doc<"productionRecipes">, latest: Doc<"productionRecipeVersions"> | null, needsValidation: boolean) {
-  if (!needsValidation) return true;
-  return latest !== null && (await latestValidation(ctx, recipe._id, latest.version))?.status === "accepted";
-}
-
 function recipeView(recipe: Doc<"productionRecipes">) {
   return {
     ...originOf(recipe),
@@ -144,16 +138,6 @@ function recipeView(recipe: Doc<"productionRecipes">) {
     missionType: recipe.missionType,
     name: recipe.name,
     description: recipe.description,
-  };
-}
-
-/** A version with its validation: the latest validation record, and whether it makes the version usable. */
-async function versionWithValidation(ctx: QueryCtx, version: Doc<"productionRecipeVersions">) {
-  const record = await latestValidation(ctx, version.recipeId, version.version);
-  return {
-    ...versionView(version),
-    validation: record ? { status: record.status, fingerprint: record.fingerprint, validatedAt: record.validatedAt, issues: record.issues } : null,
-    usable: record?.status === "accepted",
   };
 }
 
@@ -231,7 +215,7 @@ export const saveVersion = mutation({
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, recipe.templateId);
     if (template && !isTemplateVersionRunnable(template.manifest)) throw new Error(outdatedTemplateMessage(recipe.templateId));
     if (template && productionOf(template.manifest, recipe.missionType)) {
-      throw new Error("A recipe for a production Mission type is saved with local schema validation: use the Recipe Editor");
+      throw new Error("A recipe for a production Mission type is checked against the tool schema on save: use the Recipe Editor");
     }
     return await appendVersion(ctx, recipe, cleanContent(args));
   },
@@ -275,12 +259,7 @@ export const duplicate = mutation({
       description: source.description,
     });
     const recipe = (await ctx.db.get(recipeId))!;
-    const version = await appendVersion(ctx, recipe, cleanContent(latest));
-    // The copy has the source's Technical Recipe but not its validation: an action validates it (no MCP call here).
-    const template = await getTemplateRegistry(ctx).resolve(args.instanceId, source.templateId);
-    if (latest.technicalRecipe !== undefined && template && productionOf(template.manifest, source.missionType)) {
-      await ctx.scheduler.runAfter(0, internal.recipe_validation_node.validateVersion, { recipeId, version });
-    }
+    await appendVersion(ctx, recipe, cleanContent(latest));
     return { recipeId };
   },
 });
@@ -288,37 +267,41 @@ export const duplicate = mutation({
 const idArgs = { instanceId: v.string(), recipeId: v.id("productionRecipes") };
 
 /**
- * The Planned Contents not produced yet that use a recipe: a proposal of the draft plan, or an approved content whose
- * date has not passed and whose production has not started. They hold only the recipe id, no Recipe Snapshot (the
- * snapshot is taken when a Mission is created), so they go with the recipe. A started content (ADR-100), a rejected or
- * cancelled one, or one dated in the past, stays as history.
+ * The Planned Contents of a recipe that its deletion touches. `drafts`: the proposals of a draft plan, which hold only
+ * the recipe id, so they go with it. `unstarted`: the approved contents whose production has not started, whatever
+ * their date (a missed one is still started again by hand, and a cycle's end stops nothing); they are kept (cycle
+ * history, ADR-108), can no longer run, and become Unmet targets of their cycle. A started content (ADR-100), a
+ * rejected or cancelled one, is history and is untouched.
  */
-export async function pendingPlannedContents(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
-  const [proposed, approved] = await Promise.all([
-    ctx.db.query("plannedContents").withIndex("by_recipe_status_plannedAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
-    ctx.db
-      .query("plannedContents")
-      .withIndex("by_recipe_status_plannedAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved").gte("plannedAt", utcDateOf(Date.now())))
-      .collect(),
+async function plannedContentsOfRecipe(ctx: QueryCtx, recipeId: Id<"productionRecipes">) {
+  const [drafts, approved] = await Promise.all([
+    ctx.db.query("plannedContents").withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "proposed")).collect(),
+    ctx.db.query("plannedContents").withIndex("by_recipe_status_publishAt", (q) => q.eq("recipeId", recipeId).eq("status", "approved")).collect(),
   ]);
-  return [...proposed, ...approved.filter((content) => !content.production)];
+  return { drafts, unstarted: approved.filter((content) => !content.production) };
 }
 
-/** What deleting a recipe also deletes, for the confirmation: the number of its Planned Contents not produced yet. */
+/**
+ * What deleting a recipe does, for the confirmation: the draft contents it deletes, the approved contents not started
+ * yet that will no longer run, and the Schedules it pauses.
+ */
 export const deletionImpact = query({
   args: idArgs,
   handler: async (ctx, args) => {
     if ((await readOwnerId(ctx, args.instanceId)) === null) return null;
     if (!(await ownedRecipe(ctx, args.instanceId, args.recipeId))) return null;
     const schedules = (await schedulesUsingRecipe(ctx, args.recipeId)).map((s) => ({ scheduleId: s._id, type: s.type }));
-    return { plannedContents: (await pendingPlannedContents(ctx, args.recipeId)).length, schedules };
+    const { drafts, unstarted } = await plannedContentsOfRecipe(ctx, args.recipeId);
+    return { draftContents: drafts.length, unstartedContents: unstarted.length, schedules };
   },
 });
 
 /**
- * Deletes a recipe, its versions and its Planned Contents not produced yet, in one transaction. Missions made with it
- * keep their Recipe Snapshot: they run, retry and resume from it, and their Publications stay attributed. The Recipe
- * Proposal that created it stays marked as created (it cannot create a second one).
+ * Deletes a recipe, its versions and the proposals of draft plans using it, in one transaction. Approved Planned
+ * Contents are kept (ADR-108): a started one has its Mission's Recipe Snapshot, an unstarted one is refused at
+ * Production Start and becomes an Unmet target. Missions made with it keep their Recipe Snapshot: they run, retry and
+ * resume from it, and their Publications stay attributed. The Recipe Proposal that created it stays marked as created
+ * (it cannot create a second one).
  */
 export const remove = mutation({
   args: idArgs,
@@ -329,7 +312,7 @@ export const remove = mutation({
     await markBundledRecipeDeleted(ctx, recipe);
     // The Schedules using it pause as "recipe unavailable" and cannot resume until a compatible recipe is set.
     for (const schedule of await schedulesUsingRecipe(ctx, a.recipeId)) await pauseForUnavailableRecipe(ctx, schedule);
-    for (const content of await pendingPlannedContents(ctx, a.recipeId)) await ctx.db.delete(content._id);
+    for (const content of (await plannedContentsOfRecipe(ctx, a.recipeId)).drafts) await ctx.db.delete(content._id);
     const versions = await ctx.db.query("productionRecipeVersions").withIndex("by_recipe_version", (q) => q.eq("recipeId", a.recipeId)).collect();
     for (const version of versions) await ctx.db.delete(version._id);
     await ctx.db.delete(a.recipeId);
@@ -369,17 +352,17 @@ export const listForMissionType = query({
       .take(RECIPE_LIST_CAP);
     const template = await getTemplateRegistry(ctx).resolve(args.instanceId, args.templateId);
     if (!template || !isTemplateVersionRunnable(template.manifest)) return [];
-    const needsValidation = productionOf(template.manifest, args.missionType) !== undefined;
+    const imageOf = recipeImageReader(ctx, args.instanceId);
     return await Promise.all(
       recipes.map(async (recipe) => {
         const latest = await latestVersion(ctx, recipe._id);
         return {
           ...originOf(recipe),
+          ...(await imageOf(recipe)),
           _id: recipe._id,
           name: recipe.name,
           description: recipe.description,
           latestVersion: latest?.version ?? 0,
-          selectable: await selectableOf(ctx, recipe, latest, needsValidation),
         };
       }),
     );
@@ -399,10 +382,9 @@ export const get = query({
     return {
       ...recipeView(recipe),
       ...(await recipeImageReader(ctx, args.instanceId)(recipe)),
-      // Whether its Mission type is produced through the MCP: its versions then need an accepted validation record.
+      // Whether its Mission type is produced through the MCP: it is then edited as a Technical Recipe.
       production,
-      selectable: !!template && isTemplateVersionRunnable(template.manifest) && await selectableOf(ctx, recipe, latest, production),
-      latest: latest ? await versionWithValidation(ctx, latest) : null,
+      latest: latest ? versionView(latest) : null,
     };
   },
 });
@@ -445,7 +427,7 @@ export const listVersions = query({
       .withIndex("by_recipe_version", (q) => q.eq("recipeId", args.recipeId))
       .order("desc")
       .take(VERSION_LIST_CAP);
-    return await Promise.all(versions.map((version) => versionWithValidation(ctx, version)));
+    return versions.map(versionView);
   },
 });
 

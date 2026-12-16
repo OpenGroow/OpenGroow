@@ -13,12 +13,12 @@ globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent;
 // AI modification in the Recipe Editor (ADR-092, ADR-104, #399): a change request, a proposal shown for review, never
 // saved automatically; a loaded proposal is saved by one atomic modification save, with its editable name and description.
 
-const actions: Record<string, ReturnType<typeof vi.fn>> = { "validation.save": vi.fn(), "validation.revalidate": vi.fn(), "generation.saveModification": vi.fn() };
+const actions: Record<string, ReturnType<typeof vi.fn>> = { "validation.save": vi.fn(), "generation.saveModification": vi.fn() };
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "generation.start": vi.fn() };
 let generations: unknown[];
 
 const GOOD = { scenes: [{ layout: "full" }] };
-const LATEST = { version: 2, technicalRecipe: GOOD, instructions: "Be calm", constraints: ["No dialogue"], createdAt: 1, validation: { status: "accepted", fingerprint: "sha256:example", validatedAt: 1 }, usable: true };
+const LATEST = { version: 2, technicalRecipe: GOOD, instructions: "Be calm", constraints: ["No dialogue"], createdAt: 1 };
 const RECIPE = { _id: "rec-1", templateId: "@example/video", missionType: "create_letter_video", name: "Reel", description: "d", origin: "custom", production: true, latest: LATEST };
 
 vi.mock("next/navigation", async () => (await import("./fixtures/url-navigation")).navigationMock());
@@ -38,7 +38,7 @@ vi.mock("@convex/_generated/api", () => ({
       listVersions: "recipes.listVersions", listTargets: "recipes.listTargets", setTarget: "recipes.setTarget", duplicate: "recipes.duplicate",
     },
     production_recipe_details: { update: "recipes.updateDetails" },
-    recipe_validation_node: { saveVersion: "validation.save", revalidate: "validation.revalidate" },
+    recipe_save_node: { saveVersion: "validation.save" },
     mcp_tool_schemas: { effectiveInputSchema: "validation.schema" },
     recipe_generation: { generateRecipe: "generation.start" },
     recipe_generation_node: { saveModification: "generation.saveModification" },
@@ -63,13 +63,20 @@ describe("Modify with AI in the Recipe Editor", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => root.render(<ProductionRecipeContent instanceId="p1" recipeId="rec-1" />));
-    await press("Edit");
+    await chooseAction("Edit");
   });
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
   });
 
+  // Edit sits in the page's "More actions" menu.
+  const chooseAction = async (label: string) => {
+    await act(async () => (document.body.querySelector('[aria-label="More actions"]') as HTMLElement).click());
+    const item = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent?.trim() === label);
+    expect(item, `menu item ${label}`).toBeDefined();
+    await act(async () => item!.click());
+  };
   const press = async (label: string) => {
     const button = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
     expect(button, `button ${label}`).toBeDefined();
