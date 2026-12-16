@@ -76,7 +76,8 @@ export const createMission = internalMutation({
     const { templateId } = recipe;
 
     const publishAt = await publishAtOf(ctx, content);
-    const production = { publishTargets, ...(publishAt !== undefined ? { publishAt } : {}) };
+    const checked = content.feasibility?.status === "feasible" ? content.feasibility.payload : undefined;
+    const production = { publishTargets, ...(publishAt !== undefined ? { publishAt } : {}), ...(checked ? { checked } : {}) };
     const agent = await ctx.db.query("projectAgents").withIndex("by_instance_template", (q) => q.eq("instanceId", instanceId).eq("templateId", templateId)).unique();
     const manifest = (await getTemplateRegistry(ctx).resolve(instanceId, templateId))?.manifest;
     // Validates the final payload; manual creation does not check that the type is producible (hidden, publishing).

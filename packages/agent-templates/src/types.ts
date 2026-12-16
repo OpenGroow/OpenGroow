@@ -549,6 +549,11 @@ export type MissionType = {
    * activated. The user can change or delete it. Absent: no Schedule is created.
    */
   defaultSchedule?: DefaultScheduleDeclaration;
+  /**
+   * Feasibility Check (ADR-111): the service that produces this creative Mission type plans each Planned Content
+   * before its Content Plan is shown for approval. Absent: the content is not checked.
+   */
+  feasibility?: FeasibilityContract;
 };
 
 /** How a human resolves a Template-declared Mission blocker. */
@@ -946,6 +951,26 @@ export type StatusCheckContract = {
   /** The MCP tool name to call to check Config Completeness. */
   mcpTool: string;
 };
+
+/**
+ * Declarative Feasibility Check of a Mission type (ADR-111). OpenGroow calls both tools directly, with the Project's
+ * `apiKey` as the `Authorization: Bearer` header; no Agent takes part. The contract is fixed and MCP-owned:
+ *
+ * - `mcpTool`: `{ key, title, brief, taken }` -> `{ runId }`. The same `key` returns the same run, unless that run
+ *   failed or could give a payload now in `taken`, which opens a new one.
+ * - `statusTool`: `{ runId }` -> `{ status: "running" | "completed" | "failed", output?: FeasibilityOutput, error?: string }`.
+ */
+export type FeasibilityContract = {
+  /** The MCP server name (from `mcpServers`) to call. */
+  server: string;
+  /** The tool that starts a check. */
+  mcpTool: string;
+  /** The tool that reads its status. */
+  statusTool: string;
+};
+
+/** What a completed Feasibility Check answers. `payload` only fills keys of the Mission type's default payload. */
+export type FeasibilityOutput = { feasible: boolean; summary: string; payload?: Record<string, unknown> };
 
 /**
  * The fixed, MCP-owned response contract for a `StatusCheckContract` call

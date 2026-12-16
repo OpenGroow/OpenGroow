@@ -256,6 +256,16 @@ Each Content Planning Run prepares one Strategic Cycle. `run.md` gives its numbe
 - Limits: `rationale` 8 000 characters, `title` 200, `brief` 4 000, item `rationale` 1 000, 100 items.
 - `items: []` is valid and creates no Content Plan (its decisions are then all `drop`, or none on a first plan).
 
+**Replacement request (ADR-111).** When a Feasibility Check refuses contents, OpenGroow starts one more Content Planning Run for the same cycle. Its `run.md` holds a **Replacement request** section: each refused content with a `ref` and the reason, the plan's decisions and the contents it keeps. The result is then:
+
+```json
+{ "replacements": [{ "replaces": "r1", "missionType": "create_example", "recipeId": "<id>", "sourceId": "<id, only when used>", "title": "<title>", "brief": "<brief>", "rationale": "<why this item>" }] }
+```
+
+- At most one replacement per refused content; fewer, or `[]`, is valid.
+- A replacement keeps the decision, Content Type, `cycleDay` and `plannedTime` of what it replaces: OpenGroow sets them. A Recipe of another Content Type is refused.
+- A refused result is retried like a plan. Every replacement is checked in turn; one refused again is dropped, and there is no further round. A Run that fails drops the refused contents.
+
 ## Source platform: logo, dedupe key and thumbnail (ADR-077)
 
 A Source declaration in `sources[]` may carry a `platform`. Without it the Source has no logo and no thumbnail, and two captures of one post are two Sources unless their pages are the same.
@@ -481,6 +491,40 @@ A linked folder is saved again and again. Discovery runs only for a production s
 ### Outdated versions
 
 A Template version stored under `schemaVersion: 1` or `2` is **outdated** (since version 3 a new Run starts from version 3 or above only). It is still read from its stored files (Missions, Artifacts, Publications and Recipe Snapshots keep their history; `kind` and `recipes` are not valid in it), but nothing new may start from it until the Project updates the Template. Whether a version is outdated is derived, never stored: `isTemplateVersionRunnable(manifest)` and `profileSchemaVersionOf(manifest)` from `@opengroow/agent-templates` read the `schemaVersion` the reader records on the manifest (absent means 1). `template:validate` refuses to publish a package under version 1 or 2. A deployment that does not know a `schemaVersion` refuses the version at install and update, leaving the current version untouched; this is why the Template releases can be prepared before the product is deployed.
+
+## Feasibility Check of a Mission type (ADR-111)
+
+A Planned Content may be impossible to produce, and only the service that produces it can tell. A `creative` Mission type may declare a **Feasibility Check**: OpenGroow then has the service plan each content of that type before the user sees the Content Plan draft. No Agent takes part. Without the declaration nothing changes; Manual and scheduled Missions are never checked.
+
+```yaml
+missionTypes:
+  - type: create_article
+    kind: creative
+    payload: '{"keyword":"","keywordId":"","articlePlan":null}'
+    feasibility:
+      server: example-mcp                           # one of mcpServers
+      mcpTool: check_article_feasibility            # starts a check
+      statusTool: get_article_feasibility_status    # reads it
+```
+
+Both tools are called with the Project's `apiKey` as `Authorization: Bearer`. Their contract is fixed:
+
+| Tool | Input | Output (`structuredContent`) |
+| --- | --- | --- |
+| `mcpTool` | `{ key, title, brief, taken }` | `{ runId }`; a refusal is a tool error (`isError`) with a `message` |
+| `statusTool` | `{ runId }` | `{ status: "running" }`, `{ status: "failed", error? }` or `{ status: "completed", output: { feasible, summary, payload? } }` |
+
+- `key` identifies the content and its text. The same key must return the same run, so that a repeated call costs nothing. A new start must open a new run when that one failed, or when it gives, or could give, a payload now in `taken`: a text comes back when the user reverts an edit.
+- `taken` holds the payloads already given to other contents of the same plan produced by the same Template, so that the service does not repeat them. Checks of one plan run one after the other.
+- Do the production planning itself, not an estimate of it, and put what production reuses in `payload`.
+- `payload` may only fill keys that the Mission type's default `payload` declares. Its keys must be printable ASCII and not start with `$` or `_`. At Production Start it is merged over the defaults, never over `publishTargets` or `publishAt`; OpenGroow interprets none of it. The Mission instructions must say what to do with these values, and what to do when they are empty.
+- `summary` is shown to the user on the content.
+
+A content is shown as **unchecked**, with the reason, when a call fails, an answer does not follow this contract, the payload holds an undeclared key, or the check is still running after 15 minutes. It stays in the plan, and production plans it as it does without a check.
+
+An infeasible content (`feasible: false`) is left out of the plan: the draft does not hold it, and its `summary` is kept as the reason on the planning Run (Run History). A decision left without content is shown as having no feasible content. When nothing is left, the preparation fails and lists the reasons.
+
+Before anything is dropped, the refused contents go back to the Strategy Agent **once**, in a Content Planning Run of their own: see the replacement request of the `content_planning` result. An unchecked content is not replaced.
 
 ## A default Schedule
 

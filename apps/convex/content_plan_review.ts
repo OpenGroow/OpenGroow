@@ -2,15 +2,17 @@ import { v } from "convex/values";
 import type { capabilityFor } from "@opengroow/publisher-sdk";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { Doc, Id } from "./_generated/dataModel";
-import { query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { query, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership";
 import { decisionRef, localDateOf } from "@opengroow/protocol/strategic-cycle";
 import { plannedClockOf } from "./marketing_loop_jobs";
 import { projectTimezoneOf } from "./project_timezone";
 import { countByContentType } from "./content_plan_counts";
+import { contentsOf } from "./strategic_cycle_records";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers";
 import { getTemplateRegistry } from "./template_registry";
 import { draftStaleReasonOf } from "./strategic_decision_history";
+import { isUnderCheck } from "./feasibility_rules";
 import { publicationsOfMission } from "./cycle_cancellation";
 import { contentOutcome } from "./late_publication";
 import type { UnmetTarget } from "./unmet_targets";
@@ -37,9 +39,6 @@ export async function planView(ctx: QueryCtx, plan: Doc<"contentPlans">) {
     ...(dated ? { periodStart: localDateOf(cycle.startedAt!, cycle.configuration.timezone), periodEnd: localDateOf(cycle.expectedEndAt! - 1, cycle.configuration.timezone) } : {}),
   };
 }
-
-/** Every Planned Content of a plan, whatever its status. */
-export const contentsOf = (ctx: QueryCtx | MutationCtx, planId: Id<"contentPlans">) => ctx.db.query("plannedContents").withIndex("by_plan", (q) => q.eq("planId", planId)).collect();
 
 /** A channel's display label: `@handle` (stored profile, else the key's part after the service), the bare name when it is not a handle (e.g. a repository). */
 export function channelLabel(channel: PublisherChannelEntry): string {
@@ -121,8 +120,11 @@ async function contentView(content: Doc<"plannedContents">, publishers: readonly
       : { target, uncertain: false, ...identity },
     );
   }
-  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError } = content;
+  const { _id, instanceId, missionType, title, brief, decisionId, rationale, status, production, startError, feasibility, editRefusal } = content;
   return {
+    // What production reuses (the payload) stays on the server.
+    ...(feasibility ? { feasibility: { status: feasibility.status, ...(feasibility.summary ? { summary: feasibility.summary } : {}), ...(feasibility.reason ? { reason: feasibility.reason } : {}) } } : {}),
+    editRefusal,
     // A started content whose Mission is gone can be started again by hand (ADR-100).
     missionDeleted: production !== undefined && (await missionOf(production.missionId)) === null,
     instanceId, startError,
@@ -202,7 +204,10 @@ export const planDetail = query({
         const unmet = plan.status === "approved" && cycle
           ? contentOutcome(rows[index]!, mission ? await publicationsOfMission(ctx, mission._id) : [], cycle, mission, Date.now()).unmet
           : undefined;
-        return { ...view, ...(unmet ? { unmet } : {}) } as typeof view & { unmet?: UnmetTarget };
+        // A check still running when the plan was decided never ends: it is not shown.
+        const { feasibility: _underCheck, ...shown } = view;
+        const kept = plan.status !== "draft" && isUnderCheck(rows[index]!) ? shown : view;
+        return { ...kept, ...(unmet ? { unmet } : {}) } as typeof view & { unmet?: UnmetTarget };
       }),
     );
   },

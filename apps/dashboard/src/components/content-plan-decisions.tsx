@@ -22,6 +22,8 @@ export function PlanDecisions({ decisions, contents }: { decisions: DecisionView
         <ul className="m-0 mt-2 grid list-none gap-3 p-0">
           {decisions.map((decision) => {
             const count = contents?.filter((content) => content.decisionId === decision.id && content.status !== "rejected").length;
+            // Planning gives every decision but a drop a content, and a removed one is kept: none at all means they were refused (ADR-111).
+            const nothingFeasible = decision.kind !== "drop" && contents !== undefined && !contents.some((content) => content.decisionId === decision.id);
             return (
               <li key={decision.id} data-decision={decision.id} className="grid min-w-0 gap-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -31,7 +33,8 @@ export function PlanDecisions({ decisions, contents }: { decisions: DecisionView
                 <p className="m-0 break-words text-sm text-muted-foreground">{decision.rationale}</p>
                 <p className="m-0 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                   {decision.follows.length > 0 ? <span>Follows {plural(decision.follows.length, "earlier decision")}</span> : null}
-                  {decision.kind !== "drop" && count !== undefined ? <span className="tabular-nums">{plural(count, "content")}</span> : null}
+                  {nothingFeasible ? <span className="text-status-warning">No feasible content</span>
+                    : decision.kind !== "drop" && count !== undefined ? <span className="tabular-nums">{plural(count, "content")}</span> : null}
                 </p>
               </li>
             );

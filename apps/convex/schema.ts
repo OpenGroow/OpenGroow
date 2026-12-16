@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema";
 import { publisherTables } from "./publisher_schema";
 import { analyticsTables } from "./analytics_schema";
-import { productionRecordV, startErrorV, strategicDecisionV } from "./planned_content_schema";
+import { productionRecordV, startErrorV, strategicDecisionV, droppedContentV, refusedContentV, feasibilityV } from "./planned_content_schema";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_INCOMPATIBLE, RECIPE_WITHDRAWN } from "./schedule_reasons";
 import {
   commandStatusV,
@@ -176,6 +176,8 @@ const runSharedFields = {
   ),
   // Historical v3 dispatch counter on stored Runs. Retain the original execution record on upgrade.
   dispatchAttempts: v.optional(v.number()),
+  // Content Planning Runs only (ADR-111): what the Feasibility Check refused and the plan therefore does not hold.
+  droppedContents: v.optional(v.array(droppedContentV)),
   // Strategic Review Runs only (ADR-085, ADR-108): the instant the Run started, the Cycle Report as of that instant
   // and the base Review, pinned by Convex when the Run starts, never taken from the Agent. Written once at creation
   // (a retried Run copies them), so every dispatch of the Run, its tools and its result handler read the same values.
@@ -206,6 +208,8 @@ const runSharedFields = {
         }),
       ),
       ignored: v.array(v.string()),
+      // The replacement round of a plan (ADR-111): this Run only replaces the contents its checks refused.
+      replacement: v.optional(v.object({ planId: v.id("contentPlans"), refused: v.array(refusedContentV) })),
     }),
   ),
   // Set on the execution a SourceJob resumes after an enrichment (issue
@@ -825,7 +829,8 @@ export default defineSchema({
     decisions: v.array(strategicDecisionV),
     // `superseded`: replaced by Regenerate (issue #418). A rejected or superseded draft never starts production.
     // `cancelled`: its cycle was cancelled after approval (issue #422); the plan is then context only.
-    status: v.union(v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded"), v.literal("cancelled")),
+    // `checking`: a draft not shown yet, its contents under Feasibility Check (ADR-111).
+    status: v.union(v.literal("checking"), v.literal("draft"), v.literal("approved"), v.literal("rejected"), v.literal("superseded"), v.literal("cancelled")),
     createdAt: v.number(),
     approvedAt: v.optional(v.number()),
     cancelledAt: v.optional(v.number()),
@@ -834,6 +839,9 @@ export default defineSchema({
     // The optional User note left when the draft was rejected or regenerated: given to the next Content Planning Run
     // of the same preparation, never to the Strategic Memory by itself (ADR-108, issue #418).
     userNote: v.optional(v.string()),
+    // The one replacement round of the refused contents (ADR-111): `requested` while its Run is awaited, then `over`.
+    // `unanswered` counts the refused contents no replacement has taken the place of.
+    replacement: v.optional(v.object({ status: v.union(v.literal("requested"), v.literal("over")), unanswered: v.number() })),
   })
     // Idempotency: the plan already persisted for a Run (no uniqueness constraint in Convex).
     .index("by_instance_run", ["instanceId", "runId"])
@@ -867,6 +875,11 @@ export default defineSchema({
     status: v.union(v.literal("proposed"), v.literal("approved"), v.literal("rejected"), v.literal("cancelled")),
     createdAt: v.number(),
     cancelledAt: v.optional(v.number()),
+    feasibility: v.optional(feasibilityV),
+    // The last accepted version of a content whose edited title or Brief is being checked, restored if refused.
+    previous: v.optional(v.object({ title: v.string(), brief: v.string(), feasibility: v.optional(feasibilityV) })),
+    // Why the last edit of the title or Brief was refused and undone (ADR-111).
+    editRefusal: v.optional(v.string()),
     // Production Start (ADR-100). A content with a record has started: it cannot be cancelled and outlives its Recipe.
     production: v.optional(productionRecordV),
     startError: v.optional(startErrorV),

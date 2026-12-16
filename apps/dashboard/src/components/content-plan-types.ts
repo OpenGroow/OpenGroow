@@ -31,12 +31,27 @@ export type PlannedContentView = {
   missionDeleted: boolean;
   /** Why the last start was refused, and where it is fixed. */
   startError?: { message: string; fix?: StartFix };
+  /** Its Feasibility Check (ADR-111), absent when its Mission type declares none. */
+  feasibility?: { status: "pending" | "checking" | "feasible" | "unchecked"; summary?: string; reason?: string };
+  /** Why the last edit of its title or Brief was refused and undone. */
+  editRefusal?: string;
   publishTargets: PublishTargetView[];
   recipe: { id: string; name: string } | null;
   source: { id: string; label: string } | null;
   /** Set when it is an Unmet target of its approved plan, with why (ADR-108, issue #421). */
   unmet?: { reason: string; message: string };
 };
+
+/** Whether the content waits for the verdict of a Feasibility Check. */
+export const isUnderCheck = ({ feasibility }: Pick<PlannedContentView, "feasibility">) => feasibility?.status === "pending" || feasibility?.status === "checking";
+
+/** The badge and the service's words of a Feasibility Check, or null. */
+export function feasibilityOf({ feasibility }: Pick<PlannedContentView, "feasibility">): { tone: "info" | "active" | "warning"; label: string; text?: string } | null {
+  if (isUnderCheck({ feasibility })) return { tone: "info", label: "Checking" };
+  if (feasibility?.status === "feasible") return { tone: "active", label: "Feasible", text: feasibility.summary };
+  if (feasibility?.status === "unchecked") return { tone: "warning", label: "Unchecked", text: feasibility.reason };
+  return null;
+}
 
 /** A Strategic decision of a plan; `ref` (`C4-d2`) is how later plans follow it, and is never shown. */
 export type DecisionView = { id: string; ref: string; kind: StrategicDecisionKind; statement: string; rationale: string; follows: string[] };

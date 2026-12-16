@@ -30,6 +30,7 @@ import type {
   BundledRecipeDeclaration,
   MissionTypeProduction,
   ExternalJobPollingContract,
+  FeasibilityContract,
   ExternalJobTerminalStateMap,
   JobTypeDeclaration,
   LeafRequirementField,
@@ -77,8 +78,9 @@ const GROUP_REQUIREMENT = keySetOf<Extract<RequirementField, { type: "group" }>>
 const SKILL = keySetOf<TemplateSkillDeclaration>({ source: true, spec: true, version: true });
 const MISSION_TYPE = keySetOf<MissionType>({
   type: true, kind: true, recipes: true, production: true, label: true, description: true, payload: true, agentsMd: true, fields: true, sessionDurationMs: true,
-  review: true, blockers: true, contextProviders: true, publish: true, analytics: true, defaultSchedule: true,
+  review: true, blockers: true, contextProviders: true, publish: true, analytics: true, defaultSchedule: true, feasibility: true,
 });
+const FEASIBILITY = keySetOf<FeasibilityContract>({ server: true, mcpTool: true, statusTool: true });
 const PRODUCTION = keySetOf<MissionTypeProduction>({
   server: true, produceTool: true, artifactOutputs: true, schemaOverrides: true,
   artifactInputs: true, async: true, idempotency: true,
@@ -253,6 +255,7 @@ function checkMissionType(missionType: unknown, path: string): string | undefine
   if (!isObj(missionType)) return undefined;
   return firstOf(
     () => unknownKeyIn(missionType, MISSION_TYPE, path),
+    () => unknownKeyIn(missionType.feasibility, FEASIBILITY, dot(path, "feasibility")),
     () =>
       eachItem(missionType.fields, dot(path, "fields"), (field, at) =>
         firstOf(

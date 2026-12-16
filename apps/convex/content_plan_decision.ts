@@ -4,12 +4,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api.js";
 import { mutation, type MutationCtx } from "./_generated/server.js";
 import { countByContentType } from "./content_plan_counts";
-import { contentsOf } from "./content_plan_review";
 import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans";
 import { ownerIdFor } from "./instance_ownership";
 import { ensureLoopRecord } from "./marketing_loop_jobs";
-import { approvalBoundaries, userNoteOf } from "./strategic_cycle_records";
+import { contentsOf, approvalBoundaries, userNoteOf } from "./strategic_cycle_records";
 import { draftStaleReasonOf } from "./strategic_decision_history";
+import { isUnderCheck } from "./feasibility_rules";
 import { channelOf, projectPublishers } from "./project_publishers";
 
 // Decision on a whole Content Plan (ADR-086, issue #181). Each decision is one atomic mutation: the plan is read
@@ -20,11 +20,12 @@ import { channelOf, projectPublishers } from "./project_publishers";
 
 export type DecisionResult =
   | { ok: true }
-  | { ok: false; reason: "not_draft" | "not_preparing" | "stale" | "no_content" | "invalid" | "over_quota"; message: string };
+  | { ok: false; reason: "not_draft" | "not_preparing" | "checking" | "stale" | "no_content" | "invalid" | "over_quota"; message: string };
 
 const refuse = (reason: Extract<DecisionResult, { ok: false }>["reason"], message: string): DecisionResult => ({ ok: false, reason, message });
 
-const notDraft = (status: string) => refuse("not_draft", `This Content Plan is already ${status}; only a draft can be decided.`);
+const notDraft = (status: string) =>
+  refuse("not_draft", status === "checking" ? "This Content Plan is still being checked: it can be decided once it is a draft." : `This Content Plan is already ${status}; only a draft can be decided.`);
 
 /** The plan and its `proposed` contents, after the owner check; a plan that was already decided is refused before any content is read. */
 async function loadDraft(ctx: MutationCtx, planId: Id<"contentPlans">): Promise<{ plan: Doc<"contentPlans">; retained: Doc<"plannedContents">[] } | DecisionResult> {
@@ -47,6 +48,8 @@ export const approve = mutation({
     const { plan, retained } = loaded;
     const cycle = await ctx.db.get(plan.strategicCycleId);
     if (cycle?.status !== "preparing") return refuse("not_preparing", `Cycle #${cycle?.number ?? "?"} is no longer being prepared: this draft cannot be approved.`);
+    // An edited content is approved once its new text is checked (ADR-111).
+    if (retained.some(isUnderCheck)) return refuse("checking", "An edited content is still being checked: approve the plan once it is done.");
     const stale = await draftStaleReasonOf(ctx, cycle, plan);
     if (stale) return refuse("stale", stale);
     if (retained.length === 0) return refuse("no_content", "No content is retained: keep at least one content or reject the plan.");

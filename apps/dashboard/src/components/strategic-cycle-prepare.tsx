@@ -18,6 +18,8 @@ type NextCycle = {
   number: number;
   status: string;
   hasDraft: boolean;
+  /** Its plan is not shown yet: its contents are under Feasibility Check (ADR-111). */
+  checking?: boolean;
   review?: { status: "running" | "succeeded" | "failed" | "skipped"; error?: string };
   plannedWithoutReviewAt?: number;
 };
@@ -81,6 +83,9 @@ export function PrepareCycleButton({ instanceId }: { instanceId: string }) {
   if (next && (next.status !== "preparing" || next.hasDraft)) return null;
   const alert = error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null;
 
+  if (next?.checking) {
+    return <p className="m-0 text-sm text-muted-foreground">Cycle #{next.number}: its contents are being checked.</p>;
+  }
   if (next?.review?.status === "running") {
     return <p className="m-0 text-sm text-muted-foreground">Cycle #{next.number}: the Strategic Review is running.</p>;
   }

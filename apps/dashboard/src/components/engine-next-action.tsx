@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { RegenerateDraftDialog } from "@/src/components/content-plan-draft-dialogs";
+import { InfeasibleContents } from "@/src/components/infeasible-contents";
 import { ReviewFailedButtons, useCycleAction } from "@/src/components/strategic-cycle-prepare";
 import { projectPagePath } from "@/src/lib/project-paths";
 
@@ -20,10 +21,17 @@ import { projectPagePath } from "@/src/lib/project-paths";
 
 type Requirements = { blocking: LoopItem[]; recommended: LoopItem[] };
 type NextAction =
-  | { kind: "complete_setup" | "first_plan" | "retry_planning" | "prepare_next"; label: string }
+  | { kind: "complete_setup" | "first_plan" | "prepare_next"; label: string }
+  | { kind: "retry_planning"; label: string; droppedContents?: { title: string; reason: string }[] }
   | { kind: "retry_review"; label: string; cycleId: string }
   | { kind: "review_plan" | "regenerate_draft"; label: string; planId: string };
-type Preparation = { number: number; step: "review" | "planning" };
+type Preparation = { number: number; step: "review" | "planning" | "checking" };
+
+const PREPARATION_STEPS: Record<Preparation["step"], string> = {
+  review: "The Strategic Review is analysing your cycles…",
+  planning: "Content Planning is writing the draft…",
+  checking: "Checking that each content can be produced…",
+};
 type Control = { requirements: Requirements; nextAction: NextAction | null; preparation?: Preparation | null; firstCycle?: boolean } | null | undefined;
 
 /**
@@ -128,6 +136,12 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
       </div>
       <Items instanceId={instanceId} label="Required to start a cycle" items={requirements.blocking} from={from} />
       <Items instanceId={instanceId} label="Recommended" items={requirements.recommended} from={from} heading={blocked} />
+      {action.kind === "retry_planning" && action.droppedContents ? (
+        <div className="grid min-w-0 gap-2">
+          <p className="m-0 text-sm font-medium">Nothing in the last plan was feasible.</p>
+          <InfeasibleContents contents={action.droppedContents} />
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {RENDERERS[action.kind]({
           action, instanceId, from, pending, run,
@@ -145,7 +159,7 @@ export function EngineNextAction({ instanceId, from = "engine" }: { instanceId: 
   );
 }
 
-/** While a preparation works, the page says so: the Strategic Review first, then Content Planning writing the draft. */
+/** While a preparation works, the page says so: the Strategic Review, Content Planning, then the Feasibility Checks. */
 function PreparationProgress({ preparation }: { preparation: Preparation }) {
   return (
     <Card aria-label="Preparation in progress" role="status" className="h-fit w-full gap-2 px-6 py-5">
@@ -153,7 +167,7 @@ function PreparationProgress({ preparation }: { preparation: Preparation }) {
         <LoaderCircle aria-hidden="true" className="size-7 animate-spin motion-reduce:animate-none" />
         Preparing cycle #{preparation.number}
       </h2>
-      <p className="m-0 text-lg">{preparation.step === "review" ? "The Strategic Review is analysing your cycles…" : "Content Planning is writing the draft…"}</p>
+      <p className="m-0 text-lg">{PREPARATION_STEPS[preparation.step]}</p>
       <p className="m-0 text-sm text-muted-foreground">It takes a few minutes. The draft then waits for your approval.</p>
     </Card>
   );
