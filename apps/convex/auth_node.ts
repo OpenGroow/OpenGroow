@@ -19,6 +19,7 @@ import {
   waitForRuntimeEvent,
   enqueueInteractiveCommand,
 } from "./runtime_commands_node";
+import { syncReasoningEffort } from "./project_provider_operations";
 
 type AuthActionResponse = {
   status?: number;
@@ -248,7 +249,8 @@ export const activateSubscriptionProvider = action({
       updatedAt: new Date().toISOString(),
     });
 
-    return { status: 200, provider, model: result.parsed.model };
+    const error = await syncReasoningEffort(ctx, instanceId);
+    return { status: 200, provider, model: result.parsed.model, error };
   },
 });
 
@@ -293,7 +295,8 @@ export const updateSubscriptionModel = action({
       updatedAt: new Date().toISOString(),
     });
 
-    return { status: 200, provider, model: result.parsed.model };
+    const error = await syncReasoningEffort(ctx, instanceId);
+    return { status: 200, provider, model: result.parsed.model, error };
   },
 });
 
@@ -342,7 +345,8 @@ export const activateAuthOrderProvider = action({
       updatedAt: new Date().toISOString(),
     });
 
-    return { status: 200, provider, kind: args.kind, model };
+    const error = await syncReasoningEffort(ctx, instanceId);
+    return { status: 200, provider, kind: args.kind, model, error };
   },
 });
 
@@ -430,6 +434,9 @@ async function persistManagedAuthSuccess(
     model: trimmedModel,
     updatedAt: new Date().toISOString(),
   });
+  // A sign-in that succeeded stays one: the effort can be set again from the table.
+  const effortError = await syncReasoningEffort(ctx, trimmedInstanceId);
+  if (effortError) console.warn(effortError);
 }
 
 function parseRuntimeAuthPayload(

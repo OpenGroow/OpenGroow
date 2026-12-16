@@ -7,6 +7,16 @@ export const instanceJobStatusV = v.union(
   v.literal("failed")
 );
 
+/** Mirrors REASONING_EFFORTS in @opengroow/protocol. */
+export const reasoningEffortV = v.union(
+  v.literal("off"),
+  v.literal("minimal"),
+  v.literal("low"),
+  v.literal("medium"),
+  v.literal("high"),
+  v.literal("xhigh")
+);
+
 export const runtimeStatusV = v.union(
   v.literal("provisioning"),
   v.literal("starting"),

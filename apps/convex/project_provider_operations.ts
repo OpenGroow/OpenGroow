@@ -6,7 +6,9 @@ import { internal } from "./_generated/api.js";
 import {
   RUNTIME_AI_CONFIG_SET,
   RUNTIME_OPENCLAW_EXEC,
+  type ReasoningEffort,
 } from "@opengroow/protocol";
+import { reasoningEffortV } from "./validators";
 import {
   enqueueInteractiveCommand,
   waitForRuntimeEvent,
@@ -59,6 +61,68 @@ async function readRuntimeResult(
   return { type: result.type, payload: result.payload };
 }
 
+const THINKING_PATH = "agents.defaults.thinkingDefault";
+
+/** Writes the Instance's default reasoning effort; returns why it could not. */
+async function writeReasoningEffort(
+  ctx: ActionCtx,
+  instanceId: string,
+  effort: ReasoningEffort | undefined,
+): Promise<string | undefined> {
+  const commandText = effort
+    ? `openclaw config set ${THINKING_PATH} ${effort}`
+    : `openclaw config unset ${THINKING_PATH}`;
+  const result = await readRuntimeResult(ctx, instanceId, RUNTIME_OPENCLAW_EXEC, { commandText }, 60_000);
+  const parsed = parseRuntimeOpenClawExecPayload(result.type, result.payload);
+  if (!parsed) return result.error ?? "Unexpected OpenClaw command result";
+  if (parsed.ok && parsed.data.exitCode === 0) return undefined;
+  // Unsetting what was never set is what was asked for.
+  if (!effort && parsed.data.output.includes("Config path not found")) return undefined;
+  return parsed.error ?? (parsed.data.output || "OpenClaw refused the reasoning effort");
+}
+
+/**
+ * Makes the Instance reason as the Provider in use asks, after a switch of
+ * Provider. An Instance where no effort was ever chosen is left alone, so a
+ * value set by hand in OpenClaw stays.
+ */
+export async function syncReasoningEffort(ctx: ActionCtx, instanceId: string): Promise<string | undefined> {
+  const instance = await ctx.runQuery(internal.instances.getUniqueByOpenclawId, { openclawId: instanceId });
+  const providers = instance?.providers ?? [];
+  if (!providers.some((entry) => entry.reasoningEffort)) return undefined;
+  const error = await writeReasoningEffort(ctx, instanceId, providers.find((entry) => entry.inUse)?.reasoningEffort);
+  return error ? `Provider activated, but its reasoning effort was not applied: ${error}` : undefined;
+}
+
+export const setReasoningEffort = action({
+  args: {
+    instanceId: v.string(),
+    kind: v.union(v.literal("apikey"), v.literal("subscription")),
+    provider: v.string(),
+    // Absent: back to the model's default.
+    reasoningEffort: v.optional(reasoningEffortV),
+  },
+  handler: async (ctx, args): Promise<{ ok: boolean; error?: string }> => {
+    if (!(await ctx.auth.getUserIdentity())) throw new Error("Authentication required");
+    const instance = await ctx.runQuery(internal.instances.getUniqueByOpenclawId, { openclawId: args.instanceId });
+    const entry = instance?.providers?.find((item) => item.provider === args.provider && item.kind === args.kind);
+    if (!entry || entry.provider !== "openai") {
+      return { ok: false, error: "Reasoning effort is only available for a configured OpenAI Provider" };
+    }
+    if (entry.inUse) {
+      const error = await writeReasoningEffort(ctx, args.instanceId, args.reasoningEffort);
+      if (error) return { ok: false, error };
+    }
+    await ctx.runMutation(internal.instances.setProviderReasoningEffortByOpenclawId, {
+      openclawId: args.instanceId,
+      kind: args.kind,
+      provider: args.provider,
+      reasoningEffort: args.reasoningEffort,
+    });
+    return { ok: true };
+  },
+});
+
 export const configureAiProvider = action({
   args: {
     instanceId: v.string(),
@@ -91,12 +155,13 @@ export const configureAiProvider = action({
         updatedAt: new Date().toISOString(),
       });
     }
+    const effortError = parsed.ok ? await syncReasoningEffort(ctx, instanceId) : undefined;
     return {
       ok: parsed.ok,
       provider: parsed.data.provider ?? provider,
       model: parsed.data.model ?? model,
       output: parsed.data.output,
-      error: parsed.error,
+      error: parsed.error ?? effortError,
     };
   },
 });

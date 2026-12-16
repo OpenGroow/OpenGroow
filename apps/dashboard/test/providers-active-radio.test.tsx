@@ -64,6 +64,12 @@ describe("the active provider is a radio", () => {
     expect(Array.from(document.querySelectorAll("span")).some((el) => el.textContent === "Active")).toBe(true);
   });
 
+  it("offers a reasoning effort on the OpenAI provider only", () => {
+    const triggers = Array.from(document.querySelectorAll('[aria-label^="Reasoning effort"]'));
+    expect(triggers.map((el) => el.getAttribute("aria-label"))).toEqual(["Reasoning effort of OpenAI Subscription"]);
+    expect(triggers[0]!.textContent).toContain("Default");
+  });
+
   it("activates the provider whose radio is chosen", async () => {
     await act(async () => radios()[0]!.click());
     expect(actionNamed("project_provider_operations.configureAiProvider")).toHaveBeenCalledWith(

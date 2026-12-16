@@ -41,6 +41,7 @@ AI entity configured within a Project, capable of executing Missions of a given 
 AI model route configured for a Project's Instance — either a linked OAuth subscription (e.g. ChatGPT/Codex) or a direct API key. A Provider's identity mirrors OpenClaw's own canonical provider id (`openai`, `anthropic`, `xiaomi`…) — see `docs/concepts/oauth.md` for why OAuth and API-key auth for the same backend share one provider id rather than being modeled as two providers.
 
 - Exactly one configured Provider is **in use** at a time: the one `agents.defaults.model.primary` currently points at. All others are **configured** but idle.
+- An `openai` Provider may carry a **reasoning effort**, chosen on the Providers page. It is written to `agents.defaults.thinkingDefault` while that Provider is in use. An Instance where no effort was ever chosen keeps whatever OpenClaw holds.
 - There is **no default model**: the user names it when linking a subscription or adding an API key, and every activation carries it. It is never picked for them.
 - **Do not confuse with Agent's `active` status** — `active` is reserved for the Agent lifecycle (see Agent above). A Provider that isn't in use is never called "inactive"; it's "configured".
 - Switching which Provider is in use never requires re-authorizing an already-linked subscription (a lightweight reactivation reuses the existing OAuth grant) — full re-authorization is only needed the first time a subscription is linked, or if OpenClaw reports the grant has expired.
