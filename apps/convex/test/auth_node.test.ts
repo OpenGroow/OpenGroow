@@ -174,6 +174,34 @@ describe("auth_node.startAuth", () => {
     expect(command.payload).toEqual({ provider: "openai", model: "openai/model-1" });
   });
 
+  it("hands the dashboard the sign-in page and the one-time code to enter there", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+
+    const answered = vi.waitFor(async () => {
+      const cmd = await t.run((ctx) =>
+        ctx.db.query("commands").filter((q) => q.eq(q.field("type"), RUNTIME_AUTH_START)).first(),
+      );
+      if (!cmd) throw new Error("no sign-in command yet");
+      await t.run(async (ctx) => {
+        await ctx.db.insert("events", {
+          instanceId: cmd.instanceId,
+          eventId: buildRuntimeResultEventId(cmd._id),
+          type: RUNTIME_AUTH_START_RESULT,
+          payload: { commandId: cmd._id, instanceId: cmd.instanceId, ok: true, data: { sessionId: "s-1", status: "running", logs: [], authUrl: "https://auth.example.test/codex/device", deviceCode: "ABCD-12345" } },
+          ts: Date.now(),
+          createdAt: Date.now(),
+        });
+      });
+    });
+    const [result] = await Promise.all([
+      t.action(api.auth_node.startAuth, { instanceId: INSTANCE_ID, provider: "openai", model: "openai/model-1" }),
+      answered,
+    ]);
+
+    expect(result.job).toMatchObject({ id: "s-1", authUrl: "https://auth.example.test/codex/device", deviceCode: "ABCD-12345" });
+  });
+
   it("starts nothing without a model", async () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);

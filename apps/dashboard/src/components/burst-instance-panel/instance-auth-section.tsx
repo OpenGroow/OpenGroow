@@ -23,17 +23,13 @@ export function InstanceAuthSection({
 }) {
   const {
     job,
-    authInput,
-    setAuthInput,
     authCancelling,
     authHasStarted,
-    authCanAcceptRedirectInput,
-    authInputValidationError,
+    authAwaitingAuthorization,
     authSucceeded,
-    authBrowserUrl,
-    authCanSubmit,
+    authVerificationUrl,
+    authDeviceCode,
     startAuth,
-    sendAuthInput,
     cancelAuth,
   } = useProviderAuth(instance.openclawId, actions);
   const [model, setModel] = useState("");
@@ -75,38 +71,24 @@ export function InstanceAuthSection({
               OpenAI auth linked on this gateway.
             </div>
           ) : null}
-          {authCanAcceptRedirectInput ? (
+          {authAwaitingAuthorization ? (
             <div style={{ marginTop: 6, fontSize: 12, color: "var(--status-warning)" }}>
-              Waiting for OAuth redirect input…
+              Waiting for you to sign in…
             </div>
           ) : null}
           {job.error ? (
             <div style={{ color: "var(--status-error)", marginTop: 6, fontSize: 12 }}>{job.error}</div>
           ) : null}
-          {authBrowserUrl ? (
+          {authAwaitingAuthorization ? (
             <div style={{ marginTop: 6 }}>
-              <strong>Open URL:</strong> <code>{authBrowserUrl}</code>
+              <strong>Open URL:</strong> <code>{authVerificationUrl}</code> <strong>Code:</strong> <code>{authDeviceCode}</code>
             </div>
           ) : null}
           <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Input
-              className="w-auto"
-              style={{ minWidth: 320 }}
-              placeholder="Paste redirect URL"
-              value={authInput}
-              onChange={(event) => setAuthInput(event.target.value)}
-              disabled={!authCanAcceptRedirectInput}
-            />
-            <Button variant="outline" size="sm"  type="button" disabled={!authCanSubmit} onClick={() => void sendAuthInput(false)}>
-              Submit OAuth Redirect
-            </Button>
             <Button variant="outline" size="sm"  type="button" disabled={authCancelling} onClick={() => void cancelAuth()}>
               {authCancelling ? "Cancelling…" : "Cancel"}
             </Button>
           </div>
-          {authInputValidationError ? (
-            <div style={{ color: "var(--status-error)", marginTop: 6, fontSize: 12 }}>{authInputValidationError}</div>
-          ) : null}
           {job.logs && job.logs.length ? <pre className={preClass}>{job.logs.join("\n")}</pre> : null}
         </div>
       ) : null}

@@ -177,39 +177,6 @@ export function isWhatsAppQrExpiredMessage(output: string | undefined): boolean 
   );
 }
 
-export function extractUrls(output: string): string[] {
-  if (!output) {
-    return [];
-  }
-  const matches = output.match(/https?:\/\/[^\s]+/g) ?? [];
-  return Array.from(new Set(matches));
-}
-
-export function extractAuthBrowserUrl(logs: string[]): string | undefined {
-  if (!logs.length) {
-    return undefined;
-  }
-
-  for (let index = 0; index < logs.length; index += 1) {
-    const line = logs[index] ?? "";
-    if (!/Open this URL in your LOCAL browser:/i.test(line)) {
-      continue;
-    }
-
-    const inlineUrl = extractUrls(line)[0];
-    if (inlineUrl) {
-      return inlineUrl;
-    }
-
-    const nextLineUrl = extractUrls(logs[index + 1] ?? "")[0];
-    if (nextLineUrl) {
-      return nextLineUrl;
-    }
-  }
-
-  return extractUrls(logs.join("\n"))[0];
-}
-
 export function isMissingAuthSessionError(message: string | undefined): boolean {
   return /auth session not found/i.test(message ?? "");
 }

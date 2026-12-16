@@ -51,7 +51,6 @@ export function BurstInstancePanel({ instanceId }: BurstInstancePanelProps) {
   const providerAuthActions: ProviderAuthActions = {
     startAuth: useAction(api.auth_node.startAuth),
     getAuthJob: useAction(api.auth_node.getAuthJob),
-    sendAuthInput: useAction(api.auth_node.sendAuthInput),
     cancelAuth: useAction(api.auth_node.cancelAuth),
   };
   const instances = useQuery(api.instances.list) as

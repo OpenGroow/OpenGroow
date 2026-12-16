@@ -1,4 +1,3 @@
-import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 
@@ -7,24 +6,10 @@ const { createAuthWorkflow } = require("../docker/control-socket-auth-workflow.j
   createAuthWorkflow: (options?: Record<string, unknown>) => {
     start(body?: Record<string, unknown>): Promise<any>;
     status(body?: Record<string, unknown>): Promise<any>;
-    input(body?: Record<string, unknown>): Promise<any>;
     cancel(body?: Record<string, unknown>): Promise<any>;
     load(): Promise<void>;
   };
 };
-
-class FakeChild extends EventEmitter {
-  stdout = new EventEmitter();
-  stderr = new EventEmitter();
-  stdin = {
-    writes: [] as string[],
-    write: (value: string) => {
-      this.stdin.writes.push(value);
-      return true;
-    },
-  };
-  kill = vi.fn();
-}
 
 // The value the workflow wrote at a config path, through `openclaw config set`.
 function configSet(runner: ReturnType<typeof vi.fn>, path: string): unknown {
@@ -40,7 +25,6 @@ function openAiProfiles(...profiles: Array<{ profileId: string; type: string }>)
 function makeWorkflow(overrides: Record<string, unknown> = {}) {
   let currentTime = 10_000;
   const timers: Array<{ delay: number; callback: () => void; cleared: boolean }> = [];
-  const child = new FakeChild();
   const fs = {
     mkdir: vi.fn().mockResolvedValue(undefined),
     writeFile: vi.fn().mockResolvedValue(undefined),
@@ -73,12 +57,10 @@ function makeWorkflow(overrides: Record<string, unknown> = {}) {
     clearTimer: (timer: { cleared: boolean }) => {
       timer.cleared = true;
     },
-    spawnProcess: () => child,
     runCommandCapture,
     ...overrides,
   });
   return {
-    child,
     fs,
     runCommandCapture,
     timers,
@@ -90,100 +72,193 @@ function makeWorkflow(overrides: Record<string, unknown> = {}) {
 }
 
 describe("createAuthWorkflow", () => {
-  it("transitions start -> waiting input -> input -> succeeded through the workflow boundary", async () => {
-    const { child, runCommandCapture, workflow } = makeWorkflow();
+  // The Gateway side of a sign-in: `models.authLogin` opens the wizard, then every
+  // `wizard.next` answers with the next queued step (a promise holds the call open,
+  // as the Gateway does while it waits for the user to sign in).
+  function makeSignIn(overrides: Record<string, unknown> = {}) {
+    const steps: unknown[] = [];
+    const callGateway = vi.fn(async (method: string, params: unknown): Promise<unknown> => {
+      if (method === "models.authLogin") return { sessionId: (params as { sessionId: string }).sessionId, done: false, status: "running" };
+      if (method === "wizard.next") {
+        const next = steps.shift();
+        if (next === undefined) throw new Error("no step queued");
+        return await next;
+      }
+      if (method === "wizard.cancel") return {};
+      return openAiProfiles({ profileId: "openai:default", type: "oauth" });
+    });
+    const { workflow, runCommandCapture, timers } = makeWorkflow({ callGateway, ...overrides });
+    return { callGateway, runCommandCapture, steps, timers, workflow };
+  }
+
+  const PROGRESS = { done: false, status: "running", step: { id: "s1", type: "progress", executor: "gateway", message: "Starting device code flow…" } };
+  const CODE_STEP = {
+    done: false,
+    status: "running",
+    step: {
+      id: "s2",
+      type: "progress",
+      executor: "gateway",
+      title: "OpenAI Codex device code",
+      externalUrl: "https://auth.example.test/codex/device",
+      deviceCode: { code: "ABCD-12345", expiresInMinutes: 15 },
+    },
+  };
+  const DONE = { done: true, status: "done" };
+
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  async function statusOf(workflow: { status(body: Record<string, unknown>): Promise<any> }, id: string) {
+    return (await workflow.status({ sessionId: id })).body.data;
+  }
+
+  it("runs start -> device code shown -> signed in -> succeeded through the Gateway wizard", async () => {
+    const { callGateway, runCommandCapture, steps, workflow } = makeSignIn();
+    steps.push(PROGRESS, CODE_STEP, DONE);
     const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    const id = started.body.data.sessionId;
     expect(started.body.data.status).toBe("running");
 
-    child.stdout.emit("data", "OAuth URL ready: https://auth.example.test/start\n");
-    const waiting = await workflow.status({ sessionId: started.body.data.sessionId });
-    expect(waiting.body.data.status).toBe("waiting_input");
-    expect(waiting.body.data.authUrl).toBe("https://auth.example.test/start");
-
-    const submitted = await workflow.input({
-      sessionId: started.body.data.sessionId,
-      input: "http://localhost:1455/callback?code=abc",
-    });
-    expect(submitted.body.ok).toBe(true);
-    expect(child.stdin.writes).toEqual(["http://localhost:1455/callback?code=abc\r\n"]);
-
-    child.stdout.emit("data", "Authorization complete\n");
-    child.emit("close", 0, null);
-    await new Promise((resolve) => setImmediate(resolve));
-
-    const succeeded = await workflow.status({ sessionId: started.body.data.sessionId });
-    expect(succeeded.body.data.status).toBe("succeeded");
-    expect(succeeded.body.data.model).toBe("openai/model-1");
+    await vi.waitFor(async () => expect((await statusOf(workflow, id)).status).toBe("succeeded"));
+    const done = await statusOf(workflow, id);
+    expect(done.authUrl).toBe("https://auth.example.test/codex/device");
+    expect(done.deviceCode).toBe("ABCD-12345");
+    expect(done.model).toBe("openai/model-1");
+    expect(callGateway).toHaveBeenCalledWith("models.authLogin", { sessionId: id, authChoice: "openai/openai", agentId: "main" }, expect.anything());
     expect(configSet(runCommandCapture, "agents.defaults.model")).toEqual({ primary: "openai/model-1" });
-    expect(configSet(runCommandCapture, "models.providers.openai.models")).toEqual([
-      { id: "model-1", name: "model-1" },
-    ]);
+    expect(configSet(runCommandCapture, "plugins.allow")).toEqual(["codex"]);
+    expect(configSet(runCommandCapture, "models.providers.openai.models")).toEqual([{ id: "model-1", name: "model-1" }]);
+  });
+
+  it("shows the code and the link as soon as the Gateway gives them, while the user signs in", async () => {
+    const { steps, workflow } = makeSignIn();
+    steps.push(PROGRESS, CODE_STEP, new Promise(() => {}));
+    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    const id = started.body.data.sessionId;
+
+    await vi.waitFor(async () => expect((await statusOf(workflow, id)).deviceCode).toBe("ABCD-12345"));
+    const waiting = await statusOf(workflow, id);
+    expect(waiting.status).toBe("running");
+    expect(waiting.authUrl).toBe("https://auth.example.test/codex/device");
+  });
+
+  it("never selects a model on the Gateway: the user names it", async () => {
+    const { callGateway, steps, workflow } = makeSignIn();
+    steps.push(DONE);
+    await workflow.start({ provider: "openai", model: "openai/model-1" });
+    await settle();
+    const params = callGateway.mock.calls.find(([method]) => method === "models.authLogin")![1] as Record<string, unknown>;
+    expect(params).not.toHaveProperty("selectModel");
+  });
+
+  it("stops waiting for the code once it is shown: the sign-in then lasts as long as the user takes", async () => {
+    const { steps, timers, workflow } = makeSignIn();
+    steps.push(CODE_STEP, new Promise(() => {}));
+    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    await vi.waitFor(async () => expect((await statusOf(workflow, started.body.data.sessionId)).deviceCode).toBe("ABCD-12345"));
+    expect(timers.find((timer) => timer.delay === 90_000)?.cleared).toBe(true);
   });
 
   it.each([
     ["no model", undefined],
     ["a model of another provider", "anthropic/model-1"],
   ])("refuses to start a sign-in with %s", async (_label, model) => {
-    const spawnProcess = vi.fn();
-    const { workflow } = makeWorkflow({ spawnProcess });
+    const { callGateway, workflow } = makeSignIn();
     const result = await workflow.start({ provider: "openai", model });
     expect(result.status).toBe(400);
     expect(result.body.error).toBe('model must be "openai/<model>"');
-    expect(spawnProcess).not.toHaveBeenCalled();
+    expect(callGateway).not.toHaveBeenCalled();
   });
 
-  it("fails the session when the prompt timer expires", async () => {
-    const { child, timers, workflow } = makeWorkflow();
+  it("refuses a provider that has no one-time-code sign-in", async () => {
+    const { callGateway, workflow } = makeSignIn();
+    const result = await workflow.start({ provider: "anthropic", model: "anthropic/model-1" });
+    expect(result.status).toBe(400);
+    expect(result.body.error).toMatch(/no one-time-code sign-in/);
+    expect(callGateway).not.toHaveBeenCalled();
+  });
+
+  it("fails with the reason the Gateway gives, and links nothing", async () => {
+    const log = vi.fn();
+    const { runCommandCapture, steps, workflow } = makeSignIn({ log });
+    steps.push(PROGRESS, { done: true, status: "error", error: "The code expired. Start again." });
     const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    const id = started.body.data.sessionId;
+
+    await vi.waitFor(async () => expect((await statusOf(workflow, id)).status).toBe("failed"));
+    const failed = await statusOf(workflow, id);
+    expect(failed.error).toBe("The code expired. Start again.");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("The code expired. Start again."));
+    expect(runCommandCapture).not.toHaveBeenCalled();
+  });
+
+  it("fails when the Gateway refuses to open the sign-in", async () => {
+    const { callGateway, workflow } = makeSignIn();
+    callGateway.mockImplementation(async (method: string) => {
+      if (method === "models.authLogin") throw new Error("That provider login is no longer available.");
+      return {};
+    });
+    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    await vi.waitFor(async () => expect((await statusOf(workflow, started.body.data.sessionId)).status).toBe("failed"));
+    expect((await statusOf(workflow, started.body.data.sessionId)).error).toBe("That provider login is no longer available.");
+  });
+
+  it("fails and closes the wizard on a step that needs an answer the one-time-code sign-in never asks for", async () => {
+    const { callGateway, steps, workflow } = makeSignIn();
+    steps.push({ done: false, status: "running", step: { id: "s9", type: "text", message: "Paste the redirect URL" } });
+    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    const id = started.body.data.sessionId;
+
+    await vi.waitFor(async () => expect((await statusOf(workflow, id)).status).toBe("failed"));
+    expect((await statusOf(workflow, id)).error).toMatch(/asked for an answer/);
+    expect(callGateway).toHaveBeenCalledWith("wizard.cancel", { sessionId: id, closeInput: true }, expect.anything());
+  });
+
+  it("fails the session when the prompt timer expires, and closes the wizard", async () => {
+    const { callGateway, steps, timers, workflow } = makeSignIn();
+    steps.push(new Promise(() => {}));
+    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    const id = started.body.data.sessionId;
     timers.find((timer) => timer.delay === 90_000)?.callback();
 
-    const result = await workflow.status({ sessionId: started.body.data.sessionId });
-    expect(result.body.data.status).toBe("failed");
-    expect(result.body.data.error).toMatch(/URL generation timed out/);
-    expect(child.kill).toHaveBeenCalledWith("SIGTERM");
+    const result = await statusOf(workflow, id);
+    expect(result.status).toBe("failed");
+    expect(result.error).toMatch(/sign-in code timed out/);
+    expect(callGateway).toHaveBeenCalledWith("wizard.cancel", { sessionId: id, closeInput: true }, expect.anything());
   });
 
-  it("fails the session when redirect verification times out", async () => {
-    const { child, timers, workflow } = makeWorkflow();
+  it("cancels an active session on the Gateway, and ignores what the wizard answers after", async () => {
+    const { callGateway, runCommandCapture, steps, workflow } = makeSignIn();
+    let release: (value: unknown) => void = () => {};
+    steps.push(new Promise((resolve) => { release = resolve; }));
     const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
-    await workflow.input({
-      sessionId: started.body.data.sessionId,
-      input: "http://localhost:1455/callback?code=abc",
-    });
-    timers.find((timer) => timer.delay === 180_000)?.callback();
+    const id = started.body.data.sessionId;
 
-    const result = await workflow.status({ sessionId: started.body.data.sessionId });
-    expect(result.body.data.status).toBe("failed");
-    expect(result.body.data.error).toMatch(/verification timed out/);
-    expect(child.kill).toHaveBeenCalledWith("SIGTERM");
-  });
-
-  it("cancels an active session and handles process errors as terminal failures", async () => {
-    const first = makeWorkflow();
-    const started = await first.workflow.start({ provider: "openai", model: "openai/model-1" });
-    const cancelled = await first.workflow.cancel({ sessionId: started.body.data.sessionId });
+    const cancelled = await workflow.cancel({ sessionId: id });
     expect(cancelled.body.data.status).toBe("cancelled");
-    expect(first.child.kill).toHaveBeenCalledWith("SIGTERM");
+    expect(callGateway).toHaveBeenCalledWith("wizard.cancel", { sessionId: id, closeInput: true }, expect.anything());
 
-    const second = makeWorkflow();
-    const errored = await second.workflow.start({ provider: "openai", model: "openai/model-1" });
-    second.child.emit("error", new Error("runner unavailable"));
-    const result = await second.workflow.status({ sessionId: errored.body.data.sessionId });
-    expect(result.body.data.status).toBe("failed");
-    expect(result.body.data.error).toBe("runner unavailable");
+    release(DONE);
+    await settle();
+    expect((await statusOf(workflow, id)).status).toBe("cancelled");
+    expect(runCommandCapture).not.toHaveBeenCalled();
   });
 
-  it("rejects unknown sessions and redirect values at the workflow boundary", async () => {
+  it("cancels the previous sign-in when a new one starts", async () => {
+    const { callGateway, steps, workflow } = makeSignIn();
+    steps.push(new Promise(() => {}), new Promise(() => {}));
+    const first = await workflow.start({ provider: "openai", model: "openai/model-1" });
+    await workflow.start({ provider: "openai", model: "openai/model-1" });
+    expect((await statusOf(workflow, first.body.data.sessionId)).status).toBe("cancelled");
+    expect(callGateway).toHaveBeenCalledWith("wizard.cancel", { sessionId: first.body.data.sessionId, closeInput: true }, expect.anything());
+  });
+
+  it("rejects an unknown session", async () => {
     const { workflow } = makeWorkflow();
     expect((await workflow.status({ sessionId: "missing" })).status).toBe(404);
-
-    const started = await workflow.start({ provider: "openai", model: "openai/model-1" });
-    const result = await workflow.input({
-      sessionId: started.body.data.sessionId,
-      input: "https://evil.example.test/callback",
-    });
-    expect(result.status).toBe(400);
-    expect(result.body.error).toMatch(/http:\/\/localhost:1455\//);
   });
 
   it("hydrates an in-flight session as an explicit restart-recovery failure", async () => {
@@ -192,8 +267,8 @@ describe("createAuthWorkflow", () => {
         {
           sessionId: "recovered-session",
           provider: "openai",
-          status: "waiting_input",
-          logs: ["OAuth URL ready: https://auth.example.test/start"],
+          status: "running",
+          logs: ["◇  OpenAI Codex device code ─╮"],
           createdAtMs: 1,
           updatedAtMs: 2,
         },

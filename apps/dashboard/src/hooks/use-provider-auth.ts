@@ -9,18 +9,14 @@ import {
 import {
   AUTH_RESTART_RECOVERY_MESSAGE,
   deriveProviderAuthUiState,
-  isAuthRedirectSettled,
   isAuthStatusActive,
   type ProviderAuthUiState,
 } from "@/src/hooks/provider-auth-ui-state";
 
-export {
-  AUTH_REDIRECT_URL_PREFIX,
-  AUTH_RESTART_RECOVERY_MESSAGE,
-} from "@/src/hooks/provider-auth-ui-state";
+export { AUTH_RESTART_RECOVERY_MESSAGE } from "@/src/hooks/provider-auth-ui-state";
 
 // The single source of truth for the Provider Auth lifecycle
-// (start -> waiting_input -> success/failed, cancel, resume-after-restart).
+// (start -> device code shown -> success/failed, cancel, resume-after-restart).
 // Both providers-page-content.tsx and burst-instance-panel.tsx consume this
 // hook instead of duplicating auth state + manual polling — see issue #392.
 //
@@ -36,6 +32,8 @@ type AuthActionResult = {
     id?: string;
     status?: string;
     logs?: string[];
+    authUrl?: string;
+    deviceCode?: string;
     error?: string;
     awaitingResume?: boolean;
   };
@@ -47,23 +45,13 @@ type AuthActionResult = {
 export type ProviderAuthActions = {
   startAuth: (args: { instanceId: string; provider: string; model: string }) => Promise<AuthActionResult>;
   getAuthJob: (args: { jobId: string; instanceId?: string }) => Promise<AuthActionResult>;
-  sendAuthInput: (args: {
-    jobId: string;
-    instanceId?: string;
-    input?: string;
-    enter?: boolean;
-  }) => Promise<AuthActionResult>;
   cancelAuth: (args: { jobId: string; instanceId?: string }) => Promise<AuthActionResult>;
 };
 
 export type UseProviderAuthResult = ProviderAuthUiState & {
   job: AuthJobState;
-  authInput: string;
-  setAuthInput: (value: string) => void;
   authCancelling: boolean;
-  authSubmittingRedirect: boolean;
   startAuth: (provider: string, model: string) => Promise<void>;
-  sendAuthInput: (enter?: boolean) => Promise<void>;
   cancelAuth: () => Promise<void>;
   resetAuthFlow: (nextError?: string) => void;
 };
@@ -73,10 +61,8 @@ export function useProviderAuth(
   actions: ProviderAuthActions,
 ): UseProviderAuthResult {
   const [job, setJob] = useState<AuthJobState>({});
-  const [authInput, setAuthInput] = useState("");
   const [authPolling, setAuthPolling] = useState(false);
   const [authCancelling, setAuthCancelling] = useState(false);
-  const [authSubmittingRedirect, setAuthSubmittingRedirect] = useState(false);
 
   // Callers build `actions` as a fresh object literal each render (see
   // burst-instance-panel.tsx), so the polling effect below reads through
@@ -86,7 +72,7 @@ export function useProviderAuth(
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
 
-  const uiState = deriveProviderAuthUiState(job, authInput, authSubmittingRedirect);
+  const uiState = deriveProviderAuthUiState(job);
 
   // Marks the current job failed without losing what is already known about
   // it (id, logs) — the shape every error branch below needs.
@@ -98,24 +84,9 @@ export function useProviderAuth(
     return error instanceof Error ? error.message : fallback;
   }
 
-  // Folds a gateway response onto the known job, keeping the previous value
-  // for every field the response omits.
-  function mergeJob(data: AuthActionResult): void {
-    setJob((prev) => ({
-      ...prev,
-      id: data.job?.id ?? prev.id,
-      status: data.job?.status ?? prev.status,
-      logs: data.job?.logs ?? prev.logs,
-      error: data.job?.error,
-      awaitingResume: data.job?.awaitingResume ?? prev.awaitingResume,
-    }));
-  }
-
   function resetAuthFlow(nextError?: string): void {
-    setAuthInput("");
     setAuthPolling(false);
     setAuthCancelling(false);
-    setAuthSubmittingRedirect(false);
     setJob(
       nextError
         ? {
@@ -136,8 +107,6 @@ export function useProviderAuth(
       return;
     }
 
-    setAuthInput("");
-    setAuthSubmittingRedirect(false);
     setJob({ status: "queued", logs: [], error: undefined });
 
     try {
@@ -153,6 +122,8 @@ export function useProviderAuth(
           id: data.job.id,
           status: data.job.status,
           logs: [],
+          authUrl: data.job.authUrl,
+          deviceCode: data.job.deviceCode,
           awaitingResume: data.job.awaitingResume,
         });
         setAuthPolling(true);
@@ -192,6 +163,8 @@ export function useProviderAuth(
             ...prev,
             status: nextStatus,
             logs: data.job?.logs ?? prev.logs,
+            authUrl: data.job?.authUrl,
+            deviceCode: data.job?.deviceCode,
             error: data.job?.error,
             awaitingResume: data.job?.awaitingResume,
           }));
@@ -218,86 +191,6 @@ export function useProviderAuth(
       window.clearInterval(interval);
     };
   }, [job.id, authPolling, runtimeInstanceId]);
-
-  useEffect(() => {
-    if (!authSubmittingRedirect) {
-      return;
-    }
-
-    if (isAuthRedirectSettled(job.status)) {
-      setAuthSubmittingRedirect(false);
-    }
-  }, [job.status, authSubmittingRedirect]);
-
-  async function sendAuthInput(enter = false): Promise<void> {
-    if (!job.id) {
-      return;
-    }
-
-    const authInputValue = authInput.trim();
-    if (!enter && !authInputValue) {
-      return;
-    }
-
-    if (!enter && uiState.authInputValidationError) {
-      return;
-    }
-
-    try {
-      if (!enter) {
-        setAuthSubmittingRedirect(true);
-      }
-      const data = await actions.sendAuthInput({
-        jobId: job.id,
-        instanceId: runtimeInstanceId,
-        input: enter ? undefined : authInputValue,
-        enter: enter || undefined,
-      });
-
-      if (data.error) {
-        if (isRestartRecoveredAuthError(data.error)) {
-          setJob((prev) => ({
-            ...prev,
-            status: "failed",
-            error: AUTH_RESTART_RECOVERY_MESSAGE,
-            awaitingResume: true,
-          }));
-          setAuthPolling(false);
-          setAuthSubmittingRedirect(false);
-          return;
-        }
-        if (isMissingAuthSessionError(data.error)) {
-          resetAuthFlow(AUTH_RESTART_RECOVERY_MESSAGE);
-          return;
-        }
-        failJob(data.error);
-        setAuthSubmittingRedirect(false);
-        return;
-      }
-
-      const jobId = data.job?.id ?? job.id;
-      mergeJob(data);
-      setAuthPolling(true);
-      void actions.getAuthJob({ jobId, instanceId: runtimeInstanceId }).then((next) => {
-        if (!next.error) {
-          mergeJob(next);
-        }
-      });
-      if (!enter) {
-        setAuthInput("");
-      }
-    } catch (error: unknown) {
-      setAuthSubmittingRedirect(false);
-      if (
-        error instanceof Error &&
-        (isMissingAuthSessionError(error.message) || isRestartRecoveredAuthError(error.message))
-      ) {
-        resetAuthFlow(AUTH_RESTART_RECOVERY_MESSAGE);
-        return;
-      }
-      failJob(messageOf(error, "Failed to send auth input"));
-    }
-  }
 
   async function cancelAuth(): Promise<void> {
     if (!job.id) {
@@ -333,12 +226,8 @@ export function useProviderAuth(
   return {
     ...uiState,
     job,
-    authInput,
-    setAuthInput,
     authCancelling,
-    authSubmittingRedirect,
     startAuth,
-    sendAuthInput,
     cancelAuth,
     resetAuthFlow,
   };

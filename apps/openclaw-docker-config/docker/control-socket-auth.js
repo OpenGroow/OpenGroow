@@ -1,5 +1,3 @@
-const AUTH_SCREEN_BUFFER_MAX_LINES = 240;
-const AUTH_WAITING_INPUT_ECHO_GRACE_MS = 1500;
 
 // "openai" is OpenClaw's canonical provider id for OpenAI — both API-key
 // auth and ChatGPT/Codex OAuth subscriptions resolve to it (see
@@ -10,7 +8,7 @@ const AUTH_WAITING_INPUT_ECHO_GRACE_MS = 1500;
 // but the runtime routes it through the separate "codex" plugin (native
 // Codex app-server runtime). `openclaw onboard`'s old guided flow used to
 // allow+enable that plugin as a side effect of its bigger setup; the
-// narrower `openclaw models auth login --provider openai --force` (#291)
+// narrower Gateway sign-in (`models.authLogin`, #291)
 // only creates the auth.profiles credential and does neither — leaving the
 // plugin blocked by plugins.allow, so the linked model resolves fine via
 // `openclaw models list` (live plugin discovery) but fails at inference
@@ -82,106 +80,39 @@ function resolveAuthOrderTarget(profiles, kind) {
   return { profileId: targetId, order: [targetId, ...rest] };
 }
 
-function stripAnsiTerminalCodes(text) {
-  return String(text || "")
-    .replace(/\u001b\][^\u0007]*(?:\u0007|\u001b\\)/g, "")
-    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
-    .replace(/\u001b[@-_]/g, "");
-}
-
-function normalizeTerminalScreenText(text) {
-  return stripAnsiTerminalCodes(text)
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n")
-    .replace(/\n{3,}/g, "\n\n");
-}
-
-function appendRecentAuthScreen(current, nextChunk) {
-  const normalizedCurrent = normalizeTerminalScreenText(current).trim();
-  const normalizedNext = normalizeTerminalScreenText(nextChunk).trim();
-  const merged = [normalizedCurrent, normalizedNext].filter(Boolean).join("\n");
-  if (!merged) {
-    return "";
-  }
-  const lines = merged.split("\n");
-  return lines.slice(-AUTH_SCREEN_BUFFER_MAX_LINES).join("\n");
-}
-
-function isAuthWaitingInputMessage(output) {
-  const text = String(output || "");
-  return (
-    text.includes("OAuth URL ready") ||
-    text.includes("Open this URL") ||
-    text.includes("Paste the authorization code") ||
-    text.includes("Paste the redirect URL") ||
-    text.includes("authorization code")
-  );
-}
-
-function shouldTransitionAuthSessionToWaitingInput({
-  output,
-  authInputSubmittedAtMs = 0,
-  now = Date.now(),
-}) {
-  if (!isAuthWaitingInputMessage(output)) {
-    return false;
-  }
-  if (
-    typeof authInputSubmittedAtMs === "number" &&
-    authInputSubmittedAtMs > 0 &&
-    now - authInputSubmittedAtMs < AUTH_WAITING_INPUT_ECHO_GRACE_MS
-  ) {
-    return false;
-  }
-  return true;
-}
-
-// Strict whitelist for provider ids reaching a real shell (see
-// startInteractiveAuthSession's `script -c` transport, #291). OpenClaw
-// provider ids are lowercase tokens (openai, anthropic, openai-codex); this
-// rejects anything a provider id shouldn't be, before it's even quoted.
+// Strict whitelist for provider ids: OpenClaw provider ids are lowercase tokens
+// (openai, anthropic); this rejects anything a provider id shouldn't be.
 const AUTH_PROVIDER_ID_PATTERN = /^[a-z0-9_-]+$/;
 
 function isValidAuthProviderId(provider) {
   return typeof provider === "string" && AUTH_PROVIDER_ID_PATTERN.test(provider);
 }
 
-// POSIX single-quote shell escaping: close the quote, insert an
-// escaped literal quote, reopen the quote. Defense in depth for the
-// `script -qfec "<command>"` transport (#291), which runs through a real
-// shell — used even on values already passed through
-// isValidAuthProviderId.
-function shellQuoteArg(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
-}
-
-// The agent that owns the linked credentials. OpenClaw refuses `models auth
-// login` without an explicit owner as soon as several agents are configured,
-// which every Instance with Templates installed is ("Multiple agents are
-// configured, but the model command has no explicit owner").
+// The agent that owns the linked credentials. OpenClaw refuses a sign-in
+// without an explicit owner as soon as several agents are configured, which
+// every Instance with Templates installed is ("Multiple agents are configured,
+// but the model command has no explicit owner").
 const AUTH_AGENT_ID = "main";
 
-// Builds the exact shell command spawned via `script -qfec "<command>"
-// <logfile>` for #291. All args are quoted, including static literals, so
-// the command stays defensible even if a future edit adds a variable
-// argument without remembering to quote it.
-function buildAuthLoginShellCommand(provider) {
-  return ["openclaw", "models", "auth", "login", "--provider", provider, "--force", "--agent", AUTH_AGENT_ID]
-    .map(shellQuoteArg)
-    .join(" ");
+// A running Gateway accepts one sign-in per provider here: the one-time code
+// ("Codex login": the user types a code on the provider's page). The redirect-URL
+// sign-in is refused, and so is `--force`: signing in again replaces the profile
+// of the same account. The Gateway names a sign-in "<plugin>/<choice>", both read
+// from the plugin's manifest (`providerAuthChoices`, here the OpenAI plugin's
+// choice `openai`, declared with `appGuidedAuth: "device-code"`).
+const AUTH_ONE_TIME_CODE_CHOICES = {
+  openai: "openai/openai",
+};
+
+function oneTimeCodeAuthChoice(provider) {
+  return AUTH_ONE_TIME_CODE_CHOICES[provider] ?? null;
 }
 
 module.exports = {
   AUTH_AGENT_ID,
-  appendRecentAuthScreen,
-  buildAuthLoginShellCommand,
-  isAuthWaitingInputMessage,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
-  normalizeTerminalScreenText,
+  oneTimeCodeAuthChoice,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
-  shellQuoteArg,
-  shouldTransitionAuthSessionToWaitingInput,
-  stripAnsiTerminalCodes,
 };

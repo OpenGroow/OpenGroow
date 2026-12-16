@@ -1,26 +1,24 @@
 const fsPromisesDefault = require("node:fs/promises");
 const { randomUUID } = require("node:crypto");
-const { spawn: spawnDefault } = require("node:child_process");
 const { dirname } = require("node:path");
 const { callGatewayAsOperator } = require("./control-socket-openclaw");
 const {
   AUTH_AGENT_ID,
-  appendRecentAuthScreen,
-  buildAuthLoginShellCommand,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
-  shouldTransitionAuthSessionToWaitingInput,
+  oneTimeCodeAuthChoice,
 } = require("./control-socket-auth");
 
 const DEFAULT_AUTH_SESSION_TTL_MS = 60 * 60 * 1000;
-const DEFAULT_AUTH_LOG_MAX_LINES = 300;
+// How long one `wizard.next` may wait: the Gateway holds the call open while the
+// user signs in, for as long as the one-time code stays valid.
+const AUTH_WIZARD_NEXT_TIMEOUT_MS = 25 * 60 * 1000;
+const AUTH_WIZARD_CALL_TIMEOUT_MS = 60 * 1000;
 const DEFAULT_AUTH_PROMPT_TIMEOUT_MS = 90 * 1000;
-const DEFAULT_AUTH_VERIFY_TIMEOUT_MS = 180 * 1000;
 const DEFAULT_AUTH_RESTART_RECOVERY_ERROR =
   "Gateway restarted during authorization flow. Start the flow again.";
-const DEFAULT_AUTH_REDIRECT_URL_PREFIX = "http://localhost:1455/";
 const DEFAULT_CONFIG_TIMEOUT_MS = 60 * 1000;
 const CONFIG_CONFLICT_ATTEMPTS = 4;
 const CONFIG_CONFLICT_RETRY_DELAY_MS = 1000;
@@ -37,20 +35,8 @@ function toErrorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function extractUrls(output) {
-  if (!output) {
-    return [];
-  }
-  const matches = String(output).match(/https?:\/\/[^\s]+/g) ?? [];
-  return Array.from(new Set(matches));
-}
-
 function normalizeAuthLogLine(line) {
-  const cleaned = String(line || "")
-    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
-    .replace(/\r/g, "")
-    .trim();
-  return cleaned || null;
+  return String(line || "").trim() || null;
 }
 
 // `openclaw config set` has no dedicated exit code for this (only
@@ -64,7 +50,6 @@ function isConfigConflict(error) {
 
 function createAuthWorkflow(options = {}) {
   const fsPromises = options.fs ?? fsPromisesDefault;
-  const spawnProcess = options.spawnProcess ?? spawnDefault;
   const sessionStore = options.sessionStore ?? new Map();
   const now = options.now ?? (() => Date.now());
   const setTimer = options.setTimer ?? setTimeout;
@@ -77,18 +62,11 @@ function createAuthWorkflow(options = {}) {
   const authSessionsPath = options.authSessionsPath ?? null;
   const authSessionTtlMs =
     options.authSessionTtlMs ?? DEFAULT_AUTH_SESSION_TTL_MS;
-  const authLogMaxLines = options.authLogMaxLines ?? DEFAULT_AUTH_LOG_MAX_LINES;
   const authPromptTimeoutMs =
     options.authPromptTimeoutMs ?? DEFAULT_AUTH_PROMPT_TIMEOUT_MS;
-  const authVerifyTimeoutMs =
-    options.authVerifyTimeoutMs ?? DEFAULT_AUTH_VERIFY_TIMEOUT_MS;
   const authRestartRecoveryError =
     options.authRestartRecoveryError ?? DEFAULT_AUTH_RESTART_RECOVERY_ERROR;
-  const authRedirectUrlPrefix =
-    options.authRedirectUrlPrefix ?? DEFAULT_AUTH_REDIRECT_URL_PREFIX;
   const configTimeoutMs = options.configTimeoutMs ?? DEFAULT_CONFIG_TIMEOUT_MS;
-  const logFilePathForSession =
-    options.logFilePathForSession ?? ((session) => `/tmp/openclaw-auth-${session.id}.log`);
   let saveChain = Promise.resolve();
 
   // OpenClaw refuses a write when the file changed since it read it, and
@@ -123,18 +101,12 @@ function createAuthWorkflow(options = {}) {
       status: "queued",
       logs: [],
       authUrl: undefined,
+      deviceCode: undefined,
       createdAtMs: timestamp,
       updatedAtMs: timestamp,
-      outputBuffer: "",
       error: undefined,
-      authInputSubmitted: false,
-      lastSubmittedAuthInput: "",
-      authInputSubmittedAtMs: 0,
-      recentScreenBuffer: "",
-      child: null,
-      logFilePath: null,
+      driving: false,
       promptTimer: null,
-      verifyTimer: null,
       terminationReason: null,
       awaitingResume: false,
       primaryModelActivated: false,
@@ -165,6 +137,7 @@ function createAuthWorkflow(options = {}) {
       status: session.status,
       logs: Array.isArray(session.logs) ? [...session.logs] : [],
       authUrl: session.authUrl,
+      deviceCode: session.deviceCode,
       error: session.error,
       createdAtMs: session.createdAtMs,
       updatedAtMs: session.updatedAtMs,
@@ -192,6 +165,7 @@ function createAuthWorkflow(options = {}) {
         ? record.logs.map(normalizeAuthLogLine).filter(Boolean)
         : [],
       authUrl: typeof record.authUrl === "string" ? record.authUrl : undefined,
+      deviceCode: typeof record.deviceCode === "string" ? record.deviceCode : undefined,
       createdAtMs:
         typeof record.createdAtMs === "number" && Number.isFinite(record.createdAtMs)
           ? record.createdAtMs
@@ -200,16 +174,9 @@ function createAuthWorkflow(options = {}) {
         typeof record.updatedAtMs === "number" && Number.isFinite(record.updatedAtMs)
           ? record.updatedAtMs
           : timestamp,
-      outputBuffer: "",
       error: typeof record.error === "string" ? record.error : undefined,
-      authInputSubmitted: false,
-      lastSubmittedAuthInput: "",
-      authInputSubmittedAtMs: 0,
-      recentScreenBuffer: "",
-      child: null,
-      logFilePath: null,
+      driving: false,
       promptTimer: null,
-      verifyTimer: null,
       terminationReason:
         typeof record.terminationReason === "string"
           ? record.terminationReason
@@ -251,84 +218,12 @@ function createAuthWorkflow(options = {}) {
     }
   }
 
-  function clearVerifyTimer(session) {
-    if (session.verifyTimer) {
-      clearTimer(session.verifyTimer);
-      session.verifyTimer = null;
-    }
-  }
-
   function pushLogLine(session, rawLine) {
     const line = normalizeAuthLogLine(rawLine);
     if (!line) {
       return;
     }
     session.logs.push(line);
-    if (session.logs.length > authLogMaxLines) {
-      session.logs.splice(0, session.logs.length - authLogMaxLines);
-    }
-    const authUrl = extractUrls(line)[0];
-    if (authUrl) {
-      session.authUrl = authUrl;
-    }
-    if (
-      shouldTransitionAuthSessionToWaitingInput({
-        output: line,
-        authInputSubmittedAtMs: session.authInputSubmittedAtMs,
-        now: now(),
-      })
-    ) {
-      updateState(session, "waiting_input", undefined, "waiting for redirect input");
-      session.awaitingResume = false;
-      clearPromptTimer(session);
-      clearVerifyTimer(session);
-    }
-  }
-
-  function flushOutputBuffer(session) {
-    if (session.outputBuffer) {
-      pushLogLine(session, session.outputBuffer);
-      session.outputBuffer = "";
-    }
-  }
-
-  function startVerifyTimer(session) {
-    clearVerifyTimer(session);
-    session.verifyTimer = setTimer(() => {
-      warn(`auth verify timeout for session ${session.id}`);
-      terminateSession(
-        session,
-        "failed",
-        "Authorization verification timed out after the redirect URL was submitted.",
-      );
-    }, authVerifyTimeoutMs);
-  }
-
-  function processOutputChunk(session, text) {
-    const chunk = String(text || "");
-    if (!chunk) {
-      return;
-    }
-    session.recentScreenBuffer = appendRecentAuthScreen(
-      session.recentScreenBuffer,
-      chunk,
-    );
-    if (
-      session.authInputSubmitted &&
-      session.status === "running" &&
-      !session.recentScreenBuffer.includes("Paste the redirect URL") &&
-      !session.recentScreenBuffer.includes("OAuth URL ready")
-    ) {
-      startVerifyTimer(session);
-    }
-    const normalizedChunk = `${session.outputBuffer}${chunk
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n")}`;
-    const lines = normalizedChunk.split("\n");
-    session.outputBuffer = lines.pop() ?? "";
-    for (const line of lines) {
-      pushLogLine(session, line);
-    }
   }
 
   function startPromptTimer(session) {
@@ -338,26 +233,34 @@ function createAuthWorkflow(options = {}) {
       terminateSession(
         session,
         "failed",
-        "Authorization URL generation timed out. Start the flow again.",
+        "The sign-in code timed out. Start the flow again.",
       );
     }, authPromptTimeoutMs);
   }
 
   function terminateSession(session, status, error) {
     clearPromptTimer(session);
-    clearVerifyTimer(session);
     session.terminationReason = status;
     session.awaitingResume = false;
     updateState(session, status, error, "terminated");
     pushLogLine(session, `[auth] ${error}`);
-    if (session.child) {
-      session.child.kill("SIGTERM");
+    if (session.driving) {
+      void cancelWizard(session);
+    }
+  }
+
+  // Closes the sign-in on the Gateway: it then stops waiting for the user.
+  async function cancelWizard(session) {
+    try {
+      await callGateway("wizard.cancel", { sessionId: session.id, closeInput: true }, { timeoutMs: AUTH_WIZARD_CALL_TIMEOUT_MS });
+    } catch (error) {
+      warn(`failed to close the sign-in of session ${session.id} on the Gateway: ${toErrorMessage(error)}`);
     }
   }
 
   function terminateActiveSessions(reason) {
     for (const session of sessionStore.values()) {
-      if (session.child) {
+      if (session.driving) {
         terminateSession(session, "cancelled", reason);
       }
     }
@@ -367,7 +270,7 @@ function createAuthWorkflow(options = {}) {
     const timestamp = now();
     let changed = false;
     for (const [sessionId, session] of sessionStore.entries()) {
-      if (!session.child && timestamp - session.updatedAtMs > authSessionTtlMs) {
+      if (!session.driving && timestamp - session.updatedAtMs > authSessionTtlMs) {
         sessionStore.delete(sessionId);
         changed = true;
       }
@@ -384,7 +287,6 @@ function createAuthWorkflow(options = {}) {
   }
 
   function snapshot(session) {
-    flushOutputBuffer(session);
     return {
       sessionId: session.id,
       provider: session.provider,
@@ -395,6 +297,7 @@ function createAuthWorkflow(options = {}) {
       status: session.status,
       logs: [...session.logs],
       authUrl: session.authUrl,
+      deviceCode: session.deviceCode,
       error: session.error,
       awaitingResume: session.awaitingResume === true,
     };
@@ -491,81 +394,96 @@ function createAuthWorkflow(options = {}) {
     }
   }
 
-  async function cleanupAuthLogFile(session) {
-    const logFilePath = session.logFilePath;
-    if (!logFilePath) {
-      return;
-    }
-    session.logFilePath = null;
-    try {
-      await fsPromises.unlink(logFilePath);
-    } catch (error) {
-      if (error?.code !== "ENOENT") {
-        warn(`failed to remove auth log file ${logFilePath}: ${toErrorMessage(error)}`);
-      }
-    }
-  }
-
   // No model is ever picked for the user: it comes with every request that
   // makes a subscription the one in use.
   function modelRequired(provider) {
     return failure(400, `model must be "${provider}/<model>"`);
   }
 
-  async function startInteractiveSession(provider, model) {
+  async function startInteractiveSession(provider, model, authChoice) {
     terminateActiveSessions("Previous authorization flow cancelled in favor of a new one.");
     const session = createSession(provider, model);
     updateState(session, "running", undefined, "interactive auth started");
     sessionStore.set(session.id, session);
     void scheduleSave();
     startPromptTimer(session);
-    session.logFilePath = logFilePathForSession(session);
-    await fsPromises.writeFile(session.logFilePath, "");
-    const child = spawnProcess(
-      "script",
-      ["-qfec", buildAuthLoginShellCommand(provider), session.logFilePath],
-      { env: process.env, stdio: ["pipe", "pipe", "pipe"] },
-    );
-    session.child = child;
-    child.stdout.on("data", (chunk) => processOutputChunk(session, chunk.toString("utf8")));
-    child.stderr.on("data", (chunk) => processOutputChunk(session, chunk.toString("utf8")));
-    child.on("error", (error) => {
-      clearPromptTimer(session);
-      clearVerifyTimer(session);
-      session.child = null;
-      session.awaitingResume = false;
-      updateState(session, "failed", toErrorMessage(error), "child process error");
-      pushLogLine(session, toErrorMessage(error));
-      void cleanupAuthLogFile(session);
-    });
-    child.on("close", async (code, signal) => {
-      clearPromptTimer(session);
-      clearVerifyTimer(session);
-      session.child = null;
-      flushOutputBuffer(session);
-      if (session.terminationReason === "cancelled") {
-        updateState(session, "cancelled", session.error, "child closed after cancel");
-      } else if (session.terminationReason === "failed") {
-        updateState(session, "failed", session.error, "child closed after failure");
-      } else if (typeof code === "number" && code === 0) {
-        session.awaitingResume = false;
-        session.primaryModelActivated = await applyAuthProviderPrimaryModel(provider, session.model);
-        updateState(session, "succeeded", undefined, "auth completed");
-        pushLogLine(session, `[auth] completed ${provider}`);
-      } else {
-        session.awaitingResume = false;
-        const nextError =
-          session.error ||
-          `Auth command failed with exit code ${typeof code === "number" ? code : "unknown"}${
-            signal ? ` (${signal})` : ""
-          }`;
-        updateState(session, "failed", nextError, "child closed with error");
-        pushLogLine(session, nextError);
-      }
-      log(`auth session ${session.id} child closed code=${typeof code === "number" ? code : "unknown"} signal=${signal ?? "none"}`);
-      void cleanupAuthLogFile(session);
-    });
+    void driveSignIn(session, authChoice);
     return session;
+  }
+
+  // Runs the sign-in through the Gateway's own wizard (`models.authLogin`, then
+  // `wizard.next` until it is done), which hands over each step as data: the
+  // link and the one-time code arrive as fields, not as text to read off a terminal.
+  async function driveSignIn(session, authChoice) {
+    session.driving = true;
+    try {
+      await callGateway(
+        "models.authLogin",
+        { sessionId: session.id, authChoice, agentId: AUTH_AGENT_ID },
+        { timeoutMs: AUTH_WIZARD_CALL_TIMEOUT_MS },
+      );
+      for (;;) {
+        if (session.terminationReason) {
+          return;
+        }
+        const result = await callGateway(
+          "wizard.next",
+          { sessionId: session.id },
+          { timeoutMs: AUTH_WIZARD_NEXT_TIMEOUT_MS },
+        );
+        if (session.terminationReason || (await readWizardResult(session, result))) {
+          return;
+        }
+      }
+    } catch (error) {
+      if (!session.terminationReason) {
+        terminateSession(session, "failed", toErrorMessage(error));
+      }
+    } finally {
+      session.driving = false;
+    }
+  }
+
+  // Reads one answer of `wizard.next`. Returns true once the sign-in is over.
+  async function readWizardResult(session, result) {
+    const step = result?.step;
+    if (step) {
+      if (step.externalUrl) {
+        session.authUrl = step.externalUrl;
+      }
+      if (step.deviceCode?.code) {
+        session.deviceCode = step.deviceCode.code;
+      }
+      pushLogLine(session, step.progressMessage ?? step.title);
+      if (session.authUrl && session.deviceCode) {
+        // The sign-in then waits on the user, for as long as the Gateway keeps
+        // the code valid: only the wizard ending closes it.
+        session.awaitingResume = false;
+        clearPromptTimer(session);
+      }
+      touch(session);
+      if (step.type !== "progress" && step.executor !== "gateway") {
+        terminateSession(session, "failed", "The sign-in asked for an answer this flow cannot give. Start the flow again.");
+        return true;
+      }
+    }
+    if (!result?.done) {
+      return false;
+    }
+    clearPromptTimer(session);
+    session.awaitingResume = false;
+    if (result.status === "cancelled") {
+      updateState(session, "cancelled", result.error ?? session.error, "cancelled on the Gateway");
+    } else if (result.status === "error") {
+      const reason = result.reason ? `sign-in failed: ${result.reason}` : "sign-in failed";
+      updateState(session, "failed", result.error ?? "Sign-in failed.", reason);
+      pushLogLine(session, `[auth] ${session.error}`);
+    } else {
+      session.primaryModelActivated = await applyAuthProviderPrimaryModel(session.provider, session.model);
+      updateState(session, "succeeded", undefined, "auth completed");
+      pushLogLine(session, `[auth] completed ${session.provider}`);
+    }
+    return true;
   }
 
   async function load() {
@@ -588,10 +506,9 @@ function createAuthWorkflow(options = {}) {
         if (!session) {
           continue;
         }
-        if (["queued", "running", "waiting_input"].includes(session.status)) {
+        if (["queued", "running"].includes(session.status)) {
           clearPromptTimer(session);
-          clearVerifyTimer(session);
-          session.awaitingResume = true;
+              session.awaitingResume = true;
           session.terminationReason = "restart_recovered";
           updateState(session, "failed", authRestartRecoveryError, "restart recovered");
           pushLogLine(session, `[auth] ${authRestartRecoveryError}`);
@@ -628,50 +545,17 @@ function createAuthWorkflow(options = {}) {
     if (!modelCatalogEntryForAuthProvider(provider, model)) {
       return modelRequired(provider);
     }
-    const session = await startInteractiveSession(provider, model);
+    const authChoice = oneTimeCodeAuthChoice(provider);
+    if (!authChoice) {
+      return failure(400, `Provider "${provider}" has no one-time-code sign-in`);
+    }
+    const session = await startInteractiveSession(provider, model, authChoice);
     return ok(snapshot(session));
   }
 
   async function status(body = {}) {
     const session = findSession(body.sessionId);
     return session ? ok(snapshot(session)) : sessionNotFound();
-  }
-
-  async function input(body = {}) {
-    const session = findSession(body.sessionId);
-    if (!session) {
-      return sessionNotFound();
-    }
-    if (session.awaitingResume) {
-      return failure(409, authRestartRecoveryError, snapshot(session));
-    }
-    if (!session.child?.stdin) {
-      return failure(400, session.status === "failed" ? "Auth session failed" : "Auth session is not active");
-    }
-    const rawInput = typeof body.input === "string" ? body.input : "";
-    const enter = body.enter === true;
-    const trimmedInput = rawInput.trim();
-    if (!enter && trimmedInput && !trimmedInput.startsWith(authRedirectUrlPrefix)) {
-      return failure(400, `Redirect URL must start with ${authRedirectUrlPrefix}`);
-    }
-    let payload = rawInput;
-    if (enter || payload.trim().length === 0) {
-      payload = "\r\n";
-    } else if (!payload.endsWith("\n") && !payload.endsWith("\r")) {
-      payload += "\r\n";
-    }
-    session.child.stdin.write(payload);
-    session.outputBuffer = "";
-    session.recentScreenBuffer = "";
-    updateState(session, "running", undefined, "redirect input submitted");
-    session.awaitingResume = false;
-    session.authInputSubmitted = true;
-    session.lastSubmittedAuthInput = enter ? "" : rawInput.trim();
-    session.authInputSubmittedAtMs = now();
-    session.terminationReason = null;
-    startVerifyTimer(session);
-    pushLogLine(session, enter || !rawInput.trim() ? "[auth] received ENTER" : "[auth] received input");
-    return ok(snapshot(session));
   }
 
   async function cancel(body = {}) {
@@ -758,7 +642,6 @@ function createAuthWorkflow(options = {}) {
     activate,
     cancel,
     close,
-    input,
     load,
     orderActivate,
     start,

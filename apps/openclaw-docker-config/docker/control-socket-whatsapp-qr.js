@@ -1,4 +1,9 @@
-const { stripAnsiTerminalCodes } = require("./control-socket-auth");
+function stripAnsiTerminalCodes(text) {
+  return String(text || "")
+    .replace(/\u001b\][^\u0007]*(?:\u0007|\u001b\\)/g, "")
+    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .replace(/\u001b[@-_]/g, "");
+}
 
 // `openclaw channels login --channel whatsapp` prints the pairing QR code
 // directly to the terminal, not as a file or JSON payload (no such option

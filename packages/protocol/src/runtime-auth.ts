@@ -2,8 +2,6 @@ export const RUNTIME_AUTH_START = "runtime.auth.start" as const;
 export const RUNTIME_AUTH_START_RESULT = "runtime.auth.start.result" as const;
 export const RUNTIME_AUTH_STATUS = "runtime.auth.status" as const;
 export const RUNTIME_AUTH_STATUS_RESULT = "runtime.auth.status.result" as const;
-export const RUNTIME_AUTH_INPUT = "runtime.auth.input" as const;
-export const RUNTIME_AUTH_INPUT_RESULT = "runtime.auth.input.result" as const;
 export const RUNTIME_AUTH_CANCEL = "runtime.auth.cancel" as const;
 export const RUNTIME_AUTH_CANCEL_RESULT = "runtime.auth.cancel.result" as const;
 export const RUNTIME_AUTH_ACTIVATE = "runtime.auth.activate" as const;
@@ -15,8 +13,6 @@ export type RuntimeAuthCommandPayload = {
   commandId?: string;
   sessionId?: string;
   provider?: string;
-  input?: string;
-  enter?: boolean;
   // RUNTIME_AUTH_START and RUNTIME_AUTH_ACTIVATE: the model the user chose,
   // qualified as "<provider>/<model>". No model is ever picked for them.
   model?: string;
@@ -59,19 +55,14 @@ export type RuntimeAuthStatusCommandPayload = {
   sessionId: string;
 };
 
-export type RuntimeAuthInputCommandPayload = {
-  commandId?: string;
-  sessionId: string;
-  input?: string;
-  enter?: boolean;
-};
-
 export type RuntimeAuthSessionSnapshot = {
   sessionId: string;
   provider?: string;
   status: string;
   logs: string[];
+  // The sign-in page and the one-time code to enter there (device-code flow).
   authUrl?: string;
+  deviceCode?: string;
 };
 
 export type RuntimeAuthStartResultPayload = {
@@ -90,14 +81,6 @@ export type RuntimeAuthStatusResultPayload = {
   data: RuntimeAuthSessionSnapshot;
 };
 
-export type RuntimeAuthInputResultPayload = {
-  commandId: string;
-  instanceId: string;
-  ok: boolean;
-  error?: string;
-  data: RuntimeAuthSessionSnapshot;
-};
-
 export type RuntimeAuthResultPayload = {
   commandId: string;
   instanceId: string;
@@ -109,6 +92,7 @@ export type RuntimeAuthResultPayload = {
     status: string;
     logs: string[];
     authUrl?: string;
+    deviceCode?: string;
     error?: string;
   };
 };

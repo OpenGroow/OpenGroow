@@ -66,7 +66,7 @@ services:
       OPENCLAW_CONTROL_SOCKET_PATH: ${OPENCLAW_CONTROL_SOCKET_PATH:-/home/node/.openclaw/runtime/control.sock}
       OPENCLAW_CONFIG_DIR: /home/node/.openclaw
       OPENCLAW_WORKSPACE_DIR: /home/node/.openclaw/workspace
-      RUNTIME_ALLOWED_COMMANDS: ${RUNTIME_ALLOWED_COMMANDS:-runtime.nodes.pending.list,runtime.nodes.approve,runtime.health.check,runtime.openclaw.exec,runtime.whatsapp.config.set,runtime.whatsapp.pair.start,runtime.whatsapp.pair.wait,runtime.telegram.config.set,runtime.ai.config.set,runtime.speech_to_text.config.set,runtime.auth.start,runtime.auth.status,runtime.auth.input,runtime.auth.cancel,runtime.workspace.list,runtime.workspace.file.read,runtime.workspace.file.delete,runtime.workspace.create,runtime.workspace.file.write,runtime.mcp.servers.merge,runtime.mcp.servers.remove,runtime.plugins.install}
+      RUNTIME_ALLOWED_COMMANDS: ${RUNTIME_ALLOWED_COMMANDS:-runtime.nodes.pending.list,runtime.nodes.approve,runtime.health.check,runtime.openclaw.exec,runtime.whatsapp.config.set,runtime.whatsapp.pair.start,runtime.whatsapp.pair.wait,runtime.telegram.config.set,runtime.ai.config.set,runtime.speech_to_text.config.set,runtime.auth.start,runtime.auth.status,runtime.auth.cancel,runtime.workspace.list,runtime.workspace.file.read,runtime.workspace.file.delete,runtime.workspace.create,runtime.workspace.file.write,runtime.mcp.servers.merge,runtime.mcp.servers.remove,runtime.plugins.install}
     volumes:
       - ${OPENCLAW_CONFIG_DIR:-/home/openclaw/.openclaw}:/home/node/.openclaw
       - ${OPENCLAW_WORKSPACE_DIR:-/home/openclaw/.openclaw/workspace}:/home/node/.openclaw/workspace

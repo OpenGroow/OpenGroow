@@ -156,21 +156,6 @@ export function readAuthSessionId(payload: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function readAuthInput(payload: unknown): string | undefined {
-  if (!payload || typeof payload !== "object") {
-    return undefined;
-  }
-  const value = (payload as Record<string, unknown>).input;
-  return typeof value === "string" ? value : undefined;
-}
-
-export function readAuthEnter(payload: unknown): boolean | undefined {
-  if (!payload || typeof payload !== "object") {
-    return undefined;
-  }
-  return (payload as Record<string, unknown>).enter === true ? true : undefined;
-}
-
 export function readAuthKind(payload: unknown): "apikey" | "subscription" | "" {
   if (!payload || typeof payload !== "object") {
     return "";

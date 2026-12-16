@@ -130,6 +130,8 @@ export type AuthJobState = {
   id?: string;
   status?: string;
   logs?: string[];
+  authUrl?: string;
+  deviceCode?: string;
   error?: string;
   awaitingResume?: boolean;
 };

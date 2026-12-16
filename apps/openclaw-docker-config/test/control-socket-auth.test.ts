@@ -3,17 +3,12 @@ import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const {
-  appendRecentAuthScreen,
-  buildAuthLoginShellCommand,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
+  oneTimeCodeAuthChoice,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
-  shellQuoteArg,
-  shouldTransitionAuthSessionToWaitingInput,
 } = require("../docker/control-socket-auth.js") as {
-  appendRecentAuthScreen: (current: string, next: string) => string;
-  buildAuthLoginShellCommand: (provider: string) => string;
   isValidAuthProviderId: (provider: string) => boolean;
   modelCatalogEntryForAuthProvider: (
     provider: string,
@@ -24,26 +19,10 @@ const {
     profiles: Array<{ id?: string; type?: string }>,
     kind: "apikey" | "subscription",
   ) => { profileId: string; order: string[] } | null;
-  shellQuoteArg: (value: string) => string;
-  shouldTransitionAuthSessionToWaitingInput: (input: {
-    output: string;
-    authInputSubmittedAtMs?: number;
-    now?: number;
-  }) => boolean;
+  oneTimeCodeAuthChoice: (provider: string) => string | null;
 };
 
 describe("control-socket auth automation", () => {
-  it("keeps a recent normalized screen buffer", () => {
-    const screen = appendRecentAuthScreen(
-      "",
-      "\u001b[?25l│\r\n◆  Enable hooks?\r\n│  ◻ Skip for now\r\n│  ◻ 🚀 boot-md\r\n└",
-    );
-
-    expect(screen).toContain("Enable hooks?");
-    expect(screen).toContain("Skip for now");
-    expect(screen).not.toContain("[?25l");
-  });
-
   it("maps openai's OAuth subscription to the codex runtime plugin", () => {
     // A ChatGPT/Codex OAuth subscription resolves to provider id "openai",
     // but the runtime routes it through the separate "codex" plugin —
@@ -77,22 +56,15 @@ describe("control-socket auth automation", () => {
     expect(modelCatalogEntryForAuthProvider("openai", "")).toBeNull();
   });
 
-  it("ignores immediate prompt echo right after redirect submission", () => {
-    expect(
-      shouldTransitionAuthSessionToWaitingInput({
-        output: "◆  Paste the redirect URL",
-        authInputSubmittedAtMs: 10_000,
-        now: 10_800,
-      }),
-    ).toBe(false);
+  describe("oneTimeCodeAuthChoice", () => {
+    it("names the one-time-code sign-in of the OpenAI plugin: <plugin>/<choice>", () => {
+      expect(oneTimeCodeAuthChoice("openai")).toBe("openai/openai");
+    });
 
-    expect(
-      shouldTransitionAuthSessionToWaitingInput({
-        output: "◆  Paste the redirect URL",
-        authInputSubmittedAtMs: 10_000,
-        now: 12_000,
-      }),
-    ).toBe(true);
+    it("has none for a provider without one", () => {
+      expect(oneTimeCodeAuthChoice("anthropic")).toBeNull();
+      expect(oneTimeCodeAuthChoice("")).toBeNull();
+    });
   });
 
   describe("resolveAuthOrderTarget", () => {
@@ -167,44 +139,6 @@ describe("control-socket auth automation", () => {
       expect(isValidAuthProviderId("")).toBe(false);
       expect(isValidAuthProviderId(" openai")).toBe(false);
       expect(isValidAuthProviderId(undefined as unknown as string)).toBe(false);
-    });
-  });
-
-  describe("shellQuoteArg", () => {
-    it("wraps a plain value in single quotes", () => {
-      expect(shellQuoteArg("openai")).toBe("'openai'");
-    });
-
-    it("escapes embedded single quotes so the value can't break out of the quoting", () => {
-      expect(shellQuoteArg("a'b")).toBe("'a'\\''b'");
-    });
-
-    it("neutralizes shell metacharacters and injection attempts", () => {
-      const malicious = "openai'; rm -rf / #";
-      const quoted = shellQuoteArg(malicious);
-      expect(quoted).toBe("'openai'\\''; rm -rf / #'");
-    });
-  });
-
-  describe("buildAuthLoginShellCommand", () => {
-    it("builds a fully quoted openclaw models auth login command", () => {
-      expect(buildAuthLoginShellCommand("openai")).toBe(
-        "'openclaw' 'models' 'auth' 'login' '--provider' 'openai' '--force' '--agent' 'main'",
-      );
-    });
-
-    it("names the owning agent: OpenClaw refuses the login once Templates have added agents", () => {
-      // Without --agent, `openclaw models auth login` fails with "Multiple agents
-      // are configured, but the model command has no explicit owner".
-      expect(buildAuthLoginShellCommand("openai")).toContain("'--agent' 'main'");
-    });
-
-    it("quotes an injection attempt in the provider id rather than executing it", () => {
-      const command = buildAuthLoginShellCommand("openai'; rm -rf / #");
-      // The malicious text stays inert *inside* single quotes; what matters
-      // is that the embedded `'` was escaped so it can't close the quoting
-      // early and let the rest run as a shell command.
-      expect(command).toContain("--provider' 'openai'\\''; rm -rf / #'");
     });
   });
 });
