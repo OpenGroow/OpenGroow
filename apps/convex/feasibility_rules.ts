@@ -1,4 +1,5 @@
 import { findUnstorableKey, type FeasibilityOutput } from "@opengroow/agent-templates";
+import { isRecord } from "./content_plan_rules";
 
 // The rules of a Feasibility Check (ADR-111): what identifies a check, and what the service's answer says. Pure.
 
@@ -19,8 +20,6 @@ export type FeasibilityVerdict =
 export const unchecked = (reason: string): FeasibilityVerdict => ({ outcome: "unchecked", reason: bounded(reason) });
 
 export const bounded = (text: string): string => (text.length <= MAX_TEXT_CHARS ? text : `${text.slice(0, MAX_TEXT_CHARS)}…`);
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function fnv1a(text: string, seed: number): string {
   let hash = seed;

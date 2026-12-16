@@ -12,7 +12,7 @@ import { loadProjectAgentApiKey } from "./mission_dispatcher/awaiting_job";
 import { errorMessage } from "./mission_dispatcher/error_message";
 import { getTemplateRegistry } from "./template_registry";
 
-// The calls of a Feasibility Check (ADR-111): one pass starts it if need be and reads its status, then records the
+// The calls of a Feasibility Check (ADR-111): one poll starts it if need be and reads its status, then records the
 // verdict or comes back later. The deadline is a mutation of its own (feasibility_checks.expire).
 
 const CALL_TIMEOUT_MS = 60_000;
@@ -21,8 +21,8 @@ const MAX_POLL_MS = 30_000;
 
 type Check = Extract<CheckRequest, { instanceId: string }>;
 
-/** The verdict of one pass, or null while the service is running. */
-async function passOf(ctx: ActionCtx, check: Check, saveRunId: (runId: string) => Promise<unknown>): Promise<FeasibilityVerdict | null> {
+/** The verdict of one poll, or null while the service is running. */
+async function pollOnce(ctx: ActionCtx, check: Check, saveRunId: (runId: string) => Promise<unknown>): Promise<FeasibilityVerdict | null> {
   const template = await getTemplateRegistry(ctx).resolve(check.instanceId, check.templateId);
   if (!template) return unchecked("The Template of this content is no longer installed.");
   const apiKey = await loadProjectAgentApiKey(ctx, check.instanceId, check.templateId);
@@ -47,7 +47,7 @@ async function passOf(ctx: ActionCtx, check: Check, saveRunId: (runId: string) =
 const reasonOf = (error: unknown): string => (error instanceof McpToolError ? saidIn(error.envelope, "message") : undefined) ?? errorMessage(error);
 
 export const poll = internalAction({
-  args: { planId: v.id("contentPlans"), contentId: v.id("plannedContents"), key: v.string(), delayMs: v.optional(v.number()) },
+  args: { planId: v.id("contentPlans"), contentId: v.id("plannedContents"), attempt: v.string(), delayMs: v.optional(v.number()) },
   handler: async (ctx, { delayMs = FIRST_POLL_MS, ...ids }) => {
     const check: CheckRequest | null = await ctx.runQuery(internal.feasibility_checks.load, ids);
     if (!check) {
@@ -58,7 +58,7 @@ export const poll = internalAction({
     try {
       verdict = "problem" in check
         ? unchecked(check.problem)
-        : await passOf(ctx, check, (runId) => ctx.runMutation(internal.feasibility_checks.setRunId, { ...ids, runId }));
+        : await pollOnce(ctx, check, (runId) => ctx.runMutation(internal.feasibility_checks.setRunId, { ...ids, runId }));
       if (verdict) await ctx.runMutation(internal.feasibility_checks.record, { ...ids, verdict });
     } catch (error) {
       // Also a payload too large or too deep for Convex to store.

@@ -11,6 +11,9 @@ export const MAX_CONTENT_PLANNING_TRIES = 3;
 /** Everything a Content Planning Run depends on, pinned on the Run when it starts (`run.contentPlanning`). */
 export type ContentPlanningPins = NonNullable<Doc<"runs">["contentPlanning"]>;
 
+/** The Job's summary once a plan holds `count` contents, `state` saying what they wait for. */
+export const draftedSummary = (count: number, state: string): string => `Content Plan drafted with ${count} content${count === 1 ? "" : "s"}, ${state}`;
+
 export type Runtime = Record<string, unknown>;
 
 export function runtimeOf(job: Doc<"jobs">): Runtime {

@@ -21,12 +21,14 @@ export const startErrorV = v.object({
 
 /**
  * The Feasibility Check of a Planned Content (ADR-111), absent when its Mission type declares none: `pending` until
- * claimed, `checking` with the `key` its result must carry, then `feasible` with what production reuses, or
+ * claimed, `checking` with the `attempt` its result must carry, then `feasible` with what production reuses, or
  * `unchecked` with why. `infeasible` lasts only while its plan is hidden: the content is dropped before the draft.
  */
 export const feasibilityV = v.object({
   status: v.union(v.literal("pending"), v.literal("checking"), v.literal("feasible"), v.literal("unchecked"), v.literal("infeasible")),
   key: v.optional(v.string()),
+  // One claim of the check; the same `key` is checked again when the text comes back.
+  attempt: v.optional(v.string()),
   runId: v.optional(v.string()),
   summary: v.optional(v.string()),
   reason: v.optional(v.string()),

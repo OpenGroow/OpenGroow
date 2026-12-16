@@ -55,6 +55,7 @@ import type * as content_plan_review from "../content_plan_review.js";
 import type * as content_plan_rules from "../content_plan_rules.js";
 import type * as content_planning_dispatch from "../content_planning_dispatch.js";
 import type * as content_planning_jobs from "../content_planning_jobs.js";
+import type * as content_planning_launch from "../content_planning_launch.js";
 import type * as content_planning_runs from "../content_planning_runs.js";
 import type * as content_planning_shared from "../content_planning_shared.js";
 import type * as content_plans from "../content_plans.js";
@@ -395,6 +396,7 @@ declare const fullApi: ApiFromModules<{
   content_plan_rules: typeof content_plan_rules;
   content_planning_dispatch: typeof content_planning_dispatch;
   content_planning_jobs: typeof content_planning_jobs;
+  content_planning_launch: typeof content_planning_launch;
   content_planning_runs: typeof content_planning_runs;
   content_planning_shared: typeof content_planning_shared;
   content_plans: typeof content_plans;

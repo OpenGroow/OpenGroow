@@ -538,6 +538,33 @@ describe("editing the title or Brief of a draft content", () => {
     expect(content.editRefusal).toBeUndefined();
   });
 
+  it("gives a text checked again its own deadline and poll chain", async () => {
+    let second = false;
+    const polled: string[] = [];
+    service({ status: (runId) => { polled.push(runId); return second ? { status: "running" } : feasible(); } });
+    await planned(["First"]);
+    await runChecks();
+    second = true;
+    const pass = async (ms: number) => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 5_000) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        await t.finishInProgressScheduledFunctions();
+      }
+    };
+
+    await edit("First", { brief: "Text A" });
+    await pass(10 * 60_000);
+    await edit("First", { brief: "Text B" });
+    await edit("First", { brief: "Text A" });
+    // Past the deadline of the first check of this text, not of the one running.
+    await pass(6 * 60_000);
+
+    expect((await contentNamed("First")).feasibility).toEqual({ status: "checking" });
+    polled.length = 0;
+    await pass(2 * 60_000);
+    expect(polled).toHaveLength(4);
+  });
+
   it("tells the check of another edit that the payload under re-check is still taken", async () => {
     const { started } = service({ status: (runId) => (runId === "run-3" ? refusal() : feasible({ keyword: runId, articlePlan: null })) });
     await planned();

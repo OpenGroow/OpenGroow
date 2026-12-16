@@ -32,7 +32,7 @@ export type PlannedItem = {
 
 export type ContentPlanEnvelope = { rationale: string; decisions: StrategicDecision[]; items: PlannedItem[] };
 
-const isRecord = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
+export const isRecord = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
 
 /** Checks the texts and the Source every content has, planned or replacing a refused one. */
 function checkContentFields(entry: Record<string, unknown>, at: string, errors: string[]): void {
