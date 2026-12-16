@@ -19,7 +19,7 @@ import {
   gitOriginV,
   runtimeStatusV,
   scheduleStatusV,
-  scheduleUnitV,
+  scheduleUnitV, reasoningEffortV
 } from "./validators.js";
 import { artifactV, runResultV } from "./run_result.js";
 import { classificationProposalV } from "./classification_proposal.js";
@@ -111,6 +111,8 @@ const genericInstanceRuntimeFields = {
         provider: v.string(),
         model: v.string(),
         baseUrl: v.optional(v.string()),
+        // Absent: OpenClaw's own default for the model.
+        reasoningEffort: v.optional(reasoningEffortV),
         inUse: v.boolean(),
         updatedAt: v.string()
       })
