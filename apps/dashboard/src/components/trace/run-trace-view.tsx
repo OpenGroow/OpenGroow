@@ -5,6 +5,7 @@ import { use } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { InfeasibleContents } from "@/src/components/infeasible-contents";
 import { LogsStatePanel } from "@/src/components/workspace-logs-state-panel";
 import { useRuntimeInstanceId } from "@/src/hooks/use-runtime-instance-id";
 import { runDurationMs } from "@/src/lib/trace/format-trace";
@@ -80,6 +81,12 @@ export function RunTraceView({
         <p role="status" className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
           Updating is interrupted. Showing the last loaded trace; retrying.
         </p>
+      ) : null}
+      {run.droppedContents ? (
+        <section className="grid min-w-0 gap-2 rounded-md border px-3 py-2">
+          <h3 className="m-0 text-sm font-semibold">Left out of the Content Plan as infeasible</h3>
+          <InfeasibleContents contents={run.droppedContents} />
+        </section>
       ) : null}
       <TraceSummary
         runStatus={run.status}

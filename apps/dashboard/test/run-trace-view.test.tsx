@@ -79,6 +79,15 @@ describe("RunTraceView", () => {
     expect(tool.textContent).toContain("2.0 s");
   });
 
+  it("lists what the Feasibility Check refused of a planning Run", async () => {
+    useQueryMock.mockReturnValue({ _id: "run-1", status: "completed", createdAt: 0, droppedContents: [{ title: "Article 1", reason: "No search volume" }] });
+    transcriptMock.mockResolvedValue({ found: true, turns: [] });
+    await render();
+    const refused = container.querySelector('[aria-label="Infeasible contents"]')!;
+    expect(refused.textContent).toContain("Article 1");
+    expect(refused.textContent).toContain("No search volume");
+  });
+
   it("renders a waterfall: axis, two-line labels, bars only for timestamped events", async () => {
     useQueryMock.mockReturnValue({ _id: "run-1", status: "completed", createdAt: 0, completedAt: 12_000 });
     transcriptMock.mockResolvedValue({

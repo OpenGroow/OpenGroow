@@ -510,7 +510,9 @@ Both tools are called with the Project's `apiKey` as `Authorization: Bearer`. Th
 - `payload` may only fill keys that the Mission type's default `payload` declares. Its keys must be printable ASCII and not start with `$` or `_`. At Production Start it is merged over the defaults, never over `publishTargets` or `publishAt`; OpenGroow interprets none of it. The Mission instructions must say what to do with these values, and what to do when they are empty.
 - `summary` is shown to the user on the content.
 
-A content is shown as **unchecked**, with the reason, when a call fails, an answer does not follow this contract, the payload holds an undeclared key, or the check is still running after 15 minutes. It stays in the plan, and production plans it as it does without a check. For now an infeasible content (`feasible: false`) is shown the same way, with its `summary` as the reason.
+A content is shown as **unchecked**, with the reason, when a call fails, an answer does not follow this contract, the payload holds an undeclared key, or the check is still running after 15 minutes. It stays in the plan, and production plans it as it does without a check.
+
+An infeasible content (`feasible: false`) is left out of the plan: the draft does not hold it, and its `summary` is kept as the reason on the planning Run (Run History). A decision left without content is shown as having no feasible content. When nothing is left, the preparation fails and lists the reasons.
 
 ## A default Schedule
 

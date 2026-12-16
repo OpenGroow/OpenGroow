@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema";
 import { publisherTables } from "./publisher_schema";
 import { analyticsTables } from "./analytics_schema";
-import { productionRecordV, startErrorV, strategicDecisionV, feasibilityV } from "./planned_content_schema";
+import { productionRecordV, startErrorV, strategicDecisionV, droppedContentV, feasibilityV } from "./planned_content_schema";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_INCOMPATIBLE, RECIPE_WITHDRAWN } from "./schedule_reasons";
 import {
   commandStatusV,
@@ -176,6 +176,8 @@ const runSharedFields = {
   ),
   // Historical v3 dispatch counter on stored Runs. Retain the original execution record on upgrade.
   dispatchAttempts: v.optional(v.number()),
+  // Content Planning Runs only (ADR-111): what the Feasibility Check refused and the plan therefore does not hold.
+  droppedContents: v.optional(v.array(droppedContentV)),
   // Strategic Review Runs only (ADR-085, ADR-108): the instant the Run started, the Cycle Report as of that instant
   // and the base Review, pinned by Convex when the Run starts, never taken from the Agent. Written once at creation
   // (a retried Run copies them), so every dispatch of the Run, its tools and its result handler read the same values.

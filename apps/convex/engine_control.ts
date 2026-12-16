@@ -22,7 +22,8 @@ export type NextAction =
   | { kind: "complete_setup"; label: "Complete setup" }
   | { kind: "first_plan"; label: "Generate your first content plan" }
   | { kind: "retry_review"; label: "Retry review"; cycleId: Id<"strategicCycles"> }
-  | { kind: "retry_planning"; label: "Retry planning" }
+  // `droppedContents`: why the last planning left nothing, every content of its plan being infeasible (ADR-111).
+  | { kind: "retry_planning"; label: "Retry planning"; droppedContents?: Doc<"runs">["droppedContents"] }
   | { kind: "review_plan"; label: "Review content plan"; planId: Id<"contentPlans"> }
   | { kind: "regenerate_draft"; label: "Regenerate draft"; planId: Id<"contentPlans"> }
   | { kind: "prepare_next"; label: "Prepare next cycle" };
@@ -86,7 +87,11 @@ export async function nextActionOf(ctx: QueryCtx, instanceId: string, requiremen
     if (await checkingPlanOfCycle(ctx, preparing._id)) return null;
     const job = await chosenJobOf(ctx, instanceId, CONTENT_PLANNING_JOB_TYPE);
     if (await planningBusy(ctx, job)) return null;
-    if (job?.lastOutcome === "failed") return { kind: "retry_planning", label: "Retry planning" };
+    if (job?.lastOutcome === "failed") {
+      const run = job.latestRunId ? await ctx.db.get(job.latestRunId) : null;
+      const dropped = run?.status === "failed" ? run.droppedContents : undefined;
+      return { kind: "retry_planning", label: "Retry planning", ...(dropped ? { droppedContents: dropped } : {}) };
+    }
     // A rejected draft leaves the preparation open and generates nothing: planning is started again by hand.
     return { kind: "prepare_next", label: "Prepare next cycle" };
   }
