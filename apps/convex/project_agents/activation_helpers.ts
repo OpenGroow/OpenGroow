@@ -4,13 +4,13 @@ import {
   RUNTIME_MCP_SERVERS_MERGE,
   type RuntimeMcpServersMergeResultPayload,
 } from "@opengroow/protocol";
-import { sendAndAwait } from "./runtime_calls.js";
-import { provisionWorkspaceContent } from "./workspace_provisioning.js";
-import { restartGatewayForPlugins } from "./template_plugins.js";
-import type { ConfigCompletenessResult } from "./status_check.js";
-import { upsertProjectAgentMutation } from "./shared_refs.js";
-import { deepMergeRecords, productionServerNames } from "./mcp_servers.js";
-import { syncInternalMcp, usesInternalMcp } from "./internal_mcp_sync.js";
+import { sendAndAwait } from "./runtime_calls";
+import { provisionWorkspaceContent } from "./workspace_provisioning";
+import { restartGatewayForPlugins } from "./template_plugins";
+import type { ConfigCompletenessResult } from "./status_check";
+import { upsertProjectAgentMutation } from "./shared_refs";
+import { deepMergeRecords, productionServerNames } from "./mcp_servers";
+import { syncInternalMcp, usesInternalMcp } from "./internal_mcp_sync";
 
 export type ActivationResult =
   | { status: "active"; workspaceKey: string; mcpServerKeys: string[] }

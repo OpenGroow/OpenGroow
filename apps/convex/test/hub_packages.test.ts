@@ -8,8 +8,8 @@ import type { PackageFile } from "../../../packages/agent-templates/src/__fixtur
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../hub_packages.ts": () => import("../hub_packages.js"),
-  "../hub_packages_node.ts": () => import("../hub_packages_node.js"),
+  "../hub_packages.ts": () => import("../hub_packages"),
+  "../hub_packages_node.ts": () => import("../hub_packages_node"),
 };
 
 const USER = { name: "Owner", email: "o@e.com", tokenIdentifier: "test|hp", subject: "owner-hp" };

@@ -3,9 +3,9 @@
 import { action } from "./_generated/server.js";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import { enqueueInteractiveCommand, waitForRuntimeEvent } from "./runtime_commands_node.js";
+import { enqueueInteractiveCommand, waitForRuntimeEvent } from "./runtime_commands_node";
 import { RUNTIME_OPENCLAW_EXEC_CANCEL } from "@opengroow/protocol";
-import { parseRuntimeOpenClawExecCancelPayload } from "./runtime_commands_node_parsers.js";
+import { parseRuntimeOpenClawExecCancelPayload } from "./runtime_commands_node_parsers";
 
 const RUN_CANCEL_TIMEOUT_MS = 30_000;
 

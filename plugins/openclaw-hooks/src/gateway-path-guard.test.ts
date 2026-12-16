@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GATEWAY_PATH_BLOCK_REASON, handleBeforeToolCall } from "./gateway-path-guard.js";
+import { GATEWAY_PATH_BLOCK_REASON, handleBeforeToolCall } from "./gateway-path-guard";
 
 const gatewayWorkdir = "/home/node/.openclaw/workspace-b3fa29f7";
 

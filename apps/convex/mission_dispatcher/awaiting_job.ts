@@ -1,7 +1,7 @@
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { Id } from "../_generated/dataModel.js";
-import type { RunParent } from "../run_parent.js";
+import type { Id } from "../_generated/dataModel";
+import type { RunParent } from "../run_parent";
 
 // What the polling of an `awaiting_job` Run shares between the declared External Job contract and the production
 // pipeline: the Run's shape and the Project's key for the Template's MCP.

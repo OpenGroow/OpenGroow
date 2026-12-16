@@ -1,16 +1,16 @@
 import { v } from "convex/values";
 import { cycleDayInstant } from "@opengroow/protocol/strategic-cycle";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api.js";
 import { mutation, type MutationCtx } from "./_generated/server.js";
-import { countByContentType } from "./content_plan_counts.js";
-import { contentsOf } from "./content_plan_review.js";
-import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans.js";
-import { ownerIdFor } from "./instance_ownership.js";
-import { ensureLoopRecord } from "./marketing_loop_jobs.js";
-import { approvalBoundaries, userNoteOf } from "./strategic_cycle_records.js";
-import { draftStaleReasonOf } from "./strategic_decision_history.js";
-import { channelOf, projectPublishers } from "./project_publishers.js";
+import { countByContentType } from "./content_plan_counts";
+import { contentsOf } from "./content_plan_review";
+import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans";
+import { ownerIdFor } from "./instance_ownership";
+import { ensureLoopRecord } from "./marketing_loop_jobs";
+import { approvalBoundaries, userNoteOf } from "./strategic_cycle_records";
+import { draftStaleReasonOf } from "./strategic_decision_history";
+import { channelOf, projectPublishers } from "./project_publishers";
 
 // Decision on a whole Content Plan (ADR-086, issue #181). Each decision is one atomic mutation: the plan is read
 // as `draft` and written in the same transaction, so two concurrent decisions cannot both succeed. Approval activates

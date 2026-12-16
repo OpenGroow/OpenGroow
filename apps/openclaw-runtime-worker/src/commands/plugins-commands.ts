@@ -1,6 +1,6 @@
 import { RUNTIME_PLUGINS_INSTALL_RESULT, type RuntimePluginsInstallResultPayload } from "@opengroow/protocol";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler } from "./types.js";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler } from "./types";
 
 /**
  * Copies Template-declared OpenClaw plugins into the Instance (#661). The

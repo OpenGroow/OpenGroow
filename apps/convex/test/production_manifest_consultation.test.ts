@@ -25,10 +25,10 @@ process.env.OPENCLAW_CONTROL_SECRET = "test-control-secret";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../http.ts": () => import("../http.js"),
-  "../internal_mcp/server.ts": () => import("../internal_mcp/server.js"),
-  "../internal_mcp/http.ts": () => import("../internal_mcp/http.js"),
-  "../instances.ts": () => import("../instances.js"),
+  "../http.ts": () => import("../http"),
+  "../internal_mcp/server.ts": () => import("../internal_mcp/server"),
+  "../internal_mcp/http.ts": () => import("../internal_mcp/http"),
+  "../instances.ts": () => import("../instances"),
 };
 
 const PROJECT = "project-manifest";

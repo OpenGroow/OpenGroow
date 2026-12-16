@@ -4,9 +4,9 @@ import { internalAction, type ActionCtx } from "./_generated/server.js";
 import { v } from "convex/values";
 import { HmacSigner } from "@opengroow/hmac";
 import { internal } from "./_generated/api.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { env } from "./env.js";
-import { computeBackoffMs, fetchWithTimeout } from "./command_dispatch_utils.js";
+import type { Doc } from "./_generated/dataModel";
+import { env } from "./env";
+import { computeBackoffMs, fetchWithTimeout } from "./command_dispatch_utils";
 
 type BatchCommand = Doc<"commands">;
 

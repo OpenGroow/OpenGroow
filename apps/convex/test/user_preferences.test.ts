@@ -5,7 +5,7 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../user_preferences.ts": () => import("../user_preferences.js"),
+  "../user_preferences.ts": () => import("../user_preferences"),
 };
 
 const ALICE = { name: "Alice", email: "alice@example.com", tokenIdentifier: "test|alice", subject: "alice" };

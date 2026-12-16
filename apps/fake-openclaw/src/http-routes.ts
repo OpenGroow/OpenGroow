@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { parseJsonBody, jsonResponse, str } from "./http-utils.js";
+import { parseJsonBody, jsonResponse, str } from "./http-utils";
 
 export async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const method = req.method ?? "GET";

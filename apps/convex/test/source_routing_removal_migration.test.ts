@@ -12,14 +12,14 @@ import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_reg
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 const syncModules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
 };
 
 const INSTANCE = "instance-mig";

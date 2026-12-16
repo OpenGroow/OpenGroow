@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { WebSocket } from "ws";
-import { createBrokerServer, type BrokerServer } from "../src/broker.js";
+import { createBrokerServer, type BrokerServer } from "../src/broker";
 import {
   buildHmacHeaders,
   buildStringToSign,

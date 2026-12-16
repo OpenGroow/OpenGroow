@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { runStatusV } from "./validators.js";
-import { runParent } from "./run_parent.js";
+import { runStatusV } from "./validators";
+import { runParent } from "./run_parent";
 
 // The Trace list (#205): recent Runs of Missions and Jobs across the caller's
 // Projects. Read-only; never returns a Run's `sessionKey`.

@@ -11,7 +11,7 @@ import { readClawPackageFixture } from "../../../packages/agent-templates/src/__
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 beforeEach(() => { vi.useFakeTimers(); });

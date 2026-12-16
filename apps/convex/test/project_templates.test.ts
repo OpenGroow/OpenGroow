@@ -13,7 +13,7 @@ import { getProjectManifest, listProjectManifests } from "../project_templates";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
+  "../project_templates.ts": () => import("../project_templates"),
 };
 
 const hello = fixtureTemplate("hello");

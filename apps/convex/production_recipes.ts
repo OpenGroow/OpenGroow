@@ -1,18 +1,18 @@
 import { v } from "convex/values";
-import { markBundledRecipeDeleted } from "./deleted_bundled_recipes.js";
+import { markBundledRecipeDeleted } from "./deleted_bundled_recipes";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-templates";
-import { outdatedTemplateMessage } from "./template_runnable.js";
-import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_recipe_rules.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes.js";
-import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
-import { productionOf } from "./production_declaration.js";
-import type { RecipeOrigin } from "./recipe_origin.js";
-import { recipeImageReader } from "./template_image_store.js";
+import { outdatedTemplateMessage } from "./template_runnable";
+import { ownerIdFor, readOwnerId } from "./instance_ownership";
+import { isRecipeTarget, recipeName, validateRecipeTarget } from "./production_recipe_rules";
+import { getTemplateRegistry } from "./template_registry";
+import { pauseForUnavailableRecipe, schedulesUsingRecipe } from "./schedule_recipes";
+import { latestVersion, ownedRecipe } from "./production_recipe_reads";
+import { productionOf } from "./production_declaration";
+import type { RecipeOrigin } from "./recipe_origin";
+import { recipeImageReader } from "./template_image_store";
 
 // Production Recipes (issue #137, ADR-088): a first-class entity of the Project, independent of any Creative
 // Family. A recipe is an identity; each save appends an immutable Recipe Version. Every read and write resolves

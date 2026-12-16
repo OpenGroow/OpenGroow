@@ -1,8 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { WebSocket, WebSocketServer } from "ws";
-import { type AttemptOutcome } from "./node-run-supervisor.js";
-import { parseRawProtocols, truncateCloseReason } from "./ws-utils.js";
+import { type AttemptOutcome } from "./node-run-supervisor";
+import { parseRawProtocols, truncateCloseReason } from "./ws-utils";
 
 const CONNECTION_STABLE_WINDOW_MS = 5_000;
 const CHILD_EXIT_TIMEOUT_MS = 1_500;

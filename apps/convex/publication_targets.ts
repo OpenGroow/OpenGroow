@@ -6,10 +6,10 @@
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { QueryCtx } from "./_generated/server.js";
 import { capabilityFor, missingOptions, notConfiguredReason } from "@opengroow/publisher-sdk";
-import { publisherMetaOf } from "./publisher_packages.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { effectivePublishAt } from "./publish_at.js";
-import { allChannels, channelOf, projectPublishers, publishersOf, type ProjectPublisher } from "./project_publishers.js";
+import { publisherMetaOf } from "./publisher_packages";
+import { getTemplateRegistry } from "./template_registry";
+import { effectivePublishAt } from "./publish_at";
+import { allChannels, channelOf, projectPublishers, publishersOf, type ProjectPublisher } from "./project_publishers";
 
 /** The Publish targets of a Mission or Schedule payload: `payload.publishTargets`,
  * chosen by the human among the channels of the Project's Publishers. Agents never choose them,

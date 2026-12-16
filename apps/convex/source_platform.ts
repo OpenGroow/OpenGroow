@@ -1,6 +1,6 @@
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
-import { resolveSource } from "./source_enrichment.js";
-import type { RegistryCtx } from "./template_registry.js";
+import { resolveSource } from "./source_enrichment";
+import type { RegistryCtx } from "./template_registry";
 
 // What generic code knows about a Source's platform: nothing of its own. Every
 // rule comes from the Template's declaration (ADR-077).

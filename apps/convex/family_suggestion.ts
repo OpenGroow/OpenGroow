@@ -1,19 +1,19 @@
 import { ConvexError, v } from "convex/values";
 import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import { internalQuery, mutation, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { enqueueCommand } from "./commands.js";
-import { ownerIdFor } from "./instance_ownership.js";
-import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
-import { activeFamilies } from "./creative_families.js";
-import { MAX_FAMILY_SUGGESTION_SOURCES } from "./family_suggestion_limits.js";
-import { buildFamilySuggestionRunFile } from "./family_suggestion_run_file.js";
-import { familyLookups, parseClassificationProposal, type ProposalFamily, type ProposalOutcome } from "./classification_proposal.js";
-import { SOURCE_TEMPLATE_ID } from "./source_agent.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import type { RunResult } from "./run_result.js";
-import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
-import { isReadableSource, MAX_RECIPE_GENERATION_TRIES, runInFlight } from "./recipe_generation_shared.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { enqueueCommand } from "./commands";
+import { ownerIdFor } from "./instance_ownership";
+import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files";
+import { activeFamilies } from "./creative_families";
+import { MAX_FAMILY_SUGGESTION_SOURCES } from "./family_suggestion_limits";
+import { buildFamilySuggestionRunFile } from "./family_suggestion_run_file";
+import { familyLookups, parseClassificationProposal, type ProposalFamily, type ProposalOutcome } from "./classification_proposal";
+import { SOURCE_TEMPLATE_ID } from "./source_agent";
+import { getTemplateRegistry } from "./template_registry";
+import type { RunResult } from "./run_result";
+import { assertNewRunAllowed, newRunBlock } from "./template_runnable";
+import { isReadableSource, MAX_RECIPE_GENERATION_TRIES, runInFlight } from "./recipe_generation_shared";
 
 // Family Suggestion (ADR-103): a Standalone Run of the Source Agent that returns one Classification Proposal for a
 // batch of unclassified Sources. This module owns the start (the batch, the Agent, the per-Agent exclusion on the Source

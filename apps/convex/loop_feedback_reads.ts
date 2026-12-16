@@ -1,10 +1,10 @@
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { installedAnalyticsAdapters, linkedAdapters } from "./analytics_adapters.js";
-import { connectionFor, projectAnalyticsConnection } from "./analytics_connections.js";
-import { publishedOf, SCAN_LIMIT } from "./analytics_window.js";
-import { channelOf, type ProjectPublisher } from "./project_publishers.js";
+import { installedAnalyticsAdapters, linkedAdapters } from "./analytics_adapters";
+import { connectionFor, projectAnalyticsConnection } from "./analytics_connections";
+import { publishedOf, SCAN_LIMIT } from "./analytics_window";
+import { channelOf, type ProjectPublisher } from "./project_publishers";
 
 // What Feedback coverage is derived from (ADR-097, PRD marketing-loop-v1 §7, issue #362), read once per view and bounded
 // as ADR-084 does:

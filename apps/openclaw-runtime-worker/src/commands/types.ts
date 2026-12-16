@@ -1,7 +1,7 @@
 import type { Command, EventMessage } from "@opengroow/protocol";
-import type { BrokerClient } from "../broker/broker-client.js";
-import type { GatewayControlClient } from "../gateway/gateway-control-client.js";
-import type { OpenClawCommandRunner } from "../process/openclaw-command-runner.js";
+import type { BrokerClient } from "../broker/broker-client";
+import type { GatewayControlClient } from "../gateway/gateway-control-client";
+import type { OpenClawCommandRunner } from "../process/openclaw-command-runner";
 
 export type RuntimeDeps = {
   broker: BrokerClient;

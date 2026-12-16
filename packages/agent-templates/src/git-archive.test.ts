@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { tarGz } from "./__fixtures__/tar-gz.js";
-import { fetchGitPackage, githubArchiveUrl, githubAssetUrl, isValidGitAsset, isValidGitTag, localAssetUrl } from "./git-archive.js";
+import { tarGz } from "./__fixtures__/tar-gz";
+import { fetchGitPackage, githubArchiveUrl, githubAssetUrl, isValidGitAsset, isValidGitTag, localAssetUrl } from "./git-archive";
 
 const sha = (b: Buffer) => `sha256:${createHash("sha256").update(b).digest("hex")}`;
 const fetchOf = (body: Buffer, status = 200) =>

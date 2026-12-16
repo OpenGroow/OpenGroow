@@ -1,6 +1,6 @@
 import { httpAction } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { InternalMcpOutcome } from "./server.js";
+import type { InternalMcpOutcome } from "./server";
 
 /**
  * The Internal MCP route (ADR-080): the MCP protocol over a stateless

@@ -11,10 +11,10 @@ import {
 import type { AgentManifest, BundledRecipe } from "@opengroow/agent-templates/types";
 import { buildUpdatePlan, isNewerVersion, type UpdatePlan } from "@opengroow/agent-templates/update-plan";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import type { McpUrlOverrides } from "./mcp_url_override.js";
-import { env } from "./env.js";
-import { attachImages, deleteImagesOf, type PackageImageRef } from "./template_image_store.js";
+import type { Doc } from "./_generated/dataModel";
+import type { McpUrlOverrides } from "./mcp_url_override";
+import { env } from "./env";
+import { attachImages, deleteImagesOf, type PackageImageRef } from "./template_image_store";
 
 /** The version legacy Missions were pinned to when Templates were compiled in (#674); never a real installed version. */
 

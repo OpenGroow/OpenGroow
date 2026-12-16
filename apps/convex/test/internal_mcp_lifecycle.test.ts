@@ -97,15 +97,15 @@ vi.mock("../runtime_commands_node", async (importOriginal) => {
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runs.ts": () => import("../runs"),
+  "../schedules.ts": () => import("../schedules"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
 };
 
 const INSTANCE_ID = "openclaw-instance-internal";

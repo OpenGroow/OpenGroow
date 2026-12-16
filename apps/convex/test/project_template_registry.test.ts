@@ -8,8 +8,8 @@ import { readHostedClawPackageFixture, withFile } from "../../../packages/agent-
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../project_agents.ts": () => import("../project_agents"),
 };
 
 const PROJECT_A = "openclaw-registry-a";

@@ -2,16 +2,16 @@ import type { AddressInfo } from "node:net";
 import { Hono, type Context } from "hono";
 import { serve } from "@hono/node-server";
 import { HmacVerifier } from "@opengroow/hmac";
-import { loadLocalControlConfig, type LocalControlConfig } from "./config.js";
-import type { ComposeRunner } from "./compose-runner.js";
-import { defaultComposeRunner } from "./default-compose-runner.js";
-import type { DockerRunner } from "./default-docker-runner.js";
-import { defaultDockerRunner } from "./default-docker-runner.js";
-import { InstanceRegistry } from "./registry.js";
-import { ComposeCommandError, createInstance, removeInstance, type ComposeDeps } from "./instances.js";
-import { buildOpenClawKeyRegistry, syncBrokerOpenClawKeys } from "./broker-sync.js";
-import { DockerEventWatcher } from "./docker-event-watcher.js";
-import { registerReadRoutes } from "./read-routes.js";
+import { loadLocalControlConfig, type LocalControlConfig } from "./config";
+import type { ComposeRunner } from "./compose-runner";
+import { defaultComposeRunner } from "./default-compose-runner";
+import type { DockerRunner } from "./default-docker-runner";
+import { defaultDockerRunner } from "./default-docker-runner";
+import { InstanceRegistry } from "./registry";
+import { ComposeCommandError, createInstance, removeInstance, type ComposeDeps } from "./instances";
+import { buildOpenClawKeyRegistry, syncBrokerOpenClawKeys } from "./broker-sync";
+import { DockerEventWatcher } from "./docker-event-watcher";
+import { registerReadRoutes } from "./read-routes";
 
 type KeyRegistry = Record<string, { secret: string }>;
 

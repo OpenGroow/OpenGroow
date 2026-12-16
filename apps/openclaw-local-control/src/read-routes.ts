@@ -1,10 +1,10 @@
 import type { Hono, Context } from "hono";
 import type { HmacVerifier } from "@opengroow/hmac";
-import type { LocalControlConfig } from "./config.js";
-import type { DockerRunner } from "./default-docker-runner.js";
-import { InstanceRegistry, type KnownInstance } from "./registry.js";
-import { readInstanceLogs, readInstanceStatus, type ComposeDeps } from "./instances.js";
-import { readBrokerLogs, readBrokerStatus } from "./broker.js";
+import type { LocalControlConfig } from "./config";
+import type { DockerRunner } from "./default-docker-runner";
+import { InstanceRegistry, type KnownInstance } from "./registry";
+import { readInstanceLogs, readInstanceStatus, type ComposeDeps } from "./instances";
+import { readBrokerLogs, readBrokerStatus } from "./broker";
 
 type InstanceLogTarget = "openclaw" | "broker";
 

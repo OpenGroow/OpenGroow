@@ -1,4 +1,4 @@
-import { INTERNAL_MCP_PATH } from "./activation.js";
+import { INTERNAL_MCP_PATH } from "./activation";
 
 /**
  * Isolation of the Internal MCP between the Agents of an Instance (ADR-080).

@@ -1,13 +1,13 @@
 import { findMarkers } from "@opengroow/agent-templates/recipe-markers";
 import { jsonPointerTokens, resolveJsonPointer, setJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
-import { INVALID_PARAMS, McpToolError, classifyMcpFailure } from "../mcp_errors.js";
-import { decideProductionFailure, type ProductionFailureDecision } from "./production.js";
-import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
-import { fenceFor } from "./context_providers.js";
-import { errorMessage } from "./error_message.js";
-import type { McpToolResult } from "../mcp_client.js";
-import type { RecipeIssue } from "../recipe_issues.js";
+import { INVALID_PARAMS, McpToolError, classifyMcpFailure } from "../mcp_errors";
+import { decideProductionFailure, type ProductionFailureDecision } from "./production";
+import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling";
+import { fenceFor } from "./context_providers";
+import { errorMessage } from "./error_message";
+import type { McpToolResult } from "../mcp_client";
+import type { RecipeIssue } from "../recipe_issues";
 
 // The pure parts of the native production pipeline (ADR-094, #283, #286): the Production Manifest of a version 4 Mission type
 // is the complete native arguments of the produce tool. Nothing here calls an MCP or reads the database.

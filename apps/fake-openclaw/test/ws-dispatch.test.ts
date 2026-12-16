@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCommandEvent } from "../src/ws-dispatch.js";
+import { buildCommandEvent } from "../src/ws-dispatch";
 import type { Command } from "@opengroow/protocol";
 import {
   RUNTIME_WORKSPACE_CREATE_RESULT,

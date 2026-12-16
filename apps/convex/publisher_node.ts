@@ -4,11 +4,11 @@ import { v } from "convex/values";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import { internal } from "./_generated/api.js";
 import { action, type ActionCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { loadPlugin } from "./publisher/load_node.js";
-import { publishableForPlatform } from "./publishable.js";
-import { errorMessage } from "./mission_dispatcher_node.js";
-import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { loadPlugin } from "./publisher/load_node";
+import { publishableForPlatform } from "./publishable";
+import { errorMessage } from "./mission_dispatcher_node";
+import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry";
 
 // Publisher orchestration (ADR-069, docs/domain/publishing.md): sending a
 // Mission's Publishable through the Project's Publishers (each channel through

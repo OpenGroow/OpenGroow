@@ -1,4 +1,4 @@
-import { env } from "./env.js";
+import { env } from "./env";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
 

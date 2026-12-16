@@ -8,28 +8,28 @@ import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import { D1 } from "./helpers/decisions.helpers";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 // Strategic Cycle cancellation (ADR-108, PRD strategic-cycles §4, issue #422): propagation to the plan, the contents
 // not started, the Missions and their pending Publications; idempotent; and refused at every entry point downstream.
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../automatic_start.ts": () => import("../automatic_start.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../production_start.ts": () => import("../production_start.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_polling.ts": () => import("../publication_polling.js"),
-  "../publication_polling_node.ts": () => import("../publication_polling_node.js"),
-  "../publisher_node.ts": () => import("../publisher_node.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../automatic_start.ts": () => import("../automatic_start"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../production_start.ts": () => import("../production_start"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_polling.ts": () => import("../publication_polling"),
+  "../publication_polling_node.ts": () => import("../publication_polling_node"),
+  "../publisher_node.ts": () => import("../publisher_node"),
+  "../publishers.ts": () => import("../publishers"),
+  "../runs.ts": () => import("../runs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
 };
 
 const INSTANCE_ID = "openclaw-cycle-cancellation";

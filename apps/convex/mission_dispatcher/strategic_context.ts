@@ -1,6 +1,6 @@
 import { singleLine } from "@opengroow/agent-templates";
 import { decisionKindLabel, type StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
-import { fenceFor } from "./context_providers.js";
+import { fenceFor } from "./context_providers";
 
 // The Strategic context of a cycle Mission (ADR-108, issue #420, PRD strategic-cycles §11): core-rendered for the
 // production Agent beside the Production Recipe and the Mission Brief. Only the decision the content carries out and

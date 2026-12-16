@@ -2,16 +2,16 @@ import { analyticsDeclarationFor } from "@opengroow/agent-templates";
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
 import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { CoverageState, LoopCoverage, LoopPhaseView } from "@opengroow/protocol/loop-view";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { isMeasured } from "./analytics_metric_stats.js";
-import type { publishingMissionTypesOf } from "./content_planning_jobs.js";
-import { channelLabel } from "./content_plan_review.js";
-import type { Feedback, FeedbackPublication } from "./loop_feedback_reads.js";
-import { channelOf, type ProjectPublisher } from "./project_publishers.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { isMeasured } from "./analytics_metric_stats";
+import type { publishingMissionTypesOf } from "./content_planning_jobs";
+import { channelLabel } from "./content_plan_review";
+import type { Feedback, FeedbackPublication } from "./loop_feedback_reads";
+import { channelOf, type ProjectPublisher } from "./project_publishers";
+import { getTemplateRegistry } from "./template_registry";
 
-export { readFeedback, type Feedback } from "./loop_feedback_reads.js";
+export { readFeedback, type Feedback } from "./loop_feedback_reads";
 
 // Feedback coverage and the closed loop (ADR-097, PRD marketing-loop-v1 §7, issue #362): derived on read, never stored.
 

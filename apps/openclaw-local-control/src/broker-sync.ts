@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DockerRunner } from "./default-docker-runner.js";
-import type { KnownInstance } from "./registry.js";
+import type { DockerRunner } from "./default-docker-runner";
+import type { KnownInstance } from "./registry";
 
 export type OpenClawKeyRecord = { openClawId: string; secret: string };
 export type OpenClawKeyRegistry = Record<string, OpenClawKeyRecord>;

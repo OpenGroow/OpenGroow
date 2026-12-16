@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ANDROID_TOOL_FIXTURE } from "./__fixtures__/machine-tool.js";
+import { ANDROID_TOOL_FIXTURE } from "./__fixtures__/machine-tool";
 import {
   planMachineToolInstall,
   installMachineTool,
   uninstallMachineTool,
   type MachineToolPorts,
   type RunResult,
-} from "./machine-tool-install.js";
-import type { MachinePrerequisite } from "./types.js";
+} from "./machine-tool-install";
+import type { MachinePrerequisite } from "./types";
 
 const ARCHIVE = new TextEncoder().encode("pretend this is android-0.1.0.tgz");
 const ARCHIVE_SHA = createHash("sha256").update(ARCHIVE).digest("hex");

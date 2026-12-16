@@ -2,10 +2,10 @@ import type { ProjectId, TemplateRegistry } from "@opengroow/agent-templates/reg
 import { clawPackageToTemplate, isTemplateVisible, type AgentTemplate } from "@opengroow/agent-templates";
 import { internal } from "./_generated/api.js";
 import type { ActionCtx } from "./_generated/server.js";
-import { env } from "./env.js";
-import { applyMcpUrlOverrides, type McpUrlOverrides } from "./mcp_url_override.js";
-import type { RunParent } from "./run_parent.js";
-import type { Doc } from "./_generated/dataModel.js";
+import { env } from "./env";
+import { applyMcpUrlOverrides, type McpUrlOverrides } from "./mcp_url_override";
+import type { RunParent } from "./run_parent";
+import type { Doc } from "./_generated/dataModel";
 import {
   cacheKeyOf,
   findCurrentVersion,
@@ -16,7 +16,7 @@ import {
   toClawFiles,
   type RegistryDbCtx,
   type TemplateSnapshot,
-} from "./template_registry_store.js";
+} from "./template_registry_store";
 
 let override: TemplateRegistry | undefined;
 

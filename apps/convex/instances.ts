@@ -1,18 +1,18 @@
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { deleteProjectMarks } from "./deleted_bundled_recipes.js";
-import { loopRecordOf } from "./marketing_loop_jobs.js";
-import { isOptionalPluginEnabled } from "./optional_plugins.js";
+import { deleteProjectMarks } from "./deleted_bundled_recipes";
+import { loopRecordOf } from "./marketing_loop_jobs";
+import { isOptionalPluginEnabled } from "./optional_plugins";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { instanceJobStatusV, runtimeStatusV } from "./validators.js";
+import type { Doc } from "./_generated/dataModel";
+import { instanceJobStatusV, runtimeStatusV } from "./validators";
 import {
   insertProject,
   ownerOfInstance,
   projectOfInstance,
   setProjectDisplayName,
   withOwner,
-} from "./projects.js";
+} from "./projects";
 
 type ProviderEntry = NonNullable<Doc<"instances">["providers"]>[number];
 

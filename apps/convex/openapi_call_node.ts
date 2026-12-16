@@ -2,10 +2,10 @@
 "use node";
 
 import Swagger from "swagger-client";
-import type { OpenApiExecution } from "./openapi_contract.js";
-import { McpToolError } from "./mcp_errors.js";
-import type { McpToolResult } from "./mcp_client.js";
-import { CAPTURE_LIMIT, filterSecretsInValue, headersOf, secretsOf, serverReport } from "./mcp_error_report.js";
+import type { OpenApiExecution } from "./openapi_contract";
+import { McpToolError } from "./mcp_errors";
+import type { McpToolResult } from "./mcp_client";
+import { CAPTURE_LIMIT, filterSecretsInValue, headersOf, secretsOf, serverReport } from "./mcp_error_report";
 
 export type OpenApiEndpoint = {
   url: string; headers?: Record<string, string>; apiKey?: string;

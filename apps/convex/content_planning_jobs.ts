@@ -1,19 +1,19 @@
 import { v } from "convex/values";
 import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { ownerIdsFor } from "./instance_ownership.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { ownerIdsFor } from "./instance_ownership";
+import { getTemplateRegistry } from "./template_registry";
+import { skipJobOnOutdatedTemplate } from "./jobs_outdated";
 import { capabilityFor } from "@opengroow/publisher-sdk";
-import { allChannels, projectPublishers } from "./project_publishers.js";
-import { publisherMetaOf } from "./publisher_packages.js";
-import { standaloneInFlight } from "./recipe_generation_shared.js";
-import { startRun } from "./content_planning_runs.js";
-import { producibilityProblem } from "./producible_content.js";
-import { contentTypeOf } from "./planning_reads.js";
-import { strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared.js";
-import { draftOfCycle, nextIterationOf, openPreparation, reviewBlock } from "./strategic_cycle_records.js";
+import { allChannels, projectPublishers } from "./project_publishers";
+import { publisherMetaOf } from "./publisher_packages";
+import { standaloneInFlight } from "./recipe_generation_shared";
+import { startRun } from "./content_planning_runs";
+import { producibilityProblem } from "./producible_content";
+import { contentTypeOf } from "./planning_reads";
+import { strategicConfigurationFor } from "./marketing_loop_jobs";
+import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared";
+import { draftOfCycle, nextIterationOf, openPreparation, reviewBlock } from "./strategic_cycle_records";
 import { usableTargets, type PlanningOptions } from "@opengroow/protocol/strategic-configuration";
 
 // The `content_planning` Job type (ADR-086, issue #174). A Job of the Strategy

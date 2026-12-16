@@ -1,20 +1,20 @@
 import type { JobTypeName } from "@opengroow/agent-templates";
-import { projectTimezoneOf } from "./project_timezone.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { assertNewRunAllowed } from "./template_runnable.js";
+import { projectTimezoneOf } from "./project_timezone";
+import { getTemplateRegistry } from "./template_registry";
+import { assertNewRunAllowed } from "./template_runnable";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
-import { ownerOfInstance } from "./projects.js";
-import { frequencyV } from "./validators.js";
-import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
-import { STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs.js";
-import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { ownerIdsFor, requireOwnedRow } from "./instance_ownership";
+import { ownerOfInstance } from "./projects";
+import { frequencyV } from "./validators";
+import { computeNextRunAt, type Frequency } from "./schedules/frequency";
+import { STRATEGIC_REVIEW_JOB_TYPE } from "./strategic_review_jobs";
+import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared";
 import { hasRecurrence, isSingleJobType } from "@opengroow/protocol/marketing-loop";
-import { assertResumable, pinChosenJob } from "./marketing_loop_jobs.js";
-import { cancelRunDoc } from "./runs.js";
+import { assertResumable, pinChosenJob } from "./marketing_loop_jobs";
+import { cancelRunDoc } from "./runs";
 
 // The recurrence a new Job starts with. The Strategic Review and Content Planning have none (ADR-108): their row keeps
 // these fields, which their ticks never read.

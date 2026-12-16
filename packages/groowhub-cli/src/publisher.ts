@@ -4,9 +4,9 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { packBundle, readJson, type CheckedPackage, type PackageJson } from "./pack-common.js";
-import { parseCapabilities } from "../../publisher-sdk/src/capabilities.js";
-import { parsePublisherManifest, type PublisherPackageManifest } from "../../publisher-sdk/src/manifest.js";
+import { packBundle, readJson, type CheckedPackage, type PackageJson } from "./pack-common";
+import { parseCapabilities } from "../../publisher-sdk/src/capabilities";
+import { parsePublisherManifest, type PublisherPackageManifest } from "../../publisher-sdk/src/manifest";
 
 /** Throws a readable message when the folder is not a valid Publisher package. */
 export function checkPublisherFolder(dir: string): CheckedPackage<PublisherPackageManifest> {

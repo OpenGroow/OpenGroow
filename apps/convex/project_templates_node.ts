@@ -10,13 +10,13 @@ import { buildInstallationPlan, type InstallationPlan } from "@opengroow/agent-t
 import { assetField, fetchGitPackage, type GitOrigin } from "@opengroow/agent-templates/git-archive";
 import { fetchHubIndex, type HubEntry, type HubIndex, type HubVerification } from "@opengroow/agent-templates/hub-index";
 import { isNewerVersion, versionOfHubTag } from "@opengroow/agent-templates/update-plan";
-import { messageOf } from "./error_message.js";
-import { env } from "./env.js";
-import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents/auth.js";
-import { assertLocalFolderInstallAllowed } from "./local_folder_gate.js";
-import { discardingUploads, withStagedImages } from "./template_images.js";
-import { imageRefsV } from "./template_image_store.js";
-import { packageFilesV, toClawFiles, validatePackage, type PackageFile } from "./template_registry_store.js";
+import { messageOf } from "./error_message";
+import { env } from "./env";
+import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents/auth";
+import { assertLocalFolderInstallAllowed } from "./local_folder_gate";
+import { discardingUploads, withStagedImages } from "./template_images";
+import { imageRefsV } from "./template_image_store";
+import { packageFilesV, toClawFiles, validatePackage, type PackageFile } from "./template_registry_store";
 
 /**
  * Add Agent from the hub (#668). The hub is a GitHub repository whose

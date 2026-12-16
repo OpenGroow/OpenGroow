@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RUNTIME_SESSION_TRANSCRIPT_READ_RESULT } from "@opengroow/protocol";
-import { handleSessionTranscriptRead } from "../src/commands/session-commands.js";
+import { handleSessionTranscriptRead } from "../src/commands/session-commands";
 import type { Command } from "@opengroow/protocol";
 
 function makeDeps(requestGatewayControl: ReturnType<typeof vi.fn>) {

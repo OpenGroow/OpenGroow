@@ -1,10 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { hubPackageTables } from "./hub_packages_schema.js";
-import { publisherTables } from "./publisher_schema.js";
-import { analyticsTables } from "./analytics_schema.js";
-import { productionRecordV, startErrorV, strategicDecisionV } from "./planned_content_schema.js";
-import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_INCOMPATIBLE, RECIPE_WITHDRAWN } from "./schedule_reasons.js";
+import { hubPackageTables } from "./hub_packages_schema";
+import { publisherTables } from "./publisher_schema";
+import { analyticsTables } from "./analytics_schema";
+import { productionRecordV, startErrorV, strategicDecisionV } from "./planned_content_schema";
+import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_INCOMPATIBLE, RECIPE_WITHDRAWN } from "./schedule_reasons";
 import {
   commandStatusV,
   jobOutcomeV,
@@ -20,15 +20,15 @@ import {
   runtimeStatusV,
   scheduleStatusV,
   scheduleUnitV,
-} from "./validators.js";
-import { artifactV, runResultV } from "./run_result.js";
-import { classificationProposalV } from "./classification_proposal.js";
-import { indexingOutcomeV } from "./indexing.js";
-import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
-import { sourceMarketingV, sourceStatusV } from "./source_schema.js";
-import { sourcePerformanceV } from "./source_performance.js";
-import { sourceJobOutcomeV, sourceJobStateV } from "./validators.js";
-import { cycleFindingV, cycleInputV, reportCycleV } from "./strategic_cycle_report_schema.js";
+} from "./validators";
+import { artifactV, runResultV } from "./run_result";
+import { classificationProposalV } from "./classification_proposal";
+import { indexingOutcomeV } from "./indexing";
+import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log";
+import { sourceMarketingV, sourceStatusV } from "./source_schema";
+import { sourcePerformanceV } from "./source_performance";
+import { sourceJobOutcomeV, sourceJobStateV } from "./validators";
+import { cycleFindingV, cycleInputV, reportCycleV } from "./strategic_cycle_report_schema";
 
 // Job/provisioning metadata produced by the remote control-plane
 // InstanceProvisioner (docs/CONTROL_PLANE.md). `jobId` remains the table's

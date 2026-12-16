@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
-import { analyticsDeclarationFor, DEFAULT_ANALYTICS_COLLECT_DAYS } from "./analytics-declaration.js";
+import { validateManifest } from "./index";
+import { analyticsDeclarationFor, DEFAULT_ANALYTICS_COLLECT_DAYS } from "./analytics-declaration";
 
 // Issue #90, ADR-078, #103 (ADR-079): a Mission type that publishes may declare `analytics: { collect? }`.
 const SERVER = { name: "mcp", transport: "streamable-http", url: "http://localhost/mcp" };

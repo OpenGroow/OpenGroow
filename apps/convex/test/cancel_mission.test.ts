@@ -28,14 +28,14 @@ vi.mock("../runtime_commands_node", async (importOriginal) => {
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../runs.ts": () => import("../runs"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
 };
 
 const INSTANCE_ID = "openclaw-instance-cancel-mission-1";

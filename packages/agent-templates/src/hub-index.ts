@@ -14,7 +14,7 @@
  * with a message naming it, so a too-new index is never half-understood. The
  * `fetch` is injected so tests never touch the network.
  */
-import { assetField, isValidGitAsset, isValidGitTag, parseGitHubRepository, type FetchLike } from "./git-archive.js";
+import { assetField, isValidGitAsset, isValidGitTag, parseGitHubRepository, type FetchLike } from "./git-archive";
 import { OFFICIAL_SCOPE } from "./official-scope";
 
 export const HUB_INDEX_SCHEMA_VERSION = 1;
@@ -26,7 +26,7 @@ export const HUB_INDEX_PATH = "index.json";
  * a new kind of entry there would make every deployed OpenGroow refuse the
  * whole catalogue, Templates included.
  */
-import { HUB_PACKAGE_KINDS, hubPackageIndexFile, type HubPackageKind } from "./hub-package-kinds.js";
+import { HUB_PACKAGE_KINDS, hubPackageIndexFile, type HubPackageKind } from "./hub-package-kinds";
 export { HUB_PACKAGE_KINDS, type HubPackageKind };
 export const hubPackageIndexPath = hubPackageIndexFile;
 

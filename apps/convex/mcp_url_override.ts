@@ -1,5 +1,5 @@
 import type { AgentTemplate } from "@opengroow/agent-templates";
-import { rewriteLoopbackForContainer } from "./mcp_activation_url.js";
+import { rewriteLoopbackForContainer } from "./mcp_activation_url";
 
 /** Operator URL overrides of a Template's MCP servers, by server name. */
 export type McpUrlOverrides = Record<string, string>;

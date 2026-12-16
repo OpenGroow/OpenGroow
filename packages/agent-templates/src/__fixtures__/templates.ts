@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { clawPackageToTemplate } from "../claw-package.js";
-import { readPackageFolder } from "../package-folder.js";
-import type { AgentTemplate } from "../types.js";
+import { clawPackageToTemplate } from "../claw-package";
+import { readPackageFolder } from "../package-folder";
+import type { AgentTemplate } from "../types";
 
 /** Versioned Claw packages of the repository (`fixtures/packages/<name>`), used by the engine tests. */
 export const REPO_PACKAGE_FIXTURES_DIR = join(import.meta.dirname, "..", "..", "..", "..", "fixtures", "packages");

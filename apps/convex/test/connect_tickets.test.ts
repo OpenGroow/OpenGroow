@@ -5,8 +5,8 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../connect_tickets.ts": () => import("../connect_tickets.js"),
-  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
+  "../connect_tickets.ts": () => import("../connect_tickets"),
+  "../connect_tickets_node.ts": () => import("../connect_tickets_node"),
 };
 
 const INSTANCE_ID = "openclaw-test-instance-1";

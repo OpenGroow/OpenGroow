@@ -1,11 +1,11 @@
 import { isTemplateVersionRunnable, publishDeclarationFor, type AgentManifest, type MissionType } from "@opengroow/agent-templates";
 import { missingRequiredFields, validateMissionPayload } from "@opengroow/agent-templates/mission-payload";
 import type { StartFix } from "@opengroow/protocol/marketing-loop";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { buildProductionPayload } from "./production_payload.js";
-import { isRecipeTarget } from "./production_recipe_rules.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { buildProductionPayload } from "./production_payload";
+import { isRecipeTarget } from "./production_recipe_rules";
+import { getTemplateRegistry } from "./template_registry";
 
 // Producible content (PRD marketing-loop-v1 §4, issue #356): whether a Mission type can be produced by what
 // OpenGroow already has. The brief, the Recipe and the Source come with each Planned Content (content_plans checks

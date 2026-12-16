@@ -16,16 +16,16 @@ const OWNER = { name: "Owner", email: "o@e.com", tokenIdentifier: "test|refresh"
 const STRANGER = { name: "X", email: "x@e.com", tokenIdentifier: "test|x-refresh", subject: "stranger-refresh" };
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../template_install_local.ts": () => import("../template_install_local.js"),
-  "../mcp_discovery_state.ts": () => import("../mcp_discovery_state.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../template_mcp_overrides.ts": () => import("../template_mcp_overrides.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../recipe_save.ts": () => import("../recipe_save.js"),
-  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh.js"),
-  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas.js"),
+  "../template_install_local.ts": () => import("../template_install_local"),
+  "../mcp_discovery_state.ts": () => import("../mcp_discovery_state"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../template_mcp_overrides.ts": () => import("../template_mcp_overrides"),
+  "../schedules.ts": () => import("../schedules"),
+  "../recipe_save.ts": () => import("../recipe_save"),
+  "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh"),
+  "../mcp_tool_schemas.ts": () => import("../mcp_tool_schemas"),
 };
 const GIT_ORIGIN = { repository: "https://github.com/example/image-generator", tag: "v1.0.0", archiveDigest: `sha256:${"a".repeat(64)}` };
 

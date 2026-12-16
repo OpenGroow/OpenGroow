@@ -1,8 +1,8 @@
 import { writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { validatePackage, type ValidationOptions } from "../validate-package.js";
-import type { PackageFile } from "../package-folder.js";
-import { png } from "./images.js";
+import { validatePackage, type ValidationOptions } from "../validate-package";
+import type { PackageFile } from "../package-folder";
+import { png } from "./images";
 
 /**
  * Gives a fixture package the images a publisher needs (ADR-096), so a test of

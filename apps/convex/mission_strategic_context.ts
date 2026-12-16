@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { readOwnerId } from "./instance_ownership.js";
+import { readOwnerId } from "./instance_ownership";
 import { decisionRef, type StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
 
 // What a cycle Mission reaches through existing relations (ADR-108, issue #420): its cycle, its Planned Content, the

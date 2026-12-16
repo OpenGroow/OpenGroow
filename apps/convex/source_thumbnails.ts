@@ -1,10 +1,10 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, mutation } from "./_generated/server.js";
-import { CRAWLER_USER_AGENT, declaredPlatformOf, isHttpsOn } from "./source_platform.js";
-import { ownerIdsFor, requireOwnedRow } from "./instance_ownership.js";
+import { CRAWLER_USER_AGENT, declaredPlatformOf, isHttpsOn } from "./source_platform";
+import { ownerIdsFor, requireOwnedRow } from "./instance_ownership";
 
 // A Source's thumbnail is the image of its public page. Which pages and which
 // image hosts are allowed is declared by the Template (`platform.pageHosts`,

@@ -16,11 +16,11 @@ import { markCycleChanged } from "../strategic_cycle_evaluation";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../strategic_reviews.ts": () => import("../strategic_reviews.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
-  "../strategic_cycle_history.ts": () => import("../strategic_cycle_history.js"),
+  "../jobs.ts": () => import("../jobs"),
+  "../runs.ts": () => import("../runs"),
+  "../strategic_reviews.ts": () => import("../strategic_reviews"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
+  "../strategic_cycle_history.ts": () => import("../strategic_cycle_history"),
 };
 
 const INSTANCE = "instance-cycle-report";

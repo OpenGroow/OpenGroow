@@ -1,8 +1,8 @@
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { executedPlanOf, publicationsOfMission } from "./cycle_cancellation.js";
-import { cycleHasEnded, unmetTargetOf, type UnmetTarget } from "./unmet_targets.js";
+import { CONTENT_PLAN_LIMITS } from "./content_plan_rules";
+import { executedPlanOf, publicationsOfMission } from "./cycle_cancellation";
+import { cycleHasEnded, unmetTargetOf, type UnmetTarget } from "./unmet_targets";
 
 // Normal closure and Late publication (ADR-108, issue #423, PRD §5): closure stops nothing, a Mission of an ended
 // cycle may still be produced and approved, but nothing of it is published automatically any more. Publishing it

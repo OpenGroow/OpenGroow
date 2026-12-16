@@ -1,7 +1,7 @@
-import { createConvexAdapterFromEnv } from "./convex.js";
-import { createBrokerServer } from "./broker.js";
-import { loadBrokerEnvFile } from "./env.js";
-import { loadConvexKeys } from "./keys.js";
+import { createConvexAdapterFromEnv } from "./convex";
+import { createBrokerServer } from "./broker";
+import { loadBrokerEnvFile } from "./env";
+import { loadConvexKeys } from "./keys";
 
 // Fail fast and loud instead of hanging in a half-crashed state: any bug we
 // didn't catch locally should exit the process so the container's restart

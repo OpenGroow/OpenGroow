@@ -1,6 +1,6 @@
-import { normalizeTail } from "./compose.js";
-import { runOrThrow } from "./instances.js";
-import type { DockerRunner } from "./default-docker-runner.js";
+import { normalizeTail } from "./compose";
+import { runOrThrow } from "./instances";
+import type { DockerRunner } from "./default-docker-runner";
 
 // Issue #308: self-host runs exactly one shared broker container (the root
 // docker-compose.yml's `broker` service), never one per instance — unlike

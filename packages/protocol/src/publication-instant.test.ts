@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publicationInstant } from "./marketing-loop.js";
+import { publicationInstant } from "./marketing-loop";
 
 const iso = (day: string, time: string, timezone: string) => new Date(publicationInstant(day, time, timezone)).toISOString();
 

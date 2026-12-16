@@ -6,7 +6,7 @@ import {
   type ReviewActionCapability,
   type ReviewContentContract,
 } from "@opengroow/agent-templates";
-import type { PublicationStatus } from "./publisher_schema.js";
+import type { PublicationStatus } from "./publisher_schema";
 
 export type ReviewContentKind = "markdown" | "metadata" | "image" | "video";
 

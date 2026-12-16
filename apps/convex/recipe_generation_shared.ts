@@ -1,4 +1,4 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
 
 // What the modules of a Recipe Generation (ADR-087) share: its limits, the Internal MCP tools it needs

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runOnNode, shellQuote, type NodesRuntime } from "./node-run.js";
+import { runOnNode, shellQuote, type NodesRuntime } from "./node-run";
 
 function makeNodes(invokeResult: unknown, paired = [{ nodeId: "node_1", displayName: "My Computer" }]): NodesRuntime {
   return {

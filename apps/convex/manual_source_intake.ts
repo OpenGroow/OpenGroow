@@ -1,14 +1,14 @@
 import type { SourceDeclaration, SourcePlatformDeclaration } from "@opengroow/agent-templates";
 import { ConvexError, v } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
-import { ownerIdFor } from "./instance_ownership.js";
-import { capturedPostOf, isHttpsOn } from "./source_platform.js";
-import { originKeyOf } from "./source_origin.js";
-import { SOURCE_TEMPLATE_ID } from "./source_agent.js";
-import { sharedSourcesOf } from "./source_enrichment.js";
-import { requireEnrichmentAgent, startEnrichment } from "./source_enrichment_jobs.js";
-import { insertSource } from "./sources.js";
+import { ownerIdFor } from "./instance_ownership";
+import { capturedPostOf, isHttpsOn } from "./source_platform";
+import { originKeyOf } from "./source_origin";
+import { SOURCE_TEMPLATE_ID } from "./source_agent";
+import { sharedSourcesOf } from "./source_enrichment";
+import { requireEnrichmentAgent, startEnrichment } from "./source_enrichment_jobs";
+import { insertSource } from "./sources";
 
 type Target = { declaration: SourceDeclaration; platform: SourcePlatformDeclaration };
 

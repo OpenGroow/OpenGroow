@@ -7,9 +7,9 @@ import { randomUUID } from "node:crypto";
 import { RUNTIME_NODES_CLEANUP_STALE } from "@opengroow/protocol";
 import { env } from "./env";
 import { computeConnectTicketExpiresAt, buildPublicExpiresAt } from "./connect_tickets_utils";
-import { requireOwnerOfInstance } from "./instance_ownership.js";
-import { enqueueCommandMutation } from "./runtime_commands_node.js";
-import { buildNodeRunCommand } from "./connect_tickets_command.js";
+import { requireOwnerOfInstance } from "./instance_ownership";
+import { enqueueCommandMutation } from "./runtime_commands_node";
+import { buildNodeRunCommand } from "./connect_tickets_command";
 
 type ConnectTicketResponse = {
   status?: number;

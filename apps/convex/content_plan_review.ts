@@ -1,19 +1,19 @@
 import { v } from "convex/values";
 import type { capabilityFor } from "@opengroow/publisher-sdk";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { readOwnerId } from "./instance_ownership.js";
+import { readOwnerId } from "./instance_ownership";
 import { decisionRef, localDateOf } from "@opengroow/protocol/strategic-cycle";
-import { plannedClockOf } from "./marketing_loop_jobs.js";
-import { projectTimezoneOf } from "./project_timezone.js";
-import { countByContentType } from "./content_plan_counts.js";
-import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { draftStaleReasonOf } from "./strategic_decision_history.js";
-import { publicationsOfMission } from "./cycle_cancellation.js";
-import { contentOutcome } from "./late_publication.js";
-import type { UnmetTarget } from "./unmet_targets.js";
+import { plannedClockOf } from "./marketing_loop_jobs";
+import { projectTimezoneOf } from "./project_timezone";
+import { countByContentType } from "./content_plan_counts";
+import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers";
+import { getTemplateRegistry } from "./template_registry";
+import { draftStaleReasonOf } from "./strategic_decision_history";
+import { publicationsOfMission } from "./cycle_cancellation";
+import { contentOutcome } from "./late_publication";
+import type { UnmetTarget } from "./unmet_targets";
 
 // Dashboard reads of Content Plans (ADR-086, issue #179): the current draft with its Planned Contents, then the
 // history. Owner-scoped and read-only; the mutations of review (edit, approve, reject) are added next to these.

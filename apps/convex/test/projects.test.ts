@@ -5,8 +5,8 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../instances.ts": () => import("../instances"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 const NOW = new Date().toISOString();

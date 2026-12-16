@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { rolloutInstances } from "../src/rollout.js";
-import type { DockerRunner } from "../src/default-docker-runner.js";
-import type { ComposeRunner } from "../src/compose-runner.js";
-import type { LocalControlConfig } from "../src/config.js";
+import { rolloutInstances } from "../src/rollout";
+import type { DockerRunner } from "../src/default-docker-runner";
+import type { ComposeRunner } from "../src/compose-runner";
+import type { LocalControlConfig } from "../src/config";
 
 function inspectPayload(containers: unknown[]): string {
   return JSON.stringify(containers);

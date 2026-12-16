@@ -3,9 +3,9 @@ import {
   RUNTIME_SKILLS_INSTALL_BATCH_RESULT,
   parseOpenClawAgents,
 } from "@opengroow/protocol";
-import { createEventMessage } from "./event-message.js";
-import { readTimeoutMs } from "./command-inputs.js";
-import type { CommandHandler, RuntimeDeps } from "./types.js";
+import { createEventMessage } from "./event-message";
+import { readTimeoutMs } from "./command-inputs";
+import type { CommandHandler, RuntimeDeps } from "./types";
 
 /**
  * Compound handlers exist because the Runtime Worker starts every command

@@ -1,13 +1,13 @@
 import type { ActionCtx } from "../_generated/server.js";
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api.js";
 import {
   RUNTIME_COMMAND_UNSUPPORTED,
   RUNTIME_OPENCLAW_EXEC_RESULT,
   type RuntimeOpenClawExecResultPayload,
 } from "@opengroow/protocol";
-import { enqueueCommandMutation, enqueueInteractiveCommand, waitForRuntimeEvent, type RuntimeResultQueryResult } from "../runtime_commands_node.js";
-import { env } from "../env.js";
+import { enqueueCommandMutation, enqueueInteractiveCommand, waitForRuntimeEvent, type RuntimeResultQueryResult } from "../runtime_commands_node";
+import { env } from "../env";
 
 /**
  * Dispatch a runtime command to the Agent's instance and wait for its

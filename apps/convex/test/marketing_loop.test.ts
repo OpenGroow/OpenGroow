@@ -8,13 +8,13 @@ import { installTemplateRegistry, loadFixtureTemplate } from "./helpers/template
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../marketing_loop.ts": () => import("../marketing_loop.js"),
-  "../loop_phases.ts": () => import("../loop_phases.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../marketing_loop.ts": () => import("../marketing_loop"),
+  "../loop_phases.ts": () => import("../loop_phases"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
 };
 
 const INSTANCE = "instance-loop";

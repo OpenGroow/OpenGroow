@@ -1,4 +1,4 @@
-import { isNodeHostExecCall } from "./command-match.js";
+import { isNodeHostExecCall } from "./command-match";
 
 /**
  * The gateway workspace (`/home/node/.openclaw/...`) only exists inside the

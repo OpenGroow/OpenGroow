@@ -9,7 +9,7 @@ import { installPostiz } from "./postiz_fixture";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 // Issue #62, ADR-074: `publish.onPublished` notifies the producing service once
 // per Publication reaching `published`. Never blocking: a failed call leaves
@@ -18,20 +18,20 @@ vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_notifications.ts": () => import("../publication_notifications.js"),
-  "../publication_notify_node.ts": () => import("../publication_notify_node.js"),
-  "../publication_polling.ts": () => import("../publication_polling.js"),
-  "../publisher_node.ts": () => import("../publisher_node.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_notifications.ts": () => import("../publication_notifications"),
+  "../publication_notify_node.ts": () => import("../publication_notify_node"),
+  "../publication_polling.ts": () => import("../publication_polling"),
+  "../publisher_node.ts": () => import("../publisher_node"),
+  "../publishers.ts": () => import("../publishers"),
+  "../runs.ts": () => import("../runs"),
+  "../schedules.ts": () => import("../schedules"),
+  "../project_agents.ts": () => import("../project_agents"),
 };
 
 const INSTANCE_ID = "openclaw-on-published";

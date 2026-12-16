@@ -1,13 +1,13 @@
 import { v } from "convex/values";
-import { isBundledRecipeDeleted } from "./deleted_bundled_recipes.js";
+import { isBundledRecipeDeleted } from "./deleted_bundled_recipes";
 import { clawPackageToTemplate, isTemplateVersionRunnable, type AgentTemplate } from "@opengroow/agent-templates";
 import { internalMutation, type MutationCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { appendVersion, cleanContent, type RecipeContent } from "./production_recipes.js";
-import { latestVersion } from "./production_recipe_reads.js";
-import { pauseForUnavailableRecipe } from "./schedule_recipes.js";
-import { isRecipeTarget } from "./production_recipe_rules.js";
-import { findSnapshot, toClawFiles } from "./template_registry_store.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { appendVersion, cleanContent, type RecipeContent } from "./production_recipes";
+import { latestVersion } from "./production_recipe_reads";
+import { pauseForUnavailableRecipe } from "./schedule_recipes";
+import { isRecipeTarget } from "./production_recipe_rules";
+import { findSnapshot, toClawFiles } from "./template_registry_store";
 import { internal } from "./_generated/api.js";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
 

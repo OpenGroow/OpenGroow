@@ -15,7 +15,7 @@ import {
   ensureLocalNodeConfig,
   resolveOpenClawStateDir,
   resolveOpenClawBin,
-} from "../src/node-run-openclaw.js";
+} from "../src/node-run-openclaw";
 
 const mockReadFile = vi.mocked(readFile);
 const mockWriteFile = vi.mocked(writeFile);

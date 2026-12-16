@@ -8,7 +8,7 @@
  */
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validatePackageFolder } from "../src/validate-package.js";
+import { validatePackageFolder } from "../src/validate-package";
 
 const USAGE = "Usage: template:validate <folder> [--tag <name>@<version>]";
 

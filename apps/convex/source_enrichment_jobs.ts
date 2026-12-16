@@ -1,16 +1,16 @@
 import { ConvexError, v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import {
   activeEnrichmentAgent,
   NO_ENRICHMENT_AGENT,
   SOURCE_ENRICHMENT_JOB_TYPE,
   type EnrichmentAgent,
-} from "./enrichment_agent.js";
-import { syncJobsWithAgentStatus } from "./jobs.js";
-import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
-import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
-import { declaredEnrichment, resolveSource, templateHasEnrichment } from "./source_enrichment.js";
+} from "./enrichment_agent";
+import { syncJobsWithAgentStatus } from "./jobs";
+import { skipJobOnOutdatedTemplate } from "./jobs_outdated";
+import { computeNextRunAt, frequencyOf } from "./schedules/frequency";
+import { declaredEnrichment, resolveSource, templateHasEnrichment } from "./source_enrichment";
 import {
   analysisOutputOf,
   enrichmentJobOf,
@@ -19,11 +19,11 @@ import {
   pinnedSourceOf,
   runnableAgentOf,
   runtimeOf,
-} from "./source_enrichment_jobs/chain.js";
-import { nextWaiting } from "./source_enrichment_jobs/queue.js";
-import { settleAnalysis } from "./source_enrichment_jobs/run_outcomes.js";
-import { buildEnrichmentRunFile } from "./source_jobs/enrichment_run_file.js";
-import { newRunBlock } from "./template_runnable.js";
+} from "./source_enrichment_jobs/chain";
+import { nextWaiting } from "./source_enrichment_jobs/queue";
+import { settleAnalysis } from "./source_enrichment_jobs/run_outcomes";
+import { buildEnrichmentRunFile } from "./source_jobs/enrichment_run_file";
+import { newRunBlock } from "./template_runnable";
 
 // The `source_enrichment` Job (ADR-095): one publication per Run, chaining until none is waiting. An attempt is a
 // handoff of the analysis to an external job, then a second execution that writes its output onto the Source.

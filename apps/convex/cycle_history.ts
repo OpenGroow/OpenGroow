@@ -1,5 +1,5 @@
 import type { QueryCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 
 /**
  * Cycle history is protected (ADR-108): the deletions that would destroy it are refused, each with a reason the

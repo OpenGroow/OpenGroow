@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseHubIndex } from "../src/hub-index.js";
+import { parseHubIndex } from "../src/hub-index";
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const file = process.argv[2];

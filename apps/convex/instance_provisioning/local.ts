@@ -2,7 +2,7 @@
 
 import { HmacSigner, callSignedJsonApi } from "@opengroow/hmac";
 import { internal } from "../_generated/api.js";
-import { env } from "../env.js";
+import { env } from "../env";
 import type {
   CreateInstanceArgs,
   InstanceProvisionResult,
@@ -14,7 +14,7 @@ import type {
   LogsArgs,
   ProvisionerApiResult,
   StatusArgs,
-} from "./types.js";
+} from "./types";
 
 const NOT_SUPPORTED_STATUS = 501;
 

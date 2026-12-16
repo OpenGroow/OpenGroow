@@ -17,18 +17,18 @@ import { insertCustomRecipe, insertStartingRecipe } from "./helpers/starting_rec
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../recipe_generation.ts": () => import("../recipe_generation.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
-  "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../missions.ts": () => import("../missions"),
+  "../runs.ts": () => import("../runs"),
+  "../schedules.ts": () => import("../schedules"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../recipe_generation.ts": () => import("../recipe_generation"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
+  "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../commands_node.ts": () => import("../commands_node"),
 };
 
 const PROJECT = "instance-outdated";

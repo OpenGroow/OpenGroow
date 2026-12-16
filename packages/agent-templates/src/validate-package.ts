@@ -5,12 +5,12 @@
  * (`validatePackageFolder` reads the disk): it backs the `template:validate`
  * CLI that Template repositories run in CI, never the package entrypoint.
  */
-import { clawPackageToTemplate } from "./claw-package.js";
-import { CURRENT_PROFILE_SCHEMA_VERSION, isTemplateVersionRunnable, profileSchemaVersionOf } from "./schema-version.js";
-import { readPackageFolder, type PackageFile } from "./package-folder.js";
-import { presentationImagesProblem, readImage, type PackageImage } from "./presentation-image.js";
-import { strategyJobContractProblem } from "./strategy-job-contract.js";
-import type { AgentTemplate } from "./types.js";
+import { clawPackageToTemplate } from "./claw-package";
+import { CURRENT_PROFILE_SCHEMA_VERSION, isTemplateVersionRunnable, profileSchemaVersionOf } from "./schema-version";
+import { readPackageFolder, type PackageFile } from "./package-folder";
+import { presentationImagesProblem, readImage, type PackageImage } from "./presentation-image";
+import { strategyJobContractProblem } from "./strategy-job-contract";
+import type { AgentTemplate } from "./types";
 
 export type PackageValidation =
   | { ok: true; id: string; version: string; warnings?: string[] }

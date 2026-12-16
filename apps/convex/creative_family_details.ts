@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server.js";
-import { requireOwnedFamily } from "./creative_families.js";
-import { ownerIdFor } from "./instance_ownership.js";
-import { cleanFamilyName, familySlug, normalizeFamilyName } from "./family_slug.js";
+import { requireOwnedFamily } from "./creative_families";
+import { ownerIdFor } from "./instance_ownership";
+import { cleanFamilyName, familySlug, normalizeFamilyName } from "./family_slug";
 
 // Create and edit a Creative Family (ADR-082, issue #130). The slug is derived
 // from the name once, at creation, and never changes on rename (family_slug.ts).

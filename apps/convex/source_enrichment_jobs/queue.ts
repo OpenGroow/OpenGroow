@@ -1,7 +1,7 @@
 import type { AgentTemplate } from "@opengroow/agent-templates";
-import type { Doc } from "../_generated/dataModel.js";
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server.js";
-import { sharedTypesOf, templateHasEnrichment } from "../source_enrichment.js";
+import { sharedTypesOf, templateHasEnrichment } from "../source_enrichment";
 
 // The publications waiting for the Enrichment Agent, and the attempts spent on each (ADR-095).
 

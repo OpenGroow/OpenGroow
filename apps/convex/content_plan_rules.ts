@@ -1,7 +1,7 @@
 import { isCycleDay } from "@opengroow/protocol/strategic-cycle";
 import { isPublicationTime } from "@opengroow/protocol/marketing-loop";
 import type { StrategicDecision } from "@opengroow/protocol/strategic-cycle";
-import { checkDecisionContents, parseDecisions } from "./strategic_decision_rules.js";
+import { checkDecisionContents, parseDecisions } from "./strategic_decision_rules";
 
 // Pure rules of a Content Planning result (ADR-086, issue #176): the envelope shape, the size limits and the
 // cycle days (ADR-108), the Strategic decisions and the one each content carries out (issue #419). No database access; what depends on the Project is checked where the plan is persisted.

@@ -11,8 +11,8 @@ import { D1 } from "./helpers/decisions.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../content_plan_decision.ts": () => import("../content_plan_decision.js"),
-  "../strategic_cycles.ts": () => import("../strategic_cycles.js"),
+  "../content_plan_decision.ts": () => import("../content_plan_decision"),
+  "../strategic_cycles.ts": () => import("../strategic_cycles"),
 };
 
 const INSTANCE = "instance-cpd";

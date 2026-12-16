@@ -9,8 +9,8 @@ let restoreRegistry: () => void;
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../creative_families.ts": () => import("../creative_families.js"),
-  "../creative_families_archive.ts": () => import("../creative_families_archive.js"),
+  "../creative_families.ts": () => import("../creative_families"),
+  "../creative_families_archive.ts": () => import("../creative_families_archive"),
 };
 
 const INSTANCE_ID = "instance-arch";

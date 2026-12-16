@@ -5,16 +5,16 @@ import schema from "../schema";
 import { installPostiz } from "./postiz_fixture";
 import { insertInstance } from "./instance_fixture";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 // ADR-075: a Project has several Publishers, at most one per adapter. A channel
 // key is unique across them, and each channel goes through its own Publisher.
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_polling.ts": () => import("../publication_polling.js"),
+  "../publishers.ts": () => import("../publishers"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_polling.ts": () => import("../publication_polling"),
 };
 
 const INSTANCE_ID = "openclaw-multi-publishers";

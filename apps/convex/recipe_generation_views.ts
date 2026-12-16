@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { IN_FLIGHT_STATUSES, type GenerationPin } from "./recipe_generation_shared.js";
-import { pinnedStartingRecipe, startingRecipeCompared } from "./starting_recipe.js";
-import { readOwnerId } from "./instance_ownership.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { IN_FLIGHT_STATUSES, type GenerationPin } from "./recipe_generation_shared";
+import { pinnedStartingRecipe, startingRecipeCompared } from "./starting_recipe";
+import { readOwnerId } from "./instance_ownership";
 
 // What the Recipes workspace shows of Recipe Generations (ADR-087, ADR-088). Read-only: the state of a generation
 // is derived from its last Run, no status is stored. One generation is one row, listing its tries.

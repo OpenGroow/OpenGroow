@@ -11,8 +11,8 @@ import {
 import {
   handleAgentRegisterAndConfigure,
   handleSkillsInstallBatch,
-} from "../src/commands/compound-commands.js";
-import { handleOpenClawExec } from "../src/commands/config-commands.js";
+} from "../src/commands/compound-commands";
+import { handleOpenClawExec } from "../src/commands/config-commands";
 
 type ControlCall = { path: string; body: Record<string, unknown> };
 

@@ -5,7 +5,7 @@ import {
   RUNTIME_PLUGINS_INSTALL,
   type RuntimePluginsInstallResultPayload,
 } from "@opengroow/protocol";
-import { sendAndAwait, isCompoundUnsupported, parseOpenClawExecResult } from "./runtime_calls.js";
+import { sendAndAwait, isCompoundUnsupported, parseOpenClawExecResult } from "./runtime_calls";
 
 /**
  * Copies the Template's OpenClaw plugins into the Instance (#661, ADR-055).

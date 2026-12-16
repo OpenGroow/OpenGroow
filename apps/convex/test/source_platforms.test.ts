@@ -8,10 +8,10 @@ import { fixtureTemplate, installTemplateRegistry } from "./helpers/template_reg
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instance_ownership.ts": () => import("../instance_ownership.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../source_platforms.ts": () => import("../source_platforms.js"),
-  "../source_enrichment.ts": () => import("../source_enrichment.js"),
+  "../instance_ownership.ts": () => import("../instance_ownership"),
+  "../instances.ts": () => import("../instances"),
+  "../source_platforms.ts": () => import("../source_platforms"),
+  "../source_enrichment.ts": () => import("../source_enrichment"),
 };
 
 const INSTANCE = "platforms-instance";

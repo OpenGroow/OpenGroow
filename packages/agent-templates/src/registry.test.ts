@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import * as packageEntry from "./index.js";
-import * as registryModule from "./registry.js";
-import { createInMemoryTemplateRegistry } from "./registry.js";
-import { repoPackageTemplate } from "./__fixtures__/templates.js";
-import type { AgentTemplate } from "./types.js";
+import * as packageEntry from "./index";
+import * as registryModule from "./registry";
+import { createInMemoryTemplateRegistry } from "./registry";
+import { repoPackageTemplate } from "./__fixtures__/templates";
+import type { AgentTemplate } from "./types";
 
 const hello = repoPackageTemplate("hello");
 const fixture = (id: string, extra: Partial<AgentTemplate["manifest"]> = {}): AgentTemplate => ({

@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { isRecipeTarget } from "./production_recipe_rules.js";
-import { latestVersion, ownedRecipe } from "./production_recipe_reads.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { isRecipeTarget } from "./production_recipe_rules";
+import { latestVersion, ownedRecipe } from "./production_recipe_reads";
+import { getTemplateRegistry } from "./template_registry";
 
 // The recipe argument of `missions.create` and the Recipe Snapshot it produces
 // (issue #137, ADR-083). Every check runs before anything is written, so a

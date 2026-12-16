@@ -3,7 +3,7 @@
 import { checkPublisherPlugin, parsePublisherManifest, type PublisherPlugin } from "@opengroow/publisher-sdk";
 import { internal } from "../_generated/api.js";
 import type { ActionCtx } from "../_generated/server.js";
-import { loadCachedBundle } from "../bundle_loader_node.js";
+import { loadCachedBundle } from "../bundle_loader_node";
 
 // Loads an installed Publisher package's plugin (ADR-072), through `loadCachedBundle`.
 

@@ -7,7 +7,7 @@ import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 import { D1 } from "./helpers/decisions.helpers";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 // Issue #19, ADR-069: an optional `publishAt` on a Mission schedules the post in
 // Postiz (Publication `scheduled`); Convex polls the adapter and moves it to
@@ -15,19 +15,19 @@ vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_polling.ts": () => import("../publication_polling.js"),
-  "../publisher_node.ts": () => import("../publisher_node.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../publication_polling_node.ts": () => import("../publication_polling_node.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../schedules.ts": () => import("../schedules.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_polling.ts": () => import("../publication_polling"),
+  "../publisher_node.ts": () => import("../publisher_node"),
+  "../publishers.ts": () => import("../publishers"),
+  "../publication_polling_node.ts": () => import("../publication_polling_node"),
+  "../runs.ts": () => import("../runs"),
+  "../schedules.ts": () => import("../schedules"),
+  "../project_agents.ts": () => import("../project_agents"),
 };
 
 const INSTANCE_ID = "openclaw-pub-schedule";

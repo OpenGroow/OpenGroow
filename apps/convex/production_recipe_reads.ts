@@ -1,4 +1,4 @@
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
 
 // The two reads of a Production Recipe that the recipe modules share (production_recipes, mission_recipe,

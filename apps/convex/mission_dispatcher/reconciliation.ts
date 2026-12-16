@@ -1,17 +1,17 @@
 import { decideBoundedRetry, isRetryDecision, isTerminalDecision } from "@opengroow/reliability";
 import { isMcpOwnedKind, type MissionTypeProduction } from "@opengroow/agent-templates";
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 import {
   runResultSchema,
   formatRunResultIssues,
   formatMissingOutputMessage,
   type RunResult,
-} from "../run_result.js";
-import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling.js";
-import type { RunParent } from "../run_parent.js";
-import { jobResultFilePath, standaloneResultFilePath } from "../source_jobs/job_files.js";
-import { sourceRunResultSchema } from "../source_jobs/source_run_result.js";
-import { productionResultSchema } from "./production.js";
+} from "../run_result";
+import { MAX_RETRYABLE_JOB_FAILURES } from "./external_job_polling";
+import type { RunParent } from "../run_parent";
+import { jobResultFilePath, standaloneResultFilePath } from "../source_jobs/job_files";
+import { sourceRunResultSchema } from "../source_jobs/source_run_result";
+import { productionResultSchema } from "./production";
 
 /**
  * The salvage-read last-chance grants exactly one final, fresh read (see

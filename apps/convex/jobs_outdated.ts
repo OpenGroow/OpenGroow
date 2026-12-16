@@ -1,7 +1,7 @@
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
-import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
-import { newRunBlock } from "./template_runnable.js";
+import { computeNextRunAt, frequencyOf } from "./schedules/frequency";
+import { newRunBlock } from "./template_runnable";
 
 /**
  * A Job tick asks this before it starts anything (ADR-091). When the Job's Template version is outdated the pass is

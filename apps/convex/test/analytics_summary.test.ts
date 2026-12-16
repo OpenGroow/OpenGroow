@@ -13,12 +13,12 @@ import { installAnalyticsAdapter, POSTIZ_ANALYTICS, WEB_ANALYTICS } from "./anal
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../analytics.ts": () => import("../analytics.js"),
-  "../analytics_summary.ts": () => import("../analytics_summary.js"),
-  "../analytics_adapters.ts": () => import("../analytics_adapters.js"),
-  "../analytics_connections.ts": () => import("../analytics_connections.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../instances.ts": () => import("../instances.js"),
+  "../analytics.ts": () => import("../analytics"),
+  "../analytics_summary.ts": () => import("../analytics_summary"),
+  "../analytics_adapters.ts": () => import("../analytics_adapters"),
+  "../analytics_connections.ts": () => import("../analytics_connections"),
+  "../publishers.ts": () => import("../publishers"),
+  "../instances.ts": () => import("../instances"),
 };
 
 /** The default grouping: `groupBy` absent returns the platform/format/type summary. */

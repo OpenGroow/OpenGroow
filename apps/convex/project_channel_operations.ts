@@ -10,7 +10,7 @@ import {
   RUNTIME_WHATSAPP_PAIR_START,
   RUNTIME_WHATSAPP_PAIR_WAIT,
 } from "@opengroow/protocol";
-import { isOptionalPluginEnabled, WHATSAPP_PLUGIN_UNAVAILABLE } from "./optional_plugins.js";
+import { isOptionalPluginEnabled, WHATSAPP_PLUGIN_UNAVAILABLE } from "./optional_plugins";
 import {
   enqueueInteractiveCommand,
   waitForRuntimeEvent,

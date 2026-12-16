@@ -1,6 +1,6 @@
 import { singleLine } from "@opengroow/agent-templates";
 import { decisionKindLabel, type StrategicDecisionKind } from "@opengroow/protocol/strategic-cycle";
-import type { ReportCycle } from "../strategic_cycle_report_schema.js";
+import type { ReportCycle } from "../strategic_cycle_report_schema";
 
 // The `strategic-cycle-report` context of a Strategic Review Run (ADR-108, PRD strategic-cycles §8, §11): the cycles
 // the Review evaluates, the earlier evaluated ones it may compare to and the provisional ones, pinned when the Run

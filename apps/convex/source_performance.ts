@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
-import { engagementCountsOf } from "./sources_social.js";
+import type { Doc } from "./_generated/dataModel";
+import { engagementCountsOf } from "./sources_social";
 
 // Source Performance (ADR-102): the counts a Source collected and the rates derived from them over views. OpenGroow
 // derives it from `analysis` on every write of `analysis`; an Agent never writes it. Missing is never zero.

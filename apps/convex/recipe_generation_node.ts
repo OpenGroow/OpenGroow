@@ -3,14 +3,14 @@
 import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { runResultV } from "./run_result.js";
+import { runResultV } from "./run_result";
 import { technicalRecipeKeyProblem } from "@opengroow/agent-templates/technical-recipe-keys";
-import { technicalRecipeV } from "./schema.js";
-import { parseRecipeResult } from "./recipe_proposal.js";
+import { technicalRecipeV } from "./schema";
+import { parseRecipeResult } from "./recipe_proposal";
 import { applyTechnicalRecipeChanges, isSameContent } from "@opengroow/agent-templates/recipe-changes";
-import { refusalForTarget } from "./recipe_save_node.js";
-import type { SaveRefusal } from "./recipe_issues.js";
-import { versionContent } from "./production_recipes.js";
+import { refusalForTarget } from "./recipe_save_node";
+import type { SaveRefusal } from "./recipe_issues";
+import { versionContent } from "./production_recipes";
 
 /**
  * Checks a Recipe Generation result against the effective tool schema, then settles the Run. The Agent's changes

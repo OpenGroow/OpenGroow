@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createServer, type Server } from "node:http";
-import { handleRequest } from "../src/http-routes.js";
+import { handleRequest } from "../src/http-routes";
 
 function startTestServer(): Promise<{ server: Server; port: number }> {
   return new Promise((resolve) => {

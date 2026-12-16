@@ -11,13 +11,13 @@ import {
 import type { AddressInfo } from "node:net";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { ConvexHealthAdapter } from "./convex.js";
+import type { ConvexHealthAdapter } from "./convex";
 import {
   loadConvexKeys,
   loadOpenClawKeys,
   type ConvexKeyRegistry,
   type OpenClawKeyRegistry,
-} from "./keys.js";
+} from "./keys";
 import { HmacVerifier } from "@opengroow/hmac";
 import {
   parseValidatedMessage,

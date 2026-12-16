@@ -9,16 +9,16 @@ import {
   type RuntimeMcpServersRemoveResultPayload,
   type RuntimeOpenClawExecResultPayload,
 } from "@opengroow/protocol";
-import { getTemplateRegistry } from "../template_registry.js";
+import { getTemplateRegistry } from "../template_registry";
 import {
   internalMcpServerKey,
   internalMcpDenyGlob,
   planInternalMcpSync,
   type InternalMcpAgent,
-} from "../internal_mcp/isolation.js";
-import { resolveMcpServers } from "./mcp_servers.js";
-import { sendAndAwait, shellQuote } from "./runtime_calls.js";
-import { listActiveByInstanceQuery } from "./shared_refs.js";
+} from "../internal_mcp/isolation";
+import { resolveMcpServers } from "./mcp_servers";
+import { sendAndAwait, shellQuote } from "./runtime_calls";
+import { listActiveByInstanceQuery } from "./shared_refs";
 
 export function usesInternalMcp(template: AgentTemplate): boolean {
   return template.manifest.mcpServers.some((server) => server.internal);

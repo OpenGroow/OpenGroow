@@ -9,10 +9,10 @@ import {
   observationOf,
   type Observation,
 } from "@opengroow/protocol/observation";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { installedAnalyticsAdapters } from "./analytics_adapters.js";
-import { readOwnerId } from "./instance_ownership.js";
+import { installedAnalyticsAdapters } from "./analytics_adapters";
+import { readOwnerId } from "./instance_ownership";
 
 // Observation by age of a Strategic Cycle (ADR-108, PRD strategic-cycles §7, issue #425): derived on read from the
 // cycle's Missions, their published Publications and the readings `analytics.ts` takes. Nothing is stored: a Late

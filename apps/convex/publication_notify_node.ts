@@ -4,10 +4,10 @@ import { v } from "convex/values";
 import { interpolateOnPublishedTemplate, publishDeclarationFor } from "@opengroow/agent-templates";
 import { internal } from "./_generated/api.js";
 import { action, internalAction, type ActionCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { callBoundedHttpEffect } from "./bounded_http_call.js";
-import { errorMessage } from "./mission_dispatcher_node.js";
-import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry.js";
+import type { Doc } from "./_generated/dataModel";
+import { callBoundedHttpEffect } from "./bounded_http_call";
+import { errorMessage } from "./mission_dispatcher_node";
+import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry";
 
 // `publish.onPublished` (ADR-074, issue #62): once a Publication is published,
 // the service that produced the deliverable is told, so it can follow up (its

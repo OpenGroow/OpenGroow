@@ -1,5 +1,5 @@
 import type { SourcePlatformDeclaration } from "@opengroow/agent-templates";
-import { capturedPostOf, isHostIn, originKeyPrefixOf } from "./source_platform.js";
+import { capturedPostOf, isHostIn, originKeyPrefixOf } from "./source_platform";
 
 // A Source's `origin` is the URL it was captured from. The same post is shared
 // with different tracking parameters and under different paths, so two

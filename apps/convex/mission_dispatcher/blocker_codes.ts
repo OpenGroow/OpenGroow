@@ -1,8 +1,8 @@
 import { publishDeclarationFor, type PublishDeclaration } from "@opengroow/agent-templates";
 import type { TemplateRegistry } from "@opengroow/agent-templates/registry";
-import type { RunResult } from "../run_result.js";
-import { validateDeclaredBlockerCode } from "./reconciliation.js";
-import { productionDeclarationFor } from "./production.js";
+import type { RunResult } from "../run_result";
+import { validateDeclaredBlockerCode } from "./reconciliation";
+import { productionDeclarationFor } from "./production";
 
 export async function resolveMissionTypeBlockerCodes(
   registry: TemplateRegistry,

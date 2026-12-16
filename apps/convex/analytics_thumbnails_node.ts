@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { internalAction, type ActionCtx } from "./_generated/server.js";
-import { extractPageImage, isFetchableUrl } from "./analytics_thumbnails_lib.js";
+import { extractPageImage, isFetchableUrl } from "./analytics_thumbnails_lib";
 
 const FETCH_TIMEOUT_MS = 5_000;
 const MAX_BODY_BYTES = 256 * 1024;

@@ -1,12 +1,12 @@
 "use node";
 
 import type { ActionCtx } from "../_generated/server.js";
-import type { Doc } from "../_generated/dataModel.js";
+import type { Doc } from "../_generated/dataModel";
 import type { AgentTemplate } from "@opengroow/agent-templates";
-import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node.js";
-import { loadProjectAgentApiKey } from "./awaiting_job.js";
-import { productionDeclarationFor, productionVersionRefusal } from "./production.js";
-import { readArtifactOutput, readExpiresAt, substituteJobId } from "./native_poll.js";
+import { productionEndpoint, productionArtifactUrl } from "./production_endpoint_node";
+import { loadProjectAgentApiKey } from "./awaiting_job";
+import { productionDeclarationFor, productionVersionRefusal } from "./production";
+import { readArtifactOutput, readExpiresAt, substituteJobId } from "./native_poll";
 
 // A produced video stays viewable in Review after its signed URL expired (ADR-094, #285). Review asks the DECLARED result tool
 // for a fresh URL with the persisted job id: no new job, no resubmission, no new Run. The poll tool is never reused for this.

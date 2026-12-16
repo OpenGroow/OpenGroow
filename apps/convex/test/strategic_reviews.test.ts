@@ -9,7 +9,7 @@ import { STRATEGIC_REVIEW_LIMITS } from "../strategic_review_rules";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../strategic_reviews.ts": () => import("../strategic_reviews.js"),
+  "../strategic_reviews.ts": () => import("../strategic_reviews"),
 };
 
 const INSTANCE_ID = "instance-sr";
@@ -194,7 +194,7 @@ describe("strategic_reviews.persist", () => {
   });
 
   it("exposes no way to change or remove a review", async () => {
-    const mod = await import("../strategic_reviews.js");
+    const mod = await import("../strategic_reviews");
     expect(Object.keys(mod).sort()).toEqual(["getById", "latestByInstance", "latestOf", "persist", "persistStrategicReview", "readStrategicMemory"]);
   });
 });

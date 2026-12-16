@@ -9,8 +9,8 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../marketing_loop.ts": () => import("../marketing_loop.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../marketing_loop.ts": () => import("../marketing_loop"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 const INSTANCE = "instance-loop-migration";

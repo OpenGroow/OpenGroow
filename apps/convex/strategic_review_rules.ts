@@ -2,8 +2,8 @@
 // the envelope shape, the cycle findings and their decision assessments, and the
 // memory comparison. No database access.
 
-import type { Id } from "./_generated/dataModel.js";
-import { ASSESSMENT_VERDICTS, type CycleFinding, type DecisionAssessment, type ReportCycle } from "./strategic_cycle_report_schema.js";
+import type { Id } from "./_generated/dataModel";
+import { ASSESSMENT_VERDICTS, type CycleFinding, type DecisionAssessment, type ReportCycle } from "./strategic_cycle_report_schema";
 
 /** The size limits of a Strategic Review result, in one place. */
 export const STRATEGIC_REVIEW_LIMITS = {

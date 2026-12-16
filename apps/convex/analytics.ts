@@ -1,19 +1,19 @@
 import { v, type Infer } from "convex/values";
 import { collectDelayMs, DEFAULT_COLLECT_DELAYS_MS, type AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { installedAnalyticsAdapters, linkedAdapters } from "./analytics_adapters.js";
-import { connectionFor, projectAnalyticsConnection } from "./analytics_connections.js";
-import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { channelOf, projectPublishers } from "./project_publishers.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { installedAnalyticsAdapters, linkedAdapters } from "./analytics_adapters";
+import { connectionFor, projectAnalyticsConnection } from "./analytics_connections";
+import { ownerIdFor, readOwnerId } from "./instance_ownership";
+import { channelOf, projectPublishers } from "./project_publishers";
+import { getTemplateRegistry } from "./template_registry";
 import { analyticsDeclarationFor } from "@opengroow/agent-templates";
-import { analyticsMissV } from "./analytics_schema.js";
-import { LIST_LIMIT, publishedOf, SCAN_LIMIT } from "./analytics_window.js";
-import { hasPublicThumbnail, postFace } from "./analytics_face.js";
-import { recipeNames } from "./recipe_current_name.js";
+import { analyticsMissV } from "./analytics_schema";
+import { LIST_LIMIT, publishedOf, SCAN_LIMIT } from "./analytics_window";
+import { hasPublicThumbnail, postFace } from "./analytics_face";
+import { recipeNames } from "./recipe_current_name";
 import { OBSERVATION_TOLERANCE_MS, observationAges } from "@opengroow/protocol/observation";
-import { markCycleOfReading } from "./strategic_cycle_evaluation.js";
+import { markCycleOfReading } from "./strategic_cycle_evaluation";
 
 // Performance Snapshots (ADR-078, docs/domain/publishing.md): when a
 // Publication becomes `published`, its readings are scheduled and the core

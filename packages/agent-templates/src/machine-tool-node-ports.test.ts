@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { nodeMachineToolPorts } from "./machine-tool-node-ports.js";
+import { nodeMachineToolPorts } from "./machine-tool-node-ports";
 
 describe("nodeMachineToolPorts", () => {
   it("runs an argv without a shell and reports exit code and output", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combineObservations, cycleMeasurement, observationAges, observationOf } from "./observation.js";
+import { combineObservations, cycleMeasurement, observationAges, observationOf } from "./observation";
 
 // Observation by age (ADR-108, PRD strategic-cycles §7, issue #425).
 

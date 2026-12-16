@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
+import { validateManifest } from "./index";
 
 describe("Template-declared Agent Skills (issue #222)", () => {
   const baseManifest = {

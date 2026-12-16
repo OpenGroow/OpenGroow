@@ -30,13 +30,13 @@ vi.mock("../runtime_commands_node", async (importOriginal) => {
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
-  "../workspace_operations_node.ts": () => import("../workspace_operations_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../instances_node.ts": () => import("../instances_node"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
+  "../workspace_operations_node.ts": () => import("../workspace_operations_node"),
 };
 
 const INSTANCE_ID = "openclaw-instance-workspace-1";

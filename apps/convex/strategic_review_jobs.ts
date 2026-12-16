@@ -1,15 +1,15 @@
 import { v } from "convex/values";
-import { projectTimezoneOf } from "./project_timezone.js";
+import { projectTimezoneOf } from "./project_timezone";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { standaloneInFlight } from "./recipe_generation_shared.js";
-import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
-import { newRunBlock } from "./template_runnable.js";
-import { PREPARES_CYCLE, reviewFailed, reviewSucceeded } from "./strategic_cycle_preparation.js";
-import { latestOf, persistStrategicReview } from "./strategic_reviews.js";
-import { buildCycleReport } from "./strategic_cycle_report.js";
-import type { RunResult } from "./run_result.js";
-import { CONTEXT_PROVIDER_RENDERERS } from "./mission_dispatcher/context_providers.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { standaloneInFlight } from "./recipe_generation_shared";
+import { skipJobOnOutdatedTemplate } from "./jobs_outdated";
+import { newRunBlock } from "./template_runnable";
+import { PREPARES_CYCLE, reviewFailed, reviewSucceeded } from "./strategic_cycle_preparation";
+import { latestOf, persistStrategicReview } from "./strategic_reviews";
+import { buildCycleReport } from "./strategic_cycle_report";
+import type { RunResult } from "./run_result";
+import { CONTEXT_PROVIDER_RENDERERS } from "./mission_dispatcher/context_providers";
 
 // The `strategic_review` Job type (ADR-085, issue #166). A Job of the Strategy
 // Agent, not a Mission: it creates no Mission and no Production Recipe. It has

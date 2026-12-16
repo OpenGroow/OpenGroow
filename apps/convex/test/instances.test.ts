@@ -6,7 +6,7 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
+  "../instances.ts": () => import("../instances"),
 };
 
 const INSTANCE_ID = "openclaw-instance-order-1";

@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import { internalQuery, type QueryCtx } from "../_generated/server.js";
-import { getTemplateRegistry } from "../template_registry.js";
-import { INTERNAL_MCP_CATALOG, catalogTool, type InternalMcpScope } from "./catalog.js";
-import { parseAgentToken, tokensMatch } from "./agent_token.js";
-import { runInProgress } from "./run_liveness.js";
+import { getTemplateRegistry } from "../template_registry";
+import { INTERNAL_MCP_CATALOG, catalogTool, type InternalMcpScope } from "./catalog";
+import { parseAgentToken, tokensMatch } from "./agent_token";
+import { runInProgress } from "./run_liveness";
 
 /**
  * Everything the Internal MCP decides, in one transaction (ADR-080): who the

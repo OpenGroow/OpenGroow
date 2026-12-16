@@ -1,10 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import type { GenericId } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server.js";
-import { agentDeletionRefusal } from "./cycle_history.js";
-import type { TableNames } from "./_generated/dataModel.js";
-import { deletePublication } from "./publication_deletion.js";
-import { imageDocsOf } from "./template_image_store.js";
+import { agentDeletionRefusal } from "./cycle_history";
+import type { TableNames } from "./_generated/dataModel";
+import { deletePublication } from "./publication_deletion";
+import { imageDocsOf } from "./template_image_store";
 
 /** Documents deleted per call: each mutation stays well under Convex's write and read limits. */
 const BATCH = 64;

@@ -6,7 +6,7 @@ import { installPostiz } from "./postiz_fixture";
 import { insertInstance } from "./instance_fixture";
 import { fixtureTemplate, useTemplateRegistry } from "./helpers/template_registry.helpers";
 
-vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture")).postizLoaderModule);
+vi.mock("../publisher/load_node", async () => (await import("./postiz_fixture")).postizLoaderModule);
 
 // Issue #17, ADR-069: the human `publish` action sends the Publishable of an
 // `image` Mission through the Project's Publisher and tracks one Publication
@@ -15,17 +15,17 @@ vi.mock("../publisher/load_node.js", async () => (await import("./postiz_fixture
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../events.ts": () => import("../events.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../missions_node.ts": () => import("../missions_node.js"),
-  "../publications.ts": () => import("../publications.js"),
-  "../publication_polling.ts": () => import("../publication_polling.js"),
-  "../publisher_node.ts": () => import("../publisher_node.js"),
-  "../publishers.ts": () => import("../publishers.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
+  "../commands.ts": () => import("../commands"),
+  "../events.ts": () => import("../events"),
+  "../instances.ts": () => import("../instances"),
+  "../missions.ts": () => import("../missions"),
+  "../missions_node.ts": () => import("../missions_node"),
+  "../publications.ts": () => import("../publications"),
+  "../publication_polling.ts": () => import("../publication_polling"),
+  "../publisher_node.ts": () => import("../publisher_node"),
+  "../publishers.ts": () => import("../publishers"),
+  "../runs.ts": () => import("../runs"),
+  "../project_agents.ts": () => import("../project_agents"),
 };
 
 const INSTANCE_ID = "openclaw-publications";

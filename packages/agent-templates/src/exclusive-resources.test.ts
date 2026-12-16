@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exclusiveResourcesOf, validateManifest } from "./index.js";
+import { exclusiveResourcesOf, validateManifest } from "./index";
 
 const BASE = {
   id: "test",

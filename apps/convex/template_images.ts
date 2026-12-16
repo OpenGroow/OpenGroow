@@ -1,13 +1,13 @@
 import { v } from "convex/values";
 import { AGENT_IMAGE_OWNER, RAW_IMAGE_UPLOAD_TYPE, readImage, type PackageImage } from "@opengroow/agent-templates/presentation-image";
 import { action, internalAction, internalMutation, mutation, query, type ActionCtx, type MutationCtx } from "./_generated/server.js";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api.js";
-import { canReadInstance } from "./project_agents.js";
-import { assertLocalFolderInstallAllowed } from "./local_folder_gate.js";
-import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents/auth.js";
-import { readableProjectId } from "./project_templates.js";
-import { currentImageUrls, pendingUpload, type PackageImageRef } from "./template_image_store.js";
+import { canReadInstance } from "./project_agents";
+import { assertLocalFolderInstallAllowed } from "./local_folder_gate";
+import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents/auth";
+import { readableProjectId } from "./project_templates";
+import { currentImageUrls, pendingUpload, type PackageImageRef } from "./template_image_store";
 
 /**
  * Presentation images of installed Templates (ADR-096). An image is uploaded

@@ -1,9 +1,9 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server.js";
-import { readOwnerId } from "./instance_ownership.js";
-import { latestOf } from "./strategic_reviews.js";
+import { readOwnerId } from "./instance_ownership";
+import { latestOf } from "./strategic_reviews";
 
 // Dashboard reads of the Strategic Memory (ADR-085, issue #167). Read-only and
 // scoped to the caller's Project: persistence lives in `strategic_reviews.ts`,

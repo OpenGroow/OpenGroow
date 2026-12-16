@@ -2,10 +2,10 @@
 // Publish target key (`<platform>:<handle>`) is unique across all of them, so a
 // key alone names one channel and the Publisher that carries it.
 
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { capabilityFor } from "@opengroow/publisher-sdk";
 import type { QueryCtx } from "./_generated/server.js";
-import { publisherMetaOf } from "./publisher_packages.js";
+import { publisherMetaOf } from "./publisher_packages";
 
 /** A Project has a handful of Publishers (one per installed adapter): a bound, not a page. */
 export const MAX_PUBLISHERS_PER_PROJECT = 20;

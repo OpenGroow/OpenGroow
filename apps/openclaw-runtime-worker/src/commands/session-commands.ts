@@ -1,7 +1,7 @@
 import { RUNTIME_SESSION_TRANSCRIPT_READ_RESULT } from "@opengroow/protocol";
-import { readAgentName, readSessionKey } from "./command-inputs.js";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler } from "./types.js";
+import { readAgentName, readSessionKey } from "./command-inputs";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler } from "./types";
 
 export const handleSessionTranscriptRead: CommandHandler = async (
   command,

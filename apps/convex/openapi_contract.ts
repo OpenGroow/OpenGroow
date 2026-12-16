@@ -1,4 +1,4 @@
-import { canonicalJson, type NativeTool } from "./mcp_tools_list.js";
+import { canonicalJson, type NativeTool } from "./mcp_tools_list";
 
 type JsonObject = Record<string, any>;
 export type OpenApiExecution = {

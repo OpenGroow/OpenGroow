@@ -16,16 +16,16 @@ process.env.OPENCLAW_CONTROL_SECRET = "test-control-secret";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../agent_hmac.ts": () => import("../agent_hmac.js"),
-  "../events.ts": () => import("../events.js"),
-  "../http.ts": () => import("../http.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../mission_summary_http.ts": () => import("../mission_summary_http.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runs.ts": () => import("../runs.js"),
+  "../agent_hmac.ts": () => import("../agent_hmac"),
+  "../events.ts": () => import("../events"),
+  "../http.ts": () => import("../http"),
+  "../instances.ts": () => import("../instances"),
+  "../instances_node.ts": () => import("../instances_node"),
+  "../missions.ts": () => import("../missions"),
+  "../mission_summary_http.ts": () => import("../mission_summary_http"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runs.ts": () => import("../runs"),
 };
 
 // Helpers to sign requests the same way an Agent would

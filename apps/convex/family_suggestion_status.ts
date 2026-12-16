@@ -1,12 +1,12 @@
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { readOwnerId } from "./instance_ownership.js";
-import { isSuggestionRun, MAX_FAMILY_SUGGESTION_TRIES, pendingReviews } from "./family_suggestion.js";
-import { IN_FLIGHT_STATUSES } from "./recipe_generation_shared.js";
-import { activeFamilies } from "./creative_families.js";
-import type { FamilyAssignment, NewFamily } from "./classification_proposal.js";
-import { sourceListItem, type SourceListItem } from "./source_exploration.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { readOwnerId } from "./instance_ownership";
+import { isSuggestionRun, MAX_FAMILY_SUGGESTION_TRIES, pendingReviews } from "./family_suggestion";
+import { IN_FLIGHT_STATUSES } from "./recipe_generation_shared";
+import { activeFamilies } from "./creative_families";
+import type { FamilyAssignment, NewFamily } from "./classification_proposal";
+import { sourceListItem, type SourceListItem } from "./source_exploration";
 
 // What the dashboard shows of the Family Suggestion (ADR-103): on the Unclassified Sources page, a suggestion running
 // and the proposal waiting for the user's review (both can be there at once: a newer suggestion replaces the waiting

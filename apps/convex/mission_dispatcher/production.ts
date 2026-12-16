@@ -1,9 +1,9 @@
-import { errorMessage } from "./error_message.js";
+import { errorMessage } from "./error_message";
 import { z } from "zod";
 import type { AgentTemplate, MissionTypeProduction } from "@opengroow/agent-templates";
-import { publishableDraftSchema } from "../publishable.js";
+import { publishableDraftSchema } from "../publishable";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
-import { classifyMcpFailure } from "../mcp_errors.js";
+import { classifyMcpFailure } from "../mcp_errors";
 import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 
 /** A historical production declaration is readable, but cannot execute. */

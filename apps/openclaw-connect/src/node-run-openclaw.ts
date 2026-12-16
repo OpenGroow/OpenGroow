@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveStateRoot } from "./state-root.js";
-import { sleep } from "./ws-utils.js";
+import { resolveStateRoot } from "./state-root";
+import { sleep } from "./ws-utils";
 
 const EXTENSION_RELAY_PORT = 18792;
 const LOCAL_OPENCLAW_BIN = path.resolve(

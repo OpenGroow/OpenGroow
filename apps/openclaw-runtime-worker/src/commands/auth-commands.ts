@@ -10,9 +10,9 @@ import {
   readAuthModel,
   readAuthProvider,
   readAuthSessionId,
-} from "./command-inputs.js";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler } from "./types.js";
+} from "./command-inputs";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler } from "./types";
 
 export type AuthInputResult = {
   body: Record<string, unknown>;

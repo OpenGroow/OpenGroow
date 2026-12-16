@@ -1,7 +1,7 @@
 import { DEFAULT_PROJECT_TIMEZONE, isIanaTimezone } from "@opengroow/protocol/marketing-loop";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server.js";
-import { ownerIdFor, ownerIdsFor } from "./instance_ownership.js";
+import { ownerIdFor, ownerIdsFor } from "./instance_ownership";
 
 // The timezone of a Project: the days and times of its Content Plans are read in it (ADR-100). A Job or a Schedule
 // keeps its own.

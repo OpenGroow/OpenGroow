@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { join } from "node:path";
-import { validateManifest } from "./index.js";
-import { clawPackageToTemplate } from "./claw-package.js";
-import { readPackageFolder } from "./package-folder.js";
+import { validateManifest } from "./index";
+import { clawPackageToTemplate } from "./claw-package";
+import { readPackageFolder } from "./package-folder";
 
 /** The package lives in a self-contained folder that can move to its own repository. */
 const PACKAGE_DIR = join(import.meta.dirname, "..", "..", "..", "fixtures", "packages", "engagement");

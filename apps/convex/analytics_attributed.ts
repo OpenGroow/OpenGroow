@@ -1,10 +1,10 @@
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
 import type { QueryCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { linkedAdapters } from "./analytics_adapters.js";
-import { isMeasured, metricStats, type MetricStats } from "./analytics_metric_stats.js";
-import { claimStatus, measurementClaims } from "./analytics_claims.js";
-import { knownAt, publicationsInWindow, SCAN_LIMIT } from "./analytics_window.js";
+import type { Doc } from "./_generated/dataModel";
+import { linkedAdapters } from "./analytics_adapters";
+import { isMeasured, metricStats, type MetricStats } from "./analytics_metric_stats";
+import { claimStatus, measurementClaims } from "./analytics_claims";
+import { knownAt, publicationsInWindow, SCAN_LIMIT } from "./analytics_window";
 
 // The generic part of an attributed grouping (ADR-084): Publications are attributed to a group by their
 // Mission, read adapter by adapter with a platform breakdown inside, with per-metric statistics. A recipe

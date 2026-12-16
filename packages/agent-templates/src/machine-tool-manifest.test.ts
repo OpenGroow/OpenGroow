@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { validateManifest } from "./index.js";
-import { ANDROID_TOOL_FIXTURE } from "./__fixtures__/machine-tool.js";
+import { validateManifest } from "./index";
+import { ANDROID_TOOL_FIXTURE } from "./__fixtures__/machine-tool";
 
 const BASE = {
   id: "test",

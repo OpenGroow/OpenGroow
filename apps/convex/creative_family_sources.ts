@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server.js";
-import { isActiveFamily, requireOwnedFamily } from "./creative_families.js";
-import { ownerIdsFor } from "./instance_ownership.js";
+import { isActiveFamily, requireOwnedFamily } from "./creative_families";
+import { ownerIdsFor } from "./instance_ownership";
 
 // Hand classification of Sources into Creative Families (ADR-082). A Source
 // carries at most one family (`creativeFamilyId`), so assigning moves it and

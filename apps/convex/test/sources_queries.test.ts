@@ -11,7 +11,7 @@ let restoreRegistry: () => void;
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../sources.ts": () => import("../sources.js"),
+  "../sources.ts": () => import("../sources"),
 };
 
 const INSTANCE_ID = "instance-src";

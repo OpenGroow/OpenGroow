@@ -4,7 +4,7 @@
  * `template:add`, `template:add-git` and `template:link`.
  */
 import { spawn } from "node:child_process";
-import { RAW_IMAGE_UPLOAD_TYPE, type PackageImage } from "../src/presentation-image.js";
+import { RAW_IMAGE_UPLOAD_TYPE, type PackageImage } from "../src/presentation-image";
 
 export type ImageRef = { path: string; storageId: string; sha256: string };
 export type ConvexRun = (npxArgs: string[]) => Promise<{ status: number; stdout: string; output: string }>;

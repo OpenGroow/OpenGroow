@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { interpolateActivationBody, extractResponseId, deriveConfigIdKey, OMIT, type RefContext } from "./activation-engine.js";
-import { executeActivationEffect } from "./execute-activation-effect.js";
-import type { ActivationEffect } from "./types.js";
+import { interpolateActivationBody, extractResponseId, deriveConfigIdKey, OMIT, type RefContext } from "./activation-engine";
+import { executeActivationEffect } from "./execute-activation-effect";
+import type { ActivationEffect } from "./types";
 
 const BASE_CTX: RefContext = {
   userConfig: { domain: "example.com", language: "en", apiKey: "key-1" },

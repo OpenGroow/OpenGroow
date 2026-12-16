@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentManifest } from "@opengroow/agent-templates";
-import { collectTemplateWorkspaceFiles } from "../project_agents/template_workspace_files.js";
+import { collectTemplateWorkspaceFiles } from "../project_agents/template_workspace_files";
 
 const SOURCE = {
   type: "keyword_analysis",

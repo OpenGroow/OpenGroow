@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import * as protocol from "./index.js";
+import * as protocol from "./index";
 import {
   InvalidWireMessageError,
   parseRuntimeResult,
   parseValidatedMessage,
   encode,
-} from "./index.js";
+} from "./index";
 
 describe("workspace/MCP protocol constants", () => {
   it("exports RUNTIME_WORKSPACE_CREATE command and result constants", () => {

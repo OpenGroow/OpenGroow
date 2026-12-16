@@ -6,7 +6,7 @@ import { insertInstance } from "./instance_fixture";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../run_trace_list.ts": () => import("../run_trace_list.js"),
+  "../run_trace_list.ts": () => import("../run_trace_list"),
 };
 
 const ALICE = { name: "Alice", email: "alice@example.com", tokenIdentifier: "test|alice", subject: "alice" };

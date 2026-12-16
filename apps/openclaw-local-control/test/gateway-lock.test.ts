@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findRunningGatewayId, recoverStaleGatewayLock } from "../src/gateway-lock.js";
-import type { DockerRunner } from "../src/default-docker-runner.js";
+import { findRunningGatewayId, recoverStaleGatewayLock } from "../src/gateway-lock";
+import type { DockerRunner } from "../src/default-docker-runner";
 
 const GATEWAY = "aaaaaaaaaaaa1111111111111111111111111111111111111111111111111111";
 const FINGERPRINT = "f".repeat(64);

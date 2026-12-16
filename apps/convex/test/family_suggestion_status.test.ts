@@ -13,13 +13,13 @@ import { SOURCE_TEMPLATE_ID } from "../source_agent";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../recipe_generation.ts": () => import("../recipe_generation.js"),
-  "../family_suggestion.ts": () => import("../family_suggestion.js"),
-  "../family_suggestion_status.ts": () => import("../family_suggestion_status.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../runs.ts": () => import("../runs"),
+  "../recipe_generation.ts": () => import("../recipe_generation"),
+  "../family_suggestion.ts": () => import("../family_suggestion"),
+  "../family_suggestion_status.ts": () => import("../family_suggestion_status"),
+  "../commands_node.ts": () => import("../commands_node"),
 };
 
 const INSTANCE = "instance-fss";

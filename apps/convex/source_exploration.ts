@@ -1,8 +1,8 @@
 import type { PaginationOptions } from "convex/server";
 import { v, type Infer } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { sourceStatusV } from "./source_schema.js";
+import { sourceStatusV } from "./source_schema";
 
 // Exploring All Sources (ADR-102): one sort, served by an index scoped by Project and owner, and filters applied on
 // the server to that index. A filter can skip most of the rows a page reads, so each page is bounded in rows and bytes

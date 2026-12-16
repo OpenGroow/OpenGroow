@@ -10,8 +10,8 @@ import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../analytics_adapters.ts": () => import("../analytics_adapters.js"),
-  "../analytics_connections.ts": () => import("../analytics_connections.js"),
+  "../analytics_adapters.ts": () => import("../analytics_adapters"),
+  "../analytics_connections.ts": () => import("../analytics_connections"),
 };
 const INSTANCE_ID = "openclaw-conn";
 const OWNER = { name: "Owner", email: "o@e.com", tokenIdentifier: "test|conn", subject: "conn-owner" };

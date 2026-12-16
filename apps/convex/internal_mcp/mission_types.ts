@@ -1,11 +1,11 @@
 import { isTemplateVersionRunnable } from "@opengroow/agent-templates";
-import { readEffectiveToolSchema } from "../mcp_tool_schemas.js";
-import { contentPlanningRunning, contentTypeOf } from "../planning_reads.js";
-import { producibilityProblem, projectProducibilityProblem } from "../producible_content.js";
-import { isRecipeTarget } from "../production_recipe_rules.js";
-import { getTemplateRegistry } from "../template_registry.js";
+import { readEffectiveToolSchema } from "../mcp_tool_schemas";
+import { contentPlanningRunning, contentTypeOf } from "../planning_reads";
+import { producibilityProblem, projectProducibilityProblem } from "../producible_content";
+import { isRecipeTarget } from "../production_recipe_rules";
+import { getTemplateRegistry } from "../template_registry";
 import type { QueryCtx } from "../_generated/server.js";
-import type { InternalMcpScope } from "./catalog.js";
+import type { InternalMcpScope } from "./catalog";
 
 // The Mission types the Internal MCP lists (ADR-080), only the producible ones during a Content Planning Run (#356).
 

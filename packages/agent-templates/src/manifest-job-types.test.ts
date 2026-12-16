@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateManifest } from "./index.js";
+import { validateManifest } from "./index";
 
 const baseManifest = {
   id: "job-capable",

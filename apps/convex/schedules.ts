@@ -7,18 +7,18 @@ import {
   query,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel.js";
-import { frequencyV } from "./validators.js";
-import { computeNextRunAt, frequencyOf } from "./schedules/frequency.js";
-import { ownerIdFor, readOwnerId } from "./instance_ownership.js";
-import { createManualMission, insertMissionAndDispatch } from "./missions.js";
-import { normalizeMissionBrief } from "./mission_brief.js";
-import { newRunBlock } from "./template_runnable.js";
-import { assertValidPublishAt } from "./publish_at.js";
-import { assertScheduleRunnable, bundledRecipeOf, pauseForUnavailableRecipe, resolveScheduleRecipe, pauseForIncompatibleRecipe } from "./schedule_recipes.js";
-import { isCreativeMissionType } from "./mission_recipe.js";
-import { isBundledRecipeDeleted } from "./deleted_bundled_recipes.js";
-import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets.js";
+import type { Id } from "./_generated/dataModel";
+import { frequencyV } from "./validators";
+import { computeNextRunAt, frequencyOf } from "./schedules/frequency";
+import { ownerIdFor, readOwnerId } from "./instance_ownership";
+import { createManualMission, insertMissionAndDispatch } from "./missions";
+import { normalizeMissionBrief } from "./mission_brief";
+import { newRunBlock } from "./template_runnable";
+import { assertValidPublishAt } from "./publish_at";
+import { assertScheduleRunnable, bundledRecipeOf, pauseForUnavailableRecipe, resolveScheduleRecipe, pauseForIncompatibleRecipe } from "./schedule_recipes";
+import { isCreativeMissionType } from "./mission_recipe";
+import { isBundledRecipeDeleted } from "./deleted_bundled_recipes";
+import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets";
 
 export const create = mutation({
   args: {

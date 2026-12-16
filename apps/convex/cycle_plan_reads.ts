@@ -1,4 +1,4 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
 
 // A read of the plan of a Strategic Cycle, in a module of its own: the readers of cycles (the Strategic Review's

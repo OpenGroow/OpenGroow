@@ -8,7 +8,7 @@ import {
   RUNTIME_WORKSPACE_FILE_WRITE_RESULT,
   type Command,
 } from "@opengroow/protocol";
-import { buildCommandEvent, type RuntimeEvent } from "./ws-dispatch.js";
+import { buildCommandEvent, type RuntimeEvent } from "./ws-dispatch";
 
 type Dispatcher = (command: Command, instanceId: string) => RuntimeEvent | null;
 

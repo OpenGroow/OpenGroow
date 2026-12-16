@@ -1,8 +1,8 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { latestVersion } from "./production_recipe_reads.js";
-import { RECIPE_INCOMPATIBLE, RECIPE_UNAVAILABLE } from "./schedule_reasons.js";
-import { assertRecipeCompatible, isCreativeMissionType } from "./mission_recipe.js";
+import { latestVersion } from "./production_recipe_reads";
+import { RECIPE_INCOMPATIBLE, RECIPE_UNAVAILABLE } from "./schedule_reasons";
+import { assertRecipeCompatible, isCreativeMissionType } from "./mission_recipe";
 
 // The recipe of a Schedule (ADR-091). A Schedule of a creative Mission type carries a compatible Production Recipe;
 // one that loses it is paused with a reason and cannot resume until a compatible recipe is set. One whose recipe the

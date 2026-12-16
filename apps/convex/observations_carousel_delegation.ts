@@ -1,8 +1,8 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server.js";
-import type { CarouselPlanningSourceInfo } from "./mission_dispatcher/context_providers.js";
-import { declaredPlatformOf, originKeyPrefixOf } from "./source_platform.js";
-import { creativeFeaturesOf, deepAnalysisOf, postUrlOf, stringOf } from "./sources_social.js";
+import type { CarouselPlanningSourceInfo } from "./mission_dispatcher/context_providers";
+import { declaredPlatformOf, originKeyPrefixOf } from "./source_platform";
+import { creativeFeaturesOf, deepAnalysisOf, postUrlOf, stringOf } from "./sources_social";
 
 /**
  * The Source context of a production Mission: the Planned Content's Source, as inspiration (ADR-100). Whatever the

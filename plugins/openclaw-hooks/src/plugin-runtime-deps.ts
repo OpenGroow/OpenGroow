@@ -1,7 +1,7 @@
 import { writeFile, readFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
-import { runOnNode, shellQuote, type NodesRuntime } from "./node-run.js";
+import { runOnNode, shellQuote, type NodesRuntime } from "./node-run";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : error === undefined ? "" : String(error);

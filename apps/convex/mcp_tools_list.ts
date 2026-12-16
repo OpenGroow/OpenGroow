@@ -1,6 +1,6 @@
 import type { Tool } from "@modelcontextprotocol/client";
-import { openMcpConnection } from "./mcp_client.js";
-import { McpToolError } from "./mcp_errors.js";
+import { openMcpConnection } from "./mcp_client";
+import { McpToolError } from "./mcp_errors";
 
 // The tools of an MCP server as discovery stores them (ADR-094, #273), read with the SDK client (mcp_client.ts). Not a
 // "use node" module: the install actions use it.

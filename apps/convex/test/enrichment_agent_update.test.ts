@@ -10,10 +10,10 @@ import { readClawPackageFixture, withFile, type PackageFile } from "../../../pac
 // A Project keeps one Enrichment Agent when a Template changes under its Agents (ADR-095).
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../jobs.ts": () => import("../jobs.js"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../jobs.ts": () => import("../jobs"),
 };
 
 const PROJECT = "project-enrichment-update";

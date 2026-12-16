@@ -2,18 +2,18 @@ import { v } from "convex/values";
 import type { LoopItem } from "@opengroow/protocol/loop-view";
 import { NO_PRODUCTION_TARGET } from "@opengroow/protocol/marketing-loop";
 import { usableTargets } from "@opengroow/protocol/strategic-configuration";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server.js";
-import { hasRunInFlight, planningOptionsOf } from "./content_planning_jobs.js";
-import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
-import { ownerIdsFor } from "./instance_ownership.js";
-import { readFeedback } from "./loop_feedback.js";
-import { loopChannelsOf, measurePhase } from "./loop_phase_delivery.js";
-import { jobFacts, jobLabelOf } from "./loop_phase_facts.js";
-import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { projectPublishers } from "./project_publishers.js";
-import { activeCycleOf, draftOfCycle, nextIterationOf } from "./strategic_cycle_records.js";
-import { draftStaleReasonOf } from "./strategic_decision_history.js";
+import { hasRunInFlight, planningOptionsOf } from "./content_planning_jobs";
+import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared";
+import { ownerIdsFor } from "./instance_ownership";
+import { readFeedback } from "./loop_feedback";
+import { loopChannelsOf, measurePhase } from "./loop_phase_delivery";
+import { jobFacts, jobLabelOf } from "./loop_phase_facts";
+import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs";
+import { projectPublishers } from "./project_publishers";
+import { activeCycleOf, draftOfCycle, nextIterationOf } from "./strategic_cycle_records";
+import { draftStaleReasonOf } from "./strategic_decision_history";
 
 // What The Engine reads to operate the loop (ADR-108, PRD strategic-cycles §9, issue #430): the cycle start
 // requirements, blocking or only recommended, and the one next action. Derived on read, nothing is stored.

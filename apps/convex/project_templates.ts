@@ -4,12 +4,12 @@ import { isTemplateVisible, type ListTemplatesOptions } from "@opengroow/agent-t
 import type { AgentManifest } from "@opengroow/agent-templates/types";
 import type { TemplateRegistry } from "@opengroow/agent-templates/registry";
 import { buildInstallationPlan } from "@opengroow/agent-templates/installation-plan";
-import { env } from "./env.js";
-import { canReadInstance } from "./project_agents.js";
-import { assertLocalFolderInstallAllowed } from "./local_folder_gate.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { env } from "./env";
+import { canReadInstance } from "./project_agents";
+import { assertLocalFolderInstallAllowed } from "./local_folder_gate";
+import { getTemplateRegistry } from "./template_registry";
 import { internal } from "./_generated/api.js";
-import { applyStagedUpdate, installTemplatePackage } from "./template_install.js";
+import { applyStagedUpdate, installTemplatePackage } from "./template_install";
 import {
   findSnapshot,
   listUpdateOffers,
@@ -18,9 +18,9 @@ import {
   listVersionUsage,
   packageFilesV,
   validatePackage,
-} from "./template_registry_store.js";
-import { markDiscoveryPending } from "./mcp_discovery_state.js";
-import { imageRefsV } from "./template_image_store.js";
+} from "./template_registry_store";
+import { markDiscoveryPending } from "./mcp_discovery_state";
+import { imageRefsV } from "./template_image_store";
 
 /**
  * What the dashboard reads about a Project's Templates: manifests only (the

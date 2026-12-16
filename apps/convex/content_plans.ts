@@ -1,16 +1,16 @@
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
-import { countByContentType } from "./content_plan_counts.js";
-import { assertRecipeCompatible } from "./mission_recipe.js";
-import { contentTypeOf } from "./planning_reads.js";
-import { projectProducibilityProblem } from "./producible_content.js";
-import { parseContentPlanEnvelope, type PlannedItem } from "./content_plan_rules.js";
-import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher } from "./project_publishers.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { draftOfCycle } from "./strategic_cycle_records.js";
-import { earlierPlansOf, existingDecisionRefs } from "./strategic_decision_history.js";
-import { checkContinuity } from "./strategic_decision_rules.js";
+import { countByContentType } from "./content_plan_counts";
+import { assertRecipeCompatible } from "./mission_recipe";
+import { contentTypeOf } from "./planning_reads";
+import { projectProducibilityProblem } from "./producible_content";
+import { parseContentPlanEnvelope, type PlannedItem } from "./content_plan_rules";
+import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher } from "./project_publishers";
+import { getTemplateRegistry } from "./template_registry";
+import { draftOfCycle } from "./strategic_cycle_records";
+import { earlierPlansOf, existingDecisionRefs } from "./strategic_decision_history";
+import { checkContinuity } from "./strategic_decision_rules";
 
 // Persistence of Content Plans (ADR-086, issue #176). One atomic mutation context: the result of a Content Planning
 // Run is validated as a whole against the Project, its Strategic Cycle and the pins taken at dispatch, then written as one `draft` plan

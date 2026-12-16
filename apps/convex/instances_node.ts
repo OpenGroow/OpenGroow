@@ -24,11 +24,11 @@ import {
   parseRuntimeWhatsAppPairPayload,
 } from "./runtime_commands_node_parsers";
 import { readRuntimeResult } from "./project_channel_operations";
-import { instanceProvisioner } from "./instance_provisioning/index.js";
+import { instanceProvisioner } from "./instance_provisioning/index";
 import type {
   InstanceJobPayload,
   RemoveInstanceResult,
-} from "./instance_provisioning/types.js";
+} from "./instance_provisioning/types";
 
 type StoredInstance = {
   ownerId?: string;

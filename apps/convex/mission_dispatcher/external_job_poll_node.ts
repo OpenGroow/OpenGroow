@@ -1,9 +1,9 @@
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 import { RUNTIME_WORKSPACE_FILE_READ } from "@opengroow/protocol";
-import { decideExternalJobPoll } from "./external_job_polling.js";
-import { resolveTemplateMcpEndpoint } from "../mcp_endpoint.js";
+import { decideExternalJobPoll } from "./external_job_polling";
+import { resolveTemplateMcpEndpoint } from "../mcp_endpoint";
 import {
   publishDeclarationFor,
   resolveExternalJobContract as resolveExternalJobContractFromManifest,
@@ -14,19 +14,19 @@ import type {
   ExternalJobPollingCore,
 } from "@opengroow/agent-templates";
 import type { TemplateRegistry } from "@opengroow/agent-templates/registry";
-import { runTemplateVersion } from "../template_registry.js";
-import { openMcpConnection, type McpConnection } from "../mcp_client.js";
-import { classifyMcpFailure, McpToolError } from "../mcp_errors.js";
-import { filterSecretsInValue } from "../mcp_error_report.js";
-import { errorMessage } from "./error_message.js";
-import { validateTerminalRunResult } from "./blocker_codes.js";
-import { parentMissionId, type RunParent } from "../run_parent.js";
-import { mergePublishResource, publishResourceCall } from "./publish_resource.js";
-import { MISSING_PRODUCTION_FINGERPRINT, productionDeclarationFor, productionVersionRefusal } from "./production.js";
-import { keepPeerAndClose, loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job.js";
-import { forgetPollError, keepPollError, withPollError } from "./poll_error.js";
-import { pollNativeProductionJob } from "./native_poll_node.js";
-import type { PollDecision } from "./external_job_polling.js";
+import { runTemplateVersion } from "../template_registry";
+import { openMcpConnection, type McpConnection } from "../mcp_client";
+import { classifyMcpFailure, McpToolError } from "../mcp_errors";
+import { filterSecretsInValue } from "../mcp_error_report";
+import { errorMessage } from "./error_message";
+import { validateTerminalRunResult } from "./blocker_codes";
+import { parentMissionId, type RunParent } from "../run_parent";
+import { mergePublishResource, publishResourceCall } from "./publish_resource";
+import { MISSING_PRODUCTION_FINGERPRINT, productionDeclarationFor, productionVersionRefusal } from "./production";
+import { keepPeerAndClose, loadProjectAgentApiKey, type AwaitingJobRun } from "./awaiting_job";
+import { forgetPollError, keepPollError, withPollError } from "./poll_error";
+import { pollNativeProductionJob } from "./native_poll_node";
+import type { PollDecision } from "./external_job_polling";
 
 const MCP_CALL_TIMEOUT_MS = 30_000;
 

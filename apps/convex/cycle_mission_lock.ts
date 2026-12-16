@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 
 // An approved Content Plan is immutable (ADR-108, PRD strategic-cycles §3, issue #421): the Missions that carry it out
 // keep their planned publication time and their Publish targets. Review, Run retry and Stop stay. Standalone Missions

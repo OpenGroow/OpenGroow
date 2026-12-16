@@ -1,5 +1,5 @@
-import type { DockerRunner } from "./default-docker-runner.js";
-import type { KnownInstance } from "./registry.js";
+import type { DockerRunner } from "./default-docker-runner";
+import type { KnownInstance } from "./registry";
 
 export const COMPOSE_PROJECT_LABEL = "com.docker.compose.project";
 const COMPOSE_SERVICE_LABEL = "com.docker.compose.service";

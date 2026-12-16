@@ -1,12 +1,12 @@
 import { decisionRef, parseDecisionRef } from "@opengroow/protocol/strategic-cycle";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
-import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
-import { staleReasonOf } from "./strategic_cycle_records.js";
-import { checkContinuity } from "./strategic_decision_rules.js";
-import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
-import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
+import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads";
+import { CONTENT_PLAN_LIMITS } from "./content_plan_rules";
+import { staleReasonOf } from "./strategic_cycle_records";
+import { checkContinuity } from "./strategic_decision_rules";
+import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations";
+import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./mission_dispatcher/strategic_decisions_context";
 
 // The earlier Strategic decisions a preparation builds on (issue #419, PRD §11): the reference plan, the latest
 // approved plan of a non-cancelled cycle before the one being prepared, and the latest cancelled plan after it,

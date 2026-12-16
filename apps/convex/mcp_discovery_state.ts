@@ -1,9 +1,9 @@
 import { v, type Infer } from "convex/values";
 import type { AgentManifest } from "@opengroow/agent-templates/types";
 import { internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { canReadInstance } from "./project_agents.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { declarationDigests, productionServersOf } from "./mcp_declaration.js";
+import { canReadInstance } from "./project_agents";
+import { getTemplateRegistry } from "./template_registry";
+import { declarationDigests, productionServersOf } from "./mcp_declaration";
 
 // The discovery state of a Template's production servers, per Agent (instance + Template) and server (ADR-094, #268).
 // One shared policy: the install actions, the activation hook, the manual refresh and the mutation install all write

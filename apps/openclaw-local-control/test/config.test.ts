@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { loadLocalControlConfig } from "../src/config.js";
+import { loadLocalControlConfig } from "../src/config";
 
 const originalBrokerWsUrl = process.env.BROKER_WS_URL;
 

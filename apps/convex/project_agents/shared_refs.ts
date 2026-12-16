@@ -1,5 +1,5 @@
 import { internal } from "../_generated/api.js";
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 import type { FunctionReference } from "convex/server";
 import type { ProjectAgentSkill } from "@opengroow/agent-templates";
 

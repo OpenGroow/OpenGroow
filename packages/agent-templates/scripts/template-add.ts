@@ -16,8 +16,8 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readPackageFolder, type PackageFile } from "../src/package-folder.js";
-import { runConvex, uploadPackageImages, type ImageRef } from "./upload-images.js";
+import { readPackageFolder, type PackageFile } from "../src/package-folder";
+import { runConvex, uploadPackageImages, type ImageRef } from "./upload-images";
 
 export const ADD_ACTION = "template_install_local:addFromFolder";
 

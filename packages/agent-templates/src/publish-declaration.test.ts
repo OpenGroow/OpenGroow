@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
-import { readMediaPath } from "./publish-declaration.js";
+import { validateManifest } from "./index";
+import { readMediaPath } from "./publish-declaration";
 
 // Issue #16, ADR-069: a Mission type declares the Publishable kind it produces
 // only; destinations are chosen per Mission/Schedule.

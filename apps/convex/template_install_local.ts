@@ -1,17 +1,17 @@
 import { v, type Infer } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server.js";
-import { assertLocalFolderInstallAllowed } from "./local_folder_gate.js";
+import { assertLocalFolderInstallAllowed } from "./local_folder_gate";
 import { internal } from "./_generated/api.js";
-import type { ReconcileOutcome } from "./project_agents_node.js";
-import { gitOriginV } from "./validators.js";
-import { offerTemplateUpdate, packageFilesV, type InstallResult, type PackageFile } from "./template_registry_store.js";
-import { installTemplatePackage } from "./template_install.js";
-import { discoveredServerV, storeNativeTools } from "./mcp_tool_schemas.js";
-import { serverStateV, writeServerStates } from "./mcp_discovery_state.js";
-import { discoverPackageTools, type PackageDiscovery } from "./template_tool_discovery.js";
-import { discardingUploads } from "./template_images.js";
-import { imageRefsV, type PackageImageRef } from "./template_image_store.js";
+import type { ReconcileOutcome } from "./project_agents_node";
+import { gitOriginV } from "./validators";
+import { offerTemplateUpdate, packageFilesV, type InstallResult, type PackageFile } from "./template_registry_store";
+import { installTemplatePackage } from "./template_install";
+import { discoveredServerV, storeNativeTools } from "./mcp_tool_schemas";
+import { serverStateV, writeServerStates } from "./mcp_discovery_state";
+import { discoverPackageTools, type PackageDiscovery } from "./template_tool_discovery";
+import { discardingUploads } from "./template_images";
+import { imageRefsV, type PackageImageRef } from "./template_image_store";
 
 /**
  * Installation of a Template package without a user identity (#652): the entry

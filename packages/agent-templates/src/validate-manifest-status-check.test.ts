@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { validateManifest } from "./index.js";
-import { seoFixtureTemplate } from "./__fixtures__/templates.js";
+import { validateManifest } from "./index";
+import { seoFixtureTemplate } from "./__fixtures__/templates";
 
 const VALID_BASE = {
   id: "test",

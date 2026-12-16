@@ -1,6 +1,6 @@
 import { RUNTIME_AGENT_CREDENTIAL_SET_RESULT } from "@opengroow/protocol";
-import { createEventMessage } from "./event-message.js";
-import type { CommandHandler } from "./types.js";
+import { createEventMessage } from "./event-message";
+import type { CommandHandler } from "./types";
 
 function readString(payload: unknown, key: string): string {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "";

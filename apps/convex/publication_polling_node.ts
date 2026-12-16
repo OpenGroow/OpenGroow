@@ -1,9 +1,9 @@
 "use node";
 
-import type { Id } from "./_generated/dataModel.js";
+import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api.js";
 import { internalAction } from "./_generated/server.js";
-import { loadPlugin } from "./publisher/load_node.js";
+import { loadPlugin } from "./publisher/load_node";
 
 /**
  * Polls the adapter for every scheduled Publication that is due (no webhook,

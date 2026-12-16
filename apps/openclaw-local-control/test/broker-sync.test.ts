@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildOpenClawKeyRegistry, syncBrokerOpenClawKeys, BrokerSyncError } from "../src/broker-sync.js";
-import type { KnownInstance } from "../src/registry.js";
-import type { DockerRunner } from "../src/default-docker-runner.js";
+import { buildOpenClawKeyRegistry, syncBrokerOpenClawKeys, BrokerSyncError } from "../src/broker-sync";
+import type { KnownInstance } from "../src/registry";
+import type { DockerRunner } from "../src/default-docker-runner";
 
 describe("buildOpenClawKeyRegistry", () => {
   it("maps each known instance to an OpenClaw-keys record keyed by its keyId", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { createInMemoryTemplateRegistry } from "./registry.js";
-import { repoPackageTemplate } from "./__fixtures__/templates.js";
+import { createInMemoryTemplateRegistry } from "./registry";
+import { repoPackageTemplate } from "./__fixtures__/templates";
 
 // `hello` is the minimal fixture package of the repository (fixtures/packages/hello).
 describe("hello fixture package", () => {

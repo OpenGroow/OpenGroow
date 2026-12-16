@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildMissionContext,
   renderBrandCoreSection,
-} from "../mission_dispatcher/mission_context.js";
+} from "../mission_dispatcher/mission_context";
 import type { Id } from "../_generated/dataModel";
 
 const MISSION_ID = "mission-abc" as Id<"missions">;

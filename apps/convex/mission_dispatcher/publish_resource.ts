@@ -6,8 +6,8 @@ import {
   type PublishDeclaration,
   type PublishResource,
 } from "@opengroow/agent-templates";
-import { publishableDraftSchema, publishableSchema, type Publishable } from "../publishable.js";
-import { validatePublishableKind } from "./reconciliation.js";
+import { publishableDraftSchema, publishableSchema, type Publishable } from "../publishable";
+import { validatePublishableKind } from "./reconciliation";
 
 /** `publishable.<path>: <message>` for each zod issue, so a failure names its field. */
 function formatIssues(issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>): string {

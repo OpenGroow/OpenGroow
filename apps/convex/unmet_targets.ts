@@ -1,4 +1,4 @@
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 
 // Unmet targets (ADR-108, PRD strategic-cycles §3, issue #421): a Planned Content of an approved plan never published
 // within its cycle. Derived on read, never stored, never carried over. While the cycle runs, only what can no longer be

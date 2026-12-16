@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RUNTIME_AGENT_CREDENTIAL_SET } from "@opengroow/protocol";
-import { handleAgentCredentialSet } from "../src/commands/agent-credentials.js";
+import { handleAgentCredentialSet } from "../src/commands/agent-credentials";
 
 function makeCommand(payload: Record<string, unknown>) {
   return { id: "cmd-agent-credential", type: RUNTIME_AGENT_CREDENTIAL_SET, ts: Date.now(), payload } as any;

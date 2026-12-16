@@ -3,8 +3,8 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { run } from "./cli.js";
-import { checkPublisherFolder, packPublisher } from "./publisher.js";
+import { run } from "./cli";
+import { checkPublisherFolder, packPublisher } from "./publisher";
 
 // The Postiz copy the core's tests use: a complete, valid Publisher package.
 const POSTIZ = resolve(__dirname, "../../../apps/convex/test/postiz_reference");

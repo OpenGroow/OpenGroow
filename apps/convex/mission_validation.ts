@@ -1,7 +1,7 @@
 import type { QueryCtx } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { assertValidPublishAt } from "./publish_at.js";
-import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets.js";
+import type { Doc } from "./_generated/dataModel";
+import { assertValidPublishAt } from "./publish_at";
+import { assertKnownPublishTargets, assertPayloadChannelsSupportMissionType, assertPayloadSchedulable } from "./publication_targets";
 
 export type CandidateMission = { instanceId: string; templateId: string; type: string; payload: unknown };
 

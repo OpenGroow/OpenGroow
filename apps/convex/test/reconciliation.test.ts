@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideReconciliation, validateDeclaredBlockerCode, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation.js";
+import { decideReconciliation, validateDeclaredBlockerCode, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation";
 import type { Id } from "../_generated/dataModel";
 
 const MISSION_ID = "mission-abc" as Id<"missions">;

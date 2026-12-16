@@ -2,23 +2,23 @@
 
 import type { ActionCtx } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
-import type { Id } from "../_generated/dataModel.js";
+import type { Id } from "../_generated/dataModel";
 import type { MissionTypeProduction } from "@opengroow/agent-templates";
-import type { ReconcileDecision } from "./reconciliation.js";
-import type { ReconcileRun } from "./reconcile_apply_node.js";
-import type { RunParent } from "../run_parent.js";
-import { productionEndpoint } from "./production_endpoint_node.js";
-import type { McpToolResult } from "../mcp_client.js";
-import { loadProjectAgentApiKey } from "./awaiting_job.js";
-import { listIssues } from "../recipe_schema_check_node.js";
-import type { RecipeIssue } from "../recipe_issues.js";
-import type { StoredToolSchema } from "../mcp_tool_schemas.js";
-import { confirmedCheck, rereadForRun, storedToolSchema } from "./schema_reread_node.js";
-import { failIncompatible, judgeArguments, judgeFixed, keyRefused } from "./native_judgement_node.js";
-import { errorMessage } from "./error_message.js";
-import { productionAttemptKey, productionVersionRefusal } from "./production.js";
-import { getTemplateRegistry, runTemplateVersion } from "../template_registry.js";
-import { applyProductionDecision, handleProductionSubmitFailure } from "./production_submit_failure_node.js";
+import type { ReconcileDecision } from "./reconciliation";
+import type { ReconcileRun } from "./reconcile_apply_node";
+import type { RunParent } from "../run_parent";
+import { productionEndpoint } from "./production_endpoint_node";
+import type { McpToolResult } from "../mcp_client";
+import { loadProjectAgentApiKey } from "./awaiting_job";
+import { listIssues } from "../recipe_schema_check_node";
+import type { RecipeIssue } from "../recipe_issues";
+import type { StoredToolSchema } from "../mcp_tool_schemas";
+import { confirmedCheck, rereadForRun, storedToolSchema } from "./schema_reread_node";
+import { failIncompatible, judgeArguments, judgeFixed, keyRefused } from "./native_judgement_node";
+import { errorMessage } from "./error_message";
+import { productionAttemptKey, productionVersionRefusal } from "./production";
+import { getTemplateRegistry, runTemplateVersion } from "../template_registry";
+import { applyProductionDecision, handleProductionSubmitFailure } from "./production_submit_failure_node";
 import {
   decideGeneratedValuesRetry,
   generateMarkers,
@@ -30,9 +30,9 @@ import {
   renderNativeProductionSection,
   resolveGeneratedValues,
   withIdempotencyKey,
-} from "./native_production.js";
-import { artifactOutputProblem, PRODUCTION_CONTRACT_ERROR } from "./native_poll.js";
-import { expectedSchemaAt } from "./expected_schema.js";
+} from "./native_production";
+import { artifactOutputProblem, PRODUCTION_CONTRACT_ERROR } from "./native_poll";
+import { expectedSchemaAt } from "./expected_schema";
 
 type ProductionDispatch = { type: "ready"; section: string } | { type: "failed" };
 

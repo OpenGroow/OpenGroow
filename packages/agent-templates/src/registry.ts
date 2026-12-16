@@ -1,6 +1,6 @@
-import { isTemplateVisible } from "./index.js";
-import type { ListTemplatesOptions } from "./index.js";
-import type { AgentTemplate } from "./types.js";
+import { isTemplateVisible } from "./index";
+import type { ListTemplatesOptions } from "./index";
+import type { AgentTemplate } from "./types";
 
 /**
  * A Project's id. There is no Project table: the `instances` document is the

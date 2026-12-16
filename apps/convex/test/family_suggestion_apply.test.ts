@@ -10,18 +10,18 @@ import { installTemplateRegistry, repoPackageTemplate } from "./helpers/template
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../recipe_generation.ts": () => import("../recipe_generation.js"),
-  "../family_suggestion.ts": () => import("../family_suggestion.js"),
-  "../family_suggestion_apply.ts": () => import("../family_suggestion_apply.js"),
-  "../family_suggestion_status.ts": () => import("../family_suggestion_status.js"),
-  "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../runs.ts": () => import("../runs"),
+  "../recipe_generation.ts": () => import("../recipe_generation"),
+  "../family_suggestion.ts": () => import("../family_suggestion"),
+  "../family_suggestion_apply.ts": () => import("../family_suggestion_apply"),
+  "../family_suggestion_status.ts": () => import("../family_suggestion_status"),
+  "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
+  "../source_jobs.ts": () => import("../source_jobs"),
+  "../commands_node.ts": () => import("../commands_node"),
 };
 
 const INSTANCE = "instance-fsa";

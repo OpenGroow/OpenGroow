@@ -3,9 +3,9 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import Ajv2020 from "ajv/dist/2020.js";
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
-import { idempotencyPointer, withIdempotencyKey } from "./mission_dispatcher/native_production.js";
+import { idempotencyPointer, withIdempotencyKey } from "./mission_dispatcher/native_production";
 import { findMarkers, markerLiteralAmbiguity } from "@opengroow/agent-templates/recipe-markers";
-import type { RecipeIssue } from "./recipe_issues.js";
+import type { RecipeIssue } from "./recipe_issues";
 
 // Ajv validation of a Technical Recipe against an Effective Tool Schema (ADR-094, #282). This file is "use node": Ajv builds
 // its validators with `new Function`, which the Convex default runtime does not allow, so no query or mutation may import it.

@@ -1,11 +1,11 @@
 import { v } from "convex/values";
 import { publishDeclarationFor, type OnPublishedEffect } from "@opengroow/agent-templates";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server.js";
-import { indexingOutcomeV } from "./indexing.js";
-import { requireCanonicalOwnedRow } from "./instance_ownership.js";
-import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry.js";
+import { indexingOutcomeV } from "./indexing";
+import { requireCanonicalOwnedRow } from "./instance_ownership";
+import { getTemplateRegistry, resolveMissionTemplate } from "./template_registry";
 
 // The `publish.onPublished` call of a Publication (ADR-074, issue #62): made
 // once when it is published, recorded on the Publication (`notification`).

@@ -8,9 +8,9 @@ import { localProvisioner } from "../instance_provisioning/local";
 // Must include a "_generated" path so convex-test can locate the module root.
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../source_bootstrap.ts": () => import("../source_bootstrap.js"),
-  "../source_bootstrap_node.ts": () => import("../source_bootstrap_node.js"),
+  "../instances.ts": () => import("../instances"),
+  "../source_bootstrap.ts": () => import("../source_bootstrap"),
+  "../source_bootstrap_node.ts": () => import("../source_bootstrap_node"),
 };
 
 // Stub the control-plane env vars local.ts's callLocalControlApi reads

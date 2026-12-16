@@ -1,18 +1,18 @@
 import { ConvexError, v } from "convex/values";
 import { usableTargets } from "@opengroow/protocol/strategic-configuration";
 import { internal } from "./_generated/api.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server.js";
-import { hasRunInFlight, planningOptionsOf } from "./content_planning_jobs.js";
-import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared.js";
-import { ownerIdFor, ownerIdsFor } from "./instance_ownership.js";
-import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs.js";
-import { contentsOf } from "./content_plan_review.js";
-import { activateScheduledIfDue, activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records.js";
-import { assertNewRunAllowed } from "./template_runnable.js";
-import { cycleExecutionOf, type CycleExecution } from "./late_publication.js";
-import { cancelCycle, cancellationPreviewOf, type CancellationPreview } from "./cycle_cancellation.js";
-import { activeReviewJobOf, queuePlanning, queueReview, startPreparation } from "./strategic_cycle_preparation.js";
+import { hasRunInFlight, planningOptionsOf } from "./content_planning_jobs";
+import { CONTENT_PLANNING_JOB_TYPE } from "./content_planning_shared";
+import { ownerIdFor, ownerIdsFor } from "./instance_ownership";
+import { chosenJobOf, strategicConfigurationFor } from "./marketing_loop_jobs";
+import { contentsOf } from "./content_plan_review";
+import { activateScheduledIfDue, activeCycleOf, closeCycle, draftOfCycle, nextIterationOf, openPreparation, refreshSnapshot, reviewBlock, userNoteOf, type StrategicCycle } from "./strategic_cycle_records";
+import { assertNewRunAllowed } from "./template_runnable";
+import { cycleExecutionOf, type CycleExecution } from "./late_publication";
+import { cancelCycle, cancellationPreviewOf, type CancellationPreview } from "./cycle_cancellation";
+import { activeReviewJobOf, queuePlanning, queueReview, startPreparation } from "./strategic_cycle_preparation";
 
 // The lifecycle of a Strategic Cycle (ADR-108, issues #416, #417): "Prepare next cycle", or the renewal at J−2 local
 // of the active cycle, opens a preparation that runs the Strategic Review then Content Planning

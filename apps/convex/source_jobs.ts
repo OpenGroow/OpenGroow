@@ -1,22 +1,22 @@
 import { openClawAgentSlug } from "@opengroow/agent-templates";
-import { projectTimezoneOf } from "./project_timezone.js";
+import { projectTimezoneOf } from "./project_timezone";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
-import { readOwnerId, requireOwnedRow } from "./instance_ownership.js";
-import { ownerOfInstance } from "./projects.js";
-import { frequencyV } from "./validators.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { computeNextRunAt, type Frequency } from "./schedules/frequency.js";
-import { listMissionRunsCompletedBetween } from "./runs.js";
-import { isSharedSource, sharedTypesOf, templateHasEnrichment } from "./source_enrichment.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { skipJobOnOutdatedTemplate } from "./jobs_outdated.js";
-import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
-import { runParent, type RunParentRecord } from "./run_parent.js";
-import { jobResultFilePath, jobRunFilePath } from "./source_jobs/job_files.js";
+import { readOwnerId, requireOwnedRow } from "./instance_ownership";
+import { ownerOfInstance } from "./projects";
+import { frequencyV } from "./validators";
+import type { Doc, Id } from "./_generated/dataModel";
+import { computeNextRunAt, type Frequency } from "./schedules/frequency";
+import { listMissionRunsCompletedBetween } from "./runs";
+import { isSharedSource, sharedTypesOf, templateHasEnrichment } from "./source_enrichment";
+import { getTemplateRegistry } from "./template_registry";
+import { skipJobOnOutdatedTemplate } from "./jobs_outdated";
+import { assertNewRunAllowed, newRunBlock } from "./template_runnable";
+import { runParent, type RunParentRecord } from "./run_parent";
+import { jobResultFilePath, jobRunFilePath } from "./source_jobs/job_files";
 import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
-import { enqueueCommand } from "./commands.js";
-import { feedbackOf, MAX_SOURCE_TRIES, type TryFeedback } from "./source_jobs/retry_feedback.js";
+import { enqueueCommand } from "./commands";
+import { feedbackOf, MAX_SOURCE_TRIES, type TryFeedback } from "./source_jobs/retry_feedback";
 
 // Source ingestion is a concrete capability of the generic Job aggregate.
 // Source-specific cursor/chain state lives in `jobs.runtime`.

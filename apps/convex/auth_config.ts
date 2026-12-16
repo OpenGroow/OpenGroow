@@ -1,7 +1,7 @@
 import { query } from "./_generated/server.js";
 import { components } from "./_generated/api.js";
-import { env } from "./env.js";
-import { resolveRegistrationPolicy } from "./auth_registration_policy.js";
+import { env } from "./env";
+import { resolveRegistrationPolicy } from "./auth_registration_policy";
 
 // Public, unauthenticated: the dashboard's sign-in page needs to know whether
 // to default to the sign-up view (zero-friction first boot on a fresh

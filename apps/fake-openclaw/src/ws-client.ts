@@ -1,3 +1,3 @@
-import { startOpenClawWs } from "./ws-runtime.js";
+import { startOpenClawWs } from "./ws-runtime";
 
 startOpenClawWs();

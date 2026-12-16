@@ -1,9 +1,9 @@
-import type { ComposeRunner } from "./compose-runner.js";
-import type { LocalControlConfig } from "./config.js";
-import { buildComposeArgs, buildComposeProjectEnv, buildComposeUpEnv } from "./compose.js";
-import { generateCredentials, generateInstanceId } from "./ids.js";
-import { allocatePort } from "./port-allocator.js";
-import type { InstanceRegistry } from "./registry.js";
+import type { ComposeRunner } from "./compose-runner";
+import type { LocalControlConfig } from "./config";
+import { buildComposeArgs, buildComposeProjectEnv, buildComposeUpEnv } from "./compose";
+import { generateCredentials, generateInstanceId } from "./ids";
+import { allocatePort } from "./port-allocator";
+import type { InstanceRegistry } from "./registry";
 
 export type CreatedInstance = {
   id: string;

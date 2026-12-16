@@ -1,7 +1,7 @@
 import { GENERIC_PRODUCTION_SCHEMA_VERSION, profileSchemaVersionOf } from "@opengroow/agent-templates/schema-version";
 import type { AgentManifest } from "@opengroow/agent-templates/types";
-import { collectOverrides } from "./mcp_schema_overrides.js";
-import { canonicalJson } from "./mcp_tools_list.js";
+import { collectOverrides } from "./mcp_schema_overrides";
+import { canonicalJson } from "./mcp_tools_list";
 
 // What a version 4 Template declares about its production servers, as discovery needs it (ADR-094, #268): which servers,
 // which tools must exist, and a digest of everything the discovery result depends on, so an unchanged declaration is

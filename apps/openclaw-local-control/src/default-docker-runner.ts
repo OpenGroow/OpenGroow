@@ -1,4 +1,4 @@
-import { runCliCommand, type CliCommandResult } from "./run-cli-command.js";
+import { runCliCommand, type CliCommandResult } from "./run-cli-command";
 
 export type DockerRunResult = CliCommandResult;
 

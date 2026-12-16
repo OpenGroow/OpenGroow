@@ -1,12 +1,12 @@
 import type { AnalyticsAdapterMeta } from "@opengroow/publisher-sdk";
 import { ageMs, OBSERVATION_TOLERANCE_MS, observationAges, type Observation, type ObservationState } from "@opengroow/protocol/observation";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { postFace } from "./analytics_face.js";
-import { installedAnalyticsAdapters } from "./analytics_adapters.js";
-import { isMeasured, metricStats, type MetricStats } from "./analytics_metric_stats.js";
-import { channelOf, projectPublishers } from "./project_publishers.js";
-import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
+import { postFace } from "./analytics_face";
+import { installedAnalyticsAdapters } from "./analytics_adapters";
+import { isMeasured, metricStats, type MetricStats } from "./analytics_metric_stats";
+import { channelOf, projectPublishers } from "./project_publishers";
+import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations";
 
 // What the Strategy Agent reads of a Strategic Cycle through the Internal MCP (ADR-108, PRD §11, issue #428):
 // `get_analytics_summary` and `list_publications` filtered by `cycleId`, giving observations by age. Always read as of

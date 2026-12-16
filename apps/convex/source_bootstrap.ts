@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { PINNED_SOURCE_TEMPLATE_ID } from "@opengroow/agent-templates/pinned-source";
 import { internalQuery } from "./_generated/server.js";
-import { findCurrentVersion } from "./template_registry_store.js";
+import { findCurrentVersion } from "./template_registry_store";
 
 /**
  * Bootstrap of the official Templates (#673). Official Templates are installed

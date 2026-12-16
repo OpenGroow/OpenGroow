@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ANDROID_TOOL_FIXTURE } from "./__fixtures__/machine-tool.js";
-import { describeMachineToolPlan, describeMachineToolUninstall } from "./machine-tool-consent.js";
-import { planMachineToolInstall } from "./machine-tool-install.js";
+import { ANDROID_TOOL_FIXTURE } from "./__fixtures__/machine-tool";
+import { describeMachineToolPlan, describeMachineToolUninstall } from "./machine-tool-consent";
+import { planMachineToolInstall } from "./machine-tool-install";
 
 describe("describeMachineToolPlan", () => {
   const text = describeMachineToolPlan(planMachineToolInstall(ANDROID_TOOL_FIXTURE, "/home/u/.opengroow/tools", "/home/u/.opengroow/bin")!);

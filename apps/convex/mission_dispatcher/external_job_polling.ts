@@ -4,7 +4,7 @@ import type {
   SourceExternalJobPollingContract,
 } from "@opengroow/agent-templates";
 import { decideBoundedRetry, isRetryDecision } from "@opengroow/reliability";
-import type { RunResult } from "../run_result.js";
+import type { RunResult } from "../run_result";
 
 export type ExternalJobStatus = {
   status: string;

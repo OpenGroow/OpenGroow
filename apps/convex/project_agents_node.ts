@@ -21,17 +21,17 @@ import {
   type RuntimeMcpServersRemoveResultPayload,
 } from "@opengroow/protocol";
 import { env } from "./env";
-import { getTemplateRegistry } from "./template_registry.js";
-import { sendAndAwait } from "./project_agents/runtime_calls.js";
+import { getTemplateRegistry } from "./template_registry";
+import { sendAndAwait } from "./project_agents/runtime_calls";
 import {
   deleteNativeOpenClawAgent,
   deliverRequirementToInstance,
   installClawhubSkill,
   provisionWorkspaceContent,
   resolveWorkspaceAbsolutePath,
-} from "./project_agents/workspace_provisioning.js";
-import { restartGatewayForPlugins } from "./project_agents/template_plugins.js";
-import { checkConfigCompleteness } from "./project_agents/status_check.js";
+} from "./project_agents/workspace_provisioning";
+import { restartGatewayForPlugins } from "./project_agents/template_plugins";
+import { checkConfigCompleteness } from "./project_agents/status_check";
 import {
   claimNewProjectAgentMutation,
   getByInstanceAndTemplateQuery,
@@ -40,14 +40,14 @@ import {
   listActiveByInstanceQuery,
   countActiveRunsByInstanceTemplateQuery,
   markInactiveIfNoActiveRunsMutation,
-} from "./project_agents/shared_refs.js";
-import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents/auth.js";
-import { withInternalMcpToken } from "./internal_mcp/activation.js";
-import { createDefaultSchedules } from "./project_agents/default_schedules.js";
-import { provisionBundledRecipesOf } from "./project_agents/bundled_recipes.js";
-import { resolveMcpServers } from "./project_agents/mcp_servers.js";
-import { resyncMcpIsolation } from "./project_agents/mcp_isolation.js";
-import { syncInternalMcp, usesInternalMcp } from "./project_agents/internal_mcp_sync.js";
+} from "./project_agents/shared_refs";
+import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents/auth";
+import { withInternalMcpToken } from "./internal_mcp/activation";
+import { createDefaultSchedules } from "./project_agents/default_schedules";
+import { provisionBundledRecipesOf } from "./project_agents/bundled_recipes";
+import { resolveMcpServers } from "./project_agents/mcp_servers";
+import { resyncMcpIsolation } from "./project_agents/mcp_isolation";
+import { syncInternalMcp, usesInternalMcp } from "./project_agents/internal_mcp_sync";
 import {
   type ActivationResult,
   type RefreshResult,
@@ -55,7 +55,7 @@ import {
   mergeRuntimeMcpServers,
   persistUnexpectedError,
   provisionAndActivate,
-} from "./project_agents/activation_helpers.js";
+} from "./project_agents/activation_helpers";
 
 export function canActivateAgent(_instanceId: string): boolean {
   return true;

@@ -1,8 +1,8 @@
 import type { AgentTemplate } from "@opengroow/agent-templates";
 import { ConvexError } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { getTemplateRegistry } from "./template_registry.js";
+import { getTemplateRegistry } from "./template_registry";
 
 // An Enrichment Agent is any Agent whose Template declares the `source_enrichment` Job (ADR-095): it is recognised by
 // that declaration only, and a Project has at most one active.

@@ -4,7 +4,7 @@ import {
   resolveReviewContract,
   validateManifest,
   type AgentManifest,
-} from "./index.js";
+} from "./index";
 
 const SEO_MCP_SERVER = {
   name: "article-mcp",

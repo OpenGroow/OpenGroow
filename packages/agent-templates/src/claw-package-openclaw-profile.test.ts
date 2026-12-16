@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clawPackageToTemplate, type ClawPackageFiles } from "./claw-package.js";
+import { clawPackageToTemplate, type ClawPackageFiles } from "./claw-package";
 
 function pkg(extra: ClawPackageFiles = {}, profile = ["schemaVersion: 1", "category: demo", "mcpServers: []"].join("\n")): ClawPackageFiles {
   return {

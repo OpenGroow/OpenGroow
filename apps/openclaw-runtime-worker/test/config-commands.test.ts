@@ -10,7 +10,7 @@ import {
   handleAiConfigSet,
   handleOpenClawExec,
   handleOpenClawExecCancel,
-} from "../src/commands/config-commands.js";
+} from "../src/commands/config-commands";
 import type { Command } from "@opengroow/protocol";
 
 function makeDeps(gatewayResult: Record<string, unknown> = {}) {

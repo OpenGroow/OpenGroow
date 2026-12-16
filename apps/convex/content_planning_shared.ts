@@ -1,4 +1,4 @@
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 
 // What the modules of the `content_planning` Job type (ADR-086) share: its type name, the tries budget and how the
 // Job's `runtime` bag is read.

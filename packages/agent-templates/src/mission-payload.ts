@@ -1,4 +1,4 @@
-import type { MissionPayloadField, MissionType } from "./types.js";
+import type { MissionPayloadField, MissionType } from "./types";
 
 // The rules of a Mission payload against the `fields` of its Mission type (issue #300), shared by the dashboard's
 // creation forms and the server (issue #356). Pure: no node import, so the browser can load it.

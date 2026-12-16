@@ -10,7 +10,7 @@ import {
   type ActiveAgentInfo,
   type CarouselPlanningSourceInfo,
   type PlatformAccountInfo,
-} from "../mission_dispatcher/context_providers.js";
+} from "../mission_dispatcher/context_providers";
 
 function agent(overrides: Partial<ActiveAgentInfo> = {}): ActiveAgentInfo {
   return {

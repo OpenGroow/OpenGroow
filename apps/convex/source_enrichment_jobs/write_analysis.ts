@@ -1,8 +1,8 @@
-import type { Doc } from "../_generated/dataModel.js";
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server.js";
-import { resolveSource } from "../source_enrichment.js";
-import { analysisEntrySchema, hasUsableMarketing, keepingCorrections, validateSourceWrite } from "../source_schema.js";
-import { sourcePerformanceOf, storedCountsOf } from "../source_performance.js";
+import { resolveSource } from "../source_enrichment";
+import { analysisEntrySchema, hasUsableMarketing, keepingCorrections, validateSourceWrite } from "../source_schema";
+import { sourcePerformanceOf, storedCountsOf } from "../source_performance";
 
 // How the Enrichment Agent's entry completes a Source: it only adds to what the writer stored (ADR-095).
 

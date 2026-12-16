@@ -1,7 +1,7 @@
 import { resolveJsonPointer } from "@opengroow/agent-templates/json-pointer";
 import type { MissionTypeProduction } from "@opengroow/agent-templates";
-import { McpToolError } from "../mcp_errors.js";
-import { boundReport, filterSecretsInValue } from "../mcp_error_report.js";
+import { McpToolError } from "../mcp_errors";
+import { boundReport, filterSecretsInValue } from "../mcp_error_report";
 
 type AsyncProductionDeclaration = NonNullable<MissionTypeProduction["async"]>;
 

@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
-import { isActiveFamily } from "./creative_families.js";
-import { cleanFamilyName, familySlug } from "./family_slug.js";
+import type { Id } from "./_generated/dataModel";
+import { isActiveFamily } from "./creative_families";
+import { cleanFamilyName, familySlug } from "./family_slug";
 
 // The Classification Proposal of a Family Suggestion (ADR-103): its stored shape and the rules a result must meet before
 // it is shown. Pure: the caller hands in the batch and the Instance's families the result refers to.

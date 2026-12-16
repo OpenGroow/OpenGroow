@@ -1,8 +1,8 @@
 "use node";
 
 import type { ActionCtx } from "../_generated/server.js";
-import { collectTemplateWorkspaceFiles, hiddenMissionInstructionPaths } from "./template_workspace_files.js";
-import type { Id } from "../_generated/dataModel.js";
+import { collectTemplateWorkspaceFiles, hiddenMissionInstructionPaths } from "./template_workspace_files";
+import type { Id } from "../_generated/dataModel";
 import type { FunctionReference } from "convex/server";
 import {
   deliveredRequirementField,
@@ -27,8 +27,8 @@ import {
   sendAndAwait,
   parseOpenClawExecResult,
   shellQuote,
-} from "./runtime_calls.js";
-import { installTemplatePlugins } from "./template_plugins.js";
+} from "./runtime_calls";
+import { installTemplatePlugins } from "./template_plugins";
 
 /**
  * Push the value of the requirement the Template marked `deliveredToInstance`
@@ -62,13 +62,13 @@ export async function deliverRequirementToInstance(
     throw new Error(payload?.error ?? `Delivery of "${field.key}" to the Project's runtime failed`);
   }
 }
-import { internalMcpAgentsOf, isolationDenyFor } from "./internal_mcp_sync.js";
+import { internalMcpAgentsOf, isolationDenyFor } from "./internal_mcp_sync";
 import {
   OPENCLAW_DEFAULT_FILES,
   deleteWorkspaceFiles,
   installClawhubSkillsBatch,
   registerNativeOpenClawAgent,
-} from "./workspace_compound_commands.js";
+} from "./workspace_compound_commands";
 
 type UpsertProjectAgentMutation = FunctionReference<
   "mutation",

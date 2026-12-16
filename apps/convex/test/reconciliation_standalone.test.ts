@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideReconciliation, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation.js";
+import { decideReconciliation, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation";
 import type { Id } from "../_generated/dataModel";
 
 // ADR-087: the reconciliation decision of a Standalone Run (a Recipe Generation) is a pure function.

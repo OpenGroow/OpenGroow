@@ -5,8 +5,8 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { packBundle, readJson, type CheckedPackage, type PackageJson } from "./pack-common.js";
-import { parseAnalyticsManifest, parseAnalyticsMetrics, strayLabelMetric, type AnalyticsPackageManifest } from "../../publisher-sdk/src/analytics.js";
+import { packBundle, readJson, type CheckedPackage, type PackageJson } from "./pack-common";
+import { parseAnalyticsManifest, parseAnalyticsMetrics, strayLabelMetric, type AnalyticsPackageManifest } from "../../publisher-sdk/src/analytics";
 
 /** Throws a readable message when the folder is not a valid Analytics Adapter package. */
 export function checkAnalyticsFolder(dir: string): CheckedPackage<AnalyticsPackageManifest> {

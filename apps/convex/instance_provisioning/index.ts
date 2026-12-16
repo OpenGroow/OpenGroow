@@ -1,9 +1,9 @@
 "use node";
 
-import { controlPlaneProvisioner } from "./control_plane.js";
-import { localProvisioner } from "./local.js";
-import type { InstanceProvisioner } from "./types.js";
-import { env } from "../env.js";
+import { controlPlaneProvisioner } from "./control_plane";
+import { localProvisioner } from "./local";
+import type { InstanceProvisioner } from "./types";
+import { env } from "../env";
 
 // Single composition point. The provisioner is chosen by explicit
 // configuration (`INSTANCE_PROVISIONER`, see env.ts): "control-plane" talks to
@@ -35,4 +35,4 @@ export type {
   CreateInstanceArgs,
   InstanceProvisionResult,
   InstanceProvisioner,
-} from "./types.js";
+} from "./types";

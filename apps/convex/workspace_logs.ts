@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server.js";
-import { isJobRunning, jobLabel } from "./jobs.js";
+import { isJobRunning, jobLabel } from "./jobs";
 import { internal } from "./_generated/api.js";
-import type { Doc } from "./_generated/dataModel.js";
-import { readOwnerId } from "./instance_ownership.js";
+import type { Doc } from "./_generated/dataModel";
+import { readOwnerId } from "./instance_ownership";
 
 export type ClientSafeRun = Pick<
   Doc<"runs">,

@@ -1,13 +1,13 @@
 import type { ProductionTarget } from "@opengroow/protocol/strategic-configuration";
 import type { LoopItem, LoopOperation, LoopPhaseView } from "@opengroow/protocol/loop-view";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
-import { channelLabel } from "./content_plan_review.js";
-import { channelCoverage, type Feedback } from "./loop_feedback.js";
-import { CURRENT_MS, phaseView } from "./loop_phase_facts.js";
-import { channelOf, type ProjectPublisher } from "./project_publishers.js";
-import { notConfiguredTargets } from "./publication_targets.js";
-import { publisherMetaOf } from "./publisher_packages.js";
+import { channelLabel } from "./content_plan_review";
+import { channelCoverage, type Feedback } from "./loop_feedback";
+import { CURRENT_MS, phaseView } from "./loop_phase_facts";
+import { channelOf, type ProjectPublisher } from "./project_publishers";
+import { notConfiguredTargets } from "./publication_targets";
+import { publisherMetaOf } from "./publisher_packages";
 
 // The Publish and Measure phases (ADR-097, ADR-106): publishing is observed, never triggered, and measured by the
 // Analytics Adapters of the channels.

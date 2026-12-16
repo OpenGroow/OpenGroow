@@ -1,7 +1,7 @@
 "use node";
 
 import { HmacSigner, callSignedJsonApi } from "@opengroow/hmac";
-import { env } from "../env.js";
+import { env } from "../env";
 import type {
   CreateInstanceArgs,
   InstanceProvisionResult,
@@ -14,7 +14,7 @@ import type {
   RemoveInstanceResult,
   RolloutArgs,
   StatusArgs,
-} from "./types.js";
+} from "./types";
 
 // Generic remote control-plane provisioner: an HMAC-signed HTTP client to the
 // service behind OPENCLAW_CONTROL_URL. The product knows nothing about what

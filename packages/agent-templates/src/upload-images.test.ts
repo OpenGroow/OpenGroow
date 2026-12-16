@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { uploadPackageImages } from "../scripts/upload-images.js";
-import { png } from "./__fixtures__/images.js";
+import { uploadPackageImages } from "../scripts/upload-images";
+import { png } from "./__fixtures__/images";
 
 const image = { path: "profiles/agent.png", bytes: png(4, 4) };
 const ref = { path: image.path, storageId: "storage-1", sha256: "abc" };

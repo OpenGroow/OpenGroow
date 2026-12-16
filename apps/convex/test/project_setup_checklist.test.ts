@@ -6,8 +6,8 @@ import schema from "../schema";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../brand_cores.ts": () => import("../brand_cores.js"),
-  "../project_setup_checklist.ts": () => import("../project_setup_checklist.js"),
+  "../brand_cores.ts": () => import("../brand_cores"),
+  "../project_setup_checklist.ts": () => import("../project_setup_checklist"),
 };
 
 const PROJECT = "openclaw-setup-checklist";

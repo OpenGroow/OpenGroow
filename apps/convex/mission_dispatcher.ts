@@ -1,12 +1,12 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
 import { buildRuntimeResultEventId } from "@opengroow/protocol";
-import { getRunMission } from "./runs.js";
-import { runParent, type RunParent } from "./run_parent.js";
-import { SOURCE_ENRICHMENT_JOB_TYPE } from "./enrichment_agent.js";
-import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log.js";
-import type { Id } from "./_generated/dataModel.js";
-import { strategicContextOf } from "./mission_strategic_context.js";
+import { getRunMission } from "./runs";
+import { runParent, type RunParent } from "./run_parent";
+import { SOURCE_ENRICHMENT_JOB_TYPE } from "./enrichment_agent";
+import { reconcileDecisionLogV } from "./mission_dispatcher/decision_log";
+import type { Id } from "./_generated/dataModel";
+import { strategicContextOf } from "./mission_strategic_context";
 
 export const loadDispatchInputs = internalQuery({
   args: { runId: v.id("runs") },

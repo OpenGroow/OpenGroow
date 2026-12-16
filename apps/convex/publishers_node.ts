@@ -4,9 +4,9 @@ import { v } from "convex/values";
 import type { PublisherChannel } from "@opengroow/publisher-sdk";
 import { internal } from "./_generated/api.js";
 import { action } from "./_generated/server.js";
-import { NO_PUBLISHER } from "./publishers.js";
-import { loadPlugin } from "./publisher/load_node.js";
-import { messageOf } from "./error_message.js";
+import { NO_PUBLISHER } from "./publishers";
+import { loadPlugin } from "./publisher/load_node";
+import { messageOf } from "./error_message";
 
 // The Publisher calls the dashboard makes while the user sets a Publisher up.
 // They run the plugin's code, so they are Node actions (ADR-072).

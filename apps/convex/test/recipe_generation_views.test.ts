@@ -12,16 +12,16 @@ import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../jobs.ts": () => import("../jobs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../recipe_generation.ts": () => import("../recipe_generation.js"),
-  "../recipe_generation_views.ts": () => import("../recipe_generation_views.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../content_planning_jobs.ts": () => import("../content_planning_jobs.js"),
-  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs.js"),
-  "../source_jobs.ts": () => import("../source_jobs.js"),
+  "../instances.ts": () => import("../instances"),
+  "../jobs.ts": () => import("../jobs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../runs.ts": () => import("../runs"),
+  "../recipe_generation.ts": () => import("../recipe_generation"),
+  "../recipe_generation_views.ts": () => import("../recipe_generation_views"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
+  "../strategic_review_jobs.ts": () => import("../strategic_review_jobs"),
+  "../source_jobs.ts": () => import("../source_jobs"),
 };
 
 const INSTANCE = "instance-rg";

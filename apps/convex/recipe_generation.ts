@@ -2,18 +2,18 @@ import { ConvexError, v } from "convex/values";
 import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
 import { internalQuery, mutation, type MutationCtx } from "./_generated/server.js";
 import { isSameRecipe } from "@opengroow/agent-templates/recipe-changes";
-import type { Doc, Id } from "./_generated/dataModel.js";
-import { enqueueCommand } from "./commands.js";
-import { ownerIdFor } from "./instance_ownership.js";
-import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files.js";
-import { resolveSources } from "./recipe_generation_sources.js";
-import { getTemplateRegistry } from "./template_registry.js";
-import { RECIPE_AGENT_TEMPLATE_ID } from "./recipe_agent.js";
-import { requireValidTarget } from "./production_recipes.js";
-import { buildRecipeGenerationRunFile } from "./recipe_generation_run_file.js";
-import { parseRecipeResult, type ParsedProposal } from "./recipe_proposal.js";
-import type { RunResult } from "./run_result.js";
-import { assertNewRunAllowed, newRunBlock } from "./template_runnable.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { enqueueCommand } from "./commands";
+import { ownerIdFor } from "./instance_ownership";
+import { standaloneResultFilePath, standaloneRunFilePath } from "./source_jobs/job_files";
+import { resolveSources } from "./recipe_generation_sources";
+import { getTemplateRegistry } from "./template_registry";
+import { RECIPE_AGENT_TEMPLATE_ID } from "./recipe_agent";
+import { requireValidTarget } from "./production_recipes";
+import { buildRecipeGenerationRunFile } from "./recipe_generation_run_file";
+import { parseRecipeResult, type ParsedProposal } from "./recipe_proposal";
+import type { RunResult } from "./run_result";
+import { assertNewRunAllowed, newRunBlock } from "./template_runnable";
 import {
   isReadableSource,
   MAX_INSTRUCTIONS_LENGTH,
@@ -22,8 +22,8 @@ import {
   RECIPE_GENERATION_TOOLS,
   runInFlight,
   type StartingRecipePin,
-} from "./recipe_generation_shared.js";
-import { changedTechnicalRecipe, isProductionTarget, pinnedStartingRecipe, startingRecipeCompared, startingRecipePin, type StartingRecipe } from "./starting_recipe.js";
+} from "./recipe_generation_shared";
+import { changedTechnicalRecipe, isProductionTarget, pinnedStartingRecipe, startingRecipeCompared, startingRecipePin, type StartingRecipe } from "./starting_recipe";
 
 // Recipe Generation (ADR-087, ADR-104): a Standalone Run of the Recipe Agent that returns at most one Recipe Proposal.
 // This module owns the start (with its guards and the per-Agent exclusion), the validation of the result and the

@@ -10,7 +10,7 @@ import { INSTANCE, mission, NOW, OWNER, owner, serve, setUpProduction, t, tearDo
 // Feedback coverage and the closed loop (PRD marketing-loop-v1 §7, issue #362).
 
 const stub = vi.hoisted(() => ({ result: { ok: false, error: "Service answered 500" } as unknown }));
-vi.mock("../analytics/load_node.js", () => ({
+vi.mock("../analytics/load_node", () => ({
   loadAnalyticsAdapter: async () => ({ needs: "externalId", earliestDelayMs: 0, read: async () => stub.result }),
 }));
 

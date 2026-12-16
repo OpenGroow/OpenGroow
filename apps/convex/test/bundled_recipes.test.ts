@@ -19,10 +19,10 @@ import {
 // Bundled Recipes (ADR-091): provisioned on install and update, protected from edits, kept when an Agent goes.
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../production_recipes.ts": () => import("../production_recipes.js"),
-  "../bundled_recipes.ts": () => import("../bundled_recipes.js"),
-  "../agent_deletion.ts": () => import("../agent_deletion.js"),
-  "../migrations.ts": () => import("../migrations.js"),
+  "../production_recipes.ts": () => import("../production_recipes"),
+  "../bundled_recipes.ts": () => import("../bundled_recipes"),
+  "../agent_deletion.ts": () => import("../agent_deletion"),
+  "../migrations.ts": () => import("../migrations"),
 };
 
 const PROJECT = "openclaw-bundled-recipes";

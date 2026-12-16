@@ -4,8 +4,8 @@ import { OPTIONAL_PUBLISHABLE_FIELDS, PUBLISHABLE_KINDS } from "@opengroow/agent
 import { convexTest } from "convex-test";
 import { internal } from "../_generated/api";
 import schema from "../schema";
-import { decideReconciliation, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation.js";
-import { type Publishable, publishableForPlatform, publishableJsonSchema, publishableSchema, renderPublishableSection } from "../publishable.js";
+import { decideReconciliation, type ReconcileSnapshot } from "../mission_dispatcher/reconciliation";
+import { type Publishable, publishableForPlatform, publishableJsonSchema, publishableSchema, renderPublishableSection } from "../publishable";
 import type { Id } from "../_generated/dataModel";
 
 // Issue #16, ADR-069: the Publishable of an Artifact, validated against the
@@ -220,8 +220,8 @@ describe("Publishable schema definition", () => {
 describe("Publishable stored with a completed Run", () => {
   const modules = {
     "../_generated/api.ts": () => import("../_generated/api.js"),
-    "../missions.ts": () => import("../missions.js"),
-    "../runs.ts": () => import("../runs.js"),
+    "../missions.ts": () => import("../missions"),
+    "../runs.ts": () => import("../runs"),
   };
 
   it.each([VIDEO, IMAGE, CAROUSEL])("keeps the Publishable (%#) on the Mission's lastArtifact", async (publishable) => {

@@ -1,13 +1,13 @@
 import { openClawAgentSlug } from "@opengroow/agent-templates";
 import { RUNTIME_WORKSPACE_FILE_DELETE_BATCH } from "@opengroow/protocol";
-import type { Doc, Id } from "../_generated/dataModel.js";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
-import { enqueueCommand } from "../commands.js";
-import { activeEnrichmentAgent, SOURCE_ENRICHMENT_JOB_TYPE, type EnrichmentAgent } from "../enrichment_agent.js";
-import { runParent } from "../run_parent.js";
-import { jobResultFilePath, jobRunFilePath } from "../source_jobs/job_files.js";
-import { newRunBlock } from "../template_runnable.js";
-import { nextWaiting } from "./queue.js";
+import { enqueueCommand } from "../commands";
+import { activeEnrichmentAgent, SOURCE_ENRICHMENT_JOB_TYPE, type EnrichmentAgent } from "../enrichment_agent";
+import { runParent } from "../run_parent";
+import { jobResultFilePath, jobRunFilePath } from "../source_jobs/job_files";
+import { newRunBlock } from "../template_runnable";
+import { nextWaiting } from "./queue";
 
 // The executions of the `source_enrichment` Job: each is pinned to one Source and chains to the next (ADR-095).
 

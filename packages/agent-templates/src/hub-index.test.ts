@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchHubIndex, fetchHubPackageIndex, hubIndexUrl, hubPackageIndexPath, parseHubIndex, parseHubPackageIndex, parseLocalHubUrl } from "./hub-index.js";
+import { fetchHubIndex, fetchHubPackageIndex, hubIndexUrl, hubPackageIndexPath, parseHubIndex, parseHubPackageIndex, parseLocalHubUrl } from "./hub-index";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const entry = {

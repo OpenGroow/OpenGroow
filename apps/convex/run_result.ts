@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { z } from "zod";
-import { publishableDraftSchema, publishableSchema, publishableV } from "./publishable.js";
+import { publishableDraftSchema, publishableSchema, publishableV } from "./publishable";
 
 const metadataValueZ = z.union([z.string(), z.number(), z.boolean()]);
 const metadataValueV = v.union(v.string(), v.number(), v.boolean());

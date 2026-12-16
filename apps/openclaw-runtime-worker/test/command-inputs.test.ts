@@ -4,7 +4,7 @@ import {
   readAuthKind,
   readAuthModel,
   readEnabled,
-} from "../src/commands/command-inputs.js";
+} from "../src/commands/command-inputs";
 
 describe("readEnabled", () => {
   it("reads an explicit boolean", () => {

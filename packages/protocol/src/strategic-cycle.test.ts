@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleDayInstant, cycleEndAt, isCycleDay, localDateOf, nextLocalMidnight, renewalAt } from "./strategic-cycle.js";
+import { cycleDayInstant, cycleEndAt, isCycleDay, localDateOf, nextLocalMidnight, renewalAt } from "./strategic-cycle";
 
 const iso = (instant: number) => new Date(instant).toISOString();
 const HOUR = 3_600_000;

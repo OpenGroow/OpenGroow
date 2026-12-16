@@ -13,9 +13,9 @@
 import { watch } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readPackageFolder } from "../src/package-folder.js";
-import { buildConvexRunArgs, parseTemplateAddArgs } from "./template-add.js";
-import { runConvex, uploadPackageImages } from "./upload-images.js";
+import { readPackageFolder } from "../src/package-folder";
+import { buildConvexRunArgs, parseTemplateAddArgs } from "./template-add";
+import { runConvex, uploadPackageImages } from "./upload-images";
 
 export const LINK_ACTION = "template_install_local:linkFromFolder";
 export const LINK_USAGE = "Usage: template:link <folder> --project <projectId> [-- <convex run flags>]";

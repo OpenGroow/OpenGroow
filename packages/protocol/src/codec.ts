@@ -1,5 +1,5 @@
-import { PROTOCOL_VERSION } from "./status-types.js";
-import type { Message } from "./wire-messages.js";
+import { PROTOCOL_VERSION } from "./status-types";
+import type { Message } from "./wire-messages";
 import {
   RUNTIME_NODES_PENDING_LIST,
   RUNTIME_NODES_APPROVE,
@@ -8,7 +8,7 @@ import {
   RUNTIME_NODES_APPROVE_RESULT,
   RUNTIME_NODES_CHECK_RESULT,
   RUNTIME_NODES_CLEANUP_STALE_RESULT,
-} from "./runtime-nodes.js";
+} from "./runtime-nodes";
 import {
   RUNTIME_WHATSAPP_PAIR_START,
   RUNTIME_WHATSAPP_PAIR_WAIT,
@@ -16,24 +16,24 @@ import {
   RUNTIME_WHATSAPP_PAIR_START_RESULT,
   RUNTIME_WHATSAPP_PAIR_WAIT_RESULT,
   RUNTIME_WHATSAPP_CONFIG_SET_RESULT,
-} from "./runtime-whatsapp.js";
+} from "./runtime-whatsapp";
 import {
   RUNTIME_TELEGRAM_CONFIG_SET,
   RUNTIME_TELEGRAM_CONFIG_SET_RESULT,
-} from "./runtime-telegram.js";
+} from "./runtime-telegram";
 import {
   RUNTIME_AI_CONFIG_SET,
   RUNTIME_AI_CONFIG_SET_RESULT,
   RUNTIME_SPEECH_TO_TEXT_CONFIG_SET,
   RUNTIME_SPEECH_TO_TEXT_CONFIG_SET_RESULT,
-} from "./runtime-ai.js";
-import { RUNTIME_HEALTH_CHECK, RUNTIME_HEALTH_RESULT } from "./runtime-health.js";
+} from "./runtime-ai";
+import { RUNTIME_HEALTH_CHECK, RUNTIME_HEALTH_RESULT } from "./runtime-health";
 import {
   RUNTIME_OPENCLAW_EXEC,
   RUNTIME_OPENCLAW_EXEC_CANCEL,
   RUNTIME_OPENCLAW_EXEC_RESULT,
   RUNTIME_OPENCLAW_EXEC_CANCEL_RESULT,
-} from "./runtime-openclaw-exec.js";
+} from "./runtime-openclaw-exec";
 import {
   RUNTIME_AUTH_START,
   RUNTIME_AUTH_STATUS,
@@ -45,7 +45,7 @@ import {
   RUNTIME_AUTH_CANCEL_RESULT,
   RUNTIME_AUTH_ACTIVATE_RESULT,
   RUNTIME_AUTH_ORDER_ACTIVATE_RESULT,
-} from "./runtime-auth.js";
+} from "./runtime-auth";
 import {
   RUNTIME_WORKSPACE_LIST,
   RUNTIME_WORKSPACE_FILE_READ,
@@ -65,22 +65,22 @@ import {
   RUNTIME_WORKSPACE_SKILL_FILES_RESULT,
   RUNTIME_SKILLS_INSTALL_BATCH_RESULT,
   RUNTIME_AGENT_REGISTER_AND_CONFIGURE_RESULT,
-} from "./runtime-workspace.js";
+} from "./runtime-workspace";
 import {
   RUNTIME_MCP_SERVERS_MERGE,
   RUNTIME_MCP_SERVERS_REMOVE,
   RUNTIME_MCP_SERVERS_MERGE_RESULT,
   RUNTIME_MCP_SERVERS_REMOVE_RESULT,
-} from "./runtime-mcp.js";
+} from "./runtime-mcp";
 import {
   RUNTIME_SESSION_TRANSCRIPT_READ,
   RUNTIME_SESSION_TRANSCRIPT_READ_RESULT,
-} from "./runtime-session-transcript.js";
+} from "./runtime-session-transcript";
 import {
   RUNTIME_AGENT_CREDENTIAL_SET,
   RUNTIME_AGENT_CREDENTIAL_SET_RESULT,
-} from "./runtime-agent-credential.js";
-import { RUNTIME_PLUGINS_INSTALL, RUNTIME_PLUGINS_INSTALL_RESULT } from "./runtime-plugins.js";
+} from "./runtime-agent-credential";
+import { RUNTIME_PLUGINS_INSTALL, RUNTIME_PLUGINS_INSTALL_RESULT } from "./runtime-plugins";
 
 /**
  * Emitted by the Runtime Worker's command router for a command type it has

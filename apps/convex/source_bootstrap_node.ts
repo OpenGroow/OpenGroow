@@ -6,9 +6,9 @@ import { assetField, fetchGitPackage } from "@opengroow/agent-templates/git-arch
 import { PINNED_SOURCE_RELEASE, PINNED_SOURCE_TEMPLATE_ID } from "@opengroow/agent-templates/pinned-source";
 import { internal } from "./_generated/api.js";
 import { internalAction, type ActionCtx } from "./_generated/server.js";
-import { messageOf } from "./error_message.js";
-import { withStagedImages } from "./template_images.js";
-import { toClawFiles } from "./template_registry_store.js";
+import { messageOf } from "./error_message";
+import { withStagedImages } from "./template_images";
+import { toClawFiles } from "./template_registry_store";
 
 /**
  * Installs the system Template Source (`PINNED_SOURCE_TEMPLATE_ID`) into a Project from the hub

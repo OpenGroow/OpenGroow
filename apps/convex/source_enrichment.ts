@@ -1,6 +1,6 @@
 import type { AgentTemplate, SourceDeclaration, SourceExternalJobPollingContract } from "@opengroow/agent-templates";
-import { SOURCE_TEMPLATE_ID } from "./source_agent.js";
-import { getTemplateRegistry, type RegistryCtx } from "./template_registry.js";
+import { SOURCE_TEMPLATE_ID } from "./source_agent";
+import { getTemplateRegistry, type RegistryCtx } from "./template_registry";
 
 export type ResolvedSource = {
   declaration: SourceDeclaration;

@@ -22,11 +22,11 @@ vi.mock("../runtime_commands_node", async (importOriginal) => ({
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../project_templates.ts": () => import("../project_templates.js"),
-  "../template_mcp_overrides.ts": () => import("../template_mcp_overrides.js"),
+  "../instances.ts": () => import("../instances"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../project_templates.ts": () => import("../project_templates"),
+  "../template_mcp_overrides.ts": () => import("../template_mcp_overrides"),
 };
 
 const PROJECT = "inst-ovr";

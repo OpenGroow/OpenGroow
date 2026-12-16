@@ -1,5 +1,5 @@
 import { decideBoundedRetry, isTerminalDecision } from "@opengroow/reliability";
-import { isPairingRequiredCloseReason } from "./ws-utils.js";
+import { isPairingRequiredCloseReason } from "./ws-utils";
 
 export type HelperPhase =
   | "connecting"

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RUNTIME_PLUGINS_INSTALL, RUNTIME_PLUGINS_INSTALL_RESULT } from "@opengroow/protocol";
-import { handlePluginsInstall } from "../src/commands/plugins-commands.js";
+import { handlePluginsInstall } from "../src/commands/plugins-commands";
 
 function makeCommand(payload: unknown) {
   return { id: "cmd-plugins", type: RUNTIME_PLUGINS_INSTALL, ts: Date.now(), payload } as any;

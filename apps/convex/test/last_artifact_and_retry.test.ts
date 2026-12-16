@@ -7,20 +7,20 @@ import type { Id } from "../_generated/dataModel";
 
 const modules = {
   "../_generated/api.ts": () => import("../_generated/api.js"),
-  "../commands.ts": () => import("../commands.js"),
-  "../commands_node.ts": () => import("../commands_node.js"),
-  "../connect_tickets.ts": () => import("../connect_tickets.js"),
-  "../connect_tickets_node.ts": () => import("../connect_tickets_node.js"),
-  "../events.ts": () => import("../events.js"),
-  "../health.ts": () => import("../health.js"),
-  "../http.ts": () => import("../http.js"),
-  "../instances.ts": () => import("../instances.js"),
-  "../instances_node.ts": () => import("../instances_node.js"),
-  "../missions.ts": () => import("../missions.js"),
-  "../runs.ts": () => import("../runs.js"),
-  "../project_agents.ts": () => import("../project_agents.js"),
-  "../project_agents_node.ts": () => import("../project_agents_node.js"),
-  "../runtime_commands_node.ts": () => import("../runtime_commands_node.js"),
+  "../commands.ts": () => import("../commands"),
+  "../commands_node.ts": () => import("../commands_node"),
+  "../connect_tickets.ts": () => import("../connect_tickets"),
+  "../connect_tickets_node.ts": () => import("../connect_tickets_node"),
+  "../events.ts": () => import("../events"),
+  "../health.ts": () => import("../health"),
+  "../http.ts": () => import("../http"),
+  "../instances.ts": () => import("../instances"),
+  "../instances_node.ts": () => import("../instances_node"),
+  "../missions.ts": () => import("../missions"),
+  "../runs.ts": () => import("../runs"),
+  "../project_agents.ts": () => import("../project_agents"),
+  "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../runtime_commands_node.ts": () => import("../runtime_commands_node"),
 };
 
 const INSTANCE_ID = "openclaw-instance-retry";
@@ -261,7 +261,7 @@ describe("lastArtifact preservation in markCompleted", () => {
 // ---------------------------------------------------------------------------
 describe("buildMissionContext — Last Artifact section", () => {
   it("includes ## Last Artifact when lastResult is failed and lastArtifact exists", async () => {
-    const { buildMissionContext } = await import("../mission_dispatcher/mission_context.js");
+    const { buildMissionContext } = await import("../mission_dispatcher/mission_context");
     const missionId = "test-mission-id" as Id<"missions">;
     const runId = "test-run-id" as Id<"runs">;
 
@@ -287,7 +287,7 @@ describe("buildMissionContext — Last Artifact section", () => {
   });
 
   it("does NOT include ## Last Artifact when lastResult is not failed", async () => {
-    const { buildMissionContext } = await import("../mission_dispatcher/mission_context.js");
+    const { buildMissionContext } = await import("../mission_dispatcher/mission_context");
     const missionId = "test-mission-id2" as Id<"missions">;
     const runId = "test-run-id2" as Id<"runs">;
 
@@ -311,7 +311,7 @@ describe("buildMissionContext — Last Artifact section", () => {
   });
 
   it("does NOT include ## Last Artifact when lastResult is failed but lastArtifact is absent", async () => {
-    const { buildMissionContext } = await import("../mission_dispatcher/mission_context.js");
+    const { buildMissionContext } = await import("../mission_dispatcher/mission_context");
     const missionId = "test-mission-id3" as Id<"missions">;
     const runId = "test-run-id3" as Id<"runs">;
 

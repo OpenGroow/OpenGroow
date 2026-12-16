@@ -3,7 +3,7 @@ import {
   classifyRetryableFailure,
   decideExternalJobPoll,
   MAX_RETRYABLE_JOB_FAILURES,
-} from "../mission_dispatcher/external_job_polling.js";
+} from "../mission_dispatcher/external_job_polling";
 import { resolveExternalJobContract } from "@opengroow/agent-templates";
 import { officialFixtureTemplate } from "./helpers/template_registry.helpers";
 import type { ExternalJobPollingContract } from "@opengroow/agent-templates";
