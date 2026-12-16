@@ -12,7 +12,6 @@ const {
 } = require("./control-socket-auth");
 
 const DEFAULT_AUTH_SESSION_TTL_MS = 60 * 60 * 1000;
-const DEFAULT_AUTH_LOG_MAX_LINES = 300;
 // How long one `wizard.next` may wait: the Gateway holds the call open while the
 // user signs in, for as long as the one-time code stays valid.
 const AUTH_WIZARD_NEXT_TIMEOUT_MS = 25 * 60 * 1000;
@@ -37,11 +36,7 @@ function toErrorMessage(error) {
 }
 
 function normalizeAuthLogLine(line) {
-  const cleaned = String(line || "")
-    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
-    .replace(/\r/g, "")
-    .trim();
-  return cleaned || null;
+  return String(line || "").trim() || null;
 }
 
 // `openclaw config set` has no dedicated exit code for this (only
@@ -67,7 +62,6 @@ function createAuthWorkflow(options = {}) {
   const authSessionsPath = options.authSessionsPath ?? null;
   const authSessionTtlMs =
     options.authSessionTtlMs ?? DEFAULT_AUTH_SESSION_TTL_MS;
-  const authLogMaxLines = options.authLogMaxLines ?? DEFAULT_AUTH_LOG_MAX_LINES;
   const authPromptTimeoutMs =
     options.authPromptTimeoutMs ?? DEFAULT_AUTH_PROMPT_TIMEOUT_MS;
   const authRestartRecoveryError =
@@ -230,9 +224,6 @@ function createAuthWorkflow(options = {}) {
       return;
     }
     session.logs.push(line);
-    if (session.logs.length > authLogMaxLines) {
-      session.logs.splice(0, session.logs.length - authLogMaxLines);
-    }
   }
 
   function startPromptTimer(session) {

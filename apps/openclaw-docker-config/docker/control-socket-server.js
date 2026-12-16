@@ -51,9 +51,6 @@ const CHANNEL_LOGIN_TIMEOUT_MS = Number(
 const AUTH_SESSION_TTL_MS = Number(
   process.env.OPENCLAW_AUTH_SESSION_TTL_MS ?? "3600000",
 );
-const AUTH_LOG_MAX_LINES = Number(
-  process.env.OPENCLAW_AUTH_LOG_MAX_LINES ?? "300",
-);
 const AUTH_PROMPT_TIMEOUT_MS = Number(
   process.env.OPENCLAW_AUTH_PROMPT_TIMEOUT_MS ?? "90000",
 );
@@ -141,7 +138,6 @@ async function runCommandDetailedWithOptions(
 const authWorkflow = createAuthWorkflow({
   authSessionsPath: AUTH_SESSIONS_PATH,
   authSessionTtlMs: AUTH_SESSION_TTL_MS,
-  authLogMaxLines: AUTH_LOG_MAX_LINES,
   authPromptTimeoutMs: AUTH_PROMPT_TIMEOUT_MS,
   configTimeoutMs: CONFIG_TIMEOUT_MS,
   fs: fsPromises,

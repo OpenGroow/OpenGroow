@@ -80,13 +80,6 @@ function resolveAuthOrderTarget(profiles, kind) {
   return { profileId: targetId, order: [targetId, ...rest] };
 }
 
-function stripAnsiTerminalCodes(text) {
-  return String(text || "")
-    .replace(/\u001b\][^\u0007]*(?:\u0007|\u001b\\)/g, "")
-    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
-    .replace(/\u001b[@-_]/g, "");
-}
-
 // Strict whitelist for provider ids: OpenClaw provider ids are lowercase tokens
 // (openai, anthropic); this rejects anything a provider id shouldn't be.
 const AUTH_PROVIDER_ID_PATTERN = /^[a-z0-9_-]+$/;
@@ -122,5 +115,4 @@ module.exports = {
   oneTimeCodeAuthChoice,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
-  stripAnsiTerminalCodes,
 };
