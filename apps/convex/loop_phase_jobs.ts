@@ -5,7 +5,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
 import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_facts";
 import { chosenAmong, jobsOfType } from "./marketing_loop_jobs";
-import { activeCycleOf, nextIterationOf } from "./strategic_cycle_records";
+import { activeCycleOf, nextIterationOf, checkingPlanOfInstance } from "./strategic_cycle_records";
 
 // The three Loop phases performed by Jobs: Discover, Plan and Learn (ADR-097, ADR-106).
 
@@ -63,7 +63,7 @@ export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOpti
   const { instanceId, record } = loop;
   const [planning, checking, draft, approved] = await Promise.all([
     chosenFacts(ctx, loop, "content_planning"),
-    ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "checking")).first(),
+    checkingPlanOfInstance(ctx, instanceId),
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "draft")).first(),
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "approved")).order("desc").first(),
   ]);

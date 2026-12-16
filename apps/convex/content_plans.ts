@@ -2,7 +2,6 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import { countByContentType } from "./content_plan_counts";
-import { advanceChecks } from "./feasibility_checks";
 import { assertRecipeCompatible } from "./mission_recipe";
 import { contentTypeOf } from "./planning_reads";
 import { projectProducibilityProblem } from "./producible_content";
@@ -213,6 +212,5 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
   for (const [index, item] of items.entries()) {
     await insertContent(ctx, run, planId, { ...item, decisionId: item.decision }, resolved[index]!, now);
   }
-  if (checking) await advanceChecks(ctx, planId);
   return { ok: true, planId, created: true, count: items.length, uncertain, ...(checking ? { checking } : {}) };
 }

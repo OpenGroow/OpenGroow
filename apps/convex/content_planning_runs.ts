@@ -1,8 +1,10 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
-import { endReplacementRound, persistReplacements } from "./content_plan_replacement";
+import { persistReplacements } from "./content_plan_replacement";
 import { persistContentPlan } from "./content_plans";
-import { CONTENT_PLANNING_JOB_TYPE, MAX_CONTENT_PLANNING_TRIES, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared";
+import { launchRun } from "./content_planning_launch";
+import { CONTENT_PLANNING_JOB_TYPE, draftedSummary, MAX_CONTENT_PLANNING_TRIES, runtimeOf, type ContentPlanningPins, type Runtime } from "./content_planning_shared";
+import { advanceChecks, endReplacementRound } from "./feasibility_checks";
 import type { RunResult } from "./run_result";
 import { newRunBlock } from "./template_runnable";
 
@@ -13,32 +15,6 @@ import { newRunBlock } from "./template_runnable";
 function clearInFlight(runtime: Runtime): Runtime {
   const { inFlightRunId: _run, inFlightTries: _tries, inFlightErrors: _errors, ...rest } = runtime;
   return rest;
-}
-
-/** Inserts a pending Run of the Job and makes it the Job's in-flight one, with `runtime` and the other `job` fields. */
-async function launchRun(
-  ctx: MutationCtx,
-  job: Doc<"jobs">,
-  now: number,
-  run: Pick<Doc<"runs">, "agentName" | "contentPlanning" | "resumedFromRunId">,
-  runtime: Runtime,
-  jobFields: Partial<Doc<"jobs">>,
-): Promise<void> {
-  const runId = await ctx.db.insert("runs", {
-    jobId: job._id, ownerId: job.ownerId, instanceId: job.instanceId, templateId: job.templateId,
-    sessionKey: "", status: "pending", createdAt: now, updatedAt: now,
-    agentName: run.agentName,
-    ...(run.resumedFromRunId ? { resumedFromRunId: run.resumedFromRunId } : {}),
-    ...(run.contentPlanning ? { contentPlanning: run.contentPlanning } : {}),
-  });
-  await ctx.db.patch(runId, { sessionKey: `mega-run-${runId}` });
-  await ctx.db.patch(job._id, { ...jobFields, latestRunId: runId, lastRunAt: now, runtime: { ...runtime, inFlightRunId: runId } });
-}
-
-/** The Run asking the Strategy Agent to replace the contents refused by the checks of its plan (ADR-111). */
-export async function startReplacementRun(ctx: MutationCtx, job: Doc<"jobs">, agentName: string, pins: ContentPlanningPins): Promise<void> {
-  const now = Date.now();
-  await launchRun(ctx, job, now, { agentName, contentPlanning: pins }, { ...runtimeOf(job), inFlightTries: 0 }, { lastError: undefined, updatedAt: now });
 }
 
 /** Creates the Run holding its pins; the Job's manual claim is consumed. */
@@ -125,11 +101,12 @@ export async function settleContentPlanningRun(ctx: MutationCtx, run: Doc<"runs"
     return;
   }
   await ctx.db.patch(run._id, { status: "completed", result, completedAt: now, updatedAt: now });
+  if (outcome.checking) await advanceChecks(ctx, outcome.planId!);
   const job = await ctx.db.get(jobId);
   if (!job || runtimeOf(job).inFlightRunId !== run._id) return;
   const summary = outcome.planId === null
     ? (outcome.rationale ?? "No content planned")
-    : `Content Plan drafted with ${outcome.count} content${outcome.count === 1 ? "" : "s"}, ${outcome.checking ? "checking their feasibility" : "waiting for review"}`;
+    : draftedSummary(outcome.count, outcome.checking ? "checking their feasibility" : "waiting for review");
   await finishContentPlanningJob(ctx, job, "succeeded", summary);
 }
 

@@ -514,7 +514,7 @@ Both tools are called with the Project's `apiKey` as `Authorization: Bearer`. Th
 | `mcpTool` | `{ key, title, brief, taken }` | `{ runId }`; a refusal is a tool error (`isError`) with a `message` |
 | `statusTool` | `{ runId }` | `{ status: "running" }`, `{ status: "failed", error? }` or `{ status: "completed", output: { feasible, summary, payload? } }` |
 
-- `key` identifies the content and its text. The same key must return the same run, so that a repeated call costs nothing.
+- `key` identifies the content and its text. The same key must return the same run, so that a repeated call costs nothing. A new start must open a new run when that one failed, or when it gives, or could give, a payload now in `taken`: a text comes back when the user reverts an edit.
 - `taken` holds the payloads already given to other contents of the same plan produced by the same Template, so that the service does not repeat them. Checks of one plan run one after the other.
 - Do the production planning itself, not an estimate of it, and put what production reuses in `payload`.
 - `payload` may only fill keys that the Mission type's default `payload` declares. Its keys must be printable ASCII and not start with `$` or `_`. At Production Start it is merged over the defaults, never over `publishTargets` or `publishAt`; OpenGroow interprets none of it. The Mission instructions must say what to do with these values, and what to do when they are empty.

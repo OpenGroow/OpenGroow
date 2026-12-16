@@ -2,12 +2,13 @@ import { v } from "convex/values";
 import type { capabilityFor } from "@opengroow/publisher-sdk";
 import { publishDeclarationFor } from "@opengroow/agent-templates";
 import type { Doc, Id } from "./_generated/dataModel";
-import { query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { query, type QueryCtx } from "./_generated/server.js";
 import { readOwnerId } from "./instance_ownership";
 import { decisionRef, localDateOf } from "@opengroow/protocol/strategic-cycle";
 import { plannedClockOf } from "./marketing_loop_jobs";
 import { projectTimezoneOf } from "./project_timezone";
 import { countByContentType } from "./content_plan_counts";
+import { contentsOf } from "./strategic_cycle_records";
 import { capabilityOfTarget, channelOf, projectPublishers, type ProjectPublisher, type PublisherChannelEntry } from "./project_publishers";
 import { getTemplateRegistry } from "./template_registry";
 import { draftStaleReasonOf } from "./strategic_decision_history";
@@ -38,9 +39,6 @@ export async function planView(ctx: QueryCtx, plan: Doc<"contentPlans">) {
     ...(dated ? { periodStart: localDateOf(cycle.startedAt!, cycle.configuration.timezone), periodEnd: localDateOf(cycle.expectedEndAt! - 1, cycle.configuration.timezone) } : {}),
   };
 }
-
-/** Every Planned Content of a plan, whatever its status. */
-export const contentsOf = (ctx: QueryCtx | MutationCtx, planId: Id<"contentPlans">) => ctx.db.query("plannedContents").withIndex("by_plan", (q) => q.eq("planId", planId)).collect();
 
 /** A channel's display label: `@handle` (stored profile, else the key's part after the service), the bare name when it is not a handle (e.g. a repository). */
 export function channelLabel(channel: PublisherChannelEntry): string {

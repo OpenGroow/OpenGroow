@@ -14,6 +14,7 @@ import { contentsToCreate, missedBy } from "./loop_phase_create";
 import { chosenJobOf, loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs";
 import { projectTimezoneOf } from "./project_timezone";
 import { latestOf } from "./strategic_reviews";
+import { checkingPlanOfInstance } from "./strategic_cycle_records";
 
 // What each Loop phase accomplished, for the Marketing Loop page (ADR-097). Counted on read from existing rows, each
 // read bounded; nothing is aggregated or stored.
@@ -162,7 +163,7 @@ async function planOutcomes(ctx: QueryCtx, instanceId: string, targets: readonly
   const [proposed, approved, draft, lastApproved] = await Promise.all([contents("proposed", 0), contents("approved", from), plan("draft"), plan("approved")]);
   const period = await planPeriodOf(ctx, draft ?? lastApproved, now);
   // The contents of a plan still being checked await nobody yet (ADR-111).
-  const checking = await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "checking")).first();
+  const checking = await checkingPlanOfInstance(ctx, instanceId);
   const waiting = checking ? proposed.filter((content) => content.planId !== checking._id) : proposed;
   const latestCycle = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).order("desc").first();
   const planned = (rows: Doc<"plannedContents">[]) => ({ value: rows.filter((content) => content.createdAt >= from).length, capped: rows.length > CAP });

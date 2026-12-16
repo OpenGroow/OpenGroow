@@ -36,7 +36,7 @@ missionTypes:
 | `mcpTool` | `{ key, title, brief, taken }` | `{ runId }` |
 | `statusTool` | `{ runId }` | `{ status: "running" \| "completed" \| "failed", output?: { feasible: boolean, summary: string, payload?: object } }` |
 
-`key` identifies the content and its text: the same key returns the same run. `taken` lists the payloads already given to other contents of the plan, so that the service does not repeat them.
+`key` identifies the content and its text: the same key returns the same run, unless that run failed or could give a payload now in `taken`, which opens a new one. `taken` lists the payloads already given to other contents of the plan, so that the service does not repeat them.
 
 ## Behaviour
 

@@ -32,6 +32,9 @@ export function reviewBlock(cycle: StrategicCycle): string | null {
   return null;
 }
 
+/** Every Planned Content of a plan, whatever its status. */
+export const contentsOf = (ctx: Pick<QueryCtx, "db">, planId: Id<"contentPlans">) => ctx.db.query("plannedContents").withIndex("by_plan", (q) => q.eq("planId", planId)).collect();
+
 /** The draft Content Plan of a cycle, if any. */
 export async function draftOfCycle(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
   return await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", "draft")).first();
@@ -40,6 +43,11 @@ export async function draftOfCycle(ctx: QueryCtx, cycleId: Id<"strategicCycles">
 /** The plan of a preparation whose contents are under Feasibility Check, not shown yet (ADR-111). */
 export async function checkingPlanOfCycle(ctx: QueryCtx, cycleId: Id<"strategicCycles">): Promise<Doc<"contentPlans"> | null> {
   return await ctx.db.query("contentPlans").withIndex("by_cycle_status", (q) => q.eq("strategicCycleId", cycleId).eq("status", "checking")).first();
+}
+
+/** The same, of whichever preparation the Project has. */
+export async function checkingPlanOfInstance(ctx: QueryCtx, instanceId: string): Promise<Doc<"contentPlans"> | null> {
+  return await ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "checking")).first();
 }
 
 /** The plan a preparation already holds, shown or not: nothing is planned beside it. */

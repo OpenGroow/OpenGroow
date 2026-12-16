@@ -3,11 +3,13 @@ import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { recordDropped, requestReplacements } from "./content_plan_replacement";
-import { contentsOf } from "./content_plan_review";
+import { planningRunAndJob } from "./content_planning_launch";
+import { draftedSummary } from "./content_planning_shared";
 import { CHECK_TIMEOUT_MS, checkKeyOf, unchecked, type FeasibilityVerdict } from "./feasibility_rules";
 import { feasibilityVerdictV } from "./planned_content_schema";
 import { declaredPayloadKeys } from "./production_payload";
 import { getTemplateRegistry } from "./template_registry";
+import { contentsOf } from "./strategic_cycle_records";
 
 // The checking step of a Content Plan (ADR-111, #458). A content to check holds `feasibility.status: "pending"`;
 // `advanceChecks` claims one at a time per plan, so that each is told what the others took, and shows the draft once
@@ -24,9 +26,7 @@ const isOpen = (plan: Plan | null): plan is Plan => plan?.status === "checking" 
  * Run itself or its replacement Run.
  */
 async function planningJobOf(ctx: MutationCtx, plan: Plan): Promise<{ job: Doc<"jobs">; latest: Doc<"runs"> } | null> {
-  const run = await ctx.db.get(plan.runId);
-  const jobId = (run as { jobId?: Id<"jobs"> } | null)?.jobId;
-  const job = jobId ? await ctx.db.get(jobId) : null;
+  const { job } = await planningRunAndJob(ctx, plan.runId);
   const latest = job?.latestRunId ? await ctx.db.get(job.latestRunId) : null;
   if (!job || !latest || (latest._id !== plan.runId && latest.contentPlanning?.replacement?.planId !== plan._id)) return null;
   return { job, latest };
@@ -60,11 +60,11 @@ async function finishChecks(ctx: MutationCtx, plan: Plan, contents: readonly Con
   if (count === 0) return await failPreparation(ctx, plan, dropped);
 
   await ctx.db.patch(plan._id, { status: "draft" });
-  const emptied = refused.length + (plan.replacement?.unanswered ?? 0);
-  const left = emptied > 0 ? `, ${emptied} dropped as infeasible` : "";
+  const droppedCount = refused.length + (plan.replacement?.unanswered ?? 0);
+  const left = droppedCount > 0 ? `${droppedCount} dropped as infeasible, ` : "";
   const planning = await planningJobOf(ctx, plan);
   if (planning) {
-    const summary = `Content Plan drafted with ${count} content${count === 1 ? "" : "s"}${left}, waiting for review`;
+    const summary = draftedSummary(count, `${left}waiting for review`);
     await ctx.db.patch(planning.job._id, { lastOutcome: "succeeded", lastSummary: summary, lastError: undefined, updatedAt: Date.now() });
   }
 }
@@ -82,12 +82,22 @@ export async function advanceChecks(ctx: MutationCtx, planId: Id<"contentPlans">
   const next = proposed.find((content) => content.feasibility?.status === "pending");
   if (!next) return await finishChecks(ctx, plan, contents);
 
-  const key = checkKeyOf(next);
-  await ctx.db.patch(next._id, { feasibility: { status: "checking", key } });
-  const check = { planId, contentId: next._id, key };
+  // The key identifies a text, which may be checked again (A, B, then A): each claim has its own `attempt`, so
+  // that the timers and polls of an earlier one end with it.
+  const attempt = Math.random().toString(36).slice(2);
+  await ctx.db.patch(next._id, { feasibility: { status: "checking", key: checkKeyOf(next), attempt } });
+  const check = { planId, contentId: next._id, attempt };
   await ctx.scheduler.runAfter(0, internal.feasibility_checks_node.poll, check);
   // The deadline of the check, which also recovers one whose action died.
   await ctx.scheduler.runAfter(CHECK_TIMEOUT_MS, internal.feasibility_checks.expire, check);
+}
+
+/** The replacement round ended, answered or not: the checks of what it added follow, then the draft. */
+export async function endReplacementRound(ctx: MutationCtx, planId: Id<"contentPlans">): Promise<void> {
+  const plan = await ctx.db.get(planId);
+  if (plan?.status !== "checking" || !plan.replacement) return;
+  await ctx.db.patch(planId, { replacement: { ...plan.replacement, status: "over" } });
+  await advanceChecks(ctx, planId);
 }
 
 /** What the content holds once its check is over. Only a plan not shown yet drops what is infeasible. */
@@ -98,7 +108,7 @@ function checkedAs(verdict: FeasibilityVerdict, beforeDraft: boolean): NonNullab
 }
 
 /** A refused edit goes back to the previous text and payload: a retouch never loses a content, so never drops it. */
-function settled(content: Content, verdict: FeasibilityVerdict, beforeDraft: boolean): Partial<Content> {
+function patchAfterVerdict(content: Content, verdict: FeasibilityVerdict, beforeDraft: boolean): Partial<Content> {
   const { previous } = content;
   if (previous && verdict.outcome === "infeasible") {
     const { title, brief, feasibility } = previous;
@@ -107,41 +117,41 @@ function settled(content: Content, verdict: FeasibilityVerdict, beforeDraft: boo
   return { feasibility: checkedAs(verdict, beforeDraft), previous: undefined };
 }
 
-/** The content the check `key` still runs for: a changed text, a removed content or a closed plan ignore its result. */
-async function checkedContent(ctx: QueryCtx | MutationCtx, planId: Id<"contentPlans">, contentId: Id<"plannedContents">, key: string): Promise<Content | null> {
+/** The content the check `attempt` still runs for: a changed text, a removed content or a closed plan ignore its result. */
+async function checkedContent(ctx: QueryCtx | MutationCtx, planId: Id<"contentPlans">, contentId: Id<"plannedContents">, attempt: string): Promise<Content | null> {
   const content = isOpen(await ctx.db.get(planId)) ? await ctx.db.get(contentId) : null;
-  return content?.status === "proposed" && content.feasibility?.status === "checking" && content.feasibility.key === key ? content : null;
+  return content?.status === "proposed" && content.feasibility?.status === "checking" && content.feasibility.attempt === attempt ? content : null;
 }
 
-async function endCheck(ctx: MutationCtx, planId: Id<"contentPlans">, contentId: Id<"plannedContents">, key: string, verdict: FeasibilityVerdict): Promise<void> {
-  const content = await checkedContent(ctx, planId, contentId, key);
+async function endCheck(ctx: MutationCtx, planId: Id<"contentPlans">, contentId: Id<"plannedContents">, attempt: string, verdict: FeasibilityVerdict): Promise<void> {
+  const content = await checkedContent(ctx, planId, contentId, attempt);
   if (content) {
     const beforeDraft = (await ctx.db.get(planId))!.status === "checking";
-    await ctx.db.patch(content._id, settled(content, verdict, beforeDraft));
+    await ctx.db.patch(content._id, patchAfterVerdict(content, verdict, beforeDraft));
   }
   await advanceChecks(ctx, planId);
 }
 
-const checkArgs = { planId: v.id("contentPlans"), contentId: v.id("plannedContents"), key: v.string() };
+const checkArgs = { planId: v.id("contentPlans"), contentId: v.id("plannedContents"), attempt: v.string() };
 
 /** `verdict` is absent when the check was found stale before the service was called. */
 export const record = internalMutation({
   args: { ...checkArgs, verdict: v.optional(feasibilityVerdictV) },
-  handler: async (ctx, { planId, contentId, key, verdict }) => {
-    if (verdict) await endCheck(ctx, planId, contentId, key, verdict);
+  handler: async (ctx, { planId, contentId, attempt, verdict }) => {
+    if (verdict) await endCheck(ctx, planId, contentId, attempt, verdict);
     else await advanceChecks(ctx, planId);
   },
 });
 
 export const expire = internalMutation({
   args: checkArgs,
-  handler: async (ctx, { planId, contentId, key }) => await endCheck(ctx, planId, contentId, key, unchecked("The check did not finish within 15 minutes.")),
+  handler: async (ctx, { planId, contentId, attempt }) => await endCheck(ctx, planId, contentId, attempt, unchecked("The check did not finish within 15 minutes.")),
 });
 
 export const setRunId = internalMutation({
   args: { ...checkArgs, runId: v.string() },
-  handler: async (ctx, { planId, contentId, key, runId }) => {
-    const content = await checkedContent(ctx, planId, contentId, key);
+  handler: async (ctx, { planId, contentId, attempt, runId }) => {
+    const content = await checkedContent(ctx, planId, contentId, attempt);
     if (content) await ctx.db.patch(content._id, { feasibility: { ...content.feasibility!, runId } });
   },
 });
@@ -175,8 +185,8 @@ export type CheckRequest =
 /** What a check is called with, or null when its result would be ignored. */
 export const load = internalQuery({
   args: checkArgs,
-  handler: async (ctx, { planId, contentId, key }): Promise<CheckRequest | null> => {
-    const content = await checkedContent(ctx, planId, contentId, key);
+  handler: async (ctx, { planId, contentId, attempt }): Promise<CheckRequest | null> => {
+    const content = await checkedContent(ctx, planId, contentId, attempt);
     if (!content) return null;
     const { instanceId, missionType, title, brief } = content;
     const recipe = await ctx.db.get(content.recipeId);
@@ -192,7 +202,7 @@ export const load = internalQuery({
       statusTool,
       declaredKeys: declaredPayloadKeys(declared),
       runId: content.feasibility!.runId,
-      input: { key, title, brief, taken: await takenBy(ctx, content, recipe.templateId) },
+      input: { key: content.feasibility!.key!, title, brief, taken: await takenBy(ctx, content, recipe.templateId) },
     };
   },
 });

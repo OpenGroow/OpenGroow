@@ -4,8 +4,7 @@ import { internalQuery, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import { CONTEXT_PROVIDER_RENDERERS, type StrategicCyclePlanInfo, type StrategicCycleStart, type StrategicCycleUserNote } from "./mission_dispatcher/context_providers";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins } from "./content_planning_shared";
-import { contentsOf } from "./content_plan_review";
-import { activeCycleOf } from "./strategic_cycle_records";
+import { contentsOf, activeCycleOf } from "./strategic_cycle_records";
 import { earlierPlanInfo, earlierPlansOf, evaluatedPlansOf } from "./strategic_decision_history";
 
 // What dispatching a Content Planning Run needs (ADR-086, ADR-108): the text the Agent reads and the inputs loaded

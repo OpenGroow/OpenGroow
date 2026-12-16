@@ -1,9 +1,8 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server.js";
 import { parseReplacementEnvelope } from "./content_plan_rules";
-import { startReplacementRun } from "./content_planning_runs";
+import { planningRunAndJob, startReplacementRun } from "./content_planning_launch";
 import { insertContent, itemResolver, type Resolved } from "./content_plans";
-import { advanceChecks } from "./feasibility_checks";
 import { projectPublishers } from "./project_publishers";
 import { newRunBlock } from "./template_runnable";
 
@@ -25,9 +24,7 @@ export async function recordDropped(ctx: MutationCtx, runId: Id<"runs">, refused
  * Run can start: they are then dropped at once.
  */
 export async function requestReplacements(ctx: MutationCtx, plan: Plan, refused: readonly Doc<"plannedContents">[]): Promise<boolean> {
-  const run = await ctx.db.get(plan.runId);
-  const jobId = (run as { jobId?: Id<"jobs"> } | null)?.jobId;
-  const job = jobId ? await ctx.db.get(jobId) : null;
+  const { run, job } = await planningRunAndJob(ctx, plan.runId);
   if (!run?.contentPlanning || !job || (await newRunBlock(ctx, job.instanceId, job.templateId))) return false;
 
   await recordDropped(ctx, run._id, refused);
@@ -79,12 +76,4 @@ export async function persistReplacements(ctx: MutationCtx, run: Doc<"runs">, en
   }
   await ctx.db.patch(planId, { replacement: { status: "requested", unanswered: refused.length - accepted.length } });
   return { ok: true, count: accepted.length };
-}
-
-/** The replacement round ended, answered or not: the checks of what it added follow, then the draft. */
-export async function endReplacementRound(ctx: MutationCtx, planId: Id<"contentPlans">): Promise<void> {
-  const plan = await ctx.db.get(planId);
-  if (plan?.status !== "checking" || !plan.replacement) return;
-  await ctx.db.patch(planId, { replacement: { ...plan.replacement, status: "over" } });
-  await advanceChecks(ctx, planId);
 }

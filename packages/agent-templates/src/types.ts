@@ -956,8 +956,9 @@ export type StatusCheckContract = {
  * Declarative Feasibility Check of a Mission type (ADR-111). OpenGroow calls both tools directly, with the Project's
  * `apiKey` as the `Authorization: Bearer` header; no Agent takes part. The contract is fixed and MCP-owned:
  *
- * - `mcpTool`: `{ key, title, brief, taken }` -> `{ runId }`. The same `key` returns the same run.
- * - `statusTool`: `{ runId }` -> `{ status: "running" | "completed" | "failed", output?: FeasibilityOutput }`.
+ * - `mcpTool`: `{ key, title, brief, taken }` -> `{ runId }`. The same `key` returns the same run, unless that run
+ *   failed or could give a payload now in `taken`, which opens a new one.
+ * - `statusTool`: `{ runId }` -> `{ status: "running" | "completed" | "failed", output?: FeasibilityOutput, error?: string }`.
  */
 export type FeasibilityContract = {
   /** The MCP server name (from `mcpServers`) to call. */

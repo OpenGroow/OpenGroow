@@ -5,6 +5,7 @@ import { use } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { Card } from "@/components/ui/card";
 import { InfeasibleContents } from "@/src/components/infeasible-contents";
 import { LogsStatePanel } from "@/src/components/workspace-logs-state-panel";
 import { useRuntimeInstanceId } from "@/src/hooks/use-runtime-instance-id";
@@ -83,10 +84,10 @@ export function RunTraceView({
         </p>
       ) : null}
       {run.droppedContents ? (
-        <section className="grid min-w-0 gap-2 rounded-md border px-3 py-2">
+        <Card className="min-w-0 gap-2 px-5 py-4">
           <h3 className="m-0 text-sm font-semibold">Left out of the Content Plan as infeasible</h3>
           <InfeasibleContents contents={run.droppedContents} />
-        </section>
+        </Card>
       ) : null}
       <TraceSummary
         runStatus={run.status}
