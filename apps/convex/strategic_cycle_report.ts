@@ -15,6 +15,18 @@ import { approvedPlanOf, earlierPlanInfo } from "./strategic_decision_history.js
 /** How many of the Project's newest cycles are scanned to find the comparison and provisional cycles. */
 const SCANNED_CYCLES = 36;
 
+/**
+ * The Planned Contents a Run start reads before it stops taking more cycles, so that the transaction stays within
+ * Convex's limits. A marked cycle left out keeps its marker and is evaluated by a later Run.
+ */
+export const REPORT_CONTENT_BUDGET = 200;
+
+/** Whether a cycle can still have a pending mature observation at `asOf`, known from its own record. */
+function mayBeImmature(cycle: Doc<"strategicCycles">, asOf: number): boolean {
+  if (cycle.status === "active" || (cycle.evaluationDueAt ?? 0) > asOf) return true;
+  return observationSettlesAt({ publishedAt: cycle.expectedEndAt ?? 0, ageDays: cycle.configuration.observationDays, supported: true }) > asOf;
+}
+
 async function readCycle(ctx: QueryCtx, cycle: Doc<"strategicCycles">, asOf: number): Promise<ReportCandidate | null> {
   const plan = await approvedPlanOf(ctx, cycle);
   if (!plan) return null;
@@ -56,10 +68,17 @@ const lastEvaluation = (cycle: Doc<"strategicCycles">) => cycle.evaluations?.at(
 /** The Cycle Report of a Project as of `asOf`, and why it may hold nothing to learn from. Moves or clears the markers it examines. */
 export async function buildCycleReport(ctx: MutationCtx, instanceId: string, asOf: number): Promise<{ cycles: ReportCycle[]; dataState?: "no_cycle_data" | "no_mature_cycle" }> {
   const reads = new Map<string, Promise<ReportCandidate | null>>();
+  let contentsRead = 0;
   const read = (cycle: Doc<"strategicCycles">) => {
-    if (!reads.has(cycle._id)) reads.set(cycle._id, readCycle(ctx, cycle, asOf));
+    if (!reads.has(cycle._id)) {
+      reads.set(cycle._id, readCycle(ctx, cycle, asOf).then((found) => {
+        contentsRead += found?.decisions.reduce((sum, d) => sum + d.funnel.planned, 0) ?? 0;
+        return found;
+      }));
+    }
     return reads.get(cycle._id)!;
   };
+  const budgetSpent = () => contentsRead >= REPORT_CONTENT_BUDGET;
 
   // 1. The cycles to evaluate: marked, due, first evaluations before re-evaluations, 5 at most. A false alarm or a
   // cycle still immature is dealt with and takes no place; at most 50 are examined.
@@ -68,7 +87,7 @@ export async function buildCycleReport(ctx: MutationCtx, instanceId: string, asO
   for (const round of [0, 1] as const) {
     if (evaluated.length >= MAX_EVALUATED_CYCLES || examined >= MAX_EXAMINED_CYCLES) break;
     for (const cycle of await dueCycles(ctx, instanceId, round, asOf, MAX_EXAMINED_CYCLES - examined)) {
-      if (evaluated.length >= MAX_EVALUATED_CYCLES) break;
+      if (evaluated.length >= MAX_EVALUATED_CYCLES || budgetSpent()) break;
       examined += 1;
       const found = cycle.status === "active" || cycle.status === "closed" ? await read(cycle) : null;
       if (!found) await clearMarker(ctx, cycle._id);
@@ -89,12 +108,13 @@ export async function buildCycleReport(ctx: MutationCtx, instanceId: string, asO
   for (const cycle of scanned) {
     if (retained.has(cycle._id)) continue;
     const last = lastEvaluation(cycle);
-    const compares = newest !== undefined && last !== undefined && cycle.number < newest.number && comparison.length < MAX_COMPARISON_CYCLES;
-    const mayBeProvisional = provisional.length < MAX_PROVISIONAL_CYCLES;
-    if (!compares && !mayBeProvisional) continue;
+    const compares = newest !== undefined && last !== undefined && cycle.number < newest.number && comparison.length < MAX_COMPARISON_CYCLES &&
+      sameSeries(cycle.configuration, newest);
+    const mayBeProvisional = provisional.length < MAX_PROVISIONAL_CYCLES && mayBeImmature(cycle, asOf);
+    if ((!compares && !mayBeProvisional) || budgetSpent()) continue;
     const candidate = await read(cycle);
     if (!candidate) continue;
-    if (candidate.mature && compares && last.digest === candidate.digest && sameSeries(candidate, newest)) {
+    if (candidate.mature && compares && last.digest === candidate.digest) {
       const finding = (await ctx.db.get(last.reviewId))?.cycleFindings.find((f) => f.cycleId === cycle._id);
       if (finding) comparison.push({ ...candidate, basis: "comparison", evaluation: { markdown: finding.markdown, decisionAssessments: finding.decisionAssessments } });
     } else if (!candidate.mature && candidate.coverage !== null && mayBeProvisional) provisional.push({ ...candidate, basis: "provisional" });
@@ -107,8 +127,16 @@ export async function buildCycleReport(ctx: MutationCtx, instanceId: string, asO
   if (cycles.some((c) => c.basis !== "provisional")) return { cycles };
 
   // 3. Nothing to evaluate or compare to: say why, from what the Project's cycles hold.
-  const all = (await Promise.all(scanned.map(read))).flatMap((found) => (found ? [found] : []));
-  if (all.every((c) => c.coverage === null)) return { cycles, dataState: "no_cycle_data" };
-  if (all.every((c) => !c.mature)) return { cycles, dataState: "no_mature_cycle" };
+  // One mature cycle with data is enough to have nothing to say: the scan stops there.
+  let hasData = false;
+  let hasMature = false;
+  for (const cycle of scanned) {
+    if ((hasData && hasMature) || budgetSpent()) return { cycles };
+    const found = await read(cycle);
+    hasData ||= found !== null && found.coverage !== null;
+    hasMature ||= found?.mature === true;
+  }
+  if (!hasData) return { cycles, dataState: "no_cycle_data" };
+  if (!hasMature) return { cycles, dataState: "no_mature_cycle" };
   return { cycles };
 }

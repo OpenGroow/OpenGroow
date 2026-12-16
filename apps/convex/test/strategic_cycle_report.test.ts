@@ -7,6 +7,7 @@ import { insertInstance } from "./instance_fixture";
 import { installAnalyticsAdapter, POSTIZ_ANALYTICS } from "./analytics_fixture";
 import { ADAPTER, DAY, FIRST_START, seedCycle, type SeedContent } from "./helpers/cycle_report.helpers";
 import { STRATEGIC_REVIEW_LIMITS } from "../strategic_review_rules";
+import { REPORT_CONTENT_BUDGET } from "../strategic_cycle_report";
 import { markCycleChanged } from "../strategic_cycle_evaluation";
 
 // Cycle-based Strategic Intelligence (ADR-108, issue #429): the Cycle Report a Review Run is pinned to when it starts
@@ -178,6 +179,17 @@ describe("the Cycle Report pinned when the Run starts", () => {
     const inputs = await t.query(internal.strategic_review_jobs.loadDispatchInputs, { runId: run._id });
     expect(inputs?.pins.cycleReport).toEqual(run.strategicReview!.cycleReport);
     expect(inputs?.pins.asOf).toBe(NOW);
+  });
+});
+
+describe("the work one Run start does", () => {
+  it("stops taking cycles at its content budget and leaves the others marked for a later Run", async () => {
+    const contents = Array.from({ length: REPORT_CONTENT_BUDGET / 2 }, () => published("d1", "unpublished"));
+    const ids: Id<"strategicCycles">[] = [];
+    for (let n = 1; n <= 3; n++) ids.push((await cycle(n, contents)).cycleId);
+
+    expect(reportOf(await startReview())).toEqual([[1, "evaluated"], [2, "evaluated"]]);
+    expect((await t.run((ctx) => ctx.db.get(ids[2]!)))!.evaluationDueAt).toBeDefined();
   });
 });
 

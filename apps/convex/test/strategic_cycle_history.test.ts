@@ -215,3 +215,15 @@ describe("execution by decision", () => {
     expect(await t.withIdentity(STRANGER).query(api.strategic_cycle_history.detail, { cycleId })).toBeNull();
   });
 });
+
+describe("a cancelled cycle in the history", () => {
+  it("gives when it was cancelled and the note left then", async () => {
+    const { t, owner } = await seed();
+    const { cycleId } = await planned(t, [{ decisionId: "d1" }], { status: "cancelled" });
+    await t.run((ctx) => ctx.db.patch(cycleId, { cancelledAt: START + DAY, cancelNote: "Wrong audience" }));
+
+    const expected = { cancelledAt: START + DAY, cancelNote: "Wrong audience" };
+    expect((await owner.query(api.strategic_cycle_history.list, { instanceId: INSTANCE }))?.[0]).toMatchObject(expected);
+    expect((await owner.query(api.strategic_cycle_history.detail, { cycleId }))?.cycle).toMatchObject(expected);
+  });
+});

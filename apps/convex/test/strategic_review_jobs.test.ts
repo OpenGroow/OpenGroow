@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
+import { queueReview } from "../strategic_cycle_preparation";
 import type { Id } from "../_generated/dataModel";
 import { insertInstance } from "./instance_fixture";
 import { appendContextProviders } from "../mission_dispatcher/context_providers";
@@ -180,5 +181,30 @@ describe("strategic_review Job: Jobs page", () => {
     expect(jobs.map((j: { type: string }) => j.type)).toEqual(["source_ingestion", "strategic_review"]);
     expect(jobs[1]).toMatchObject({ _id: jobId, label: "Strategic review" });
     await expect(runNow(jobId)).resolves.toEqual({ status: "queued" });
+  });
+});
+
+describe("strategic_review Job: a preparation queued behind a standalone Run", () => {
+  it("keeps its cycle when that Run ends, and starts the cycle's Review next", async () => {
+    const jobId = await insertJob();
+    await runNowAndTick(jobId);
+    const [standalone] = await runsOf(jobId);
+    const cycleId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("strategicCycles", {
+        ownerId: OWNER.subject, instanceId: INSTANCE, number: 1, status: "preparing", createdAt: NOW, review: { status: "running" },
+        configuration: { cycleDurationDays: 7, observationDays: 30, productionTargets: [], timezone: "UTC" },
+      });
+      await queueReview(ctx, (await ctx.db.get(jobId))!, id, NOW);
+      return id;
+    });
+    await t.run((ctx) => ctx.db.patch(standalone!._id, { status: "running" }));
+    await t.mutation(internal.runs.markCompleted, {
+      runId: standalone!._id, result: { status: "success", summary: "received" },
+      strategicReviewEnvelope: { report: "Report", consolidatedMemory: "Memory", references: {}, cycleFindings: [] },
+    });
+    await t.mutation(internal.strategic_review_jobs.tick, {});
+
+    const next = (await runsOf(jobId)).find((run) => run._id !== standalone!._id);
+    expect(next?.strategicReview?.strategicCycleId).toBe(cycleId);
   });
 });

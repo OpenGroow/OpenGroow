@@ -31,7 +31,7 @@ const cycle = (number: number, status: string, extra: Record<string, unknown> = 
 });
 const history = [
   cycle(3, "preparing", { plan: null, execution: { planned: 0, published: 0, late: 0, pending: 0, unmet: 0 } }),
-  cycle(2, "cancelled"),
+  cycle(2, "cancelled", { cancelledAt: START + DAY, cancelNote: "Wrong audience" }),
   cycle(1, "closed"),
 ];
 
@@ -110,6 +110,7 @@ describe("the history", () => {
   it("marks a cancelled cycle", async () => {
     await render();
     expect(container.querySelector('li[data-cycle="cycle-2"]')!.textContent).toContain("Cancelled");
+    expect(container.querySelector('li[data-cycle="cycle-2"]')!.textContent).toContain("Cancelled on Jan 2, 2030: Wrong audience");
   });
 
   it("says so when there is no cycle yet", async () => {

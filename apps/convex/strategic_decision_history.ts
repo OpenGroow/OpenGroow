@@ -3,6 +3,8 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import type { QueryCtx } from "./_generated/server.js";
 import { executedPlanOf, PUBLICATIONS_PER_MISSION } from "./cycle_plan_reads.js";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules.js";
+import { staleReasonOf } from "./strategic_cycle_records.js";
+import { checkContinuity } from "./strategic_decision_rules.js";
 import { cycleObservationDetails, type PublicationDetail } from "./strategic_cycle_observations.js";
 import { CONTENTS_PER_DECISION, type EarlierContentState, type EarlierObservations, type EarlierPlanInfo, type EvaluatedPlanInfo } from "./mission_dispatcher/strategic_decisions_context.js";
 
@@ -50,6 +52,20 @@ export async function earlierPlansOf(ctx: QueryCtx, cycle: Doc<"strategicCycles"
     if (recent.length >= RECENT_CYCLES) break;
   }
   return { reference, cancelled, recent };
+}
+
+/**
+ * Why a draft of `cycle` can no longer be approved: the configuration changed, or the reference plan did (a cycle
+ * cancelled since it was planned) and its decisions do not follow the new one (PRD §11). Null when it still can.
+ */
+export async function draftStaleReasonOf(ctx: QueryCtx, cycle: Doc<"strategicCycles">, plan: Doc<"contentPlans">): Promise<string | null> {
+  const configuration = await staleReasonOf(ctx, cycle);
+  if (configuration) return configuration;
+  const { reference } = await earlierPlansOf(ctx, cycle);
+  const known = await existingDecisionRefs(ctx, cycle.instanceId, plan.decisions.flatMap((d) => d.follows));
+  const problems = checkContinuity(plan.decisions, reference && { cycleNumber: reference.cycle.number, decisions: reference.plan.decisions }, (ref) => known.has(ref));
+  if (problems.length === 0) return null;
+  return `The reference plan changed since this draft was planned: ${problems.join(" ")} Regenerate the draft before approving it.`;
 }
 
 /** The references among `refs` that name a decision of an approved plan of the Project. */

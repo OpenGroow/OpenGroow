@@ -47,7 +47,7 @@ export async function publicationsInWindow(ctx: Pick<QueryCtx, "db">, instanceId
       .query("publicationAnalytics")
       .withIndex("by_publication_and_series", (q) => q.eq("publicationId", publication._id).eq("postSeries", series))
       .first();
-    const publishedAt = analytics?.publishedAt ?? publication.updatedAt;
+    const publishedAt = analytics?.publishedAt ?? publication.publishedAt ?? publication.updatedAt;
     if (publishedAt < window.from || publishedAt > window.to) continue;
     const found = channelOf(publishers, publication.target);
     const platform = found?.channel.channelService ?? publication.target.split(":")[0];

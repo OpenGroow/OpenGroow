@@ -123,7 +123,7 @@ export async function cycleObservationDetails(ctx: Ctx, cycle: Doc<"strategicCyc
         .query("publicationAnalytics")
         .withIndex("by_publication_and_series", (q) => q.eq("publicationId", publication._id).eq("postSeries", postSeries))
         .take(MAX_PUBLICATIONS);
-      const publishedAt = analytics[0]?.publishedAt ?? publication.updatedAt;
+      const publishedAt = analytics[0]?.publishedAt ?? publication.publishedAt ?? publication.updatedAt;
       if (publishedAt > now) continue;
       const snapshots = (
         await ctx.db

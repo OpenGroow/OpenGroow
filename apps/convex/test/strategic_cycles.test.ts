@@ -209,3 +209,23 @@ describe("one active cycle and one next iteration", () => {
     expect((await cycles()).map((cycle) => cycle.status)).toEqual(["closed", "active"]);
   });
 });
+
+describe("a timezone changed between two cycles", () => {
+  it("starts the scheduled cycle at a midnight of its own timezone, never before the active one ends", async () => {
+    await prepareCycle();
+    await approve((await draftPlan())._id);
+    const first = (await cycles())[0]!;
+    await setTimezone("America/Los_Angeles");
+
+    vi.setSystemTime(Date.now() + 2 * DAY);
+    await prepareCycle();
+    await approve((await draftPlan([{ cycleDay: 1 }]))._id);
+
+    const second = (await cycles())[1]!;
+    expect(second.status).toBe("scheduled");
+    expect(second.startedAt).toBeGreaterThanOrEqual(first.expectedEndAt!);
+    const published = (await plannedContents()).filter((content) => content.publishAt !== undefined).at(-1)!;
+    expect(published.publishAt).toBeGreaterThanOrEqual(second.startedAt!);
+    expect(second.expectedEndAt! - second.startedAt!).toBe(7 * DAY);
+  });
+});

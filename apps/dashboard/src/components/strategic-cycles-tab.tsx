@@ -49,6 +49,8 @@ type CycleSummary = {
   cycleDurationDays: number;
   observationDays: number;
   timezone: string;
+  cancelledAt?: number;
+  cancelNote?: string;
 };
 type HistoryRow = CycleSummary & {
   plan: { _id: string; status: string; decisions: number } | null;
@@ -116,6 +118,18 @@ export function StrategicCyclesTab({ instanceId, selectedId, onSelect }: { insta
   );
 }
 
+/** When a cancelled cycle was stopped, with the note its owner left; nothing for any other cycle. */
+function Cancellation({ cycle }: { cycle: CycleSummary }) {
+  const { cancelledAt, cancelNote, timezone } = cycle;
+  if (cancelledAt === undefined) return null;
+  return (
+    <p className="m-0 break-words text-sm text-muted-foreground">
+      Cancelled on {day(cancelledAt, timezone)}
+      {cancelNote ? `: ${cancelNote}` : ""}
+    </p>
+  );
+}
+
 function CycleRow({ cycle, onOpen, compared, onToggleCompare }: { cycle: HistoryRow; onOpen: () => void; compared: boolean; onToggleCompare: () => void }) {
   const { label, tone } = STATUSES[cycle.status];
   const { execution } = cycle;
@@ -134,6 +148,7 @@ function CycleRow({ cycle, onOpen, compared, onToggleCompare }: { cycle: History
           {execution.late > 0 ? ` · ${execution.late} late` : ""}
           {execution.unmet > 0 ? ` · ${execution.unmet} unmet` : ""}
         </p>
+        <Cancellation cycle={cycle} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {/* A cycle that never ran is not compared; a cancelled one stays in the history only. */}
@@ -181,6 +196,7 @@ function CycleDetailView({ instanceId, cycleId }: { instanceId: string; cycleId:
           <StatusBadge tone={tone} label={label} />
         </SheetTitle>
         <p className="m-0 text-sm text-muted-foreground">{period(view.cycle)}</p>
+        <Cancellation cycle={view.cycle} />
         {view.plan ? (
           <Link href={projectPagePath(instanceId, `content-plans#plan-${view.plan._id}`)} className={`${linkClass} text-sm`}>
             Content Plan of Cycle #{view.cycle.number}
