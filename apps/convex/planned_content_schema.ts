@@ -36,6 +36,24 @@ export const feasibilityV = v.object({
 /** A content left out of its plan because it cannot be produced, kept with the reason on the planning Run. */
 export const droppedContentV = v.object({ title: v.string(), reason: v.string() });
 
+/** A refused content the Strategy Agent is asked to replace, as the replacement Run is pinned with it. */
+export const refusedContentV = v.object({
+  // What the Agent names it by (`r1`, `r2`...).
+  ref: v.string(),
+  title: v.string(),
+  brief: v.string(),
+  reason: v.string(),
+  // What the replacement keeps.
+  decisionId: v.string(),
+  contentType: v.string(),
+  cycleDay: v.number(),
+  plannedTime: v.string(),
+  // What it was to be produced with.
+  missionType: v.string(),
+  recipeId: v.id("productionRecipes"),
+  sourceId: v.optional(v.id("sources")),
+});
+
 /** What one Feasibility Check concluded. */
 export const feasibilityVerdictV = v.union(
   v.object({ outcome: v.literal("feasible"), summary: v.string(), payload: v.optional(v.record(v.string(), v.any())) }),

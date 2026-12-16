@@ -11,6 +11,7 @@ import { D1 } from "./helpers/decisions.helpers";
 import { insertCustomRecipe } from "./helpers/starting_recipe.helpers";
 import { earlierPlanInfo } from "../strategic_decision_history";
 import { parseCycleFindings } from "../strategic_review_rules";
+import { buildContentPlanningRunFile } from "../content_planning_dispatch";
 
 // ADR-111 (#458): the Planned Contents of a Mission type declaring a Feasibility Check are planned by its service
 // before the draft is shown. The fake MCP server plays that service.
@@ -21,6 +22,7 @@ const modules = {
   "../content_plan_decision.ts": () => import("../content_plan_decision"),
   "../content_plan_edit.ts": () => import("../content_plan_edit"),
   "../content_plan_review.ts": () => import("../content_plan_review"),
+  "../content_planning_dispatch.ts": () => import("../content_planning_dispatch"),
   "../content_planning_jobs.ts": () => import("../content_planning_jobs"),
   "../engine_control.ts": () => import("../engine_control"),
   "../feasibility_checks.ts": () => import("../feasibility_checks"),
@@ -58,6 +60,7 @@ function producer() {
           feasibility: { server: "producer-mcp", mcpTool: "check_feasibility", statusTool: "get_feasibility_status" },
         }),
         type("make_plain"),
+        type("make_image", { publish: { kind: "image" } }),
       ],
     },
   } as unknown as ReturnType<typeof loadFixtureTemplate>;
@@ -230,11 +233,40 @@ const infeasible = (summary: string) => completed({ feasible: false, summary });
 const refusing = (reasons: Record<string, string>): Service => ({ status: (runId) => (reasons[runId] ? infeasible(reasons[runId]!) : feasible()) });
 const runOf = (runId: Id<"runs">) => owner().query(api.runs.get, { runId });
 
+const planningRuns = () => t.run((ctx) => ctx.db.query("runs").collect());
+/** The Content Planning Run asking for replacements that is waiting to be executed. */
+async function replacementRun() {
+  const run = (await planningRuns()).find((row) => row.status === "pending" && row.contentPlanning?.replacement);
+  if (!run) throw new Error("No replacement Run is waiting.");
+  await t.run((ctx) => ctx.db.patch(run._id, { status: "running" }));
+  return run;
+}
+
+/** The Strategy Agent answers: each replacement takes the place of the refused content it names (`r1`, `r2`...). */
+async function answer(replacements: Array<{ replaces: string; title: string; missionType?: string; recipeId?: Id<"productionRecipes"> }>) {
+  const run = await replacementRun();
+  const refused = run.contentPlanning!.replacement!.refused;
+  await t.mutation(internal.runs.markCompleted, {
+    runId: run._id, result: { status: "success", summary: "ok" },
+    contentPlanEnvelope: {
+      replacements: replacements.map(({ replaces, title, missionType, recipeId }) => {
+        const content = refused.find((entry: { ref: string }) => entry.ref === replaces);
+        return { replaces, missionType: missionType ?? content?.missionType ?? "make_checked", recipeId: recipeId ?? content?.recipeId ?? "x", title, brief: `Brief of ${title}`, rationale: "w" };
+      }),
+    },
+  });
+  return run._id;
+}
+
+/** The replacement Run of the refused contents ends without any. */
+const replaceNothing = () => answer([]);
+
 describe("an infeasible content", () => {
   it("is not stored in the draft, and its reason stays on the planning Run", async () => {
     service(refusing({ "run-2": "Only shops rank for it" }));
     const runId = await planned();
     await runChecks();
+    await replaceNothing();
 
     expect((await draft())!.contents.map((content) => content.title)).toEqual(["First"]);
     expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toHaveLength(1);
@@ -246,6 +278,7 @@ describe("an infeasible content", () => {
     service(refusing({ "run-2": "Only shops rank for it" }));
     await planned(["First", "Second"], "make_checked", [D1, D2]);
     await runChecks();
+    await replaceNothing();
 
     expect((await draft())!.decisions.map((decision) => decision.id)).toEqual(["d1", "d2"]);
     expect(await approve()).toEqual({ ok: true });
@@ -267,16 +300,141 @@ describe("an infeasible content", () => {
     service(refusing({ "run-1": "Only shops rank for it", "run-2": "No search volume" }));
     const runId = await planned();
     await runChecks();
+    const replacementId = await replaceNothing();
 
     expect(await draft()).toBeNull();
     expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("plannedContents").collect())).toEqual([]);
     const reasons = [{ title: "First", reason: "Only shops rank for it" }, { title: "Second", reason: "No search volume" }];
     const message = 'Nothing in the Content Plan is feasible. "First": Only shops rank for it "Second": No search volume';
-    expect(await runOf(runId)).toMatchObject({ status: "failed", errorMessage: message, droppedContents: reasons });
+    expect(await runOf(runId)).toMatchObject({ status: "completed", droppedContents: reasons });
+    expect(await runOf(replacementId)).toMatchObject({ status: "failed", errorMessage: message, droppedContents: reasons });
     const job = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((row) => row.type === "content_planning")!;
     expect(job).toMatchObject({ lastOutcome: "failed", lastError: message });
     expect(await engine()).toMatchObject({ nextAction: { kind: "retry_planning", droppedContents: reasons }, preparation: null });
+  });
+});
+
+describe("the replacement round", () => {
+  it("asks the Strategy Agent for replacements and checks them before the draft appears", async () => {
+    const { started } = service(refusing({ "run-2": "Only shops rank for it" }));
+    await planned(["First", "Second"], "make_checked", [D1, D2]);
+    await runChecks();
+
+    expect(await draft()).toBeNull();
+    expect(await engine()).toMatchObject({ nextAction: null, preparation: { step: "checking" } });
+    const run = await replacementRun();
+    const inputs = (await t.query(internal.content_planning_dispatch.loadDispatchInputs, { runId: run._id }))!;
+    const file = buildContentPlanningRunFile(inputs.cycle, inputs.feedback, inputs.replacement);
+    expect(file).toContain("## Replacement request");
+    expect(file).toContain('"ref": "r1"');
+    expect(file).toContain("Brief of Second");
+    expect(file).toContain("Only shops rank for it");
+    expect(file).toContain("First");
+    await t.run((ctx) => ctx.db.patch(run._id, { status: "pending" }));
+
+    await answer([{ replaces: "r1", title: "Third" }]);
+    expect(await draft()).toBeNull();
+    await runChecks();
+
+    expect(started[2]).toEqual({ key: expect.any(String), title: "Third", brief: "Brief of Third", taken: [PLAN_PAYLOAD] });
+    expect((await draft())!.contents).toMatchObject([
+      { title: "First", decisionId: "d1", contentType: "video", cycleDay: 1 },
+      { title: "Third", decisionId: "d2", contentType: "video", cycleDay: 2, plannedTime: "09:00", feasibility: { status: "feasible" } },
+    ]);
+    expect(await approve()).toEqual({ ok: true });
+  });
+
+  it("drops a replacement refused again, with no further round", async () => {
+    service(refusing({ "run-2": "Only shops rank for it", "run-3": "No search volume" }));
+    const runId = await planned();
+    await runChecks();
+    await answer([{ replaces: "r1", title: "Third" }]);
+    await runChecks();
+
+    expect((await draft())!.contents.map((content) => content.title)).toEqual(["First"]);
+    expect(await planningRuns()).toHaveLength(2);
+    expect(await runOf(runId)).toMatchObject({ droppedContents: [{ title: "Second", reason: "Only shops rank for it" }, { title: "Third", reason: "No search volume" }] });
+    const job = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((row) => row.type === "content_planning")!;
+    expect(job).toMatchObject({ lastOutcome: "succeeded", lastSummary: "Content Plan drafted with 1 content, 1 dropped as infeasible, waiting for review" });
+  });
+
+  it("drops the refused contents when the replacement Run fails", async () => {
+    service(refusing({ "run-2": "Only shops rank for it" }));
+    await planned();
+    await runChecks();
+    const run = await replacementRun();
+    await t.mutation(internal.runs.markFailed, { runId: run._id, code: "dispatch_failed", message: "runtime down" });
+
+    expect((await draft())!.contents.map((content) => content.title)).toEqual(["First"]);
+    expect(await engine()).toMatchObject({ nextAction: { kind: "review_plan" }, preparation: null });
+    const job = (await t.run((ctx) => ctx.db.query("jobs").collect())).find((row) => row.type === "content_planning")!;
+    expect(job).toMatchObject({ lastOutcome: "succeeded" });
+    expect(job.lastError).toBeUndefined();
+  });
+
+  it("gives a refused result back to the Agent, then drops the refused contents", async () => {
+    service(refusing({ "run-2": "Only shops rank for it" }));
+    await planned();
+    await runChecks();
+    const first = await answer([{ replaces: "r9", title: "Third" }]);
+    expect(await runOf(first)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("replacements[0]") });
+    const second = await replacementRun();
+    const inputs = (await t.query(internal.content_planning_dispatch.loadDispatchInputs, { runId: second._id }))!;
+    expect(inputs.feedback).toEqual([expect.stringContaining("replacements[0]")]);
+    await t.run((ctx) => ctx.db.patch(second._id, { status: "pending" }));
+    await answer([{ replaces: "r9", title: "Third" }]);
+    await answer([{ replaces: "r9", title: "Third" }]);
+
+    expect((await draft())!.contents.map((content) => content.title)).toEqual(["First"]);
+    expect(await planningRuns()).toHaveLength(4);
+  });
+
+  it("fails the preparation with the first reasons when the replacement Run fails with nothing left", async () => {
+    service(refusing({ "run-1": "Only shops rank for it" }));
+    await planned(["First"]);
+    await runChecks();
+    const run = await replacementRun();
+    await t.mutation(internal.runs.markFailed, { runId: run._id, code: "dispatch_failed", message: "runtime down" });
+
+    expect(await t.run((ctx) => ctx.db.query("contentPlans").collect())).toEqual([]);
+    expect(await engine()).toMatchObject({ nextAction: { kind: "retry_planning", droppedContents: [{ title: "First", reason: "Only shops rank for it" }] } });
+    expect(await runOf(run._id)).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("runtime down") });
+  });
+
+  it("asks for nothing when a content is only unchecked", async () => {
+    service({ status: () => ({ status: "failed" }) });
+    await planned();
+    await runChecks();
+
+    expect(await planningRuns()).toHaveLength(1);
+    expect((await draft())!.contents).toHaveLength(2);
+  });
+
+  it("is not ended by the deadline of an earlier check", async () => {
+    service(refusing({ "run-2": "Only shops rank for it" }));
+    await planned();
+    await runChecks();
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    await t.finishInProgressScheduledFunctions();
+
+    expect(await draft()).toBeNull();
+    await answer([{ replaces: "r1", title: "Third" }]);
+    await runChecks();
+    expect((await draft())!.contents).toHaveLength(2);
+  });
+
+  it("refuses a replacement of another Content Type", async () => {
+    service(refusing({ "run-2": "Only shops rank for it" }));
+    const productionTargets = ["video", "image"].map((contentType) => ({ contentType, quantity: 3, publishTargets: ["blog:example"] }));
+    await owner().mutation(api.strategic_configuration.save, { instanceId: INSTANCE, cycleDurationDays: 7, observationDays: 30, productionTargets });
+    await planned();
+    await runChecks();
+    const recipeId = await t.run((ctx) => insertCustomRecipe(ctx, INSTANCE, { templateId: PRODUCER, missionType: "make_image" }));
+
+    const first = await answer([{ replaces: "r1", title: "Third", missionType: "make_image", recipeId }]);
+
+    expect(await runOf(first)).toMatchObject({ status: "failed", errorMessage: expect.stringMatching(/replacements\[0\].*video/) });
   });
 });
 

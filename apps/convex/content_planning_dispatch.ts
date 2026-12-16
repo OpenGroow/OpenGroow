@@ -4,6 +4,7 @@ import { internalQuery, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import { CONTEXT_PROVIDER_RENDERERS, type StrategicCyclePlanInfo, type StrategicCycleStart, type StrategicCycleUserNote } from "./mission_dispatcher/context_providers";
 import { CONTENT_PLANNING_JOB_TYPE, runtimeOf, type ContentPlanningPins } from "./content_planning_shared";
+import { contentsOf } from "./content_plan_review";
 import { activeCycleOf } from "./strategic_cycle_records";
 import { earlierPlanInfo, earlierPlansOf, evaluatedPlansOf } from "./strategic_decision_history";
 
@@ -11,19 +12,65 @@ import { earlierPlanInfo, earlierPlansOf, evaluatedPlansOf } from "./strategic_d
 // from the Run, which pins the Strategic Cycle it prepares and the targets.
 
 /** The text a Content Planning Run reads: the cycle and its targets (context provider) and what to do with them. */
-export function buildContentPlanningRunFile(cycle: NonNullable<StrategicCyclePlanInfo>, feedback?: readonly string[]): string {
+export function buildContentPlanningRunFile(cycle: NonNullable<StrategicCyclePlanInfo>, feedback?: readonly string[], replacement?: ReplacementInfo): string {
   const section = CONTEXT_PROVIDER_RENDERERS["strategic-cycle-plan"](cycle);
   const lines = [
     "# Content Planning",
     "",
-    `This session is a Content Planning Job, not a Mission: propose the Content Plan of Cycle #${cycle.cycleNumber} and return the result described in your Job instructions (jobs/content-planning.md). Nothing here creates a Mission.`,
+    replacement
+      ? `This session is a Content Planning Job, not a Mission: replace the refused contents of the Content Plan of Cycle #${cycle.cycleNumber}, as the "Replacement request" section below asks. Your Job instructions (jobs/content-planning.md) still apply. Nothing here creates a Mission.`
+      : `This session is a Content Planning Job, not a Mission: propose the Content Plan of Cycle #${cycle.cycleNumber} and return the result described in your Job instructions (jobs/content-planning.md). Nothing here creates a Mission.`,
     "",
     section ?? "",
   ];
+  if (replacement) lines.push("", ...replacementSection(replacement));
   if (feedback && feedback.length > 0) {
-    lines.push("", "## Previous attempt feedback", "", "Your previous result was refused. Fix each of these reasons and return the whole Content Plan again, for the same cycle and targets:", "", ...feedback.map((reason) => `- ${reason}`));
+    const again = replacement ? "every replacement again" : "the whole Content Plan again, for the same cycle and targets";
+    lines.push("", "## Previous attempt feedback", "", `Your previous result was refused. Fix each of these reasons and return ${again}:`, "", ...feedback.map((reason) => `- ${reason}`));
   }
   return lines.join("\n");
+}
+
+/** What a replacement Run is asked (ADR-111): the refused contents and what the plan already holds. */
+export type ReplacementInfo = {
+  refused: NonNullable<ContentPlanningPins["replacement"]>["refused"];
+  decisions: Doc<"contentPlans">["decisions"];
+  kept: { title: string; contentType: string; decision: string }[];
+};
+
+/** JSON, so that no text of a title, Brief or reason can read as an instruction of the run file. */
+const jsonBlock = (value: unknown) => ["```json", JSON.stringify(value, null, 2), "```"];
+
+function replacementSection({ refused, decisions, kept }: ReplacementInfo): string[] {
+  return [
+    "## Replacement request",
+    "",
+    "The services that would produce these contents checked them and refused them, each for the reason given. Propose one replacement for each, with another subject that avoids that reason. This is the only replacement round: a refused replacement is dropped.",
+    "",
+    "Refused contents:",
+    "",
+    ...jsonBlock(refused.map(({ ref, title, brief, reason, decisionId, contentType, missionType, recipeId, sourceId, cycleDay, plannedTime }) =>
+      ({ ref, title, brief, reason, decision: decisionId, contentType, missionType, recipeId, sourceId, cycleDay, plannedTime }))),
+    "",
+    "The plan's decisions, and the contents it already holds (do not propose them again):",
+    "",
+    ...jsonBlock({ decisions: decisions.map(({ id, kind, statement }) => ({ id, kind, statement })), contents: kept }),
+    "",
+    "A replacement keeps the decision, Content Type, cycle day and time of the content it replaces: OpenGroow sets them, do not state them. Its Recipe and Mission type may change, within the same Content Type. Leave a content without a replacement when you have no sound one.",
+    "",
+    "Return this result instead of a Content Plan, as a single bare JSON object (`sourceId` only when you use a Source):",
+    "",
+    '{"replacements": [{"replaces": "r1", "missionType": "<Mission type>", "recipeId": "<Production Recipe id>", "sourceId": "<Source id>", "title": "<title>", "brief": "<brief>", "rationale": "<why this item>"}]}',
+  ];
+}
+
+async function replacementInfoOf(ctx: QueryCtx, replacement: NonNullable<ContentPlanningPins["replacement"]>): Promise<ReplacementInfo | undefined> {
+  const plan = await ctx.db.get(replacement.planId);
+  if (!plan) return undefined;
+  const kept = (await contentsOf(ctx, plan._id))
+    .filter((content) => content.status === "proposed")
+    .map(({ title, contentType, decisionId }) => ({ title, contentType, decision: decisionId }));
+  return { refused: replacement.refused, decisions: plan.decisions, kept };
 }
 
 /** When the cycle starts once approved: at the end of the active cycle, or at the next local midnight. */
@@ -95,6 +142,7 @@ export const loadDispatchInputs = internalQuery({
       jobId: job._id,
       pins: run.contentPlanning,
       cycle,
+      replacement: run.contentPlanning.replacement && (await replacementInfoOf(ctx, run.contentPlanning.replacement)),
       // The reasons of the refused result, for a retry only.
       feedback: run.resumedFromRunId && Array.isArray(runtime.inFlightErrors) && runtime.inFlightRunId === run._id
         ? (runtime.inFlightErrors as string[])

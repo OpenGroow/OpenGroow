@@ -131,6 +131,26 @@ export function itemResolver(
   };
 }
 
+/** Writes one `proposed` Planned Content, to check when its Mission type declares a Feasibility Check. */
+export async function insertContent(
+  ctx: MutationCtx,
+  run: Doc<"runs">,
+  planId: Id<"contentPlans">,
+  item: Omit<PlannedItem, "decision"> & { decisionId: string },
+  resolved: Resolved,
+  now: number,
+): Promise<void> {
+  await ctx.db.insert("plannedContents", {
+    ownerId: run.ownerId, instanceId: run.instanceId, planId, contentType: resolved.contentType, missionType: item.missionType,
+    recipeId: ctx.db.normalizeId("productionRecipes", item.recipeId)!,
+    ...(item.sourceId !== undefined ? { sourceId: ctx.db.normalizeId("sources", item.sourceId)! } : {}),
+    publishTargets: resolved.publishTargets, title: item.title, brief: item.brief,
+    cycleDay: item.cycleDay, plannedTime: item.plannedTime,
+    decisionId: item.decisionId, rationale: item.rationale, status: "proposed", createdAt: now,
+    ...(resolved.checked ? { feasibility: { status: "pending" as const } } : {}),
+  });
+}
+
 /**
  * Validates and persists the result of a Content Planning Run. Idempotent: the plan already persisted for the Run is
  * returned, and a Run already completed (an empty result creates no plan) changes nothing. The same mutation
@@ -191,15 +211,7 @@ export async function persistContentPlan(ctx: MutationCtx, run: Doc<"runs">, env
     rationale, decisions, status: checking ? "checking" : "draft", createdAt: now,
   });
   for (const [index, item] of items.entries()) {
-    await ctx.db.insert("plannedContents", {
-      ownerId: run.ownerId, instanceId: run.instanceId, planId, contentType: resolved[index]!.contentType, missionType: item.missionType,
-      recipeId: ctx.db.normalizeId("productionRecipes", item.recipeId)!,
-      ...(item.sourceId !== undefined ? { sourceId: ctx.db.normalizeId("sources", item.sourceId)! } : {}),
-      publishTargets: resolved[index]!.publishTargets, title: item.title, brief: item.brief,
-      cycleDay: item.cycleDay, plannedTime: item.plannedTime,
-      decisionId: item.decision, rationale: item.rationale, status: "proposed", createdAt: now,
-      ...(resolved[index]!.checked ? { feasibility: { status: "pending" as const } } : {}),
-    });
+    await insertContent(ctx, run, planId, { ...item, decisionId: item.decision }, resolved[index]!, now);
   }
   if (checking) await advanceChecks(ctx, planId);
   return { ok: true, planId, created: true, count: items.length, uncertain, ...(checking ? { checking } : {}) };

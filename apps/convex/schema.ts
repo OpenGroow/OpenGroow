@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { hubPackageTables } from "./hub_packages_schema";
 import { publisherTables } from "./publisher_schema";
 import { analyticsTables } from "./analytics_schema";
-import { productionRecordV, startErrorV, strategicDecisionV, droppedContentV, feasibilityV } from "./planned_content_schema";
+import { productionRecordV, startErrorV, strategicDecisionV, droppedContentV, refusedContentV, feasibilityV } from "./planned_content_schema";
 import { LEGACY_VIDEO_MIGRATION_REASON, MIGRATED_TO_GENERIC_VIDEO, RECIPE_UNAVAILABLE, RECIPE_INCOMPATIBLE, RECIPE_WITHDRAWN } from "./schedule_reasons";
 import {
   commandStatusV,
@@ -208,6 +208,8 @@ const runSharedFields = {
         }),
       ),
       ignored: v.array(v.string()),
+      // The replacement round of a plan (ADR-111): this Run only replaces the contents its checks refused.
+      replacement: v.optional(v.object({ planId: v.id("contentPlans"), refused: v.array(refusedContentV) })),
     }),
   ),
   // Set on the execution a SourceJob resumes after an enrichment (issue
@@ -837,6 +839,9 @@ export default defineSchema({
     // The optional User note left when the draft was rejected or regenerated: given to the next Content Planning Run
     // of the same preparation, never to the Strategic Memory by itself (ADR-108, issue #418).
     userNote: v.optional(v.string()),
+    // The one replacement round of the refused contents (ADR-111): `requested` while its Run is awaited, then `over`.
+    // `unanswered` counts the refused contents no replacement has taken the place of.
+    replacement: v.optional(v.object({ status: v.union(v.literal("requested"), v.literal("over")), unanswered: v.number() })),
   })
     // Idempotency: the plan already persisted for a Run (no uniqueness constraint in Convex).
     .index("by_instance_run", ["instanceId", "runId"])

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { recordDropped, requestReplacements } from "./content_plan_replacement";
 import { contentsOf } from "./content_plan_review";
 import { CHECK_TIMEOUT_MS, checkKeyOf, unchecked, type FeasibilityVerdict } from "./feasibility_rules";
 import { feasibilityVerdictV } from "./planned_content_schema";
@@ -18,38 +19,54 @@ type Content = Doc<"plannedContents">;
 /** Whether checks may still write on the plan: not superseded, decided or gone. */
 const isOpen = (plan: Plan | null): plan is Plan => plan?.status === "checking" || plan?.status === "draft";
 
-/** Records on the Job the outcome of its latest execution, when the plan is still the one of that execution. */
-async function patchPlanningJob(ctx: MutationCtx, plan: Plan, fields: Partial<Doc<"jobs">>): Promise<void> {
+/**
+ * The planning Job of the plan and its latest execution, when that execution is still one of this plan: the planning
+ * Run itself or its replacement Run.
+ */
+async function planningJobOf(ctx: MutationCtx, plan: Plan): Promise<{ job: Doc<"jobs">; latest: Doc<"runs"> } | null> {
   const run = await ctx.db.get(plan.runId);
   const jobId = (run as { jobId?: Id<"jobs"> } | null)?.jobId;
   const job = jobId ? await ctx.db.get(jobId) : null;
-  if (job && job.latestRunId === plan.runId) await ctx.db.patch(job._id, { ...fields, updatedAt: Date.now() });
+  const latest = job?.latestRunId ? await ctx.db.get(job.latestRunId) : null;
+  if (!job || !latest || (latest._id !== plan.runId && latest.contentPlanning?.replacement?.planId !== plan._id)) return null;
+  return { job, latest };
 }
 
 /** Nothing of the plan can be produced: there is no plan, and the preparation fails with the reasons. */
 async function failPreparation(ctx: MutationCtx, plan: Plan, dropped: readonly { title: string; reason: string }[]): Promise<void> {
   const error = `Nothing in the Content Plan is feasible. ${dropped.map(({ title, reason }) => `"${title}": ${reason}`).join(" ")}`;
+  const planning = await planningJobOf(ctx, plan);
   await ctx.db.delete(plan._id);
-  if (await ctx.db.get(plan.runId)) await ctx.db.patch(plan.runId, { status: "failed", errorMessage: error, updatedAt: Date.now() });
-  await patchPlanningJob(ctx, plan, { lastOutcome: "failed", lastSummary: undefined, lastError: error });
+  const now = Date.now();
+  const last = planning?.latest ?? (await ctx.db.get(plan.runId));
+  if (!last) return;
+  // The last Run of the preparation says why; a replacement Run that failed keeps its own error.
+  await ctx.db.patch(last._id, { status: "failed", errorMessage: last.status === "failed" ? last.errorMessage : error, droppedContents: [...dropped], updatedAt: now });
+  if (planning) await ctx.db.patch(planning.job._id, { lastOutcome: "failed", lastSummary: undefined, lastError: error, updatedAt: now });
 }
 
 /**
- * Every check of the plan is over: the infeasible contents are dropped, their reasons kept on the planning Run, and the
- * draft appears with what is left.
+ * Every check of the plan is over. The first time, the refused contents go back to the Strategy Agent for one round of
+ * replacements (#460); what is refused after it, or with no round possible, is dropped, the reasons kept on the planning
+ * Run, and the draft appears with what is left.
  */
 async function finishChecks(ctx: MutationCtx, plan: Plan, contents: readonly Content[]): Promise<void> {
-  if (plan.status !== "checking") return;
+  if (plan.status !== "checking" || plan.replacement?.status === "requested") return;
   const refused = contents.filter((content) => content.feasibility?.status === "infeasible");
-  const dropped = refused.map((content) => ({ title: content.title, reason: content.feasibility!.reason! }));
+  if (refused.length > 0 && !plan.replacement && (await requestReplacements(ctx, plan, refused))) return;
   for (const content of refused) await ctx.db.delete(content._id);
-  if (dropped.length > 0 && (await ctx.db.get(plan.runId))) await ctx.db.patch(plan.runId, { droppedContents: dropped });
+  const dropped = await recordDropped(ctx, plan.runId, refused);
   const count = contents.length - refused.length;
   if (count === 0) return await failPreparation(ctx, plan, dropped);
 
   await ctx.db.patch(plan._id, { status: "draft" });
-  const left = dropped.length > 0 ? `, ${dropped.length} dropped as infeasible` : "";
-  await patchPlanningJob(ctx, plan, { lastSummary: `Content Plan drafted with ${count} content${count === 1 ? "" : "s"}${left}, waiting for review` });
+  const emptied = refused.length + (plan.replacement?.unanswered ?? 0);
+  const left = emptied > 0 ? `, ${emptied} dropped as infeasible` : "";
+  const planning = await planningJobOf(ctx, plan);
+  if (planning) {
+    const summary = `Content Plan drafted with ${count} content${count === 1 ? "" : "s"}${left}, waiting for review`;
+    await ctx.db.patch(planning.job._id, { lastOutcome: "succeeded", lastSummary: summary, lastError: undefined, updatedAt: Date.now() });
+  }
 }
 
 /**

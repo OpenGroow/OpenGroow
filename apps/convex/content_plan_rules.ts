@@ -34,6 +34,22 @@ export type ContentPlanEnvelope = { rationale: string; decisions: StrategicDecis
 
 const isRecord = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
 
+/** Checks the texts and the Source every content has, planned or replacing a refused one. */
+function checkContentFields(entry: Record<string, unknown>, at: string, errors: string[]): void {
+  const L = CONTENT_PLAN_LIMITS;
+  const text = (key: string, max: number) => {
+    const value = entry[key];
+    if (typeof value !== "string" || value.trim() === "") errors.push(`${at}: ${key} must be a non-empty string.`);
+    else if (value.length > max) errors.push(`${at}: ${key} is over ${max} characters.`);
+  };
+  text("missionType", 200);
+  text("recipeId", 200);
+  text("title", L.titleChars);
+  text("brief", L.briefChars);
+  text("rationale", L.itemRationaleChars);
+  if (entry.sourceId !== undefined && (typeof entry.sourceId !== "string" || entry.sourceId === "")) errors.push(`${at}: sourceId must be a non-empty string when given.`);
+}
+
 /**
  * Validates the Agent's envelope against the duration of the cycle it plans. The whole result is rejected, never filtered:
  * every faulty item is named by its position so the Agent can correct them all at once. Fields the Agent has no say
@@ -67,17 +83,7 @@ export function parseContentPlanEnvelope(
       errors.push(`${at} must be an object.`);
       return;
     }
-    const text = (key: string, max: number, required: boolean) => {
-      const value = entry[key];
-      if (typeof value !== "string" || (required && value.trim() === "")) errors.push(`${at}: ${key} must be a non-empty string.`);
-      else if (value.length > max) errors.push(`${at}: ${key} is over ${max} characters.`);
-    };
-    text("missionType", 200, true);
-    text("recipeId", 200, true);
-    text("title", L.titleChars, true);
-    text("brief", L.briefChars, true);
-    text("rationale", L.itemRationaleChars, true);
-    if (entry.sourceId !== undefined && (typeof entry.sourceId !== "string" || entry.sourceId === "")) errors.push(`${at}: sourceId must be a non-empty string when given.`);
+    checkContentFields(entry, at, errors);
     if (typeof entry.decision !== "string" || (decisions.ok && !decisionIds.has(entry.decision))) errors.push(`${at}: decision must be the id of one of the plan's decisions.`);
     if (!isCycleDay(entry.cycleDay, cycle.cycleDurationDays)) {
       errors.push(`${at}: cycleDay must be a day of the cycle, from 1 to ${cycle.cycleDurationDays}.`);
@@ -104,4 +110,40 @@ export function parseContentPlanEnvelope(
   const uncovered = checkDecisionContents(decisions.value, items);
   if (uncovered.length > 0) return { ok: false, errors: uncovered };
   return { ok: true, value: { rationale: raw.rationale as string, decisions: decisions.value, items } };
+}
+
+export type ReplacementItem = Pick<PlannedItem, "missionType" | "recipeId" | "sourceId" | "title" | "brief" | "rationale"> & {
+  /** The ref of the refused content it takes the place of. */
+  replaces: string;
+};
+
+/**
+ * Validates the answer to a replacement request (ADR-111): `replacements`, at most one per refused content, fewer or
+ * none allowed. What a replacement keeps (decision, Content Type, day and time) is never read from the Agent. Refused
+ * whole, like a plan.
+ */
+export function parseReplacementEnvelope(raw: unknown, refs: readonly string[]): { ok: true; value: ReplacementItem[] } | { ok: false; errors: string[] } {
+  if (!isRecord(raw) || !Array.isArray(raw.replacements)) return { ok: false, errors: ["The result must be an object with a replacements list (empty allowed)."] };
+  if (raw.replacements.length > refs.length) return { ok: false, errors: [`The result has ${raw.replacements.length} replacements for ${refs.length} refused contents.`] };
+  const errors: string[] = [];
+  const value: ReplacementItem[] = [];
+  const replaced = new Set<string>();
+  raw.replacements.forEach((entry: unknown, index) => {
+    const at = `replacements[${index}]`;
+    const before = errors.length;
+    if (!isRecord(entry)) {
+      errors.push(`${at} must be an object.`);
+      return;
+    }
+    const { replaces } = entry;
+    if (typeof replaces !== "string" || !refs.includes(replaces)) errors.push(`${at}: replaces must be the ref of a refused content (${refs.join(", ")}).`);
+    else if (replaced.has(replaces)) errors.push(`${at}: "${replaces}" already has a replacement.`);
+    else replaced.add(replaces);
+    checkContentFields(entry, at, errors);
+    if (errors.length === before) {
+      const { missionType, recipeId, sourceId, title, brief, rationale } = entry as Record<string, string | undefined>;
+      value.push({ replaces: replaces as string, missionType: missionType!, recipeId: recipeId!, ...(sourceId ? { sourceId } : {}), title: title!, brief: brief!, rationale: rationale! });
+    }
+  });
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value };
 }
