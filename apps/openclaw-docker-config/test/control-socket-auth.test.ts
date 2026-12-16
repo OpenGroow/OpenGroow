@@ -3,15 +3,12 @@ import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const {
-  buildAuthLoginShellCommand,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
+  oneTimeCodeAuthChoice,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
-  shellQuoteArg,
-  readDeviceCodeSignIn,
 } = require("../docker/control-socket-auth.js") as {
-  buildAuthLoginShellCommand: (provider: string) => string;
   isValidAuthProviderId: (provider: string) => boolean;
   modelCatalogEntryForAuthProvider: (
     provider: string,
@@ -22,8 +19,7 @@ const {
     profiles: Array<{ id?: string; type?: string }>,
     kind: "apikey" | "subscription",
   ) => { profileId: string; order: string[] } | null;
-  shellQuoteArg: (value: string) => string;
-  readDeviceCodeSignIn: (lines: string[]) => { verificationUrl?: string; deviceCode?: string };
+  oneTimeCodeAuthChoice: (provider: string) => string | null;
 };
 
 describe("control-socket auth automation", () => {
@@ -60,44 +56,14 @@ describe("control-socket auth automation", () => {
     expect(modelCatalogEntryForAuthProvider("openai", "")).toBeNull();
   });
 
-  describe("readDeviceCodeSignIn", () => {
-    // The notes OpenClaw 2026.12.11 prints on stderr for the device-code sign-in
-    // (clack boxes: the verification URL, then the one-time code under its title).
-    const SCREEN = [
-      "◇  Open this URL to continue ───────────╮",
-      "│                                        │",
-      "│  https://auth.example.test/codex/device │",
-      "│                                        │",
-      "├────────────────────────────────────────╯",
-      "◇  OpenAI Codex device code ─╮",
-      "│                           │",
-      "│  ABCD-12345               │",
-      "│                           │",
-      "├───────────────────────────╯",
-    ];
-
-    it("reads the verification URL and the one-time code off the boxes", () => {
-      expect(readDeviceCodeSignIn(SCREEN)).toEqual({
-        verificationUrl: "https://auth.example.test/codex/device",
-        deviceCode: "ABCD-12345",
-      });
+  describe("oneTimeCodeAuthChoice", () => {
+    it("names the one-time-code sign-in of the OpenAI plugin: <plugin>/<choice>", () => {
+      expect(oneTimeCodeAuthChoice("openai")).toBe("openai/openai");
     });
 
-    it("reads what is already there while the rest is still to come", () => {
-      expect(readDeviceCodeSignIn(SCREEN.slice(0, 5))).toEqual({
-        verificationUrl: "https://auth.example.test/codex/device",
-        deviceCode: undefined,
-      });
-    });
-
-    it("reads a URL wrapped in angle brackets", () => {
-      expect(readDeviceCodeSignIn(["URL: <https://auth.example.test/codex/device>"]).verificationUrl).toBe(
-        "https://auth.example.test/codex/device",
-      );
-    });
-
-    it("does not take a word of the screen for the code", () => {
-      expect(readDeviceCodeSignIn(["◇  OpenAI Codex device code ─╮", "│  Starting OPENAI-CODEX login…  │"]).deviceCode).toBeUndefined();
+    it("has none for a provider without one", () => {
+      expect(oneTimeCodeAuthChoice("anthropic")).toBeNull();
+      expect(oneTimeCodeAuthChoice("")).toBeNull();
     });
   });
 
@@ -173,48 +139,6 @@ describe("control-socket auth automation", () => {
       expect(isValidAuthProviderId("")).toBe(false);
       expect(isValidAuthProviderId(" openai")).toBe(false);
       expect(isValidAuthProviderId(undefined as unknown as string)).toBe(false);
-    });
-  });
-
-  describe("shellQuoteArg", () => {
-    it("wraps a plain value in single quotes", () => {
-      expect(shellQuoteArg("openai")).toBe("'openai'");
-    });
-
-    it("escapes embedded single quotes so the value can't break out of the quoting", () => {
-      expect(shellQuoteArg("a'b")).toBe("'a'\\''b'");
-    });
-
-    it("neutralizes shell metacharacters and injection attempts", () => {
-      const malicious = "openai'; rm -rf / #";
-      const quoted = shellQuoteArg(malicious);
-      expect(quoted).toBe("'openai'\\''; rm -rf / #'");
-    });
-  });
-
-  describe("buildAuthLoginShellCommand", () => {
-    it("builds a fully quoted openclaw models auth login command", () => {
-      expect(buildAuthLoginShellCommand("openai")).toBe(
-        "'openclaw' 'models' 'auth' 'login' '--provider' 'openai' '--device-code' '--agent' 'main'",
-      );
-    });
-
-    it("never forces: OpenClaw refuses --force while the Gateway runs", () => {
-      expect(buildAuthLoginShellCommand("openai")).not.toContain("--force");
-    });
-
-    it("names the owning agent: OpenClaw refuses the login once Templates have added agents", () => {
-      // Without --agent, `openclaw models auth login` fails with "Multiple agents
-      // are configured, but the model command has no explicit owner".
-      expect(buildAuthLoginShellCommand("openai")).toContain("'--agent' 'main'");
-    });
-
-    it("quotes an injection attempt in the provider id rather than executing it", () => {
-      const command = buildAuthLoginShellCommand("openai'; rm -rf / #");
-      // The malicious text stays inert *inside* single quotes; what matters
-      // is that the embedded `'` was escaped so it can't close the quoting
-      // early and let the rest run as a shell command.
-      expect(command).toContain("--provider' 'openai'\\''; rm -rf / #'");
     });
   });
 });

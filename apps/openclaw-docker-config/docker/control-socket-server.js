@@ -147,7 +147,6 @@ const authWorkflow = createAuthWorkflow({
   fs: fsPromises,
   log,
   runCommandCapture,
-  spawnProcess: spawn,
   warn,
 });
 

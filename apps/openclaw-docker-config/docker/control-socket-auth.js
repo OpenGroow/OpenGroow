@@ -8,7 +8,7 @@
 // but the runtime routes it through the separate "codex" plugin (native
 // Codex app-server runtime). `openclaw onboard`'s old guided flow used to
 // allow+enable that plugin as a side effect of its bigger setup; the
-// narrower `openclaw models auth login --provider openai` (#291)
+// narrower Gateway sign-in (`models.authLogin`, #291)
 // only creates the auth.profiles credential and does neither — leaving the
 // plugin blocked by plugins.allow, so the linked model resolves fine via
 // `openclaw models list` (live plugin discovery) but fails at inference
@@ -87,86 +87,40 @@ function stripAnsiTerminalCodes(text) {
     .replace(/\u001b[@-_]/g, "");
 }
 
-// What the device-code sign-in of OpenClaw 2026.12.11 prints on stderr: a clack
-// note holding the verification URL, then one holding the one-time code under
-// its title ("... device code"). Both sit inside box lines ("│  ABCD-12345  │").
-const BOX_EDGE_CHARS = /^[\s│┃|]+|[\s│┃|╮╯╭╰─┐┘]+$/g;
-const DEVICE_CODE_TITLE = /device code/i;
-const DEVICE_CODE_TOKEN = /^[A-Z0-9]{4,}(?:-[A-Z0-9]{3,})*$/;
-
-// Reads the verification URL and the one-time code from the lines the login
-// printed so far. Either is undefined until its note has been printed.
-function readDeviceCodeSignIn(lines) {
-  let verificationUrl;
-  let deviceCode;
-  let afterCodeTitle = false;
-  for (const line of lines) {
-    const url = String(line).match(/https?:\/\/[^\s<>│]+/)?.[0];
-    if (url && !verificationUrl) {
-      verificationUrl = url;
-    }
-    if (DEVICE_CODE_TITLE.test(line)) {
-      afterCodeTitle = true;
-      continue;
-    }
-    if (afterCodeTitle && !deviceCode) {
-      const content = String(line).replace(BOX_EDGE_CHARS, "");
-      if (DEVICE_CODE_TOKEN.test(content)) {
-        deviceCode = content;
-      }
-    }
-  }
-  return { verificationUrl, deviceCode };
-}
-
-// Strict whitelist for provider ids reaching a real shell (see
-// startInteractiveAuthSession's `script -c` transport, #291). OpenClaw
-// provider ids are lowercase tokens (openai, anthropic, openai-codex); this
-// rejects anything a provider id shouldn't be, before it's even quoted.
+// Strict whitelist for provider ids: OpenClaw provider ids are lowercase tokens
+// (openai, anthropic); this rejects anything a provider id shouldn't be.
 const AUTH_PROVIDER_ID_PATTERN = /^[a-z0-9_-]+$/;
 
 function isValidAuthProviderId(provider) {
   return typeof provider === "string" && AUTH_PROVIDER_ID_PATTERN.test(provider);
 }
 
-// POSIX single-quote shell escaping: close the quote, insert an
-// escaped literal quote, reopen the quote. Defense in depth for the
-// `script -qfec "<command>"` transport (#291), which runs through a real
-// shell — used even on values already passed through
-// isValidAuthProviderId.
-function shellQuoteArg(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
-}
-
-// The agent that owns the linked credentials. OpenClaw refuses `models auth
-// login` without an explicit owner as soon as several agents are configured,
-// which every Instance with Templates installed is ("Multiple agents are
-// configured, but the model command has no explicit owner").
+// The agent that owns the linked credentials. OpenClaw refuses a sign-in
+// without an explicit owner as soon as several agents are configured, which
+// every Instance with Templates installed is ("Multiple agents are configured,
+// but the model command has no explicit owner").
 const AUTH_AGENT_ID = "main";
 
-// Builds the exact shell command spawned via `script -qfec "<command>"
-// <logfile>` for #291. All args are quoted, including static literals, so
-// the command stays defensible even if a future edit adds a variable
-// argument without remembering to quote it.
-//
-// `--device-code` is the one sign-in a running Gateway accepts here (the
-// redirect-URL sign-in is not a "credential-only" method), and `--force` is
-// refused by a running Gateway: signing in again replaces the profile of the
-// same account.
-function buildAuthLoginShellCommand(provider) {
-  return ["openclaw", "models", "auth", "login", "--provider", provider, "--device-code", "--agent", AUTH_AGENT_ID]
-    .map(shellQuoteArg)
-    .join(" ");
+// A running Gateway accepts one sign-in per provider here: the one-time code
+// ("Codex login": the user types a code on the provider's page). The redirect-URL
+// sign-in is refused, and so is `--force`: signing in again replaces the profile
+// of the same account. The Gateway names a sign-in "<plugin>/<choice>", both read
+// from the plugin's manifest (`providerAuthChoices`, here the OpenAI plugin's
+// choice `openai`, declared with `appGuidedAuth: "device-code"`).
+const AUTH_ONE_TIME_CODE_CHOICES = {
+  openai: "openai/openai",
+};
+
+function oneTimeCodeAuthChoice(provider) {
+  return AUTH_ONE_TIME_CODE_CHOICES[provider] ?? null;
 }
 
 module.exports = {
   AUTH_AGENT_ID,
-  buildAuthLoginShellCommand,
   isValidAuthProviderId,
   modelCatalogEntryForAuthProvider,
-  readDeviceCodeSignIn,
+  oneTimeCodeAuthChoice,
   pluginIdForAuthProvider,
   resolveAuthOrderTarget,
-  shellQuoteArg,
   stripAnsiTerminalCodes,
 };
