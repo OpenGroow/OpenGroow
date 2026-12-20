@@ -1832,7 +1832,8 @@
           "completed"
         ],
         "failure": [
-          "failed"
+          "failed",
+          "cancelled"
         ]
       },
       "result": {
