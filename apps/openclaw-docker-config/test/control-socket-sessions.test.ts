@@ -111,7 +111,7 @@ describe("readSessionTranscript", () => {
               type: "toolCall",
               id: "call_1",
               name: "carousel-mcp.create_carousel",
-              arguments: { carouselFormat: "contrast", contentPattern: "do_dont" },
+              arguments: { topic: "example" },
             },
           ],
         },
@@ -154,7 +154,7 @@ describe("readSessionTranscript", () => {
         kind: "tool_call",
         toolName: "carousel-mcp.create_carousel",
         toolCallId: "call_1",
-        arguments: { carouselFormat: "contrast", contentPattern: "do_dont" },
+        arguments: { topic: "example" },
         timestamp: "2026-07-02T10:00:05.000Z",
       },
       {

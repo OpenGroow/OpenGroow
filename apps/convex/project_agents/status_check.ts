@@ -19,7 +19,9 @@ export type ConfigCompletenessResult =
  * Calls a Template's declarative `statusCheck` MCP tool (issue #320, ADR-034)
  * to ask the MCP whether the Project identified by `apiKey` is fully
  * configured on its own side. The response contract is fixed and MCP-owned:
- * `{ configured: boolean, dashboardUrl: string, message?: string }` —
+ * `{ configured: boolean, message?: string, dashboardUrl?: string }` (an MCP
+ * without a dashboard, such as Social Visual, never sends `dashboardUrl`;
+ * unknown fields are ignored) —
  * OpenGroow never derives its own message from provider-specific field names.
  *
  * A thrown/rejected MCP call (bad auth, unreachable server, malformed
