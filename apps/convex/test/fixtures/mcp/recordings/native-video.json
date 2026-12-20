@@ -2,6 +2,165 @@
   {
     "tools": [
       {
+        "name": "status_check",
+        "description": "Tell whether this project can generate media (`configured`): a ComfyUI Provider is configured and the project, or the server, has credentials. Rendering existing Assets works whatever it says. Reads configuration only: it never starts a generation.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": false
+        },
+        "outputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "configured": {
+                  "type": "boolean",
+                  "description": "True when this project can generate media: a ComfyUI Provider is configured and the project (or the server) has credentials."
+                },
+                "message": {
+                  "description": "What to configure when `configured` is false.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "configured"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "isError": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Always true."
+                },
+                "errorCategory": {
+                  "type": "string",
+                  "enum": [
+                    "validation",
+                    "not_found",
+                    "conflict",
+                    "not_configured",
+                    "external_api",
+                    "capacity",
+                    "database",
+                    "failed",
+                    "unknown"
+                  ]
+                },
+                "errorCode": {
+                  "type": "string",
+                  "description": "Stable code to branch on."
+                },
+                "message": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string",
+                  "description": "What to do next."
+                },
+                "isRetryable": {
+                  "type": "boolean"
+                },
+                "retry": {
+                  "type": "object",
+                  "properties": {
+                    "when": {
+                      "type": "string",
+                      "enum": [
+                        "now",
+                        "after_delay",
+                        "after_fix",
+                        "after_prerequisite"
+                      ]
+                    },
+                    "sameArguments": {
+                      "type": "boolean"
+                    },
+                    "afterSeconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "maxAttempts": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "when",
+                    "sameArguments"
+                  ],
+                  "additionalProperties": false
+                },
+                "issues": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "description": "RFC 6901 JSON Pointer to the faulty value, relative to the tool arguments."
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "problem": {
+                        "type": "string"
+                      },
+                      "expected": {
+                        "type": "string"
+                      },
+                      "allowedValues": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "problem"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "relatedTools": {
+                  "description": "Tools that document the expected shape or produce the ids needed.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "details": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "isError",
+                "errorCategory",
+                "errorCode",
+                "message",
+                "hint",
+                "isRetryable"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "type": "object"
+        }
+      },
+      {
         "name": "list_providers",
         "description": "List the configured Media Providers, their workflow capabilities and accepted parameters.",
         "inputSchema": {
@@ -119,14 +278,22 @@
             {
               "type": "object",
               "properties": {
+                "isError": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Always true."
+                },
                 "errorCategory": {
                   "type": "string",
                   "enum": [
                     "validation",
-                    "conflict",
                     "not_found",
+                    "conflict",
+                    "not_configured",
+                    "external_api",
                     "capacity",
                     "database",
+                    "failed",
                     "unknown"
                   ]
                 },
@@ -150,8 +317,10 @@
                     "when": {
                       "type": "string",
                       "enum": [
+                        "now",
+                        "after_delay",
                         "after_fix",
-                        "after_delay"
+                        "after_prerequisite"
                       ]
                     },
                     "sameArguments": {
@@ -185,16 +354,29 @@
                       "code": {
                         "type": "string"
                       },
-                      "message": {
+                      "problem": {
                         "type": "string"
+                      },
+                      "expected": {
+                        "type": "string"
+                      },
+                      "allowedValues": {
+                        "type": "array",
+                        "items": {}
                       }
                     },
                     "required": [
                       "path",
-                      "code",
-                      "message"
+                      "problem"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "relatedTools": {
+                  "description": "Tools that document the expected shape or produce the ids needed.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "details": {
@@ -206,6 +388,7 @@
                 }
               },
               "required": [
+                "isError",
                 "errorCategory",
                 "errorCode",
                 "message",
@@ -220,7 +403,7 @@
       },
       {
         "name": "validate_video",
-        "description": "Validate the arguments of produce_video without any side effect: no Job, no download, no paid generation. Checks the composition rules and the provider workflows. Returns the arguments with their defaults applied.",
+        "description": "Validate the arguments of produce_video without any side effect: no Job, no download, no paid generation. Checks the composition rules and the ComfyUI workflows. Returns the arguments with their defaults applied.",
         "inputSchema": {
           "type": "object",
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2523,14 +2706,22 @@
             {
               "type": "object",
               "properties": {
+                "isError": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Always true."
+                },
                 "errorCategory": {
                   "type": "string",
                   "enum": [
                     "validation",
-                    "conflict",
                     "not_found",
+                    "conflict",
+                    "not_configured",
+                    "external_api",
                     "capacity",
                     "database",
+                    "failed",
                     "unknown"
                   ]
                 },
@@ -2554,8 +2745,10 @@
                     "when": {
                       "type": "string",
                       "enum": [
+                        "now",
+                        "after_delay",
                         "after_fix",
-                        "after_delay"
+                        "after_prerequisite"
                       ]
                     },
                     "sameArguments": {
@@ -2589,16 +2782,29 @@
                       "code": {
                         "type": "string"
                       },
-                      "message": {
+                      "problem": {
                         "type": "string"
+                      },
+                      "expected": {
+                        "type": "string"
+                      },
+                      "allowedValues": {
+                        "type": "array",
+                        "items": {}
                       }
                     },
                     "required": [
                       "path",
-                      "code",
-                      "message"
+                      "problem"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "relatedTools": {
+                  "description": "Tools that document the expected shape or produce the ids needed.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "details": {
@@ -2610,6 +2816,7 @@
                 }
               },
               "required": [
+                "isError",
                 "errorCategory",
                 "errorCode",
                 "message",
@@ -3754,7 +3961,8 @@
                     "pending",
                     "running",
                     "completed",
-                    "failed"
+                    "failed",
+                    "cancelled"
                   ]
                 },
                 "deduplicated": {
@@ -3771,14 +3979,22 @@
             {
               "type": "object",
               "properties": {
+                "isError": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Always true."
+                },
                 "errorCategory": {
                   "type": "string",
                   "enum": [
                     "validation",
-                    "conflict",
                     "not_found",
+                    "conflict",
+                    "not_configured",
+                    "external_api",
                     "capacity",
                     "database",
+                    "failed",
                     "unknown"
                   ]
                 },
@@ -3802,8 +4018,10 @@
                     "when": {
                       "type": "string",
                       "enum": [
+                        "now",
+                        "after_delay",
                         "after_fix",
-                        "after_delay"
+                        "after_prerequisite"
                       ]
                     },
                     "sameArguments": {
@@ -3837,16 +4055,29 @@
                       "code": {
                         "type": "string"
                       },
-                      "message": {
+                      "problem": {
                         "type": "string"
+                      },
+                      "expected": {
+                        "type": "string"
+                      },
+                      "allowedValues": {
+                        "type": "array",
+                        "items": {}
                       }
                     },
                     "required": [
                       "path",
-                      "code",
-                      "message"
+                      "problem"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "relatedTools": {
+                  "description": "Tools that document the expected shape or produce the ids needed.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "details": {
@@ -3858,6 +4089,7 @@
                 }
               },
               "required": [
+                "isError",
                 "errorCategory",
                 "errorCode",
                 "message",
@@ -3946,7 +4178,8 @@
                     "pending",
                     "running",
                     "completed",
-                    "failed"
+                    "failed",
+                    "cancelled"
                   ]
                 },
                 "resumed": {
@@ -3964,14 +4197,22 @@
             {
               "type": "object",
               "properties": {
+                "isError": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Always true."
+                },
                 "errorCategory": {
                   "type": "string",
                   "enum": [
                     "validation",
-                    "conflict",
                     "not_found",
+                    "conflict",
+                    "not_configured",
+                    "external_api",
                     "capacity",
                     "database",
+                    "failed",
                     "unknown"
                   ]
                 },
@@ -3995,8 +4236,10 @@
                     "when": {
                       "type": "string",
                       "enum": [
+                        "now",
+                        "after_delay",
                         "after_fix",
-                        "after_delay"
+                        "after_prerequisite"
                       ]
                     },
                     "sameArguments": {
@@ -4030,16 +4273,29 @@
                       "code": {
                         "type": "string"
                       },
-                      "message": {
+                      "problem": {
                         "type": "string"
+                      },
+                      "expected": {
+                        "type": "string"
+                      },
+                      "allowedValues": {
+                        "type": "array",
+                        "items": {}
                       }
                     },
                     "required": [
                       "path",
-                      "code",
-                      "message"
+                      "problem"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "relatedTools": {
+                  "description": "Tools that document the expected shape or produce the ids needed.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "details": {
@@ -4051,6 +4307,7 @@
                 }
               },
               "required": [
+                "isError",
                 "errorCategory",
                 "errorCode",
                 "message",
@@ -4205,14 +4462,22 @@
                   "description": "Why the Job failed, in the shape of the tool errors. Present when `status` is `failed`.",
                   "type": "object",
                   "properties": {
+                    "isError": {
+                      "type": "boolean",
+                      "const": true,
+                      "description": "Always true."
+                    },
                     "errorCategory": {
                       "type": "string",
                       "enum": [
                         "validation",
-                        "conflict",
                         "not_found",
+                        "conflict",
+                        "not_configured",
+                        "external_api",
                         "capacity",
                         "database",
+                        "failed",
                         "unknown"
                       ]
                     },
@@ -4236,8 +4501,10 @@
                         "when": {
                           "type": "string",
                           "enum": [
+                            "now",
+                            "after_delay",
                             "after_fix",
-                            "after_delay"
+                            "after_prerequisite"
                           ]
                         },
                         "sameArguments": {
@@ -4271,16 +4538,29 @@
                           "code": {
                             "type": "string"
                           },
-                          "message": {
+                          "problem": {
                             "type": "string"
+                          },
+                          "expected": {
+                            "type": "string"
+                          },
+                          "allowedValues": {
+                            "type": "array",
+                            "items": {}
                           }
                         },
                         "required": [
                           "path",
-                          "code",
-                          "message"
+                          "problem"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "relatedTools": {
+                      "description": "Tools that document the expected shape or produce the ids needed.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     },
                     "details": {
@@ -4292,6 +4572,7 @@
                     }
                   },
                   "required": [
+                    "isError",
                     "errorCategory",
                     "errorCode",
                     "message",
@@ -4312,14 +4593,22 @@
             {
               "type": "object",
               "properties": {
+                "isError": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Always true."
+                },
                 "errorCategory": {
                   "type": "string",
                   "enum": [
                     "validation",
-                    "conflict",
                     "not_found",
+                    "conflict",
+                    "not_configured",
+                    "external_api",
                     "capacity",
                     "database",
+                    "failed",
                     "unknown"
                   ]
                 },
@@ -4343,8 +4632,10 @@
                     "when": {
                       "type": "string",
                       "enum": [
+                        "now",
+                        "after_delay",
                         "after_fix",
-                        "after_delay"
+                        "after_prerequisite"
                       ]
                     },
                     "sameArguments": {
@@ -4378,16 +4669,29 @@
                       "code": {
                         "type": "string"
                       },
-                      "message": {
+                      "problem": {
                         "type": "string"
+                      },
+                      "expected": {
+                        "type": "string"
+                      },
+                      "allowedValues": {
+                        "type": "array",
+                        "items": {}
                       }
                     },
                     "required": [
                       "path",
-                      "code",
-                      "message"
+                      "problem"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "relatedTools": {
+                  "description": "Tools that document the expected shape or produce the ids needed.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "details": {
@@ -4399,6 +4703,7 @@
                 }
               },
               "required": [
+                "isError",
                 "errorCategory",
                 "errorCode",
                 "message",
@@ -4451,6 +4756,12 @@
                   "format": "uri",
                   "description": "URL of the finished MP4. It supports Range requests."
                 },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "description": "When the video is deleted (RESULT_RETENTION_DAYS after it was rendered). The URL stops working then."
+                },
                 "width": {
                   "type": "integer",
                   "exclusiveMinimum": 0,
@@ -4489,6 +4800,7 @@
               "required": [
                 "jobId",
                 "videoUrl",
+                "expiresAt",
                 "width",
                 "height",
                 "fps",
@@ -4502,14 +4814,22 @@
             {
               "type": "object",
               "properties": {
+                "isError": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Always true."
+                },
                 "errorCategory": {
                   "type": "string",
                   "enum": [
                     "validation",
-                    "conflict",
                     "not_found",
+                    "conflict",
+                    "not_configured",
+                    "external_api",
                     "capacity",
                     "database",
+                    "failed",
                     "unknown"
                   ]
                 },
@@ -4533,8 +4853,10 @@
                     "when": {
                       "type": "string",
                       "enum": [
+                        "now",
+                        "after_delay",
                         "after_fix",
-                        "after_delay"
+                        "after_prerequisite"
                       ]
                     },
                     "sameArguments": {
@@ -4568,16 +4890,29 @@
                       "code": {
                         "type": "string"
                       },
-                      "message": {
+                      "problem": {
                         "type": "string"
+                      },
+                      "expected": {
+                        "type": "string"
+                      },
+                      "allowedValues": {
+                        "type": "array",
+                        "items": {}
                       }
                     },
                     "required": [
                       "path",
-                      "code",
-                      "message"
+                      "problem"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "relatedTools": {
+                  "description": "Tools that document the expected shape or produce the ids needed.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "details": {
@@ -4589,6 +4924,7 @@
                 }
               },
               "required": [
+                "isError",
                 "errorCategory",
                 "errorCode",
                 "message",
