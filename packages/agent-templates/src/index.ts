@@ -45,6 +45,8 @@ export type {
   ArtifactOutputDeclaration,
   MissionTypeKind,
   ConfigCompletenessStatus,
+  FeasibilityContract,
+  FeasibilityOutput,
   ExternalJobHandoff,
   ExternalJobPollingContract,
   ExternalJobPollingCore,
@@ -355,6 +357,22 @@ function isValidStatusCheckContract(raw: unknown): boolean {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
   const s = raw as Record<string, unknown>;
   return typeof s.server === "string" && s.server.length > 0 && typeof s.mcpTool === "string" && s.mcpTool.length > 0;
+}
+
+/** Why a Mission type's Feasibility Check declaration (ADR-111) is refused, or `undefined`. */
+function feasibilityProblem(missionType: Record<string, unknown>, declaredServers: ReadonlySet<string>): string | undefined {
+  const raw = missionType.feasibility;
+  if (raw === undefined) return undefined;
+  const where = `missionTypes[${JSON.stringify(missionType.type)}].feasibility`;
+  if (missionType.kind !== "creative") return `${where} is only allowed on a creative Mission type`;
+  const declared = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  if (!["server", "mcpTool", "statusTool"].every((key) => typeof declared[key] === "string" && declared[key] !== "")) {
+    return `${where} is malformed: required fields are server (string), mcpTool (string), statusTool (string)`;
+  }
+  if (!declaredServers.has(declared.server as string)) {
+    return `${where}.server "${declared.server}" is not declared in this Agent Template's mcpServers`;
+  }
+  return undefined;
 }
 
 /** Collect all {ref} tokens in a string. */
@@ -790,6 +808,16 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
       }
     }
 
+    if (missionType.skipReasons !== undefined) {
+      const reasons = missionType.skipReasons;
+      if (!Array.isArray(reasons) || reasons.some(r =>
+        typeof r?.code !== "string" || !r.code.trim() || r.code !== r.code.trim() ||
+        typeof r.label !== "string" || !r.label.trim()
+      ) || new Set(reasons.map(r => r.code)).size !== reasons.length) {
+        return { ok: false, reason: `Mission type "${missionTypeName}" skipReasons require unique codes and non-empty labels` };
+      }
+    }
+
     const blockers = missionType.blockers;
     if (blockers !== undefined) {
       if (!Array.isArray(blockers)) {
@@ -936,6 +964,12 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
         };
       }
     }
+  }
+
+  // The Feasibility Check of each Mission type (ADR-111).
+  for (const entry of (missionTypes ?? []) as Array<Record<string, unknown>>) {
+    const problem = feasibilityProblem(entry, declaredServers);
+    if (problem) return { ok: false, reason: problem };
   }
 
   // Validate the statusCheck contract (issue #320, ADR-034). Activation and

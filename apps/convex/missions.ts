@@ -313,6 +313,7 @@ export const markApproved = internalMutation({
     const mission = await ctx.db.get(args.missionId);
     // A stopped Mission is never approved, and nothing of a cancelled cycle is (issue #422).
     await assertCycleNotCancelled(ctx, mission?.strategicCycleId);
+    if (mission?.status === "skipped") throw new Error("Cannot approve a skipped Mission.");
     if (mission?.status === "cancelled") throw new Error("This Mission was stopped: it cannot be approved.");
     await ctx.db.patch(args.missionId, { status: "approved", updatedAt: Date.now() });
   },
@@ -336,6 +337,7 @@ export const rejectMission = internalMutation({
     const mission = await ctx.db.get(args.missionId);
     if (!mission) throw new Error("Mission not found");
 
+    if (mission.status === "skipped") throw new Error("Cannot revise a skipped Mission.");
     const runId = await dispatchRun(ctx, {
       mission,
       ownerId: args.ownerId,
@@ -420,7 +422,7 @@ export const resumeMission = internalMutation({
     // mutation — without this guard it would dispatch a brand-new Run for a
     // Mission the operator just stopped (or is in the process of stopping),
     // which is exactly the quota burn Stop exists to end.
-    if (mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
+    if (mission.status === "skipped" || mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
     if (await stopOnOutdatedTemplate(ctx, mission)) return { runId: null };
 
     const runId = await dispatchRun(ctx, {
@@ -464,7 +466,7 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
     if (!mission) throw new Error("Mission not found");
     // See resumeMission: never dispatch a new Run for a Mission an operator
     // stopped, or is in the process of stopping (issue #482).
-    if (mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
+    if (mission.status === "skipped" || mission.status === "cancelled" || mission.cancelling === true || (await cancelledCycleOf(ctx, mission.strategicCycleId))) return { runId: null };
     if (await stopOnOutdatedTemplate(ctx, mission)) return { runId: null };
 
     const runId = await dispatchRun(ctx, {
@@ -487,6 +489,31 @@ export const resumeMissionAfterRetryableFailure = internalMutation({
   },
 });
 
+export const skipMission = mutation({
+  args: { missionId: v.id("missions"), reason: v.optional(v.string()) },
+  handler: async (ctx, { missionId, reason }) => {
+    const mission = await ctx.db.get(missionId);
+    if (!mission) throw new Error("Mission not found");
+    if (mission.ownerId !== await ownerIdFor(ctx, mission.instanceId)) throw new Error("Forbidden");
+    if (!["todo", "failed", "blocked", "to_validate", "cancelled"].includes(mission.status)
+      || mission.cancelling || await findLiveRunForMission(ctx, missionId)) {
+      throw new ConvexError("Stop any active Run before skipping this Mission.");
+    }
+    if (!(await unsentPublications(ctx, missionId))) throw new ConvexError("A Publication prevents skipping this Mission.");
+    const now = Date.now();
+    const pending = await ctx.db.query("runs").withIndex("by_mission_status_created",
+      q => q.eq("missionId", missionId).eq("status", "pending")).collect();
+    for (const run of pending) {
+      await ctx.db.patch(run._id, { status: "cancelled", completedAt: now, updatedAt: now });
+    }
+    await ctx.db.patch(missionId, {
+      status: "skipped", updatedAt: now, errorMessage: undefined,
+      manualSkips: [...(mission.manualSkips ?? []), { at: now, reason: reason?.trim() || undefined }],
+    });
+    await markCycleOfMission(ctx, missionId, now);
+  },
+});
+
 export const retryMission = mutation({
   args: {
     missionId: v.id("missions"),
@@ -506,7 +533,8 @@ export const retryMission = mutation({
       throw new Error(`A Mission that is "${mission.status}" cannot be retried`);
     }
     // A produced result, or a new Recipe version, is produced from scratch: only while nothing has left for a Publisher.
-    const redo = mission.status === "to_validate" || mission.status === "approved" || args.latestRecipe === true;
+    const skipped = mission.status === "skipped";
+    const redo = skipped || mission.status === "to_validate" || mission.status === "approved" || args.latestRecipe === true;
     if (redo) {
       const publications = await unsentPublications(ctx, args.missionId);
       if (!publications) throw new ConvexError("This Mission cannot be retried: a Publication of it is being sent, scheduled or published.");
@@ -518,9 +546,9 @@ export const retryMission = mutation({
     if (sourceRun && sourceRun.missionId !== args.missionId) {
       throw new Error("sourceRun does not belong to this mission");
     }
-    const humanFeedback = sourceRun?.humanFeedback;
+    const humanFeedback = skipped ? undefined : sourceRun?.humanFeedback;
     // A manual Retry of a failed Run gives the Agent its whole error (ADR-110).
-    const previousError = sourceRun?.status === "failed" ? sourceRun.errorMessage : undefined;
+    const previousError = !skipped && sourceRun?.status === "failed" ? sourceRun.errorMessage : undefined;
 
     let recipeSnapshot: RecipeSnapshot | undefined;
     if (args.latestRecipe) {
@@ -543,12 +571,15 @@ export const retryMission = mutation({
 
     await ctx.db.patch(args.missionId, {
       status: "doing",
+      errorMessage: undefined,
       updatedAt: Date.now(),
       ...(recipeSnapshot ? { recipeSnapshot } : {}),
       // The new Run must not take the earlier production for done.
+      ...(skipped ? { lastResult: undefined, lastArtifact: undefined, lastResultRunId: undefined } : {}),
       ...(redo ? { lastIntermediateResult: undefined, lastRetryableFailure: undefined, retryableFailureCount: undefined } : {}),
     });
 
+    if (skipped) await markCycleOfMission(ctx, args.missionId, Date.now());
     return { runId };
   },
 });
@@ -625,7 +656,8 @@ export async function markMissionDone(
   indexing?: Doc<"missions">["indexing"],
 ): Promise<void> {
   // A Mission stopped with its cancelled cycle stays stopped: what went out is kept in its Publications (issue #422).
-  if ((await ctx.db.get(missionId))?.status === "cancelled") return;
+  const status = (await ctx.db.get(missionId))?.status;
+  if (status === "cancelled" || status === "skipped") return;
   // The indexing mirror is written atomically with the done transition
   // (ADR-015), so the outcome and the terminal state can never diverge.
   await ctx.db.patch(missionId, {
@@ -712,7 +744,7 @@ export const deleteMission = mutation({
   },
 });
 
-// Every non-terminal status: unlike `done`, these don't accumulate without
+// Active statuses: unlike `done` and `skipped`, these don't accumulate without
 // bound (a Mission moves out of them), so a per-status `.take()` is enough —
 // no pagination needed. Kept off the kanban's `done` column, which does grow
 // unboundedly and is served by `listDoneByInstance` instead (issue: "load
@@ -745,13 +777,13 @@ export const listActiveByInstance = query({
 // `done` is split out): the board fetches an initial page and loads more on
 // demand instead of collecting every completed Mission at once.
 export const listDoneByInstance = query({
-  args: { instanceId: v.string(), paginationOpts: paginationOptsValidator },
+  args: { status: v.optional(v.union(v.literal("done"), v.literal("skipped"))), instanceId: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const ownerId = await readOwnerId(ctx, args.instanceId);
     if (ownerId === null) return { page: [], isDone: true, continueCursor: "" };
     return await ctx.db
       .query("missions")
-      .withIndex("by_instance_status_updated", (q) => q.eq("instanceId", args.instanceId).eq("status", "done"))
+      .withIndex("by_instance_status_updated", (q) => q.eq("instanceId", args.instanceId).eq("status", args.status ?? "done"))
       .order("desc")
       .filter((q) => q.eq(q.field("ownerId"), ownerId))
       .paginate(args.paginationOpts);

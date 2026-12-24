@@ -11,6 +11,7 @@ const MISSION_STATUS: Record<string, { label: string; tone: StatusTone }> = {
   done: { label: "Done", tone: "active" },
   failed: { label: "Failed", tone: "error" },
   blocked: { label: "Blocked", tone: "warning" },
+  skipped: { label: "Skipped", tone: "neutral" },
   cancelled: { label: "Stopped", tone: "neutral" },
 }
 

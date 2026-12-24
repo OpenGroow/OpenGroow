@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, Compass, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, CircleCheck, Compass, EllipsisVertical, FileText, Link2, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { StatusBadge } from "@/components/opengroow/status-badge";
 import { ContentEditForm } from "@/src/components/content-plan-edit";
 import { ContentProduction } from "@/src/components/content-plan-start";
-import { decisionLabel, decisionTone, formatDay, whenLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
+import { decisionLabel, decisionTone, feasibilityOf, formatDay, whenLabel, type PlanCycle, type PlannedContentView } from "@/src/components/content-plan-types";
 import { contentTypeStyle } from "@/src/components/content-type-style";
 import { PlatformLogo } from "@/src/components/platform-logo";
 import { extractConvexErrorMessage } from "@/src/lib/convex-error";
@@ -66,6 +66,7 @@ export function ContentDetail({
   const editable = !readOnly && !removed && content.status === "proposed";
   const style = contentTypeStyle(content.contentType);
   const TypeIcon = style.icon;
+  const feasibility = feasibilityOf(content);
 
   const removeContent = async () => {
     setError(null);
@@ -122,6 +123,11 @@ export function ContentDetail({
           {content.unmet ? <StatusBadge tone="warning" label="Unmet" /> : null}
         </div>
         {content.unmet ? <p className="m-0 text-sm text-muted-foreground">{content.unmet.message}</p> : null}
+        {content.editRefusal ? (
+          <p className="m-0 break-words rounded-md border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-sm">
+            Your edit was refused and the previous version was restored: {content.editRefusal}
+          </p>
+        ) : null}
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-destructive">{error}</p> : null}
       {editing ? (
@@ -158,6 +164,14 @@ export function ContentDetail({
               </Fact>
             ) : null}
           </dl>
+          {feasibility ? (
+            <Section icon={<CircleCheck aria-hidden="true" />} title="Feasibility">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone={feasibility.tone} label={feasibility.label} />
+              </div>
+              {feasibility.text ? <p className="m-0 break-words text-sm text-muted-foreground">{feasibility.text}</p> : null}
+            </Section>
+          ) : null}
           {decision ? (
             <Section icon={<Compass aria-hidden="true" />} title="Strategic decision">
               <p className="m-0 break-words text-sm text-muted-foreground">{decision.statement}</p>

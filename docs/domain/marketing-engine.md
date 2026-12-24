@@ -304,6 +304,8 @@ A Publication of a Strategic Cycle published after the end of its execution peri
 
 ### Unmet target
 
+Under [ADR-112](../adr/112-skipping-a-mission.md), a skipped Mission leaves its Planned Content as an Unmet target with a distinct reason. The approved plan retains the target and no replacement is scheduled automatically.
+
 A Planned Content of an approved plan that was never published within its cycle: not produced, a deliverable never approved, or cancelled with its cycle. It is shown in the cycle's execution results and is never carried over to another cycle.
 
 ### Content Plan
@@ -319,6 +321,17 @@ One distinct content a Content Plan proposes: a Production Recipe, optionally a 
 - It is planned on a **Cycle day** at a local time; approval turns these into its planned publication time, which never changes.
 - An approved one is never cancelled on its own: it is cancelled only with its Strategic Cycle, and stays in the Editorial Calendar otherwise.
 - _Avoid_: "Planned Mission", "post", "Calendar entry" (the calendar is a view of Planned Contents).
+
+### Feasibility Check
+
+Whether one **Planned Content**, with its brief, can be produced, as judged by the service that would produce it, by doing its production planning before the user sees the draft (ADR-111). It is a prediction, not a guarantee. Only a Mission type that declares it is checked; Manual and scheduled Missions never are.
+
+- A checked content holds the service's summary and what production reuses. A refused one is replaced once by the Strategy Agent, then left out of the plan with its reason.
+- A check that cannot run leaves the content **unchecked**: it stays in the plan.
+- A new title or brief is checked again; if refused, the previous version comes back.
+- _Avoid_: "Producible" (that is about a Mission type, see **Producible Mission type**).
+
+See the [PRD](../prd/planned-content-feasibility.md).
 
 ### Editorial Calendar
 

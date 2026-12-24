@@ -45,9 +45,9 @@ import { requireAuthenticatedUser, requireInstanceOwner } from "./project_agents
 import { withInternalMcpToken } from "./internal_mcp/activation";
 import { createDefaultSchedules } from "./project_agents/default_schedules";
 import { provisionBundledRecipesOf } from "./project_agents/bundled_recipes";
-import { resolveMcpServers } from "./project_agents/mcp_servers";
+import { productionServerNames, resolveMcpServers } from "./project_agents/mcp_servers";
 import { resyncMcpIsolation } from "./project_agents/mcp_isolation";
-import { syncInternalMcp, usesInternalMcp } from "./project_agents/internal_mcp_sync";
+import { syncMcp } from "./project_agents/internal_mcp_sync";
 import {
   type ActivationResult,
   type RefreshResult,
@@ -56,6 +56,22 @@ import {
   persistUnexpectedError,
   provisionAndActivate,
 } from "./project_agents/activation_helpers";
+
+async function withMcpLease<T>(ctx: ActionCtx, instanceId: string, work: () => Promise<T>): Promise<T> {
+  const owner = randomUUID();
+  const deadline = Date.now() + 60_000;
+  let delay = 100;
+  while (!await ctx.runMutation(internal.project_agents.mcpPolicyLease, { instanceId, owner, release: false })) {
+    if (Date.now() >= deadline) throw new Error("Another Agent configuration change is still running. Retry shortly.");
+    await new Promise(resolve => setTimeout(resolve, delay));
+    delay = Math.min(delay * 2, 2000);
+  }
+  try {
+    return await work();
+  } finally {
+    await ctx.runMutation(internal.project_agents.mcpPolicyLease, { instanceId, owner, release: true });
+  }
+}
 
 export function canActivateAgent(_instanceId: string): boolean {
   return true;
@@ -105,7 +121,7 @@ async function activateAgent(
   args: ActivationArgs,
   { newAgentOnly = false }: { newAgentOnly?: boolean } = {},
 ): Promise<ActivationResult> {
-  const { instanceId, templateId, userConfig } = args;
+  const { instanceId } = args;
 
   const user = await requireAuthenticatedUser(ctx);
   const ownership = await requireInstanceOwner(ctx, instanceId, user);
@@ -117,6 +133,13 @@ async function activateAgent(
     return { status: "error", errorMessage: "Agent activation not allowed" };
   }
 
+  return withMcpLease(ctx, instanceId, () => activateUnderLease(ctx, args, newAgentOnly, user.subject));
+}
+
+async function activateUnderLease(
+  ctx: ActionCtx, args: ActivationArgs, newAgentOnly: boolean, ownerId: string,
+): Promise<ActivationResult> {
+  const { instanceId, templateId, userConfig } = args;
   if (newAgentOnly && (await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId }))) {
     return alreadyAddedError(templateId);
   }
@@ -267,7 +290,7 @@ async function activateAgent(
     });
     if (activated.status === "active") {
       await provisionBundledRecipesOf(ctx, instanceId, templateId);
-      await createDefaultSchedules(ctx, { ownerId: user.subject, instanceId, templateId, template, timezone: args.timezone });
+      await createDefaultSchedules(ctx, { ownerId, instanceId, templateId, template, timezone: args.timezone });
       // Native tool schemas of a version 4 Template, read again with the Agent's apiKey (#275). Never blocks the activation.
       await ctx.scheduler.runAfter(0, internal.mcp_tool_refresh.refreshTemplateTools, { instanceId, templateId });
     }
@@ -300,67 +323,69 @@ export const retryProjectAgentStatusCheck = action({
       return { status: "error", errorMessage: ownership.errorMessage };
     }
 
-    const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
-    if (!template) {
-      return { status: "error", errorMessage: `Template not found: ${templateId}` };
-    }
-    if (!isTemplateVersionRunnable(template.manifest)) return { status: "error", errorMessage: outdatedTemplateMessage };
-    const statusCheckContract = template.manifest.statusCheck;
-    if (!statusCheckContract) {
-      return { status: "error", errorMessage: `Template ${templateId} has no status check` };
-    }
+    return withMcpLease(ctx, instanceId, async (): Promise<ActivationResult> => {
+      const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
+      if (!template) {
+        return { status: "error", errorMessage: `Template not found: ${templateId}` };
+      }
+      if (!isTemplateVersionRunnable(template.manifest)) return { status: "error", errorMessage: outdatedTemplateMessage };
+      const statusCheckContract = template.manifest.statusCheck;
+      if (!statusCheckContract) {
+        return { status: "error", errorMessage: `Template ${templateId} has no status check` };
+      }
 
-    const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
-    if (!agent) {
-      return { status: "error", errorMessage: "Agent not found" };
-    }
-    const apiKey = String(agent.config?.apiKey ?? "");
-    if (!apiKey) {
-      return {
-        status: "error",
-        errorMessage: "No API key on file for this Agent — reactivate it with a new key",
-      };
-    }
+      const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
+      if (!agent) {
+        return { status: "error", errorMessage: "Agent not found" };
+      }
+      const apiKey = String(agent.config?.apiKey ?? "");
+      if (!apiKey) {
+        return {
+          status: "error",
+          errorMessage: "No API key on file for this Agent — reactivate it with a new key",
+        };
+      }
 
-    const completeness = await checkConfigCompleteness(template, statusCheckContract, apiKey);
-    if (completeness.outcome !== "configured") {
-      // Re-classify the same way first activation does. The key is never
-      // re-persisted here — it was already accepted the first time (a stored
-      // config.apiKey is the precondition for reaching this action).
-      return await persistStatusCheckFailure(ctx, { instanceId, templateId, completeness });
-    }
+      const completeness = await checkConfigCompleteness(template, statusCheckContract, apiKey);
+      if (completeness.outcome !== "configured") {
+        // Re-classify the same way first activation does. The key is never
+        // re-persisted here — it was already accepted the first time (a stored
+        // config.apiKey is the precondition for reaching this action).
+        return await persistStatusCheckFailure(ctx, { instanceId, templateId, completeness });
+      }
 
-    if (!agent.workspaceKey) {
-      return {
-        status: "error",
-        errorMessage: "Agent workspace not found — reactivate it with a new key",
-      };
-    }
+      if (!agent.workspaceKey) {
+        return {
+          status: "error",
+          errorMessage: "Agent workspace not found — reactivate it with a new key",
+        };
+      }
 
-    // The Project is now fully configured on the MCP's side: run the SAME
-    // provisioning tail as a first activation so the Agent only reaches
-    // `active` with its MCP servers merged (Authorization header applied),
-    // workspace files written, and the native OpenClaw agent registered (issue
-    // #320, ADR-034). A bare status flip would leave the Agent `active` but
-    // guaranteed to fail on its first Mission — the exact gap this issue closes.
-    try {
-      const { servers: mcpServers } = resolveMcpServers(template);
-      return await provisionAndActivate(ctx, {
-        instanceId,
-        templateId,
-        template,
-        workspaceKey: agent.workspaceKey,
-        // Like refresh, Retry never learns the workspace's absolute path from
-        // an earlier step — provisionWorkspaceContent resolves it itself.
-        knownWorkspaceAbsolutePath: undefined,
-        mcpServers,
-        activateConfig: agent.config,
-        hiddenMissionTypes: agent.hiddenMissionTypes,
-        existingSkills: agent.skills ?? [],
-      });
-    } catch (error) {
-      return await persistUnexpectedError(ctx, instanceId, templateId, error);
-    }
+      // The Project is now fully configured on the MCP's side: run the SAME
+      // provisioning tail as a first activation so the Agent only reaches
+      // `active` with its MCP servers merged (Authorization header applied),
+      // workspace files written, and the native OpenClaw agent registered (issue
+      // #320, ADR-034). A bare status flip would leave the Agent `active` but
+      // guaranteed to fail on its first Mission — the exact gap this issue closes.
+      try {
+        const { servers: mcpServers } = resolveMcpServers(template);
+        return await provisionAndActivate(ctx, {
+          instanceId,
+          templateId,
+          template,
+          workspaceKey: agent.workspaceKey,
+          // Like refresh, Retry never learns the workspace's absolute path from
+          // an earlier step — provisionWorkspaceContent resolves it itself.
+          knownWorkspaceAbsolutePath: undefined,
+          mcpServers,
+          activateConfig: agent.config,
+          hiddenMissionTypes: agent.hiddenMissionTypes,
+          existingSkills: agent.skills ?? [],
+        });
+      } catch (error) {
+        return await persistUnexpectedError(ctx, instanceId, templateId, error);
+      }
+    });
   },
 });
 
@@ -378,7 +403,7 @@ async function refreshFromRegistry(
   ctx: ActionCtx,
   instanceId: string,
   templateId: string,
-  options: { ensureWorkspace: boolean; syncInternalMcp: boolean },
+  options: { ensureWorkspace: boolean; policies?: () => ReturnType<typeof syncMcp> },
 ): Promise<RefreshResult & { pluginsChanged?: boolean }> {
   try {
     const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
@@ -416,7 +441,10 @@ async function refreshFromRegistry(
       knownWorkspaceAbsolutePath = createPayload.data.absolutePath;
     }
 
+    const { policies, liveKeys } = await (options.policies?.() ??
+      syncMcp(ctx, instanceId, { pending: { templateId, template, config: agent.config } }));
     const provisioned = await provisionWorkspaceContent(ctx, {
+      isolationDeny: policies.get(openClawAgentSlug(templateId)) ?? [],
       instanceId,
       templateId,
       workspaceKey: agent.workspaceKey,
@@ -438,18 +466,21 @@ async function refreshFromRegistry(
       return provisioned;
     }
 
+    const production = productionServerNames(template);
+    const trackedKeys = agent.mcpServerKeys.filter(key => !production.has(key));
+    const sharedKeys = Object.keys(resolveMcpServers(template).servers).filter(key => liveKeys.has(key));
     await ctx.runMutation(upsertProjectAgentMutation, {
       instanceId,
       templateId,
       status: "active",
       skills: provisioned.skills,
+      // A Template update may have adopted a server already installed by
+      // another Agent. Record that ownership without overwriting its credentials.
+      mcpServerKeys: isolation.ok ? [...new Set([...trackedKeys, ...sharedKeys])] : undefined,
       // Registered (under the derived slug) just above, with the workspace
       // untouched: only now does the Agent switch over to the new id.
       openclawAgentName: openClawAgentSlug(templateId),
     });
-
-    // The Template may have added or dropped the Internal MCP (ADR-080).
-    if (options.syncInternalMcp) await syncInternalMcp(ctx, instanceId, { force: usesInternalMcp(template) });
 
     if (!isolation.ok) return { status: "error", errorMessage: isolation.errorMessage };
     return { status: "refreshed", workspaceKey: agent.workspaceKey, pluginsChanged: provisioned.pluginsChanged };
@@ -473,13 +504,14 @@ export const applyHiddenMissionTypes = action({
     const user = await requireAuthenticatedUser(ctx);
     const ownership = await requireInstanceOwner(ctx, args.instanceId, user);
     if (!ownership.ok) return { status: "error", errorMessage: ownership.errorMessage };
-    await ctx.runMutation(internal.project_agents.setHiddenMissionTypes, args);
-    const { pluginsChanged, ...result } = await refreshFromRegistry(ctx, args.instanceId, args.templateId, {
-      ensureWorkspace: false,
-      syncInternalMcp: true,
+    return withMcpLease(ctx, args.instanceId, async (): Promise<RefreshResult> => {
+      await ctx.runMutation(internal.project_agents.setHiddenMissionTypes, args);
+      const { pluginsChanged, ...result } = await refreshFromRegistry(ctx, args.instanceId, args.templateId, {
+        ensureWorkspace: false,
+      });
+      if (pluginsChanged) await restartGatewayForPlugins(ctx, args.instanceId);
+      return result;
     });
-    if (pluginsChanged) await restartGatewayForPlugins(ctx, args.instanceId);
-    return result;
   },
 });
 
@@ -499,12 +531,13 @@ export const refreshProjectAgent = internalAction({
   handler: async (ctx, args): Promise<RefreshResult> => {
     const { instanceId, templateId } = args;
 
-    const { pluginsChanged, ...result } = await refreshFromRegistry(ctx, instanceId, templateId, {
-      ensureWorkspace: false,
-      syncInternalMcp: true,
+    return withMcpLease(ctx, instanceId, async (): Promise<RefreshResult> => {
+      const { pluginsChanged, ...result } = await refreshFromRegistry(ctx, instanceId, templateId, {
+        ensureWorkspace: false,
+      });
+      if (pluginsChanged) await restartGatewayForPlugins(ctx, instanceId);
+      return result;
     });
-    if (pluginsChanged) await restartGatewayForPlugins(ctx, instanceId);
-    return result;
   },
 });
 
@@ -518,13 +551,16 @@ export const refreshProjectAgent = internalAction({
 export const pushMcpServers = internalAction({
   args: { instanceId: v.string(), templateId: v.string() },
   handler: async (ctx, { instanceId, templateId }): Promise<void> => {
-    const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
-    if (agent?.status !== "active") return;
-    const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
-    if (!template) throw new Error(`Template not found: ${templateId}`);
-    if (!isTemplateVersionRunnable(template.manifest)) return;
-    const { servers } = resolveMcpServers(template);
-    await mergeRuntimeMcpServers(ctx, instanceId, template, servers, agent.config);
+    return withMcpLease(ctx, instanceId, async (): Promise<void> => {
+      const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
+      if (agent?.status !== "active") return;
+      const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
+      if (!template) throw new Error(`Template not found: ${templateId}`);
+      if (!isTemplateVersionRunnable(template.manifest)) return;
+      const { servers } = resolveMcpServers(template);
+      await syncMcp(ctx, instanceId, { pending: { templateId, template, config: agent.config } });
+      await mergeRuntimeMcpServers(ctx, instanceId, template, servers, agent.config);
+    });
   },
 });
 
@@ -541,33 +577,31 @@ export type ReconcileOutcome ={ templateId: string; status: RefreshResult["statu
 export const reconcileInstanceAgents = internalAction({
   args: { instanceId: v.string(), templateId: v.optional(v.string()) },
   handler: async (ctx, args): Promise<ReconcileOutcome[]> => {
-    const active = await ctx.runQuery(listActiveByInstanceQuery, { instanceId: args.instanceId });
-    const outcomes: ReconcileOutcome[] = [];
-    let pluginsChanged = false;
-    for (const agent of active) {
-      if (args.templateId !== undefined && agent.templateId !== args.templateId) continue;
-      // The Internal MCP is synced once below, for every Agent at a time.
-      const result = await refreshFromRegistry(ctx, args.instanceId, agent.templateId, {
-        ensureWorkspace: true,
-        syncInternalMcp: false,
-      });
-      pluginsChanged ||= result.pluginsChanged === true;
-      outcomes.push({
-        templateId: agent.templateId,
-        status: result.status,
-        ...(result.status === "error" ? { errorMessage: result.errorMessage } : {}),
-      });
-    }
-    // Once, after every Agent is reconciled (ADR-080). The Instance is not isolated if it fails: every outcome says so.
-    try {
-      await syncInternalMcp(ctx, args.instanceId);
-    } catch (error) {
-      const errorMessage = `Internal MCP isolation failed: ${error instanceof Error ? error.message : "Unknown error"}`;
-      for (const outcome of outcomes) Object.assign(outcome, { status: "error", errorMessage });
-    }
-    // Once, after every Agent is reconciled: the Instance is unreachable while the Gateway restarts.
-    if (pluginsChanged) await restartGatewayForPlugins(ctx, args.instanceId);
-    return outcomes;
+    return withMcpLease(ctx, args.instanceId, async (): Promise<ReconcileOutcome[]> => {
+      const active = await ctx.runQuery(listActiveByInstanceQuery, { instanceId: args.instanceId });
+      const outcomes: ReconcileOutcome[] = [];
+      let pluginsChanged = false;
+      // Lazily share one snapshot and batch across the refresh. A failed
+      // policy write blocks every registration in this reconciliation.
+      const refreshing = new Set(args.templateId ? [args.templateId] : active.map(a => a.templateId));
+      let snapshot: ReturnType<typeof syncMcp> | undefined;
+      const policies = () => snapshot ??= syncMcp(ctx, args.instanceId, { refreshing });
+      for (const agent of active) {
+        if (args.templateId !== undefined && agent.templateId !== args.templateId) continue;
+        const result = await refreshFromRegistry(ctx, args.instanceId, agent.templateId, {
+          ensureWorkspace: true, policies,
+        });
+        pluginsChanged ||= result.pluginsChanged === true;
+        outcomes.push({
+          templateId: agent.templateId,
+          status: result.status,
+          ...(result.status === "error" ? { errorMessage: result.errorMessage } : {}),
+        });
+      }
+      // Once, after every Agent is reconciled: the Instance is unreachable while the Gateway restarts.
+      if (pluginsChanged) await restartGatewayForPlugins(ctx, args.instanceId);
+      return outcomes;
+    });
   },
 });
 
@@ -779,12 +813,12 @@ export const deactivateProjectAgent = action({
     if (!ownership.ok) {
       return { status: "error", errorMessage: ownership.errorMessage };
     }
-    return await deactivateAgent(ctx, instanceId, templateId);
+    return withMcpLease(ctx, instanceId, () => deactivateAgent(ctx, instanceId, templateId));
   },
 });
 
 /** Removes an Agent from the runtime (its MCP servers no other Agent uses, its native OpenClaw agent) and marks it inactive. */
-async function deactivateAgent(ctx: ActionCtx, instanceId: string, templateId: string): Promise<DeactivationResult> {
+async function deactivateAgent(ctx: ActionCtx, instanceId: string, templateId: string, deleting = false): Promise<DeactivationResult> {
   // Known race: the count is read outside a transaction; a new run may be created
   // after this check and before the agent is set inactive below. Acceptable until
   // a transactional deactivation mechanism is introduced (same window as MCP key removal).
@@ -797,24 +831,15 @@ async function deactivateAgent(ctx: ActionCtx, instanceId: string, templateId: s
   if (!agent) {
     return { status: "error", errorMessage: "Agent not found" };
   }
-  if (agent.status === "inactive") {
+  if (agent.status === "inactive" && !deleting) {
     return { status: "inactive" };
   }
 
-  // Known race: if another agent is activated between this read and the remove
-  // below, we may wrongly remove a key that the new agent also references.
-  // The same window exists in activateProjectAgent; acceptable until a
-  // transactional deactivation mechanism is introduced.
+  // An errored or inactive Agent is absent from the active list. Protect
+  // keys by owner, regardless of whether the departing Agent is in it.
   const allActive = await ctx.runQuery(listActiveByInstanceQuery, { instanceId });
-
-  const refCounts = new Map<string, number>();
-  for (const a of allActive) {
-    for (const key of a.mcpServerKeys) {
-      refCounts.set(key, (refCounts.get(key) ?? 0) + 1);
-    }
-  }
-
-  const keysToRemove = agent.mcpServerKeys.filter((key) => refCounts.get(key) === 1);
+  const retained = new Set(allActive.filter((a) => a.templateId !== templateId).flatMap((a) => a.mcpServerKeys));
+  const keysToRemove = agent.mcpServerKeys.filter((key) => !retained.has(key));
 
   if (keysToRemove.length > 0) {
     const removeResult = await sendAndAwait(ctx, instanceId, RUNTIME_MCP_SERVERS_REMOVE, {
@@ -830,13 +855,18 @@ async function deactivateAgent(ctx: ActionCtx, instanceId: string, templateId: s
   // Its Internal MCP server goes, and the other Agents stop denying it (ADR-080). The server of a Template no longer
   // in the registry is removed at the next sync: its token is refused anyway, as the Agent has no Run.
   try {
-    const template = await getTemplateRegistry(ctx).resolve(instanceId, templateId);
-    await syncInternalMcp(ctx, instanceId, { exclude: templateId, force: template ? usesInternalMcp(template) : false });
+    await syncMcp(ctx, instanceId, { exclude: templateId });
   } catch (error) {
-    return { status: "error", errorMessage: error instanceof Error ? error.message : "Internal MCP isolation failed" };
+    return { status: "error", errorMessage: error instanceof Error ? error.message : "MCP isolation failed" };
   }
 
-  await deleteNativeOpenClawAgent(ctx, instanceId, agent.openclawAgentName ?? openClawAgentSlug(templateId));
+  try {
+    await deleteNativeOpenClawAgent(ctx, instanceId, agent.openclawAgentName ?? openClawAgentSlug(templateId));
+  } catch (error) {
+    return { status: "error", errorMessage: error instanceof Error ? error.message : "OpenClaw agent delete failed" };
+  }
+
+  if (agent.status === "inactive") return { status: "inactive" };
 
   const deactivateResult = await ctx.runMutation(markInactiveIfNoActiveRunsMutation, { instanceId, templateId });
   if (!deactivateResult.ok) {
@@ -865,22 +895,24 @@ export const deleteProjectAgent = action({
     const ownership = await requireInstanceOwner(ctx, instanceId, user);
     if (!ownership.ok) return { status: "error", errorMessage: ownership.errorMessage };
 
-    // Cycle history is never deleted (ADR-108): refused before the Agent is deactivated.
-    const refusal = await ctx.runQuery(internal.agent_deletion.cycleHistoryRefusal, { instanceId, templateId });
-    if (refusal) return { status: "error", errorMessage: refusal };
-    const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
-    if (agent && agent.status !== "inactive") {
-      const deactivated = await deactivateAgent(ctx, instanceId, templateId);
-      if (deactivated.status === "error") return { status: "error", errorMessage: `Cannot delete: ${deactivated.errorMessage}` };
-    }
-    try {
-      for (;;) {
-        const { done } = await ctx.runMutation(internal.agent_deletion.purgeBatch, { instanceId, templateId });
-        if (done) break;
+    return withMcpLease(ctx, instanceId, async (): Promise<DeletionResult> => {
+      // Cycle history is never deleted (ADR-108): refused before the Agent is deactivated.
+      const refusal = await ctx.runQuery(internal.agent_deletion.cycleHistoryRefusal, { instanceId, templateId });
+      if (refusal) return { status: "error", errorMessage: refusal };
+      const agent = await ctx.runQuery(getByInstanceAndTemplateQuery, { instanceId, templateId });
+      if (agent && (agent.status !== "inactive" || agent.mcpServerKeys.length || agent.openclawAgentName)) {
+        const deactivated = await deactivateAgent(ctx, instanceId, templateId, true);
+        if (deactivated.status === "error") return { status: "error", errorMessage: `Cannot delete: ${deactivated.errorMessage}` };
       }
-    } catch (error) {
-      return { status: "error", errorMessage: error instanceof Error ? error.message : "Deletion failed" };
-    }
-    return { status: "deleted" };
+      try {
+        for (;;) {
+          const { done } = await ctx.runMutation(internal.agent_deletion.purgeBatch, { instanceId, templateId });
+          if (done) break;
+        }
+      } catch (error) {
+        return { status: "error", errorMessage: error instanceof Error ? error.message : "Deletion failed" };
+      }
+      return { status: "deleted" };
+    });
   },
 });

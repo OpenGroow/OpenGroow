@@ -5,7 +5,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server.js";
 import { jobFacts, jobLabelOf, phaseView, type JobFacts } from "./loop_phase_facts";
 import { chosenAmong, jobsOfType } from "./marketing_loop_jobs";
-import { activeCycleOf, nextIterationOf } from "./strategic_cycle_records";
+import { activeCycleOf, nextIterationOf, checkingPlanOfInstance } from "./strategic_cycle_records";
 
 // The three Loop phases performed by Jobs: Discover, Plan and Learn (ADR-097, ADR-106).
 
@@ -61,8 +61,9 @@ export async function learnPhase(ctx: QueryCtx, loop: Loop): Promise<{ view: Loo
 
 export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOptions): Promise<LoopPhaseView> {
   const { instanceId, record } = loop;
-  const [planning, draft, approved] = await Promise.all([
+  const [planning, checking, draft, approved] = await Promise.all([
     chosenFacts(ctx, loop, "content_planning"),
+    checkingPlanOfInstance(ctx, instanceId),
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "draft")).first(),
     ctx.db.query("contentPlans").withIndex("by_instance_status", (q) => q.eq("instanceId", instanceId).eq("status", "approved")).order("desc").first(),
   ]);
@@ -79,7 +80,7 @@ export async function planPhase(ctx: QueryCtx, loop: Loop, options: PlanningOpti
   if (planning) operations.push(planning.operation);
   operations.push({ id: "plan-approval", name: "Content Plan approval", kind: "manual", performers: [], trigger: { when: "When a draft is proposed" }, lastAt: approved?.approvedAt, path: "content-plans" });
 
-  return phaseView({ phase: "plan", operations, missing, blockers: [planning?.failure ?? null].filter(present), waiting, running: planning?.operation.job.running });
+  return phaseView({ phase: "plan", operations, missing, blockers: [planning?.failure ?? null].filter(present), waiting, running: planning?.operation.job.running || checking !== null });
 }
 
 /** When the next Strategic Review runs: at the renewal of the active cycle (J−2), if the chosen Review can run. */

@@ -38,6 +38,7 @@ vi.mock("../runtime_commands_node", async (importOriginal) => {
           instanceId,
           data: {
             ...payload,
+            output: "{}",
             absolutePath: "/home/node/.openclaw/workspace-e2e",
             mergedKeys: ["article-mcp"],
             agentId: "seo",

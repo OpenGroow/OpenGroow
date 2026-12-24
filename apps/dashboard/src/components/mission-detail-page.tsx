@@ -43,22 +43,9 @@ export function MissionDetailPage({ params }: Props) {
   );
 }
 
-// Extract a human-readable message from a run/mission result that reported a
-// failure. The specific error.message is preferred over the broader summary.
-function resultFailureMessage(
-  result: Doc<"runs">["result"]
-): string | undefined {
+function resultFailureMessage(result: Doc<"runs">["result"]): string | undefined {
   if (result?.status !== "failed") return undefined;
-  return result.error.message || result.summary;
-}
-
-// First failure explanation found across a mission's runs: an infra failure's
-// errorMessage, otherwise the detail from a run that reported a failed result.
-function runsFailureMessage(runs: Doc<"runs">[]): string | undefined {
-  return (
-    runs.find((r) => r.status === "failed")?.errorMessage ??
-    runs.map((r) => resultFailureMessage(r.result)).find((m) => m !== undefined)
-  );
+  return result.summary || result.error.message;
 }
 
 function formatLocalTimestamp(ms: number): string {
@@ -198,6 +185,9 @@ function RunRow({
           </span>
         )}
       </div>
+      {run.result?.status === "skipped" && (
+        <span className="text-sm text-muted-foreground">Skipped by agent · {run.result.skipReason}</span>
+      )}
       {summary && (
         <p className="m-0 text-base text-muted-foreground">{summary}</p>
       )}
@@ -237,6 +227,7 @@ export function MissionDetailContent({
     mission ? { instanceId: mission.instanceId, templateId: mission.templateId } : "skip",
   );
   const deleteMission = useMutation(api.missions.deleteMission);
+  const skipMission = useMutation(api.missions.skipMission);
   const retryMission = useMutation(api.missions.retryMission);
   const setAutoPublish = useMutation(api.missions.setAutoPublish);
   const cancelMission = useAction(api.missions_node.cancelMission);
@@ -288,24 +279,24 @@ export function MissionDetailContent({
 
   const sortedRuns = [...runs].sort((a, b) => b.createdAt - a.createdAt);
 
-  // For failed missions, find the most informative explanation. Failures arrive
-  // two ways: infra/dispatch errors set `errorMessage` (and run.status "failed"),
-  // while an agent that runs to completion but reports a failure records its detail
-  // in `result` (status "failed") with run.status "completed". Check both, then fall
-  // back to a generic message so the "What happened" section is always shown.
-  const failureError: string | undefined =
-    mission.status !== "failed"
-      ? undefined
-      : (mission.errorMessage ??
-          resultFailureMessage(mission.lastResult) ??
-          runsFailureMessage(sortedRuns) ??
-          "Failed; no details recorded");
+  // Older Missions can retain an earlier dispatch error after a completed
+  // retry. Prefer the latest attempt, including a failure reported by the Agent.
+  const latest = sortedRuns[0];
+  const latestFailure = latest?.status === "failed"
+    ? latest.errorMessage
+    : resultFailureMessage(latest?.result);
+  const failureError = mission.status === "failed"
+    ? latestFailure ?? mission.errorMessage ?? resultFailureMessage(mission.lastResult) ?? "Failed; no details recorded"
+    : undefined;
 
   const showDelete = mission.status !== "doing";
   const showStop = mission.status === "doing";
+  const skipped = mission.status === "skipped";
+  const canSkip = !mission.cancelling && ["todo", "failed", "blocked", "to_validate", "cancelled"].includes(mission.status);
+  const agentSkip = mission.lastResult?.status === "skipped" ? mission.lastResult : undefined;
   const stopped = mission.status === "cancelled";
   const redo = mission.status === "to_validate" || mission.status === "approved";
-  const showRetry = mission.status === "failed" || mission.status === "blocked" || ((stopped || redo) && !mission.cycleCancelled);
+  const showRetry = mission.status === "failed" || mission.status === "blocked" || ((stopped || skipped || redo) && !mission.cycleCancelled);
   const latestRecipeVersion = showRetry ? mission.latestRecipeVersion : null;
   const blocked = blockedExternalResult(mission);
   const mostRecentRun = sortedRuns[0];
@@ -352,8 +343,15 @@ export function MissionDetailContent({
 
   const working = mission.status === "doing";
   const notices =
-    working || failureError !== undefined || blocked !== undefined ? (
+    skipped || working || failureError !== undefined || blocked !== undefined ? (
       <>
+        {skipped && (
+          <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
+            <strong>{agentSkip ? "Skipped by agent" : "Skipped by user"}</strong>
+            <p>{agentSkip ? agentSkip.summary : mission.manualSkips?.at(-1)?.reason}</p>
+            {agentSkip && <small>{missionTypeEntry?.skipReasons?.find(r => r.code === agentSkip.skipReason)?.label ?? agentSkip.skipReason}</small>}
+          </div>
+        )}
         {working && (
           <AgentWorking
             name={agentName}
@@ -489,6 +487,17 @@ export function MissionDetailContent({
                   <Ellipsis />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-auto">
+                  {canSkip && (
+                    <DropdownMenuItem onClick={async () => {
+                      const reason = window.prompt("Skip this mission? Add an optional reason.");
+                      if (reason === null) return;
+                      try {
+                        await skipMission({ missionId: mission._id, reason });
+                      } catch (error) {
+                        window.alert(extractConvexErrorMessage(error, "Failed to skip mission"));
+                      }
+                    }}>Skip mission</DropdownMenuItem>
+                  )}
                   {latestRecipeVersion ? (
                     <DropdownMenuItem disabled={isRetrying} onClick={() => void handleRetry(true)}>
                       <RotateCcw />
@@ -545,6 +554,9 @@ export function MissionDetailContent({
           />
       </div>
       <section hidden={tab !== "runs"} className="grid gap-4" aria-label="Run History">
+        {mission.manualSkips?.slice().reverse().map(({ at, reason }) => (
+          <p key={at} className="text-sm text-muted-foreground">Skipped by user · {formatLocalTimestamp(at)} {reason}</p>
+        ))}
           {sortedRuns.length === 0 ? (
             <p className="text-sm text-muted-foreground">No runs yet</p>
           ) : (

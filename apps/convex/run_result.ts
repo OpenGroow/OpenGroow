@@ -118,6 +118,12 @@ export const runResultSchema = z.discriminatedUnion("status", [
       additionalDetails: additionalDetailsZ.optional(),
     })
     .strict(),
+  z.object({
+    status: z.literal("skipped"),
+    summary: z.string().trim().min(1),
+    skipReason: z.string().trim().min(1),
+    additionalDetails: additionalDetailsZ.optional(),
+  }).strict(),
   // A human-action blocker declared by the Agent Template. This is a normal,
   // terminal, non-error outcome: distinct from `needs_human_review` because
   // the action happens outside OpenGroow (on an MCP dashboard, an execution
@@ -306,6 +312,12 @@ export const runResultV = v.union(
       message: v.string(),
     }),
     artifact: v.optional(artifactV),
+    additionalDetails: v.optional(additionalDetailsV),
+  }),
+  v.object({
+    status: v.literal("skipped"),
+    summary: v.string(),
+    skipReason: v.string(),
     additionalDetails: v.optional(additionalDetailsV),
   }),
   v.object({

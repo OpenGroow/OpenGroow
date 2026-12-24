@@ -5,9 +5,11 @@ import { mutation, query, type MutationCtx } from "./_generated/server.js";
 import { isCycleDay } from "@opengroow/protocol/strategic-cycle";
 import { CONTENT_PLAN_LIMITS } from "./content_plan_rules";
 import { NO_PINS_MESSAGE, itemResolver, pinsOf } from "./content_plans";
+import { advanceChecks } from "./feasibility_checks";
 import { readOwnerId, requireOwnedRow } from "./instance_ownership";
 import { projectProducibilityProblem } from "./producible_content";
 import { channelOf, projectPublishers } from "./project_publishers";
+import { getTemplateRegistry } from "./template_registry";
 
 // Editing a draft Content Plan (ADR-086, issue #180). The user may change a title, a brief, a cycle day, the Recipe (another
 // one of the same Mission type, so Content Type and quota never change) and the Publish targets (only by removing), or remove
@@ -29,6 +31,20 @@ async function editableContent(ctx: MutationCtx, contentId: Doc<"plannedContents
   if (!plan || plan.status !== "draft") throw new Error("Only the contents of a draft Content Plan can be edited.");
   if (content.status !== "proposed") throw new Error("This content was removed from the plan.");
   return { content, plan };
+}
+
+/** A new title or Brief is checked again (ADR-111) when the Mission type declares a Feasibility Check. */
+async function recheckOf(ctx: MutationCtx, content: Doc<"plannedContents">, recipeId: Doc<"plannedContents">["recipeId"]): Promise<Partial<Doc<"plannedContents">>> {
+  const recipe = await ctx.db.get(recipeId);
+  const manifest = recipe ? (await getTemplateRegistry(ctx).resolve(content.instanceId, recipe.templateId))?.manifest : undefined;
+  const checked = manifest?.missionTypes?.find((entry) => entry.type === content.missionType)?.feasibility !== undefined;
+  const { title, brief, feasibility } = content;
+  return {
+    editRefusal: undefined,
+    feasibility: checked ? { status: "pending" } : undefined,
+    // Edited again while under check, the version to go back to stays the last accepted one.
+    previous: checked ? (content.previous ?? { title, brief, feasibility }) : undefined,
+  };
 }
 
 export const update = mutation({
@@ -92,7 +108,10 @@ export const update = mutation({
         throw new Error("Keep at least one Publish target that is still available, or remove the content.");
       }
     }
-    if (Object.keys(patch).length > 0) await ctx.db.patch(content._id, patch);
+    const rewritten = (patch.title !== undefined && patch.title !== content.title) || (patch.brief !== undefined && patch.brief !== content.brief);
+    const check = rewritten ? await recheckOf(ctx, content, patch.recipeId ?? content.recipeId) : {};
+    if (Object.keys(patch).length > 0) await ctx.db.patch(content._id, { ...patch, ...check });
+    if (rewritten) await advanceChecks(ctx, plan._id);
   },
 });
 

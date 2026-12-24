@@ -204,7 +204,7 @@ export function validateDeclaredPublishable(
     if (publishable !== undefined) return mcpOwnedPublishableError(ctx.missionType, ctx.publish.kind);
     // Only the MCP's resource gives the Publishable, after its job: a deliverable without a job has none.
     return result.status === "success" || result.status === "needs_human_review"
-      ? `Mission type "${ctx.missionType}" publishes an ${ctx.publish.kind} that its MCP returns: return an in_progress RunResult with the job, OpenGroow fetches the publishable when it completes`
+      ? `Mission type "${ctx.missionType}" publishes an ${ctx.publish.kind} that its MCP returns: return an in_progress RunResult with the job, OpenGroow fetches the publishable when it completes. If no ${ctx.publish.kind} can be produced, a failed result with the reason is accepted`
       : undefined;
   }
   if (publishable === undefined) {
@@ -284,6 +284,7 @@ export function decideReconciliation(
     runId: Id<"runs">;
     missionType: string;
     blockerCodes?: readonly string[];
+    skipReasons?: readonly string[];
     /** The Mission type's `publish` declaration, when it has one (ADR-069). */
     publish?: { kind: string; require?: readonly string[]; targets?: readonly string[]; resource?: unknown };
     /** The Mission type's production declaration. The Agent supplies generated values for this tool. */
@@ -521,6 +522,10 @@ export function decideReconciliation(
     };
   }
 
+  if (validation.data.status === "skipped" &&
+      (ctx.parent.kind !== "mission" || !ctx.skipReasons?.includes(validation.data.skipReason))) {
+    return decideInvalidOutput(`Undeclared skipReason "${validation.data.skipReason}" for ${ctx.missionType}`, ctx);
+  }
   const blockerError = validateDeclaredBlockerCode(validation.data, ctx);
   if (blockerError) {
     return decideInvalidOutput(blockerError, ctx);

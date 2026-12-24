@@ -340,3 +340,42 @@ export const listByInstance = query({
     return agents.map(toClientAgent);
   },
 });
+
+export const managedMcpRules = internalQuery({
+  args: { instanceId: v.string() },
+  handler: async (ctx, { instanceId }) => {
+    const row = await ctx.db.query("mcpPolicies").withIndex("by_instance", q => q.eq("instanceId", instanceId)).unique();
+    return row?.managed ?? [];
+  },
+});
+
+export const saveManagedMcpRules = internalMutation({
+  args: {
+    instanceId: v.string(),
+    managed: v.array(v.object({ agentId: v.string(), globs: v.array(v.string()) })),
+  },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.query("mcpPolicies").withIndex("by_instance", q => q.eq("instanceId", args.instanceId)).unique();
+    if (row) await ctx.db.patch(row._id, { managed: args.managed });
+    else await ctx.db.insert("mcpPolicies", args);
+  },
+});
+
+// Serialize the entire read/modify/write sequence for one runtime. A lease
+// outlives a Convex action, but is recoverable after a crash or timeout.
+export const mcpPolicyLease = internalMutation({
+  args: { instanceId: v.string(), owner: v.string(), release: v.boolean() },
+  handler: async (ctx, { instanceId, owner, release }) => {
+    const row = await ctx.db.query("mcpPolicies").withIndex("by_instance", q => q.eq("instanceId", instanceId)).unique();
+    if (release) {
+      if (row?.lease?.owner === owner) await ctx.db.patch(row._id, { lease: undefined });
+      return true;
+    }
+    const now = Date.now();
+    if (row?.lease && row.lease.expiresAt > now) return false;
+    const lease = { owner, expiresAt: now + 11 * 60_000 };
+    if (row) await ctx.db.patch(row._id, { lease });
+    else await ctx.db.insert("mcpPolicies", { instanceId, managed: [], lease });
+    return true;
+  },
+});

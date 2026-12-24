@@ -22,6 +22,7 @@ const runtime = vi.hoisted(() => ({
   pending: new Map<string, { type: string; payload: Record<string, unknown> }>(),
   sent: [] as Array<{ type: string; payload: Record<string, unknown> }>,
   next: 0,
+  failPolicy: false,
 }));
 
 function answer(type: string, payload: Record<string, unknown>): { ok: boolean; error?: string; data: Record<string, unknown> } {
@@ -65,13 +66,14 @@ function answer(type: string, payload: Record<string, unknown>): { ok: boolean; 
     }
     const batch = /^openclaw config set --batch-json '(.*)'$/.exec(text);
     if (batch) {
+      if (runtime.failPolicy) return { ok: false, error: "Write refused", data: {} };
       for (const { path, value } of JSON.parse(batch[1]) as Array<{ path: string; value: string[] }>) {
         const agentId = /^agents\.entries\.(.+)\.tools\.deny$/.exec(path)![1];
         runtime.entries[agentId] = { ...runtime.entries[agentId], tools: { ...runtime.entries[agentId]?.tools, deny: value } };
       }
       return { ok: true, data: { output: "" } };
     }
-    const deleted = /^openclaw agents delete (.+)$/.exec(text);
+    const deleted = /^openclaw config unset agents\.entries\.(.+)$/.exec(text);
     if (deleted) delete runtime.entries[deleted[1]];
     return { ok: true, data: { output: "" } };
   }
@@ -102,6 +104,8 @@ const modules = {
   "../instances.ts": () => import("../instances"),
   "../project_agents.ts": () => import("../project_agents"),
   "../project_agents_node.ts": () => import("../project_agents_node"),
+  "../agent_deletion.ts": () => import("../agent_deletion"),
+  "../bundled_recipes.ts": () => import("../bundled_recipes"),
   "../runs.ts": () => import("../runs"),
   "../schedules.ts": () => import("../schedules"),
   "../mcp_tool_refresh.ts": () => import("../mcp_tool_refresh"),
@@ -118,6 +122,14 @@ const plain = fixtureTemplate("@example/plain", {
   openclawProfile: { toolDeny: ["sessions_spawn"] },
 } as Partial<typeof reader.manifest>);
 
+const external = (name: string) => ({ name, transport: "streamable-http" as const, url: "https://example.com/mcp" });
+const search = fixtureTemplate("@example/search", {
+  visibility: "production", mcpServers: [external("search-mcp"), external("shared")],
+});
+const media = fixtureTemplate("@example/media", {
+  visibility: "production", mcpServers: [external("media-mcp"), external("shared")],
+});
+
 let restoreRegistry: () => void;
 beforeEach(() => {
   vi.stubEnv("CONVEX_SITE_URL", "http://127.0.0.1:3211");
@@ -130,7 +142,8 @@ beforeEach(() => {
   runtime.pending.clear();
   runtime.workspaces.clear();
   runtime.sent = [];
-  restoreRegistry = installTemplateRegistry([INSTANCE_ID], [reader, writer, plain]);
+  runtime.failPolicy = false;
+  restoreRegistry = installTemplateRegistry([INSTANCE_ID], [reader, writer, plain, search, media]);
 });
 afterEach(() => {
   restoreRegistry();
@@ -168,11 +181,11 @@ describe("Internal MCP isolation across the lifecycle", () => {
     expect(bearer(READER)).not.toBe(bearer(WRITER));
     expect(runtime.servers[READER].url).toBe("http://host.docker.internal:3211/internal-mcp");
 
-    expect(deny("example--reader")).toEqual([`${WRITER}__*`]);
-    expect(deny("example--writer")).toEqual([`${READER}__*`]);
-    expect(deny("main")).toEqual([`${READER}__*`, `${WRITER}__*`]);
+    expect(deny("example--reader")).toEqual([`${WRITER}__*`, "seo-mcp__*"]);
+    expect(deny("example--writer")).toEqual([`${READER}__*`, "seo-mcp__*"]);
+    expect(deny("main")).toEqual([`${READER}__*`, `${WRITER}__*`, "seo-mcp__*"]);
     // The Template's own deny list is kept, the isolation entries follow it.
-    expect(deny("example--plain")).toEqual(["sessions_spawn", `${READER}__*`, `${WRITER}__*`]);
+    expect(deny("example--plain")).toEqual(["sessions_spawn", `${READER}__*`, `${WRITER}__*`, "seo-mcp__*"]);
   });
 
   it("writes the deny lists before the server they protect", async () => {
@@ -194,10 +207,10 @@ describe("Internal MCP isolation across the lifecycle", () => {
     runtime.sent = [];
     const refreshed = await t.action(internal.project_agents_node.refreshProjectAgent, { instanceId: INSTANCE_ID, templateId: "@example/plain" });
     expect(refreshed.status).toBe("refreshed");
-    expect(deny("example--plain")).toEqual(["sessions_spawn", `${READER}__*`]);
+    expect(deny("example--plain")).toEqual(["sessions_spawn", `${READER}__*`, "seo-mcp__*"]);
     // The profile's deny list replaces the agent's: it carries the isolation entries itself, so they never lapse.
     const register = runtime.sent.find((command) => command.type === "runtime.agent.register_and_configure");
-    expect(register?.payload.configureCommandText).toContain(`"deny":["sessions_spawn","${READER}__*"]`);
+    expect(register?.payload.configureCommandText).toContain(`"deny":["sessions_spawn","${READER}__*","seo-mcp__*"]`);
   });
 
   it("deactivation removes the Agent's server and the other agents stop denying it", async () => {
@@ -210,8 +223,8 @@ describe("Internal MCP isolation across the lifecycle", () => {
     });
     expect(result.status).toBe("inactive");
     expect(Object.keys(runtime.servers).sort()).toEqual([READER, "seo-mcp"]);
-    expect(deny("example--reader")).toEqual([]);
-    expect(deny("main")).toEqual([`${READER}__*`]);
+    expect(deny("example--reader")).toEqual(["seo-mcp__*"]);
+    expect(deny("main")).toEqual([`${READER}__*`, "seo-mcp__*"]);
     expect(runtime.entries).not.toHaveProperty("example--writer");
   });
 
@@ -223,7 +236,7 @@ describe("Internal MCP isolation across the lifecycle", () => {
       templateId: "@example/reader",
     });
     expect(Object.keys(runtime.servers)).toEqual(["seo-mcp"]);
-    expect(deny("main")).toEqual([]);
+    expect(deny("main")).toEqual(["seo-mcp__*"]);
   });
 
   it("reconciliation restores a server removed from the runtime", async () => {
@@ -235,6 +248,118 @@ describe("Internal MCP isolation across the lifecycle", () => {
     const outcomes = await t.action(internal.project_agents_node.reconcileInstanceAgents, { instanceId: INSTANCE_ID });
     expect(outcomes.every((outcome) => outcome.status === "refreshed")).toBe(true);
     expect(Object.keys(runtime.servers).sort()).toEqual([READER, WRITER, "seo-mcp"]);
-    expect(deny("example--reader")).toEqual([`${WRITER}__*`]);
+    expect(deny("example--reader")).toEqual([`${WRITER}__*`, "seo-mcp__*"]);
+  });
+});
+
+describe("External MCP isolation", () => {
+  it("denies exclusive servers before merging them and leaves shared tools available", async () => {
+    const t = await setup();
+    runtime.servers = {};
+    expect(await activate(t, "@example/plain")).toMatchObject({ status: "active" });
+    expect(await activate(t, "@example/search")).toMatchObject({ status: "active" });
+    expect(await activate(t, "@example/media")).toMatchObject({ status: "active" });
+    expect(deny("example--plain")).toEqual(["sessions_spawn", "search-mcp__*", "shared__*", "media-mcp__*"]);
+    expect(deny("example--search")).toEqual(["media-mcp__*"]);
+    expect(deny("example--media")).toEqual(["search-mcp__*"]);
+    const firstWrite = runtime.sent.findIndex(c => String(c.payload.commandText).startsWith("openclaw config set --batch-json"));
+    expect(firstWrite).toBeGreaterThanOrEqual(0);
+    expect(firstWrite).toBeLessThan(runtime.sent.findIndex(c => c.type === "runtime.mcp.servers.merge"));
+  });
+
+  it("removes generated rules on deletion while preserving operator restrictions", async () => {
+    const t = await setup();
+    runtime.servers = {};
+    runtime.entries.main = { tools: { deny: ["search-mcp__*", "exec"] } };
+    await activate(t, "@example/plain");
+    await activate(t, "@example/search");
+    await activate(t, "@example/media");
+    const result = await t.withIdentity(USER).action(api.project_agents_node.deleteProjectAgent, {
+      instanceId: INSTANCE_ID, templateId: "@example/search",
+    });
+    expect(result).toEqual({ status: "deleted" });
+    expect(deny("example--plain")).toEqual(["sessions_spawn", "shared__*", "media-mcp__*"]);
+    expect(deny("main")).toEqual(["search-mcp__*", "exec", "shared__*", "media-mcp__*"]);
+    expect(runtime.servers).toHaveProperty("shared");
+  });
+
+  it("serializes concurrent activations so neither overwrites the other policy", async () => {
+    const t = await setup();
+    runtime.servers = {};
+    const results = await Promise.all([activate(t, "@example/search"), activate(t, "@example/media")]);
+    expect(results.map(r => r.status)).toEqual(["active", "active"]);
+    expect(deny("example--search")).toEqual(["media-mcp__*"]);
+    expect(deny("example--media")).toEqual(["search-mcp__*"]);
+  });
+
+  it("isolates a server restored by an endpoint update before pushing it", async () => {
+    const t = await setup();
+    runtime.servers = {};
+    await activate(t, "@example/search");
+    runtime.entries.main = {};
+    delete runtime.servers["search-mcp"];
+    await t.action(internal.project_agents_node.pushMcpServers, { instanceId: INSTANCE_ID, templateId: "@example/search" });
+    expect(deny("main")).toContain("search-mcp__*");
+  });
+
+  it("stops before merging on a policy failure and can retry safely", async () => {
+    const t = await setup();
+    runtime.servers = {};
+    runtime.failPolicy = true;
+    expect(await activate(t, "@example/search")).toMatchObject({ status: "error", errorMessage: expect.stringContaining("Write refused") });
+    expect(runtime.servers).toEqual({});
+    runtime.failPolicy = false;
+    expect(await activate(t, "@example/search")).toMatchObject({ status: "active" });
+    expect(deny("main")).toEqual(["search-mcp__*", "shared__*"]);
+  });
+
+  it("reads the roster once on reconciliation and skips unchanged deny lists", async () => {
+    const t = await setup();
+    runtime.servers = {};
+    await activate(t, "@example/search");
+    await activate(t, "@example/media");
+    runtime.sent = [];
+    await t.action(internal.project_agents_node.reconcileInstanceAgents, { instanceId: INSTANCE_ID });
+    const commands = runtime.sent.map(c => String(c.payload.commandText));
+    expect(commands.filter(c => c === "openclaw config get agents.entries --json")).toHaveLength(1);
+    expect(commands.filter(c => c.startsWith("openclaw config set --batch-json"))).toEqual([]);
+  });
+
+  it("keeps a shared server when a refreshed Template has become its second owner", async () => {
+    const t = await setup();
+    runtime.servers = {};
+    await activate(t, "@example/search");
+    await activate(t, "@example/plain");
+    const updated = fixtureTemplate("@example/plain", {
+      ...plain.manifest, mcpServers: [external("shared")],
+    });
+    restoreRegistry = installTemplateRegistry([INSTANCE_ID], [search, updated]);
+    const result = await t.action(internal.project_agents_node.refreshProjectAgent, {
+      instanceId: INSTANCE_ID, templateId: "@example/plain",
+    });
+    expect(result.status).toBe("refreshed");
+    expect(deny("example--plain")).toEqual(["sessions_spawn", "search-mcp__*"]);
+    await t.withIdentity(USER).action(api.project_agents_node.deactivateProjectAgent, {
+      instanceId: INSTANCE_ID, templateId: "@example/search",
+    });
+    expect(runtime.servers).toHaveProperty("shared");
+  });
+
+  it("uses the actual OpenClaw tool prefixes for dotted, numeric and long keys", async () => {
+    const t = await setup();
+    runtime.servers = { "example.mcp": {}, "123-mcp": {}, "abcdefghijklmnopqrstuvwxyz123456789": {} };
+    expect((await activate(t, "@example/plain")).status).toBe("active");
+    expect(deny("example--plain")).toEqual([
+      "sessions_spawn", "example-mcp__*", "mcp-123-mcp__*", "abcdefghijklmnopqrstuvwxyz1234__*",
+    ]);
+  });
+
+  it("refuses a new server whose OpenClaw prefix would collide", async () => {
+    const t = await setup();
+    runtime.servers = { "search.mcp": {} };
+    expect(await activate(t, "@example/search")).toMatchObject({
+      status: "error", errorMessage: expect.stringContaining("search-mcp"),
+    });
+    expect(Object.keys(runtime.servers)).toEqual(["search.mcp"]);
   });
 });

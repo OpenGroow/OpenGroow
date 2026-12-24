@@ -72,7 +72,7 @@ async function planned(
 /** Production Start of a content: its Mission in `status`, with optional Publications `[status, publishedAt]`. */
 async function produce(
   t: Awaited<ReturnType<typeof seed>>["t"], cycleId: Id<"strategicCycles">, contentId: Id<"plannedContents">,
-  status: "doing" | "to_validate" | "approved" | "done" | "cancelled", publications: Array<["published" | "failed", number]> = [],
+  status: "doing" | "to_validate" | "approved" | "done" | "cancelled" | "skipped", publications: Array<["published" | "failed", number]> = [],
 ) {
   return await t.run(async (ctx) => {
     const missionId = await ctx.db.insert("missions", { ownerId: OWNER.subject, instanceId: INSTANCE, templateId: "t", type: "x", status, payload: {}, plannedContentId: contentId, strategicCycleId: cycleId, createdAt: 1, updatedAt: 1 } as never);
@@ -164,16 +164,16 @@ describe("execution by decision", () => {
     expect(detail?.decisions[0]?.funnel).toMatchObject({ planned: 2, created: 1, published: 0, pending: 2, unmet: { total: 0 } });
   });
 
-  it("makes a stopped Mission an Unmet target at once while its cycle runs, the same way in the funnel, the history and the execution (#421)", async () => {
+  it.each([["cancelled", "stopped"], ["skipped", "skipped"]] as const)("makes a %s Mission an Unmet target at once while its cycle runs, the same way in the funnel, the history and the execution (#421)", async (status, reason) => {
     const { t, owner } = await seed();
     vi.setSystemTime(START + 2 * DAY);
     const { cycleId, contentIds } = await planned(t, [{ decisionId: "d1" }, { decisionId: "d1" }], { status: "active" });
-    await produce(t, cycleId, contentIds[0]!, "cancelled");
+    await produce(t, cycleId, contentIds[0]!, status);
     await produce(t, cycleId, contentIds[1]!, "doing");
 
     const detail = await owner.query(api.strategic_cycle_history.detail, { cycleId });
-    expect(detail?.decisions[0]?.funnel).toMatchObject({ planned: 2, created: 2, pending: 1, unmet: { total: 1, reasons: { stopped: 1 } } });
-    expect(detail?.decisions[0]?.contents[0]).toMatchObject({ state: "unmet", unmet: { reason: "stopped" } });
+    expect(detail?.decisions[0]?.funnel).toMatchObject({ planned: 2, created: 2, pending: 1, unmet: { total: 1, reasons: { [reason]: 1 } } });
+    expect(detail?.decisions[0]?.contents[0]).toMatchObject({ state: "unmet", unmet: { reason } });
     const history = await owner.query(api.strategic_cycle_history.list, { instanceId: INSTANCE });
     expect(history?.[0]?.execution).toMatchObject({ planned: 2, pending: 1, unmet: 1 });
     expect(await owner.query(api.strategic_cycles.execution, { cycleId })).toMatchObject({ planned: 2, pending: 1, unmet: 1 });

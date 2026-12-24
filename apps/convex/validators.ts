@@ -56,6 +56,7 @@ export const projectAgentStatusV = v.union(
 
 export const missionStatusV = v.union(
   v.literal("todo"),
+  v.literal("skipped"),
   v.literal("doing"),
   // The Mission's Run terminated with `blocked_external`: a Template-declared
   // human-action blocker outside OpenGroow (e.g. an MCP dashboard or execution

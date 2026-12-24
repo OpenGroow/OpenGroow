@@ -112,6 +112,8 @@ describe("EngineNextAction", () => {
     expect(progress?.textContent).toContain("Strategic Review");
     await render({ requirements: { blocking: [], recommended: [] }, nextAction: null, preparation: { number: 2, step: "planning" } });
     expect(container.querySelector('[aria-label="Preparation in progress"]')?.textContent).toContain("Content Planning is writing the draft");
+    await render({ requirements: { blocking: [], recommended: [] }, nextAction: null, preparation: { number: 2, step: "checking" } });
+    expect(container.querySelector('[aria-label="Preparation in progress"]')?.textContent).toContain("Checking that each content can be produced");
   });
 
   it("Generate your first content plan: prepares the first cycle", async () => {
@@ -124,6 +126,15 @@ describe("EngineNextAction", () => {
     await render({ requirements: empty, nextAction: { kind, label } });
     await click(button(label));
     expect(mutations["strategic_cycles.prepare"]).toHaveBeenCalledWith({ instanceId: "instance-1" });
+  });
+
+  it("lists why each content was refused when nothing was feasible", async () => {
+    await render({ requirements: empty, nextAction: { kind: "retry_planning", label: "Retry planning", droppedContents: [{ title: "Article 1", reason: "No search volume" }] } });
+    const refused = container.querySelector('[aria-label="Infeasible contents"]')!;
+    expect(refused.textContent).toContain("Article 1");
+    expect(refused.textContent).toContain("No search volume");
+    expect(text()).toContain("Nothing in the last plan was feasible");
+    expect(button("Retry planning")).toBeDefined();
   });
 
   it("Retry review: retries the review, or plans without it", async () => {

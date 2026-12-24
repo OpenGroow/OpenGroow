@@ -112,7 +112,7 @@ describe("Template MCP URL override", () => {
         status: 200,
         found: true,
         type: RUNTIME_MCP_SERVERS_MERGE_RESULT,
-        payload: { ok: true, commandId: "cmd-merge", instanceId: PROJECT, data: { mergedKeys: ["article-mcp"] } },
+        payload: { ok: true, commandId: "cmd-merge", instanceId: PROJECT, data: { output: "{}", mergedKeys: ["article-mcp"] } },
       } as never);
     const pushedServers = () =>
       (enqueue.mock.calls.at(-1)?.[1] as { type: string; payload: { servers: Record<string, unknown> } }).payload
@@ -122,8 +122,9 @@ describe("Template MCP URL override", () => {
     const key = { projectId: PROJECT, templateId: "a", serverName: "article-mcp" };
     await owner.mutation(api.template_mcp_overrides.set, { ...key, url: "http://localhost:4000/mcp" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(enqueue).toHaveBeenCalledTimes(1);
-    expect(enqueue.mock.calls[0]?.[1]).toMatchObject({ instanceId: PROJECT, type: RUNTIME_MCP_SERVERS_MERGE });
+    const merges = () => enqueue.mock.calls.filter(([, command]) => command.type === RUNTIME_MCP_SERVERS_MERGE);
+    expect(merges()).toHaveLength(1);
+    expect(merges()[0]?.[1]).toMatchObject({ instanceId: PROJECT, type: RUNTIME_MCP_SERVERS_MERGE });
     expect(pushedServers()).toEqual({
       "article-mcp": {
         transport: "streamable-http",
@@ -134,7 +135,7 @@ describe("Template MCP URL override", () => {
 
     await owner.mutation(api.template_mcp_overrides.clear, key);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect(merges()).toHaveLength(2);
     expect(pushedServers()).toMatchObject({ "article-mcp": { url: "https://seo.example.com/mcp" } });
   });
 

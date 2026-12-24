@@ -338,6 +338,21 @@ describe("buildMissionContext — Last Artifact section", () => {
 // retryMission mutation
 // ---------------------------------------------------------------------------
 describe("missions.retryMission", () => {
+  it("clears the previous error from the Mission but keeps it in Run history", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedActiveAgent(t);
+    const { missionId, runId } = await seedFailedMissionWithRun(t);
+    const errorMessage = "file_invalid: retries exhausted";
+    await t.run(async (ctx) => {
+      await ctx.db.patch(missionId, { errorMessage });
+      await ctx.db.patch(runId, { errorMessage });
+    });
+    await t.withIdentity(OWNER).mutation(api.missions.retryMission, { missionId, sourceRunId: runId });
+    expect((await t.run(ctx => ctx.db.get(missionId)))?.errorMessage).toBeUndefined();
+    expect((await t.run(ctx => ctx.db.get(runId)))?.errorMessage).toBe(errorMessage);
+  });
+
   it("throws when mission status is not failed", async () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);
@@ -506,4 +521,71 @@ describe("missions.retryMission", () => {
       expect(newRun?.humanFeedback).toBeUndefined();
     });
   });
+});
+
+describe("Mission Skip", () => {
+  it.each(["pending", "scheduled", "published"] as const)("protects a %s Publication from Skip", async status => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const { missionId } = await seedFailedMissionWithRun(t);
+    await t.run(ctx => ctx.db.insert("publications", { missionId, instanceId: INSTANCE_ID, target: "github:blog", status, createdAt: 1, updatedAt: 1 }));
+    await expect(t.withIdentity(OWNER).mutation(api.missions.skipMission, { missionId })).rejects.toThrow(/Publication/);
+  });
+
+  it("rejects a stale revision after an operator skips a review", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedActiveAgent(t);
+    const { missionId } = await seedFailedMissionWithRun(t, { lastArtifact: ARTIFACT });
+    await t.run(ctx => ctx.db.patch(missionId, { status: "to_validate" }));
+    await t.withIdentity(OWNER).mutation(api.missions.skipMission, { missionId });
+    const mission = await t.run(ctx => ctx.db.get(missionId));
+    expect(mission?.lastArtifact).toEqual(ARTIFACT);
+    await expect(t.mutation(internal.missions.rejectMission, {
+      missionId, ownerId: mission!.ownerId, feedback: "Revise", eventType: "review",
+    })).rejects.toThrow(/skipped/);
+  });
+
+  it("cancels a queued Run and lists the Mission only in skipped history", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const { missionId, runId } = await seedFailedMissionWithRun(t);
+    await t.run(async ctx => {
+      await ctx.db.patch(missionId, { status: "todo" });
+      await ctx.db.patch(runId, { status: "pending" });
+    });
+    const owner = t.withIdentity(OWNER);
+    await owner.mutation(api.missions.skipMission, { missionId });
+    expect(await t.run(ctx => ctx.db.get(runId))).toMatchObject({ status: "cancelled" });
+    const args = { instanceId: INSTANCE_ID, paginationOpts: { cursor: null, numItems: 5 } };
+    expect((await owner.query(api.missions.listDoneByInstance, args)).page).toEqual([]);
+    expect((await owner.query(api.missions.listDoneByInstance, { ...args, status: "skipped" })).page).toMatchObject([{ _id: missionId }]);
+  });
+
+  it("completes the Run and records an Agent skip instead of a publication", async () => {
+    const t = convexTest(schema, modules);
+    const { missionId, runId } = await seedFailedMissionWithRun(t);
+    await t.run(async ctx => {
+      await ctx.db.patch(missionId, { status: "doing", autoPublish: true });
+      await ctx.db.patch(runId, { status: "running" });
+    });
+    const result = { status: "skipped" as const, summary: "No suitable topic.", skipReason: "no_match" };
+    await t.mutation(internal.runs.markCompleted, { runId, result });
+    expect(await t.run(ctx => ctx.db.get(runId))).toMatchObject({ status: "completed", result });
+    expect(await t.run(ctx => ctx.db.get(missionId))).toMatchObject({ status: "skipped", lastResult: result });
+    expect(await t.run(ctx => ctx.db.query("publications").collect())).toEqual([]);
+  });
+});
+
+it("keeps operator skips in history and retries without previous feedback", async () => {
+  const t = convexTest(schema, modules);
+  await seedInstance(t);
+  await seedActiveAgent(t);
+  const { missionId, runId } = await seedFailedMissionWithRun(t, { humanFeedback: "old" });
+  const owner = t.withIdentity(OWNER);
+  await owner.mutation(api.missions.skipMission, { missionId, reason: "No match" });
+  expect(await t.run(ctx => ctx.db.get(missionId))).toMatchObject({ status: "skipped", manualSkips: [{ reason: "No match" }] });
+  const next = await owner.mutation(api.missions.retryMission, { missionId, sourceRunId: runId });
+  expect(await t.run(ctx => ctx.db.get(next.runId))).not.toHaveProperty("humanFeedback");
+  expect(await t.run(ctx => ctx.db.get(runId))).toMatchObject({ humanFeedback: "old" });
 });

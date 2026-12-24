@@ -14,6 +14,7 @@ import { contentsToCreate, missedBy } from "./loop_phase_create";
 import { chosenJobOf, loopRecordOf, strategicConfigurationFor } from "./marketing_loop_jobs";
 import { projectTimezoneOf } from "./project_timezone";
 import { latestOf } from "./strategic_reviews";
+import { checkingPlanOfInstance } from "./strategic_cycle_records";
 
 // What each Loop phase accomplished, for the Marketing Loop page (ADR-097). Counted on read from existing rows, each
 // read bounded; nothing is aggregated or stored.
@@ -161,13 +162,16 @@ async function planOutcomes(ctx: QueryCtx, instanceId: string, targets: readonly
   // A content is planned for after its creation: older planned publication times hold nothing planned in the window.
   const [proposed, approved, draft, lastApproved] = await Promise.all([contents("proposed", 0), contents("approved", from), plan("draft"), plan("approved")]);
   const period = await planPeriodOf(ctx, draft ?? lastApproved, now);
+  // The contents of a plan still being checked await nobody yet (ADR-111).
+  const checking = await checkingPlanOfInstance(ctx, instanceId);
+  const waiting = checking ? proposed.filter((content) => content.planId !== checking._id) : proposed;
   const latestCycle = await ctx.db.query("strategicCycles").withIndex("by_instance_number", (q) => q.eq("instanceId", instanceId)).order("desc").first();
   const planned = (rows: Doc<"plannedContents">[]) => ({ value: rows.filter((content) => content.createdAt >= from).length, capped: rows.length > CAP });
-  const pending = planned(proposed);
+  const pending = planned(waiting);
   const accepted = planned(approved);
   return {
     metrics: [
-      metric("Awaiting approval", "to approve", counted(proposed)),
+      metric("Awaiting approval", "to approve", counted(waiting)),
       metric("Planned", "planned", { value: pending.value + accepted.value, capped: pending.capped || accepted.capped }),
       metric("Approved", "approved", accepted),
       metric("Not approved yet", "pending", pending),
