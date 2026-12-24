@@ -7,7 +7,7 @@ import type { CheckRequest } from "./feasibility_checks";
 import { saidIn, startedRunOf, unchecked, verdictOf, type FeasibilityVerdict } from "./feasibility_rules";
 import { callMcpTool } from "./mcp_client";
 import { resolveTemplateMcpEndpoint } from "./mcp_endpoint";
-import { McpToolError } from "./mcp_errors";
+import { classifyMcpFailure, McpToolError } from "./mcp_errors";
 import { loadProjectAgentApiKey } from "./mission_dispatcher/awaiting_job";
 import { errorMessage } from "./mission_dispatcher/error_message";
 import { getTemplateRegistry } from "./template_registry";
@@ -18,6 +18,8 @@ import { getTemplateRegistry } from "./template_registry";
 const CALL_TIMEOUT_MS = 60_000;
 const FIRST_POLL_MS = 5_000;
 const MAX_POLL_MS = 30_000;
+/** Polls made again after a transient failure in a row (timeout, network, 5xx), before the content is left unchecked. */
+const MAX_RETRIES = 2;
 
 type Check = Extract<CheckRequest, { instanceId: string }>;
 
@@ -47,13 +49,16 @@ async function pollOnce(ctx: ActionCtx, check: Check, saveRunId: (runId: string)
 const reasonOf = (error: unknown): string => (error instanceof McpToolError ? saidIn(error.envelope, "message") : undefined) ?? errorMessage(error);
 
 export const poll = internalAction({
-  args: { planId: v.id("contentPlans"), contentId: v.id("plannedContents"), attempt: v.string(), delayMs: v.optional(v.number()) },
-  handler: async (ctx, { delayMs = FIRST_POLL_MS, ...ids }) => {
+  args: { planId: v.id("contentPlans"), contentId: v.id("plannedContents"), attempt: v.string(), delayMs: v.optional(v.number()), retries: v.optional(v.number()) },
+  handler: async (ctx, { delayMs = FIRST_POLL_MS, retries = 0, ...ids }) => {
     const check: CheckRequest | null = await ctx.runQuery(internal.feasibility_checks.load, ids);
     if (!check) {
       await ctx.runMutation(internal.feasibility_checks.record, ids);
       return;
     }
+    const pollAgain = async (failed: number) => {
+      await ctx.scheduler.runAfter(delayMs, internal.feasibility_checks_node.poll, { ...ids, delayMs: Math.min(delayMs * 2, MAX_POLL_MS), retries: failed });
+    };
     let verdict: FeasibilityVerdict | null;
     try {
       verdict = "problem" in check
@@ -61,10 +66,12 @@ export const poll = internalAction({
         : await pollOnce(ctx, check, (runId) => ctx.runMutation(internal.feasibility_checks.setRunId, { ...ids, runId }));
       if (verdict) await ctx.runMutation(internal.feasibility_checks.record, { ...ids, verdict });
     } catch (error) {
+      // Starting again is safe: the same key returns the same run.
+      if (retries < MAX_RETRIES && classifyMcpFailure(error) === "transient") return await pollAgain(retries + 1);
       // Also a payload too large or too deep for Convex to store.
       await ctx.runMutation(internal.feasibility_checks.record, { ...ids, verdict: unchecked(reasonOf(error)) });
       return;
     }
-    if (!verdict) await ctx.scheduler.runAfter(delayMs, internal.feasibility_checks_node.poll, { ...ids, delayMs: Math.min(delayMs * 2, MAX_POLL_MS) });
+    if (!verdict) await pollAgain(0);
   },
 });

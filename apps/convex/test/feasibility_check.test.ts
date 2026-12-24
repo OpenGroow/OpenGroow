@@ -228,6 +228,37 @@ describe("a check that does not say feasible", () => {
   });
 });
 
+describe("a transient failure", () => {
+  const unreachable = (): never => {
+    throw new TypeError("fetch failed");
+  };
+
+  it.each(["start", "status"] as const)("of the %s call is tried again", async (call) => {
+    let calls = 0;
+    const fail = () => ++calls <= 2;
+    const { started } = service(
+      call === "start"
+        ? { start: () => (fail() ? unreachable() : tool({ runId: "run-1" })) }
+        : { status: () => (fail() ? unreachable() : feasible()) },
+    );
+    await planned(["First"]);
+    await runChecks();
+
+    expect(await checksOf()).toMatchObject([{ status: "feasible" }]);
+    expect(new Set(started.map((args) => args.key)).size).toBe(1);
+  });
+
+  it("leaves the content unchecked after two retries", async () => {
+    let calls = 0;
+    service({ status: () => (++calls, unreachable()) });
+    await planned(["First"]);
+    await runChecks();
+
+    expect(calls).toBe(3);
+    expect(await checksOf()).toMatchObject([{ status: "unchecked" }]);
+  });
+});
+
 const infeasible = (summary: string) => completed({ feasible: false, summary });
 /** The service refuses the runs named here, with their reason. */
 const refusing = (reasons: Record<string, string>): Service => ({ status: (runId) => (reasons[runId] ? infeasible(reasons[runId]!) : feasible()) });
