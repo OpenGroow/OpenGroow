@@ -20,6 +20,8 @@ Skip affects one occurrence. Future Schedule occurrences proceed normally. Exist
 
 ## SEO Template
 
-Try a compatible alternative when possible. The Template declares `no_compatible_keyword` when no candidate fits the Brief, `no_viable_keyword` when planning has exhausted the eligible candidates, and `unsupported_content_type` or `format_not_allowed` when the planner rules out the requested content or format. These reasons belong to the Template.
+Try a compatible alternative when possible. When none fits the Brief the user approved, the Agent does not skip: giving up on it is the user's decision. The Template declares `no_compatible_keyword`, `no_viable_keyword`, `unsupported_content_type` and `format_not_allowed` as blockers, and the Agent ends the Run with `blocked_external`. The operator then retries or skips the Mission.
+
+`skipReasons` and the `skipped` RunResult stay available to a Template that wants its Agent to decide.
 
 An unavailable MCP or incomplete Editorial Profile remains a failure. The first keyword batch awaiting human validation remains blocked.
