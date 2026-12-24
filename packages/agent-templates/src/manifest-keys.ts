@@ -78,7 +78,7 @@ const GROUP_REQUIREMENT = keySetOf<Extract<RequirementField, { type: "group" }>>
 const SKILL = keySetOf<TemplateSkillDeclaration>({ source: true, spec: true, version: true });
 const MISSION_TYPE = keySetOf<MissionType>({
   type: true, kind: true, recipes: true, production: true, label: true, description: true, payload: true, agentsMd: true, fields: true, sessionDurationMs: true,
-  review: true, blockers: true, contextProviders: true, publish: true, analytics: true, defaultSchedule: true, feasibility: true,
+  review: true, blockers: true, skipReasons: true, contextProviders: true, publish: true, analytics: true, defaultSchedule: true, feasibility: true,
 });
 const FEASIBILITY = keySetOf<FeasibilityContract>({ server: true, mcpTool: true, statusTool: true });
 const PRODUCTION = keySetOf<MissionTypeProduction>({
@@ -267,6 +267,7 @@ function checkMissionType(missionType: unknown, path: string): string | undefine
     () => unknownKeyIn(missionType.production, PRODUCTION, dot(path, "production")),
     () => unknownKeyIn(missionType.sessionDurationMs, SESSION_DURATION, dot(path, "sessionDurationMs")),
     () => (missionType.review === undefined ? undefined : checkReview(missionType.review, dot(path, "review"))),
+    () => eachItem(missionType.skipReasons, dot(path, "skipReasons"), (reason, at) => unknownKeyIn(reason, new Set(["code", "label"]), at)),
     () => eachItem(missionType.blockers, dot(path, "blockers"), (blocker, at) => unknownKeyIn(blocker, BLOCKER, at)),
   );
 }

@@ -284,6 +284,7 @@ export function decideReconciliation(
     runId: Id<"runs">;
     missionType: string;
     blockerCodes?: readonly string[];
+    skipReasons?: readonly string[];
     /** The Mission type's `publish` declaration, when it has one (ADR-069). */
     publish?: { kind: string; require?: readonly string[]; targets?: readonly string[]; resource?: unknown };
     /** The Mission type's production declaration. The Agent supplies generated values for this tool. */
@@ -521,6 +522,10 @@ export function decideReconciliation(
     };
   }
 
+  if (validation.data.status === "skipped" &&
+      (ctx.parent.kind !== "mission" || !ctx.skipReasons?.includes(validation.data.skipReason))) {
+    return decideInvalidOutput(`Undeclared skipReason "${validation.data.skipReason}" for ${ctx.missionType}`, ctx);
+  }
   const blockerError = validateDeclaredBlockerCode(validation.data, ctx);
   if (blockerError) {
     return decideInvalidOutput(blockerError, ctx);

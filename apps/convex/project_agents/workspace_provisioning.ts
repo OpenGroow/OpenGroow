@@ -62,7 +62,7 @@ export async function deliverRequirementToInstance(
     throw new Error(payload?.error ?? `Delivery of "${field.key}" to the Project's runtime failed`);
   }
 }
-import { internalMcpAgentsOf, isolationDenyFor } from "./internal_mcp_sync";
+
 import {
   OPENCLAW_DEFAULT_FILES,
   deleteWorkspaceFiles,
@@ -111,17 +111,19 @@ export async function deleteNativeOpenClawAgent(
   instanceId: string,
   openclawAgentName: string,
 ): Promise<void> {
+  // Unregister without prompting or pruning the workspace used for reactivation.
+  const segment = /^[A-Za-z0-9_-]+$/.test(openclawAgentName)
+    ? `.${openclawAgentName}`
+    : `[${JSON.stringify(openclawAgentName)}]`;
+  const path = `agents.entries${segment}`;
   const result = await sendAndAwait(ctx, instanceId, RUNTIME_OPENCLAW_EXEC, {
-    commandText: `openclaw agents delete ${shellQuote(openclawAgentName)}`,
+    commandText: `openclaw config unset ${shellQuote(path)}`,
   });
   try {
-    parseOpenClawExecResult(result, "OpenClaw agents delete failed");
+    parseOpenClawExecResult(result, "OpenClaw agent delete failed");
   } catch (error) {
-    console.warn(
-      `[project_agents/workspace_provisioning] OpenClaw agent delete failed for ${openclawAgentName}: ${
-        error instanceof Error ? error.message : "Unknown error"
-      }`,
-    );
+    if (error instanceof Error && error.message.includes(`Config path not found: ${path}.`)) return;
+    throw error;
   }
 }
 
@@ -268,6 +270,7 @@ export async function provisionWorkspaceContent(
     /** Mission types the operator hides from this Agent (ADR-053): no instruction file for them. */
     hiddenMissionTypes?: readonly string[];
     existingSkills: ProjectAgentSkill[];
+    isolationDeny: string[];
     clearOpenClawDefaults: boolean;
     upsertMutation: UpsertProjectAgentMutation;
   },
@@ -291,10 +294,7 @@ export async function provisionWorkspaceContent(
   // A profile's deny list replaces the agent's (`--merge` replaces arrays): it carries the Internal MCP isolation
   // entries too, so the agent is never left able to call another Agent's server (ADR-080).
   const profile = template.manifest.openclawProfile;
-  const isolationDeny = profile?.toolDeny?.length
-    ? isolationDenyFor(await internalMcpAgentsOf(ctx, instanceId, { exclude: templateId }), openClawAgentSlug(templateId))
-    : [];
-  await registerNativeOpenClawAgent(ctx, instanceId, templateId, workspaceAbsolutePath, profile, isolationDeny);
+  await registerNativeOpenClawAgent(ctx, instanceId, templateId, workspaceAbsolutePath, profile, args.isolationDeny);
   await deliverRequirementToInstance(ctx, instanceId, templateId, template.manifest, args.agentConfig);
 
   // One batch for both: OpenClaw's re-seeded default files and the instruction

@@ -32,6 +32,7 @@ describe("overviewGroup", () => {
     expect(overviewGroup("blocked")).toBe("review");
     expect(overviewGroup("done")).toBe("done");
     expect(overviewGroup("failed")).toBe("failed");
+    expect(overviewGroup("skipped")).toBe("skipped");
     expect(overviewGroup("cancelled")).toBe("stopped");
   });
 });

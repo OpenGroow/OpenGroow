@@ -808,6 +808,16 @@ export function validateManifest(raw: unknown): { ok: true; manifest: AgentManif
       }
     }
 
+    if (missionType.skipReasons !== undefined) {
+      const reasons = missionType.skipReasons;
+      if (!Array.isArray(reasons) || reasons.some(r =>
+        typeof r?.code !== "string" || !r.code.trim() || r.code !== r.code.trim() ||
+        typeof r.label !== "string" || !r.label.trim()
+      ) || new Set(reasons.map(r => r.code)).size !== reasons.length) {
+        return { ok: false, reason: `Mission type "${missionTypeName}" skipReasons require unique codes and non-empty labels` };
+      }
+    }
+
     const blockers = missionType.blockers;
     if (blockers !== undefined) {
       if (!Array.isArray(blockers)) {

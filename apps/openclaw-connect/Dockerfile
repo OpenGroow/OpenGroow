@@ -3,6 +3,8 @@ FROM node:24-bookworm-slim AS build
 
 WORKDIR /app
 RUN corepack enable
+# Large tarballs (e.g. openclaw, ~150 MB) exceed pnpm's default 60 s fetch timeout.
+ENV pnpm_config_fetch_timeout=600000 pnpm_config_fetch_retries=5
 
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY packages/reliability/package.json packages/reliability/package.json

@@ -36,7 +36,7 @@ import { PageHeader } from "@/components/opengroow/page-header";
 import { titleCase } from "@/src/lib/mission-type";
 
 type Days = 7 | 30 | 90;
-type Group = "done" | "progress" | "review" | "failed" | "stopped";
+type Group = "done" | "progress" | "review" | "failed" | "stopped" | "skipped";
 
 const RANGES: Array<{ id: string; label: string }> = [
   { id: "7", label: "Last 7 days" },
@@ -51,6 +51,7 @@ const GROUPS: Record<Group, { label: string; text: string; dot: string }> = {
   progress: { label: "In progress", text: "text-tone-cyan", dot: "bg-tone-cyan" },
   review: { label: "Needs review", text: "text-status-warning", dot: "bg-status-warning" },
   failed: { label: "Failed", text: "text-status-error", dot: "bg-status-error" },
+  skipped: { label: "Skipped", text: "text-tone-slate", dot: "bg-tone-slate" },
   stopped: { label: "Stopped", text: "text-tone-slate", dot: "bg-tone-slate" },
 };
 
@@ -63,6 +64,7 @@ const ACTIVITY: Record<string, { title: string; icon: LucideIcon; group: Group }
   doing: { title: "Mission in progress", icon: RotateCw, group: "progress" },
   todo: { title: "Mission queued", icon: RotateCw, group: "progress" },
   failed: { title: "Mission failed", icon: CircleAlert, group: "failed" },
+  skipped: { title: "Mission skipped", icon: CircleStop, group: "skipped" },
   cancelled: { title: "Mission stopped", icon: CircleStop, group: "stopped" },
 };
 
@@ -71,6 +73,7 @@ const GROUP_TILE: Record<Group, string> = {
   progress: "bg-tone-cyan/15 text-tone-cyan",
   review: "bg-status-warning/15 text-status-warning",
   failed: "bg-status-error/15 text-status-error",
+  skipped: "bg-tone-slate/15 text-tone-slate",
   stopped: "bg-tone-slate/15 text-tone-slate",
 };
 
@@ -257,7 +260,7 @@ export function ProjectOverviewPage({ projectId }: { projectId: string }) {
       className: GROUPS[group].text,
     }))
     // "Stopped" only appears once a Mission was actually stopped.
-    .filter((slice) => slice.id !== "stopped" || slice.value > 0);
+    .filter((slice) => (slice.id !== "stopped" && slice.id !== "skipped") || slice.value > 0);
 
   return (
     <>

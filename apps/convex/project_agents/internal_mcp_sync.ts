@@ -1,3 +1,4 @@
+import { internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server.js";
 import { openClawAgentSlug, type AgentTemplate } from "@opengroow/agent-templates";
 import {
@@ -11,54 +12,12 @@ import {
 } from "@opengroow/protocol";
 import { getTemplateRegistry } from "../template_registry";
 import {
-  internalMcpServerKey,
-  internalMcpDenyGlob,
   planInternalMcpSync,
   type InternalMcpAgent,
 } from "../internal_mcp/isolation";
 import { resolveMcpServers } from "./mcp_servers";
 import { sendAndAwait, shellQuote } from "./runtime_calls";
 import { listActiveByInstanceQuery } from "./shared_refs";
-
-export function usesInternalMcp(template: AgentTemplate): boolean {
-  return template.manifest.mcpServers.some((server) => server.internal);
-}
-
-/**
- * The active Agents of the Instance that use the Internal MCP and hold their
- * token, each with its own server's runtime config (ADR-080). `exclude` leaves
- * out an Agent being deactivated.
- */
-export async function internalMcpAgentsOf(
-  ctx: ActionCtx,
-  instanceId: string,
-  options: { exclude?: string } = {},
-): Promise<InternalMcpAgent[]> {
-  const active = await ctx.runQuery(listActiveByInstanceQuery, { instanceId });
-  const registry = getTemplateRegistry(ctx);
-  const agents: InternalMcpAgent[] = [];
-  for (const agent of active) {
-    if (agent.templateId === options.exclude) continue;
-    const template = await registry.resolve(instanceId, agent.templateId);
-    if (!template || !usesInternalMcp(template)) continue;
-    const internal = resolveMcpServers(template).internal;
-    const token = typeof agent.config?.apiKey === "string" ? agent.config.apiKey : "";
-    // Without its token (a Template that added the Internal MCP in an update) the Agent gets no server until reactivated.
-    if (!internal || !token) continue;
-    agents.push({
-      agentId: agent.openclawAgentName ?? openClawAgentSlug(agent.templateId),
-      server: { ...internal, headers: { Authorization: `Bearer ${token}` } },
-    });
-  }
-  return agents;
-}
-
-/** The deny globs `agentId` gets for the other Agents' Internal MCP servers. */
-export function isolationDenyFor(agents: readonly InternalMcpAgent[], agentId: string): string[] {
-  return agents
-    .filter((agent) => agent.agentId !== agentId)
-    .map((agent) => internalMcpDenyGlob(internalMcpServerKey(agent.agentId)));
-}
 
 async function readRuntimeConfig(ctx: ActionCtx, instanceId: string, path: string): Promise<Record<string, unknown>> {
   const result = await sendAndAwait(ctx, instanceId, RUNTIME_OPENCLAW_EXEC, {
@@ -77,36 +36,49 @@ async function readRuntimeConfig(ctx: ActionCtx, instanceId: string, path: strin
   return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 }
 
-/**
- * Brings the runtime in line with the isolation rule of the Internal MCP
- * (ADR-080): one server per active Agent that uses it, under its own key and
- * with its own token, and every OpenClaw agent of the Instance denied the
- * servers it does not own. Entries no active Agent owns, the former shared
- * `opengroow` entry included, are removed.
- *
- * Order keeps the runtime at least as strict at every step: stale servers are
- * removed, then the deny lists are written, and only then are the servers
- * merged. A failed step throws before the next one.
- *
- * Nothing is sent when no active Agent uses the Internal MCP, unless `force`
- * (the Agent that changed uses it, or may have).
- */
-export async function syncInternalMcp(
+type PendingAgent = {
+  templateId: string;
+  template: AgentTemplate;
+  config?: Record<string, unknown>;
+};
+
+/** Reconcile the live roster before publishing servers. The pending Agent
+ * may not yet exist in OpenClaw, so registration needs its policy too. */
+export async function syncMcp(
   ctx: ActionCtx,
   instanceId: string,
-  options: { force?: boolean; exclude?: string } = {},
-): Promise<void> {
-  const internalAgents = await internalMcpAgentsOf(ctx, instanceId, { exclude: options.exclude });
-  if (internalAgents.length === 0 && !options.force) return;
+  options: { exclude?: string; pending?: PendingAgent; refreshing?: Set<string> } = {},
+): Promise<{ policies: Map<string, string[]>; liveKeys: Set<string> }> {
+  const { pending } = options;
+  const active = await ctx.runQuery(listActiveByInstanceQuery, { instanceId });
+  const registry = getTemplateRegistry(ctx);
+  const internalAgents: InternalMcpAgent[] = [];
+  const allowed = new Map<string, Set<string>>();
+  const profiles = new Map<string, readonly string[]>();
+  const owners = active.filter(a => a.templateId !== options.exclude && a.templateId !== pending?.templateId);
+  if (pending) owners.push({ templateId: pending.templateId, config: pending.config, status: "activating", mcpServerKeys: [] });
+  for (const agent of owners) {
+    const template = pending?.templateId === agent.templateId ? pending.template : await registry.resolve(instanceId, agent.templateId);
+    if (!template) continue;
+    const registering = pending?.templateId === agent.templateId || options.refreshing?.has(agent.templateId);
+    const agentId = registering ? openClawAgentSlug(agent.templateId) : agent.openclawAgentName ?? openClawAgentSlug(agent.templateId);
+    if (registering) profiles.set(agentId, template.manifest.openclawProfile?.toolDeny ?? []);
+    const { servers, internal } = resolveMcpServers(template);
+    allowed.set(agentId, new Set(Object.keys(servers)));
+    const token = agent.config?.apiKey;
+    if (internal && typeof token === "string" && token) {
+      internalAgents.push({ agentId, server: { ...internal, headers: { Authorization: `Bearer ${token}` } } });
+    }
+  }
 
   const runtimeAgents = await readRuntimeConfig(ctx, instanceId, "agents.entries");
   const runtimeServers = await readRuntimeConfig(ctx, instanceId, "mcp.servers");
+  const previous = await ctx.runQuery(internal.project_agents.managedMcpRules, { instanceId });
   const plan = planInternalMcpSync({
-    internalAgents,
-    runtimeAgents,
+    external: { allowed, previous, profiles },
+    internalAgents, runtimeAgents,
     runtimeServers: runtimeServers as Record<string, { url?: unknown }>,
   });
-
   if (plan.keysToRemove.length > 0) {
     const removed = await sendAndAwait(ctx, instanceId, RUNTIME_MCP_SERVERS_REMOVE, { keys: plan.keysToRemove });
     const payload = removed.payload as RuntimeMcpServersRemoveResultPayload | undefined;
@@ -119,8 +91,12 @@ export async function syncInternalMcp(
     });
     const payload = written.payload as RuntimeOpenClawExecResultPayload | undefined;
     if (!written.found || !payload?.ok) {
-      throw new Error(`Could not isolate the Internal MCP servers: ${payload?.error ?? "config set failed"}`);
+      throw new Error(`Could not isolate MCP servers: ${payload?.error ?? "config set failed"}`);
     }
+  }
+
+  if (JSON.stringify(previous) !== JSON.stringify(plan.managed)) {
+    await ctx.runMutation(internal.project_agents.saveManagedMcpRules, { instanceId, managed: plan.managed });
   }
 
   if (Object.keys(plan.serversToMerge).length > 0) {
@@ -128,4 +104,5 @@ export async function syncInternalMcp(
     const payload = merged.payload as RuntimeMcpServersMergeResultPayload | undefined;
     if (!merged.found || !payload?.ok) throw new Error(payload?.error ?? "Internal MCP server merge failed");
   }
+  return { policies: plan.policies, liveKeys: new Set(Object.keys(runtimeServers)) };
 }

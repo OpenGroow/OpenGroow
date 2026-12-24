@@ -55,6 +55,12 @@ export function runtimeMcpServerKey(server: { name: string; internal?: unknown }
   return server.internal ? internalMcpServerKey(agentId) : server.name;
 }
 
+// OpenClaw matches the tool prefix, not the raw key in mcp.servers.
+function externalPrefix(key: string): string {
+  const clean = key.replace(/[^A-Za-z0-9_-]/g, "-");
+  return (/^[A-Za-z]/.test(clean) ? clean : `mcp-${clean}`).slice(0, MAX_KEY_LENGTH);
+}
+
 /** The tool-policy glob matching every tool of one Internal MCP server. */
 export function internalMcpDenyGlob(key: string): string {
   return `${key}__*`;
@@ -78,7 +84,11 @@ export type InternalMcpAgent = {
   server: Record<string, unknown>;
 };
 
+export type ManagedRules = { agentId: string; globs: string[] };
+
 export type InternalMcpSyncPlan = {
+  managed: ManagedRules[];
+  policies: Map<string, string[]>;
   /** Removed first: entries of the Internal MCP no active Agent owns. */
   keysToRemove: string[];
   /** Then one `openclaw config set --batch-json`: only the deny lists that change. */
@@ -115,6 +125,11 @@ function readDeny(entry: unknown): string[] | undefined {
  */
 export function planInternalMcpSync(input: {
   internalAgents: readonly InternalMcpAgent[];
+  external?: {
+    allowed: Map<string, Set<string>>;
+    previous: ManagedRules[];
+    profiles: Map<string, readonly string[]>;
+  };
   runtimeAgents: Record<string, unknown>;
   runtimeServers: Record<string, { url?: unknown } | undefined>;
 }): InternalMcpSyncPlan {
@@ -126,16 +141,47 @@ export function planInternalMcpSync(input: {
     .filter(([key, server]) => !wanted.has(key) && isInternalMcpUrl(server?.url))
     .map(([key]) => key);
 
+  const { external } = input;
+  const previous = new Map(external?.previous.map(row => [row.agentId, new Set(row.globs)]));
+  const externalKeys = new Set(external ? Object.keys(input.runtimeServers)
+    .filter(key => !wanted.has(key) && !keysToRemove.includes(key)) : []);
+  const ids = new Set(Object.keys(input.runtimeAgents));
+  for (const id of external?.profiles.keys() ?? []) {
+    ids.add(id);
+    for (const key of external?.allowed.get(id) ?? []) externalKeys.add(key);
+  }
+
+  // OpenClaw suffixes duplicate prefixes according to registration order.
+  // Never publish a server under an ambiguous policy.
+  const prefixes = new Set(keys.map(key => key.toLowerCase()));
+  for (const key of externalKeys) {
+    const prefix = externalPrefix(key).toLowerCase();
+    if (prefixes.has(prefix)) throw new Error(`Conflicting MCP tool prefix: ${prefix}. Rename one of the servers.`);
+    prefixes.add(prefix);
+  }
+
+  const managed: ManagedRules[] = [];
+  const policies = new Map<string, string[]>();
   const denyAssignments: InternalMcpSyncPlan["denyAssignments"] = [];
-  for (const [agentId, entry] of Object.entries(input.runtimeAgents)) {
-    const current = readDeny(entry);
-    const next = isolatedToolDeny(current, keys.filter((key) => key !== ownKey.get(agentId)));
-    const unchanged = current === undefined ? next.length === 0 : JSON.stringify(current) === JSON.stringify(next);
-    if (!unchanged) denyAssignments.push({ path: denyPath(agentId), value: next });
+  for (const agentId of ids) {
+    const current = readDeny(input.runtimeAgents[agentId]) ?? [];
+    const retained = current.filter(rule => !previous.get(agentId)?.has(rule));
+    const base = isolatedToolDeny(retained, keys.filter(key => key !== ownKey.get(agentId)));
+    const profile = external?.profiles.get(agentId) ?? [];
+    const globs = [...externalKeys]
+      .filter(key => !external?.allowed.get(agentId)?.has(key))
+      .map(key => internalMcpDenyGlob(externalPrefix(key)))
+      .filter(rule => !base.includes(rule) && !profile.includes(rule));
+    if (globs.length) managed.push({ agentId, globs });
+    const value = [...new Set([...profile, ...base, ...globs])];
+    policies.set(agentId, value);
+    if (Object.prototype.hasOwnProperty.call(input.runtimeAgents, agentId) && JSON.stringify(current) !== JSON.stringify(value)) {
+      denyAssignments.push({ path: denyPath(agentId), value });
+    }
   }
 
   const serversToMerge: InternalMcpSyncPlan["serversToMerge"] = {};
   for (const agent of input.internalAgents) serversToMerge[ownKey.get(agent.agentId)!] = agent.server;
 
-  return { keysToRemove, denyAssignments, serversToMerge };
+  return { keysToRemove, denyAssignments, serversToMerge, managed, policies };
 }

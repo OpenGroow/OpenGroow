@@ -44,7 +44,7 @@ const production = {
   idempotency: { argument: "idempotencyKey" },
   async: {
     jobId: "/structuredContent/jobId",
-    poll: { tool: "get_job_status", arguments: { jobId: "{jobId}" }, status: "/structuredContent/status", success: ["completed"], failure: ["failed"] },
+    poll: { tool: "get_job_status", arguments: { jobId: "{jobId}" }, status: "/structuredContent/status", success: ["completed"], failure: ["failed", "cancelled"] },
     result: { tool: "get_video", arguments: { jobId: "{jobId}" } },
   },
   artifactOutputs: [{ path: "/structuredContent/videoUrl", kind: "video" }],

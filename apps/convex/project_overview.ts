@@ -12,6 +12,7 @@ const MISSION_STATUSES = [
   "approved",
   "done",
   "failed",
+  "skipped",
   "cancelled",
 ] as const;
 // Per-status cap of the scan below: a Project with more Missions than this in
@@ -22,7 +23,7 @@ const TOP_AGENTS = 5;
 const RECENT_ACTIVITY = 6;
 
 /** How the Mission statuses fold into the Overview's five groups. */
-export type OverviewGroup = "done" | "progress" | "review" | "failed" | "stopped";
+export type OverviewGroup = "done" | "progress" | "review" | "failed" | "stopped" | "skipped";
 
 export function overviewGroup(status: Doc<"missions">["status"]): OverviewGroup {
   switch (status) {
@@ -37,6 +38,7 @@ export function overviewGroup(status: Doc<"missions">["status"]): OverviewGroup 
       return "review";
     case "failed":
       return "failed";
+    case "skipped": return "skipped";
     case "cancelled":
       return "stopped";
   }
@@ -45,7 +47,7 @@ export function overviewGroup(status: Doc<"missions">["status"]): OverviewGroup 
 type GroupCounts = Record<OverviewGroup, number>;
 
 function emptyCounts(): GroupCounts {
-  return { done: 0, progress: 0, review: 0, failed: 0, stopped: 0 };
+  return { done: 0, progress: 0, review: 0, failed: 0, stopped: 0, skipped: 0 };
 }
 
 type MissionRow = Pick<

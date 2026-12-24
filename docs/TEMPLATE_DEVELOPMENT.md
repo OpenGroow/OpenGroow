@@ -410,7 +410,7 @@ A production Mission type requires `schemaVersion: 4`. OpenGroow discovers the n
   - `when` is a mapping of property names to literals (string, number or boolean) on the immediate parent object of the pointed value. Several keys form a conjunction (all must match). No operator, list, object, null, index or filter.
   - Two Artifact Inputs are ambiguous, and refused, when their paths can address the same location (same depth, each segment equal or `*`) and no element could be told apart: they are accepted only if their `when` conditions constrain one same property to different literals (`{ type: video }` and `{ type: image }`). An input without `when`, or `when` conditions on different properties (`{ type: video }` and `{ slot: main }`, or `{ type: video }` and `{ type: video, slot: main }`), can match one element and are ambiguous.
   - `valueTemplate` is any JSON value; every string in it (nested objects and lists included) accepts only the placeholders `{url}` and `{kind}`. Polling and result `arguments` accept only `{jobId}`. No expression is accepted.
-  - `async` needs `jobId`, `poll.tool`, `poll.arguments`, `poll.status`, and non-empty `poll.success` and `poll.failure` lists of literals (strings or numbers, compared strictly, never both at once). `result` is optional.
+  - `async` needs `jobId`, `poll.tool`, `poll.arguments`, `poll.status`, and non-empty `poll.success` and `poll.failure` lists of literals (strings or numbers, compared strictly, never both at once). `result` is optional. A status listed in neither list stays in progress until the timeout, so list every terminal failure status (a Video job ends as `cancelled` when its project is suspended or deleted: declare `failure: [failed, cancelled]`).
 - Paths are JSON Pointers; `*` ("each element of an array") is allowed on Artifact Inputs only. `when` is an equality on a property of the immediate parent object. `valueTemplate` accepts only `{url}` and `{kind}`; asynchronous arguments accept only `{jobId}`. No expressions, no code. Two Artifact Inputs may not match the same location.
 - `idempotency.argument` is a promise about the MCP, not a feature of OpenGroow: declare it only if the server really guarantees idempotence for that argument. It is reserved to the engine; a recipe cannot set it.
 - A Bundled Recipe file keeps `name`, `description`, `instructions` and `constraints` at its root and no `templateId` or `missionType` (the Mission type gives them). A production Recipe file carries native `parameters` and omits `schemaVersion`. Its `parameters` value is the arguments tree of the produce tool. The former file property `technicalRecipe` is rejected as an unknown key; rename it manually to `parameters`. Each parameter is a fixed value, `{ type: generate, prompt: "<instruction>" }` (any JSON type, a whole object or array included) or `{ type: recipeRef, ref: "<key>" }` (only at a declared Artifact Input; `ref` is a local key with a matching `recipeReferences` entry). A value is a marker if and only if its key set is exactly `{type, prompt}` with `type: generate`, or exactly `{type, ref}` with `type: recipeRef`; any other object (a native `{ type: video, slot, source }` for example) is a fixed value. The Agent never sees or sends the Technical Recipe.
@@ -754,3 +754,15 @@ A Mission type that declares `publish` **must not publish itself**:
 - Keep the review's `publish` capability for the Mission type; the generic engine routes it to the Publisher instead of an MCP effect.
 
 `article` publishing (GitHub, `seo`) is out of V1 and stays in its MCP.
+
+### Skipping a Mission
+
+A Mission type may declare editorial reasons to close without a deliverable.
+
+```yaml
+skipReasons:
+  - code: no_matching_topic
+    label: No topic matches the brief
+```
+
+Return `{"status":"skipped","skipReason":"no_matching_topic","summary":"None of the suggested topics covers the requested audience."}` with a declared code and a non-empty explanation. Omit artifacts and publication data. Use `failed` for technical failures. External Job statuses follow their own polling contract. See [ADR-112](adr/112-skipping-a-mission.md).

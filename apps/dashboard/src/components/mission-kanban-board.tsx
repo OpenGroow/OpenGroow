@@ -55,6 +55,7 @@ type Props = {
   // merged into the Done column alongside any `done` items already present in
   // `missions`. Lets the Done column grow via "Load more" instead of the
   // board having to fetch/render every completed Mission up front.
+  historyStatus?: "done" | "skipped";
   doneMissions?: Mission[];
   doneStatus?: "LoadingFirstPage" | "CanLoadMore" | "LoadingMore" | "Exhausted";
   onLoadMoreDone?: () => void;
@@ -143,6 +144,7 @@ export function columnForMission(status: Mission["status"]): ColumnId {
   // column, same as `failed` — both render in "In progress" so the board's
   // status coverage stays exhaustive.
   if (status === "failed" || status === "cancelled") return "doing";
+  if (status === "skipped") return "done";
   return status;
 }
 
@@ -164,6 +166,7 @@ function summaryLine(mission: Mission): string | undefined {
 const CARD_STATUS = {
   failed: { tone: "error", label: "Failed" },
   blocked: { tone: "warning", label: "Blocked" },
+  skipped: { tone: "neutral", label: "Skipped" },
   cancelled: { tone: "neutral", label: "Stopped" },
 } satisfies Partial<Record<Mission["status"], { tone: StatusTone; label: string }>>;
 
@@ -175,6 +178,7 @@ export function MissionKanbanBoard({
   missions,
   agents,
   projectId,
+  historyStatus,
   doneMissions,
   doneStatus,
   onLoadMoreDone,
@@ -213,7 +217,9 @@ export function MissionKanbanBoard({
   return (
     <div className="flex gap-4 overflow-x-auto pb-2">
       {/* Blocked is an exception state: its column only exists while a Mission is in it. */}
-      {COLUMNS.filter((col) => col.id !== "blocked" || byColumn.blocked.length > 0).map((col) => (
+      {COLUMNS.map(col => col.id === "done" && historyStatus === "skipped"
+        ? { ...col, label: "Skipped", emptyTitle: "No skipped missions", emptyText: "Skipped missions will appear here." }
+        : col).filter((col) => col.id !== "blocked" || byColumn.blocked.length > 0).map((col) => (
         <section
           key={col.id}
           data-column={col.id}

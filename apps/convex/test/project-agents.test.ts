@@ -24,6 +24,7 @@ import {
 } from "@opengroow/protocol";
 import { officialFixtureTemplate, fixtureTemplate, installTemplateRegistry } from "./helpers/template_registry.helpers";
 
+const runtimeReply = vi.hoisted(() => vi.fn());
 vi.mock("../runtime_commands_node", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../runtime_commands_node")>();
   const { internal: generatedInternal } = await import("../_generated/api");
@@ -32,8 +33,18 @@ vi.mock("../runtime_commands_node", async (importOriginal) => {
     enqueueInteractiveCommand: (
       ctx: Parameters<typeof actual.enqueueInteractiveCommand>[0],
       args: Parameters<typeof actual.enqueueInteractiveCommand>[1],
-    ) => ctx.runMutation(generatedInternal.commands.enqueueInteractive, args),
-    waitForRuntimeEvent: vi.fn(),
+    ) => {
+      // The scripted responses cover workspace commands. The lifecycle suite
+      // supplies a stateful roster for isolation reads and writes.
+      const text = (args.payload as { commandText?: string }).commandText;
+      if (/^openclaw config get (agents.entries|mcp.servers) --json$/.test(text ?? "")) {
+        return { commandId: "empty-config" };
+      }
+      return ctx.runMutation(generatedInternal.commands.enqueueInteractive, args);
+    },
+    waitForRuntimeEvent: (...args: unknown[]) => args[2] === "empty-config"
+      ? { found: true, type: "runtime.openclaw.exec.result", payload: { ok: true, data: { output: "{}" } } }
+      : runtimeReply(...args),
   };
 });
 
@@ -51,6 +62,7 @@ const modules = {
   "../instances.ts": () => import("../instances"),
   "../instances_node.ts": () => import("../instances_node"),
   "../missions.ts": () => import("../missions"),
+  "../agent_deletion.ts": () => import("../agent_deletion"),
   "../project_agents.ts": () => import("../project_agents"),
   "../project_agents_node.ts": () => import("../project_agents_node"),
   "../runs.ts": () => import("../runs"),
@@ -93,8 +105,7 @@ async function seedRun(
 }
 
 async function getWaitForRuntimeEvent() {
-  const mod = await import("../runtime_commands_node");
-  return mod.waitForRuntimeEvent as ReturnType<typeof vi.fn>;
+  return runtimeReply;
 }
 
 const INSTANCE_ID = "openclaw-instance-abc123";
@@ -1227,7 +1238,7 @@ describe("activateProjectAgent", () => {
 
   // Config Completeness (issue #320, ADR-034): seo/video no longer POST
   // /projects — activation calls the Template's statusCheck MCP tool and
-  // gates on the fixed { configured, dashboardUrl, message? } contract.
+  // gates on the fixed { configured, message?, dashboardUrl? } contract.
   it("seo activation calls the statusCheck MCP tool with the submitted apiKey and persists it on success", async () => {
     const t = convexTest(schema, modules);
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();
@@ -2969,6 +2980,69 @@ describe("deactivateProjectAgent", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["error", "inactive"] as const)("cleanup regression: deleting an %s Agent removes only its exclusive MCP", async (status) => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedProjectAgent(t, { status, mcpServerKeys: ["shared", "exclusive"] });
+    await seedProjectAgent(t, { templateId: "other", mcpServerKeys: ["shared"] });
+    const runtime = await getWaitForRuntimeEvent();
+    runtime.mockResolvedValueOnce({
+      found: true, type: RUNTIME_MCP_SERVERS_REMOVE_RESULT, payload: { ok: true, data: { removedKeys: ["exclusive"] } },
+    }).mockResolvedValueOnce({
+      found: true, type: RUNTIME_OPENCLAW_EXEC_RESULT, payload: { ok: true, data: { output: "" } },
+    });
+
+    const result = await t.withIdentity(TEST_USER).action(api.project_agents_node.deleteProjectAgent, {
+      instanceId: INSTANCE_ID, templateId: TEMPLATE_ID,
+    });
+    expect(result).toEqual({ status: "deleted" });
+    const commands = await t.run((ctx) => ctx.db.query("commands").collect());
+    expect(commands).toContainEqual(expect.objectContaining({
+      type: RUNTIME_OPENCLAW_EXEC, payload: { commandText: "openclaw config unset agents.entries.opengroow--seo" },
+    }));
+    expect(commands.filter((c) => c.type === RUNTIME_MCP_SERVERS_REMOVE).map((c) => c.payload))
+      .toEqual([{ keys: ["exclusive"] }]);
+  });
+
+  it("cleanup regression: a failed registration keeps merged MCP keys available for deactivation", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const runtime = await getWaitForRuntimeEvent();
+    runtime.mockResolvedValueOnce({
+      found: true, type: RUNTIME_WORKSPACE_CREATE_RESULT,
+      payload: { ok: true, data: { workspaceKey: "ws-test", absolutePath: WORKSPACE_ABSOLUTE_PATH } },
+    }).mockResolvedValueOnce({
+      found: true, type: RUNTIME_MCP_SERVERS_MERGE_RESULT,
+      payload: { ok: true, data: { mergedKeys: ["article-mcp"] } },
+    }).mockResolvedValueOnce({
+      found: true, type: RUNTIME_AGENT_REGISTER_AND_CONFIGURE_RESULT,
+      payload: { ok: false, error: "Registration failed" },
+    });
+
+    const user = t.withIdentity(TEST_USER);
+    const args = { instanceId: INSTANCE_ID, templateId: TEMPLATE_ID };
+    const result = await user.action(api.project_agents_node.activateProjectAgent, {
+      ...args, userConfig: { apiKey: "example" },
+    });
+    expect(result.status).toBe("error");
+    expect((await user.query(api.project_agents.get, args))?.mcpServerKeys).toEqual(["article-mcp"]);
+  });
+
+  it("cleanup regression: a native cleanup failure keeps the Agent available for retry", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    await seedProjectAgent(t, { status: "error" });
+    const runtime = await getWaitForRuntimeEvent();
+    runtime.mockResolvedValueOnce({
+      found: true, type: RUNTIME_OPENCLAW_EXEC_RESULT, payload: { ok: false, error: "Permission denied" },
+    });
+    const user = t.withIdentity(TEST_USER);
+    const args = { instanceId: INSTANCE_ID, templateId: TEMPLATE_ID };
+    const result = await user.action(api.project_agents_node.deleteProjectAgent, args);
+    expect(result).toEqual({ status: "error", errorMessage: expect.stringContaining("Permission denied") });
+    expect((await user.query(api.project_agents.get, args))?.status).toBe("error");
+  });
+
   it("deactivate sets status: inactive and preserves workspaceKey and removes all MCP keys", async () => {
     const t = convexTest(schema, modules);
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();
@@ -3019,48 +3093,23 @@ describe("deactivateProjectAgent", () => {
       RUNTIME_OPENCLAW_EXEC,
     ]);
     expect(commands[1].payload).toEqual({
-      commandText: "openclaw agents delete opengroow--seo",
+      commandText: "openclaw config unset agents.entries.opengroow--seo",
     });
   });
 
-  it("deactivation logs native agent delete failure and still marks the agent inactive", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("deactivation succeeds when the native entry was already removed", async () => {
     const t = convexTest(schema, modules);
-    const waitForRuntimeEvent = await getWaitForRuntimeEvent();
     await seedInstance(t);
-
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("projectAgents", {
-        instanceId: INSTANCE_ID,
-        templateId: TEMPLATE_ID,
-        status: "active",
-        workspaceKey: "ws-preserved",
-        mcpServerKeys: [],
-        createdAt: now,
-        updatedAt: now,
-      });
+    await seedProjectAgent(t);
+    const runtime = await getWaitForRuntimeEvent();
+    runtime.mockResolvedValueOnce({
+      found: true, type: RUNTIME_OPENCLAW_EXEC_RESULT,
+      payload: { ok: false, error: "Config path not found: agents.entries.opengroow--seo. Nothing was changed." },
     });
-
-    waitForRuntimeEvent.mockResolvedValueOnce({
-      status: 200, found: true, type: RUNTIME_OPENCLAW_EXEC_RESULT,
-      payload: { ok: false, commandId: "cmd-delete-agent", instanceId: INSTANCE_ID, error: "Agent not found", data: { output: "" } },
-    });
-
     const result = await t.withIdentity(TEST_USER).action(api.project_agents_node.deactivateProjectAgent, {
-      instanceId: INSTANCE_ID,
-      templateId: TEMPLATE_ID,
+      instanceId: INSTANCE_ID, templateId: TEMPLATE_ID,
     });
-
     expect(result.status).toBe("inactive");
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("OpenClaw agent delete failed"));
-
-    const record = await t.withIdentity(TEST_USER).query(api.project_agents.get, {
-      instanceId: INSTANCE_ID,
-      templateId: TEMPLATE_ID,
-    });
-    expect(record?.status).toBe("inactive");
-    warn.mockRestore();
   });
 
   it("returns Forbidden when deactivating an agent on another user's instance", async () => {
@@ -3144,7 +3193,7 @@ describe("deactivateProjectAgent", () => {
     });
     expect(commands.map((command) => command.type)).toEqual([RUNTIME_OPENCLAW_EXEC]);
     expect(commands[0].payload).toEqual({
-      commandText: "openclaw agents delete opengroow--seo",
+      commandText: "openclaw config unset agents.entries.opengroow--seo",
     });
   });
 
@@ -3208,7 +3257,7 @@ describe("deactivateProjectAgent", () => {
       RUNTIME_OPENCLAW_EXEC,
     ]);
     expect(commands[1].payload).toEqual({
-      commandText: "openclaw agents delete seo-b",
+      commandText: "openclaw config unset agents.entries.seo-b",
     });
   });
 
@@ -3939,7 +3988,7 @@ describe("OpenClaw agent id derived from the Template id (issue #664)", () => {
 
     expect(result.status).toBe("inactive");
     const commands = await t.run(async (ctx) => ctx.db.query("commands").collect());
-    expect(commands.map((c) => c.payload)).toEqual([{ commandText: `openclaw agents delete ${SLUG}` }]);
+    expect(commands.map((c) => c.payload)).toEqual([{ commandText: `openclaw config unset agents.entries.${SLUG}` }]);
   });
 });
 

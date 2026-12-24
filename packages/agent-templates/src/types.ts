@@ -522,6 +522,7 @@ export type MissionType = {
   review?: ReviewContentContract;
   /** Human-action blockers that this Mission type may emit. */
   blockers?: AgentBlocker[];
+  skipReasons?: { code: string; label: string }[];
   /**
    * Declarative context providers for this specific Mission type (issue #454).
    * Takes precedence over the Template-level `contextProviders` when present —
@@ -980,8 +981,9 @@ export type FeasibilityOutput = { feasible: boolean; summary: string; payload?: 
  */
 export type ConfigCompletenessStatus = {
   configured: boolean;
-  dashboardUrl: string;
   message?: string;
+  /** Only MCPs that have a dashboard send it (SEO); Social Visual does not. */
+  dashboardUrl?: string;
 };
 
 /**

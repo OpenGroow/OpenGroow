@@ -10,7 +10,7 @@ import { restartGatewayForPlugins } from "./template_plugins";
 import type { ConfigCompletenessResult } from "./status_check";
 import { upsertProjectAgentMutation } from "./shared_refs";
 import { deepMergeRecords, productionServerNames } from "./mcp_servers";
-import { syncInternalMcp, usesInternalMcp } from "./internal_mcp_sync";
+import { syncMcp } from "./internal_mcp_sync";
 
 export type ActivationResult =
   | { status: "active"; workspaceKey: string; mcpServerKeys: string[] }
@@ -158,7 +158,14 @@ export async function provisionAndActivate(
     existingSkills,
   } = args;
 
+  const { policies } = await syncMcp(ctx, instanceId, { pending: { templateId, template, config: activateConfig } });
   const mcpServerKeys = await mergeRuntimeMcpServers(ctx, instanceId, template, mcpServers, activateConfig);
+  // The runtime already owns these entries even if workspace provisioning fails.
+  if (mcpServerKeys.length) {
+    await ctx.runMutation(upsertProjectAgentMutation, {
+      instanceId, templateId, status: "activating", mcpServerKeys,
+    });
+  }
 
   const provisioned = await provisionWorkspaceContent(ctx, {
     instanceId,
@@ -167,6 +174,7 @@ export async function provisionAndActivate(
     knownWorkspaceAbsolutePath,
     template,
     agentConfig: activateConfig,
+    isolationDeny: policies.get(openClawAgentSlug(templateId)) ?? [],
     hiddenMissionTypes: args.hiddenMissionTypes,
     existingSkills,
     clearOpenClawDefaults: true,
@@ -186,10 +194,6 @@ export async function provisionAndActivate(
     config: activateConfig,
     skills: provisioned.skills,
   });
-
-  // The Agent's own Internal MCP server, and every Agent's deny list, now that it is active (ADR-080).
-  // A failure throws to the caller, which records the Agent in error: it gets no Run.
-  await syncInternalMcp(ctx, instanceId, { force: usesInternalMcp(template) });
 
   // Last runtime call: the Instance is unreachable while the Gateway restarts.
   if (provisioned.pluginsChanged) await restartGatewayForPlugins(ctx, instanceId);

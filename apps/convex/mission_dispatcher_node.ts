@@ -240,6 +240,8 @@ async function reconcileRun(ctx: ActionCtx, run: ReconcileRun, now: number): Pro
       sourceEnrichment: state.sourceEnrichment === true,
       runId: state.runId,
       missionType: state.missionType,
+      skipReasons: (await registry.resolve(run.instanceId, run.templateId, runTemplateVersion(run)))
+        ?.manifest.missionTypes?.find(entry => entry.type === state.missionType)?.skipReasons?.map(reason => reason.code),
       blockerCodes: await resolveMissionTypeBlockerCodes(
         registry,
         run.instanceId,
