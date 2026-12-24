@@ -257,6 +257,7 @@ export const beginAll = internalMutation({
     if (!mission) throw new Error("Mission not found");
     // Nothing is sent for a Mission stopped with its cancelled cycle (issue #422).
     await assertCycleNotCancelled(ctx, mission.strategicCycleId);
+    if (mission.status === "skipped") throw new Error("Cannot publish a skipped Mission.");
     if (mission.status === "cancelled") throw new Error("This Mission was stopped: nothing is published for it.");
     const targets = args.target ? [args.target] : effectivePublishTargets(mission.payload);
     if (targets.length === 0) throw new Error("Choose a channel to publish to");

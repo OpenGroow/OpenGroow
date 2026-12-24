@@ -387,6 +387,12 @@ export default defineSchema({
     .index("by_updated_at", ["updatedAt"])
     .index("by_project", ["projectId"])
     .index("by_whatsapp_channel_linked", ["whatsAppChannel.linked"]),
+  // Only external deny entries installed by OpenGroow may be removed on a later sync.
+  mcpPolicies: defineTable({
+    instanceId: v.string(),
+    lease: v.optional(v.object({ owner: v.string(), expiresAt: v.number() })),
+    managed: v.array(v.object({ agentId: v.string(), globs: v.array(v.string()) })),
+  }).index("by_instance", ["instanceId"]),
   projectAgents: defineTable({
     instanceId: v.string(),
     templateId: v.string(),
@@ -566,6 +572,7 @@ export default defineSchema({
     // at creation and toggleable via `setAutoPublish` while status is
     // `todo`/`doing`; the actual auto-chaining trigger is issue #329.
     autoPublish: v.optional(v.boolean()),
+    manualSkips: v.optional(v.array(v.object({ at: v.number(), reason: v.optional(v.string()) }))),
     lastResult: v.optional(runResultV),
     lastArtifact: v.optional(artifactV),
     // The Run that produced the current output (`lastArtifact`), written in the

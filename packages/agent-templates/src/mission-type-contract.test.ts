@@ -65,3 +65,14 @@ describe("Mission type contracts", () => {
     if (!result.ok) expect(result.reason).toMatch(/reviewByMissionType|blockers|mission type/i);
   });
 });
+
+it("accepts unique labeled skip reasons per Mission type", () => {
+  const valid = { code: "no_match", label: "No match" };
+  const accepts = (skipReasons: unknown) => validateManifest({
+    ...manifest, missionTypes: [{ ...manifest.missionTypes![0], skipReasons }],
+  }).ok;
+  expect(accepts([valid])).toBe(true);
+  expect(accepts([valid, valid])).toBe(false);
+  expect(accepts([{ ...valid, label: " " }])).toBe(false);
+  expect(accepts([{ ...valid, extra: true }])).toBe(false);
+});

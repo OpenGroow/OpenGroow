@@ -28,7 +28,7 @@ export async function assertCycleNotCancelled(ctx: QueryCtx, strategicCycleId: I
   if (cycle) throw new ConvexError(cycleCancelledMessage(cycle.number));
 }
 
-/** The Mission statuses a cancellation stops: every one but the terminal `done` and `cancelled`. */
+/** The Mission statuses a cancellation stops: every one but the terminal `done`, `skipped` and `cancelled`. */
 export const STOPPABLE_MISSION_STATUSES = ["todo", "doing", "blocked", "to_validate", "approved", "failed"] as const;
 
 /** Runs of one status of one Mission: a Mission has at most a few live ones. */

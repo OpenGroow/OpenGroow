@@ -522,6 +522,7 @@ export type MissionType = {
   review?: ReviewContentContract;
   /** Human-action blockers that this Mission type may emit. */
   blockers?: AgentBlocker[];
+  skipReasons?: { code: string; label: string }[];
   /**
    * Declarative context providers for this specific Mission type (issue #454).
    * Takes precedence over the Template-level `contextProviders` when present —

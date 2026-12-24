@@ -633,3 +633,16 @@ describe("an unreadable result of a source_enrichment Job Run", () => {
     expect(decideReconciliation(read(content), ctx)).toMatchObject({ type: "markFailed", code: "file_invalid" });
   });
 });
+
+it("only accepts a declared Mission skip with a summary and no deliverable", () => {
+  const result = { status: "skipped", skipReason: "no_match", summary: "No compatible query." };
+  const decide = (skipReasons?: string[], value: object = result) => decideReconciliation({
+    ...BASE_SNAPSHOT, execResult: { ok: true }, resultReadCommandId: READ_COMMAND_ID,
+    readResult: { ok: true, data: { content: JSON.stringify(value) } },
+  }, { ...CTX, publish: { kind: "article" }, skipReasons });
+  expect(decide(["no_match"])).toEqual({ type: "markCompleted", result });
+  expect(decide().type).toBe("markFailedRetryable");
+  expect(decide(["other"]).type).toBe("markFailedRetryable");
+  expect(decide(["no_match"], { ...result, summary: " " }).type).toBe("markFailedRetryable");
+  expect(decide(["no_match"], { ...result, artifact: {} }).type).toBe("markFailedRetryable");
+});

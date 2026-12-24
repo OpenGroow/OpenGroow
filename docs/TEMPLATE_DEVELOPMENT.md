@@ -754,3 +754,15 @@ A Mission type that declares `publish` **must not publish itself**:
 - Keep the review's `publish` capability for the Mission type; the generic engine routes it to the Publisher instead of an MCP effect.
 
 `article` publishing (GitHub, `seo`) is out of V1 and stays in its MCP.
+
+### Skipping a Mission
+
+A Mission type may declare editorial reasons to close without a deliverable.
+
+```yaml
+skipReasons:
+  - code: no_matching_topic
+    label: No topic matches the brief
+```
+
+Return `{"status":"skipped","skipReason":"no_matching_topic","summary":"None of the suggested topics covers the requested audience."}` with a declared code and a non-empty explanation. Omit artifacts and publication data. Use `failed` for technical failures. External Job statuses follow their own polling contract. See [ADR-112](adr/112-skipping-a-mission.md).

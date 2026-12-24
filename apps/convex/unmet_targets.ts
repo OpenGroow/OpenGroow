@@ -5,11 +5,12 @@ import type { Doc } from "./_generated/dataModel";
 // published is Unmet (a stopped Mission, a content cancelled with its cycle); once the cycle has ended, every content
 // whose Mission is not `done` is, with the step where it stopped. A Late publication (#423) is not decided here.
 
-export type UnmetReason = "cancelled" | "stopped" | "not_produced" | "not_approved" | "not_published";
+export type UnmetReason = "skipped" | "cancelled" | "stopped" | "not_produced" | "not_approved" | "not_published";
 export type UnmetTarget = { reason: UnmetReason; message: string };
 
 const MESSAGES: Record<UnmetReason, string> = {
   cancelled: "Cancelled with its cycle.",
+  skipped: "Its Mission was skipped.",
   stopped: "Its Mission was stopped.",
   not_produced: "It was never produced.",
   not_approved: "Its deliverable was never approved.",
@@ -37,6 +38,7 @@ export function unmetTargetOf(
   if (content.status === "cancelled") return unmet("cancelled");
   if (content.status !== "approved") return undefined;
   if (mission?.status === "done") return undefined;
+  if (mission?.status === "skipped") return unmet("skipped");
   if (mission?.status === "cancelled") return unmet(cycle?.status === "cancelled" ? "cancelled" : "stopped");
   const ended = cycle?.status === "closed" || cycle?.status === "cancelled" || (cycle !== null && now !== undefined && cycleHasEnded(cycle, now));
   if (!ended) return undefined;

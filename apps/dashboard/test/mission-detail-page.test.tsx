@@ -395,6 +395,27 @@ describe("MissionDetailContent", () => {
     expect(document.body.textContent).toContain("Run failed: connection timeout");
   });
 
+  it("shows the latest retry summary ahead of an old file error", async () => {
+    const oldError = "file_invalid: retries exhausted";
+    const result = {
+      status: "failed",
+      summary: "No compatible keyword was found in the returned shortlist.",
+      error: { code: "NO_COMPATIBLE_KEYWORD", message: "The suggestions target a different audience." },
+    };
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return { ...FAILED_MISSION, errorMessage: oldError, lastResult: result };
+      if (key === "runs.listByMission") return [
+        { ...BASE_RUN, status: "failed", errorMessage: oldError, result: undefined },
+        { ...BASE_RUN, _id: "retry", createdAt: BASE_RUN.createdAt + 1, result },
+      ];
+    });
+    await render();
+    const overview = Array.from(document.querySelectorAll("h2"))
+      .find(heading => heading.textContent === "What happened")?.closest("section");
+    expect(overview?.textContent).toContain(result.summary);
+    expect(overview?.textContent).not.toContain(oldError);
+  });
+
   it("shows 'What happened' from mission.lastResult when an agent completed but reported a failure", async () => {
     // SEO-style failure: the run finishes (status "completed") but reports a failed
     // result, so the detail lives in result/lastResult rather than errorMessage.
@@ -686,6 +707,29 @@ describe("MissionDetailContent", () => {
     });
     await render();
     expect(document.body.textContent).not.toContain("Open resolution link");
+  });
+
+  it("keeps the agent skip reason in Run History after Retry", async () => {
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return { ...BASE_MISSION, status: "doing" };
+      if (key === "runs.listByMission") return [{ ...BASE_RUN, status: "completed",
+        result: { status: "skipped", skipReason: "no_match", summary: "Wrong audience" } }];
+    });
+    await render();
+    const row = document.body.querySelector("[data-testid='run-row']");
+    expect(row?.textContent).toContain("Skipped by agent");
+    expect(row?.textContent).toContain("no_match");
+  });
+
+  it("explains a user skip and offers Retry", async () => {
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.get") return { ...BLOCKED_MISSION, status: "skipped", manualSkips: [{ at: 1, reason: "Wrong audience" }] };
+      if (key === "runs.listByMission") return [BASE_RUN];
+    });
+    await render();
+    expect(document.body.textContent).toContain("Skipped by user");
+    expect(document.body.textContent).toContain("Wrong audience");
+    expect(document.body.querySelector("[aria-label='Retry mission']")).toBeTruthy();
   });
 
   it("shows a Retry button for blocked missions, like failed missions", async () => {

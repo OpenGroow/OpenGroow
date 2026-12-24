@@ -33,11 +33,12 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
   const agents = useQuery(api.project_agents.listByInstance, { instanceId });
   const agentImages = useQuery(api.template_images.agentImages, { projectId: instanceId });
   const missions = useQuery(api.missions.listActiveByInstance, { instanceId });
+  const [historyStatus, setHistoryStatus] = useState<"done" | "skipped">("done");
   const {
     results: doneMissions,
     status: doneStatus,
     loadMore: loadMoreDone,
-  } = usePaginatedQuery(api.missions.listDoneByInstance, { instanceId }, { initialNumItems: DONE_PAGE_SIZE });
+  } = usePaginatedQuery(api.missions.listDoneByInstance, { instanceId, status: historyStatus }, { initialNumItems: DONE_PAGE_SIZE });
   const deleteMission = useMutation(api.missions.deleteMission);
 
   // An Agent whose Template declares no Mission type (the Source agent runs Jobs, the Recipe Agent generates
@@ -167,6 +168,11 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
               </Button>
             )}
             <SearchField value={query} onChange={setQuery} label="Search missions" placeholder="Search missions…" />
+            <NativeSelect aria-label="Mission history" value={historyStatus} className="h-11 sm:w-44"
+              onChange={(e) => setHistoryStatus(e.target.value === "skipped" ? "skipped" : "done")}>
+              <option value="done">Done</option>
+              <option value="skipped">Skipped</option>
+            </NativeSelect>
             <NativeSelect
               aria-label="Sort missions"
               value={sort}
@@ -185,6 +191,7 @@ export function InstanceMissionsContent({ instanceId }: { instanceId: string }) 
             missions={missions}
             agents={new Map(manifests.map((m) => [m.id, { name: m.name, category: m.category, image: agentImages?.[m.id] }]))}
             projectId={instanceId}
+            historyStatus={historyStatus}
             doneMissions={doneMissions}
             doneStatus={doneStatus}
             onLoadMoreDone={() => loadMoreDone(DONE_PAGE_SIZE)}

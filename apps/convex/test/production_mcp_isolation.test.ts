@@ -66,7 +66,7 @@ vi.mock("../runtime_commands_node", async (importOriginal) => ({
       }
       return ok(RUNTIME_MCP_SERVERS_REMOVE_RESULT, await mcp.removeMcpServers(command.payload, { homeDir: runtime.homeDir }));
     }
-    return ok("runtime.ok", {});
+    return ok("runtime.ok", { output: "{}" });
   }),
 }));
 

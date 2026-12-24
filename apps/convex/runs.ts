@@ -1,3 +1,5 @@
+import { markCycleOfMission } from "./strategic_cycle_evaluation";
+import { unsentPublications } from "./publication_deletion";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
@@ -427,6 +429,12 @@ export const markCompleted = internalMutation({
     const now = Date.now();
     const parent = runParent(run);
 
+    if (args.result.status === "skipped") {
+      if (parent.kind !== "mission") throw new Error("Only a Mission can be skipped");
+      if (!(await unsentPublications(ctx, parent.missionId))) throw new Error("Publication already engaged");
+      await markCycleOfMission(ctx, parent.missionId, now);
+    }
+
     // A Family Suggestion's result is validated and stored as its Classification Proposal (ADR-103).
     if (parent.kind === "standalone" && isSuggestionRun(run)) {
       await settleFamilySuggestionRun(ctx, run, args.result, args.classificationProposalEnvelope);
@@ -498,6 +506,7 @@ export const markCompleted = internalMutation({
       success: "done",
       needs_human_review: "to_validate",
       blocked_external: "blocked",
+      skipped: "skipped",
       failed: "failed",
     };
     const missionStatus = missionStatusByResult[args.result.status];
@@ -514,6 +523,7 @@ export const markCompleted = internalMutation({
     await ctx.db.patch(parent.missionId, {
       status: missionStatus,
       lastResult: args.result,
+      errorMessage: undefined,
       ...artifactPatch,
       updatedAt: now,
     });

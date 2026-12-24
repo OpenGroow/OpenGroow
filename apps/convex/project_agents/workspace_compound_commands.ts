@@ -262,7 +262,7 @@ function openClawToolsConfigCommand(
   isolationDeny: readonly string[],
 ): string | undefined {
   const toolsConfig = {
-    ...(profile?.toolDeny && profile.toolDeny.length > 0 ? { deny: [...profile.toolDeny, ...isolationDeny] } : {}),
+    ...(profile?.toolDeny?.length || isolationDeny.length ? { deny: [...new Set([...(profile?.toolDeny ?? []), ...isolationDeny])] } : {}),
     ...(profile?.execNode ? { exec: { host: "node", node: profile.execNode } } : {}),
   };
   if (Object.keys(toolsConfig).length === 0) return undefined;

@@ -304,6 +304,8 @@ A Publication of a Strategic Cycle published after the end of its execution peri
 
 ### Unmet target
 
+Under [ADR-112](../adr/112-skipping-a-mission.md), a skipped Mission leaves its Planned Content as an Unmet target with a distinct reason. The approved plan retains the target and no replacement is scheduled automatically.
+
 A Planned Content of an approved plan that was never published within its cycle: not produced, a deliverable never approved, or cancelled with its cycle. It is shown in the cycle's execution results and is never carried over to another cycle.
 
 ### Content Plan
