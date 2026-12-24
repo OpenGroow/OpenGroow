@@ -109,7 +109,10 @@ describe("renderCarouselPlanningSourceSection (issue #504)", () => {
 
     expect(section).toContain("# Inspiration Source");
     expect(section).toContain("`carousel`");
-    expect(section).toContain("`list_content_patterns`");
+    expect(section).toContain("`create_carousel`");
+    expect(section).not.toContain("list_content_patterns");
+    expect(section).not.toContain("carouselFormat");
+    expect(section).not.toContain("contentPattern`");
     expect(section).not.toContain("do_dont");
   });
 
@@ -141,7 +144,7 @@ describe("renderCarouselPlanningSourceSection (issue #504)", () => {
     );
 
     expect(section).toContain("# Inspiration Source");
-    expect(section).not.toContain("list_content_patterns");
+    expect(section).not.toContain("create_carousel");
   });
 
   it("renders creativeMechanic and every analysis field", () => {
@@ -221,7 +224,7 @@ describe("renderCarouselPlanningSourceSection for video (issue #513)", () => {
   it("never renders the create_carousel output line for a video source", () => {
     const section = renderCarouselPlanningSourceSection(videoSource());
 
-    expect(section).not.toContain("list_content_patterns");
+    expect(section).not.toContain("create_carousel");
   });
 
   it("renders the structural read that carries the source's shot/beat count", () => {

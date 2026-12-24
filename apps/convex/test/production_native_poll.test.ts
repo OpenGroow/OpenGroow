@@ -301,6 +301,17 @@ describe.each(NATIVE_SHAPES.map((shape) => [shape.label, shape] as const))("foll
       }
     });
 
+    it("is final when the job was cancelled because its project was suspended, without waiting for the timeout", async () => {
+      const cancelled = { jobId: "job-1", status: "cancelled", failure: { errorCode: "project_suspended", message: "The project is suspended.", isRetryable: false } };
+      const { t, mcp, runId } = await setup({ pollAnswer: cancelled });
+      await poll(t);
+      const run = await runOf(t, runId);
+      expect(run.status).toBe("failed");
+      expect(code(run)).toBe("external_job_failed");
+      expect(run.errorMessage).toContain("project_suspended");
+      expect(mcp.called(shape.production.produceTool)).toEqual([]);
+    });
+
     it("is retried once under a new idempotency key, same arguments, when isRetryable is true, then completes", async () => {
       const { t, mcp, runId } = await setup(failed({ isRetryable: true }));
       mcp.jobs.set(runId, { jobId: "job-1", args: "x" });

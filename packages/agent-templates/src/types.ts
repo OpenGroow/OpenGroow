@@ -955,8 +955,9 @@ export type StatusCheckContract = {
  */
 export type ConfigCompletenessStatus = {
   configured: boolean;
-  dashboardUrl: string;
   message?: string;
+  /** Only MCPs that have a dashboard send it (SEO); Social Visual does not. */
+  dashboardUrl?: string;
 };
 
 /**

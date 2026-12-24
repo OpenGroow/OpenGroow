@@ -86,9 +86,8 @@ export type CarouselPlanningSourceInfo = {
  * context provider: the parts of the Observation's deep-enrichment read
  * (issue #455) that describe the source post's *structure* —
  * `creativeMechanic`, `analysis`, `reproducibleElements` — plus, for
- * `carousel` sources only, an output line telling the Agent to pick the
- * `carouselFormat`/`contentPattern` that fits the Creative Mechanic from
- * `list_content_patterns`. `video` sources (issue #513) get every other part: the
+ * `carousel` sources only, an output line telling the Agent to produce a
+ * `create_carousel` Carousel that follows the Creative Mechanic. `video` sources (issue #513) get every other part: the
  * structural read is the same shape for both, only the downstream production
  * pipeline differs.
  *
@@ -118,7 +117,7 @@ export function renderCarouselPlanningSourceSection(info: CarouselPlanningSource
   // second switch to keep in sync when a third media type lands.
   if (info.producesCarousel) {
     lines.push(
-      "- Output: a `create_carousel` Carousel — pick the `carouselFormat`/`contentPattern` that fits the Creative Mechanic from `list_content_patterns`",
+      "- Output: a `create_carousel` Carousel that follows the Creative Mechanic below",
     );
   }
   lines.push("");

@@ -1227,7 +1227,7 @@ describe("activateProjectAgent", () => {
 
   // Config Completeness (issue #320, ADR-034): seo/video no longer POST
   // /projects — activation calls the Template's statusCheck MCP tool and
-  // gates on the fixed { configured, dashboardUrl, message? } contract.
+  // gates on the fixed { configured, message?, dashboardUrl? } contract.
   it("seo activation calls the statusCheck MCP tool with the submitted apiKey and persists it on success", async () => {
     const t = convexTest(schema, modules);
     const waitForRuntimeEvent = await getWaitForRuntimeEvent();

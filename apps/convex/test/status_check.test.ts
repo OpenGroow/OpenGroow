@@ -61,6 +61,30 @@ describe("checkConfigCompleteness (issue #320, ADR-034)", () => {
     expect(result).toEqual({ outcome: "not_configured", message: undefined, dashboardUrl: undefined });
   });
 
+  it("reads the Social Visual contract: no dashboardUrl, a message only when not configured", async () => {
+    const visual = await officialFixtureTemplate("@opengroow/visual-social");
+    const contract = { server: "visual-mcp", mcpTool: "status_check" };
+
+    stubFetch(mcpToolSuccess({ configured: true }));
+    expect(await checkConfigCompleteness(visual, contract, "key-1")).toEqual({ outcome: "configured" });
+
+    stubFetch(
+      mcpToolSuccess({ configured: false, message: "Configure a Replicate or Comfy Cloud API key to enable image generation." }),
+    );
+    expect(await checkConfigCompleteness(visual, contract, "key-1")).toEqual({
+      outcome: "not_configured",
+      message: "Configure a Replicate or Comfy Cloud API key to enable image generation.",
+      dashboardUrl: undefined,
+    });
+  });
+
+  it("ignores the fields the Social Visual status_check no longer returns", async () => {
+    const visual = await officialFixtureTemplate("@opengroow/visual-social");
+    stubFetch(mcpToolSuccess({ configured: false, visualTypes: ["carousel"], gaps: ["replicate"] }));
+    const result = await checkConfigCompleteness(visual, { server: "visual-mcp", mcpTool: "status_check" }, "key-1");
+    expect(result).toEqual({ outcome: "not_configured", message: undefined, dashboardUrl: undefined });
+  });
+
   it("returns outcome: key_rejected when the MCP call throws (bad auth, unreachable, malformed)", async () => {
     stubFetch(jsonResponse({}, false, 401, "Unauthorized"));
     const result = await checkConfigCompleteness(seo, SEO_CONTRACT, "bad-key");

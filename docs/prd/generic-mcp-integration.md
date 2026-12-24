@@ -426,7 +426,7 @@ missionTypes:
           arguments: { id: "{jobId}" }
           status: /structuredContent/state
           success: [done]
-          failure: [failed]
+          failure: [failed, cancelled]
         result:
           tool: get_video
           arguments: { id: "{jobId}" }
@@ -730,7 +730,7 @@ missionTypes:
             jobId: "{jobId}"
           status: /structuredContent/status
           success: [completed]
-          failure: [failed]
+          failure: [failed, cancelled]
         result:
           tool: get_video
           arguments:

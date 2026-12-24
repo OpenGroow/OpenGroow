@@ -22,16 +22,13 @@ No real brand, domain, URL, project, account, key or id. Use `example.com`, `Exa
 
 ## Files
 
-- `native-video.json`: the `tools/list` answer (6 tools, one page) of a native video-production MCP, contract 2.0.0:
+- `native-video.json`: the `tools/list` answer (7 tools, one page) of a native video-production MCP, recorded from the Video
+  MCP of the OpenGroow Studio monorepo run locally (read-only: `tools/list` only, no tool call): `status_check`,
   `list_providers`, `validate_video`, `produce_video`, `resume_job`, `get_job_status`, `get_video`. JSON Schema 2020-12
   (`$schema` on every schema, `if`/`then`, `dependentRequired`, `propertyNames`, `exclusiveMinimum`, `const`), an `outputSchema`
-  success|error `oneOf` union on every tool, `annotations`. It replaces an earlier recording of a pre-2.0.0 server (5 tools),
-  now outdated. Source: the published reference answer of that contract version (the raw `result` of `tools/list`), copied as
-  data without any server run. Anonymisation: every string was listed and checked (domains, URLs, identifiers, accounts,
-  proper nouns). The only URL left is the `json-schema.org` dialect URI; the example values are generic (colours, ratios,
-  open fonts). One change: a mention of a third-party generation tool in the description of `validate_video` became
-  "the provider workflows". Structure, keywords and types are unchanged, the page being re-serialised with two-space
-  indentation. The UUID `pattern` of the job id holds the nil and max UUID constants, which are not identifiers
+  on every tool, `annotations`. It replaces an earlier recording of the 6-tool contract 2.0.0, which lacked `status_check` and the
+  `cancelled` job status. Anonymisation: the server ships no real brand, domain or account; the only URL is the `json-schema.org`
+  dialect URI. The UUID `pattern` of the job id holds the nil and max UUID constants, which are not identifiers
   (`mcp_fixtures.test.ts` ignores them). `mcp_recorded_async_contract.test.ts` declares the async lifecycle against this
   recording's real tools and checks every tool, argument and pointer in its real schemas.
 
