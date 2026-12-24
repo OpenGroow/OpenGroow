@@ -42,6 +42,7 @@ missionTypes:
 
 - Order: planning result, checks, one replacement round for the infeasible ones, their checks, then the draft. A content dropped at the end is not stored; its reason stays in the Run History.
 - Checks of one plan and Mission type run one after the other, because of `taken`.
+- A call that fails transiently (timeout, network, 5xx) is made again, twice at most in a row.
 - A failed call, an invalid answer, an undeclared `payload` key or a check still running after 15 minutes makes the content `unchecked`. An `unchecked` content does not trigger a replacement.
 - The replacement request gives the Strategy Agent each refused content with its reason. A replacement keeps the decision and Content Type. A replacement Run that fails drops the refused contents.
 - A decision other than `drop` may end without content; the Strategic Review assesses it `not_executed`, as it already does.
