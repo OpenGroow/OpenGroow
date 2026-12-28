@@ -95,4 +95,12 @@ crons.interval(
   {},
 );
 
+// The Runtime traffic older than a week (see runtime_history.ts).
+crons.daily(
+  "runtime-history-purge",
+  { hourUTC: 3, minuteUTC: 0 },
+  internal.runtime_history.purge,
+  {},
+);
+
 export default crons;
