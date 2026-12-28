@@ -5,7 +5,6 @@ import { use } from "react";
 import { useQuery, useAction } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { useProjectManifests } from "@/src/hooks/use-project-manifests";
-import { hasRetryableStatusCheck } from "@convex/template_manifest_contract";
 import { mergeTemplatesWithAgents, type AgentCardState } from "@/src/utils/merge-agent-states";
 import { useAuthenticatedInstances } from "@/src/hooks/use-authenticated-instances";
 import type { InstanceRecord } from "@/src/components/instance-workspace.types";
@@ -85,7 +84,6 @@ export function InstanceAgentsContent({
 
   const activate = useAction(api.project_agents_node.activateProjectAgent);
   const addAgent = useAction(api.project_agents_node.addProjectAgent);
-  const retryStatusCheck = useAction(api.project_agents_node.retryProjectAgentStatusCheck);
 
   const { messages: runtimeErrors, clear: clearError, set: setError } = useKeyedMessages();
   const [pendingActivationTemplateId, setPendingActivationTemplateId] = React.useState<string | null>(null);
@@ -128,33 +126,6 @@ export function InstanceAgentsContent({
     handleActivate(card.templateId);
   }
 
-  function handleRetryStatusCheck(templateId: string) {
-    if (!runtimeInstanceId) return;
-    clearError(templateId);
-    void retryStatusCheck({ instanceId: runtimeInstanceId, templateId }).then((result) => {
-      if (result.status === "error") {
-        setError(templateId, result.errorMessage);
-      }
-    }).catch((err) => {
-      setError(templateId, err instanceof Error ? err.message : "Retry failed");
-    });
-  }
-
-  function handleRetryClick(card: AgentCardState) {
-    // Config Completeness (issue #320, ADR-034): a stored config.apiKey on an
-    // errored Agent means the key was already accepted by the MCP the first
-    // time — only the Project's own configuration was incomplete. Retry
-    // re-runs just the status-check instead of re-prompting for the key
-    // (falls back to reopening the activation form when there's no stored
-    // key — the key itself was rejected). `hasRetryableStatusCheck` is the
-    // exact same rule the backend action enforces — single source of truth.
-    if (hasRetryableStatusCheck(card.manifest, card.config)) {
-      handleRetryStatusCheck(card.templateId);
-      return;
-    }
-    handleActivateClick(card);
-  }
-
   const pendingActivationCard =
     pendingActivationTemplateId === null
       ? null
@@ -170,7 +141,8 @@ export function InstanceAgentsContent({
         instanceId={decodedInstanceId}
         runtimeErrors={runtimeErrors}
         onAddAgent={() => setAddAgentOpen(true)}
-        onActivate={(card) => (card.status === "error" ? handleRetryClick(card) : handleActivateClick(card))}
+        /* Retry is the same as Activate: the form reopens, prefilled, so a wrong key can be corrected. */
+        onActivate={handleActivateClick}
         headerActions={<CheckTemplateUpdatesButton projectId={decodedInstanceId} />}
         notice={<NoProviderNotice projectId={decodedInstanceId} />}
       />

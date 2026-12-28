@@ -264,6 +264,7 @@ import type * as runs from "../runs.js";
 import type * as runs_native_production from "../runs_native_production.js";
 import type * as runtime_commands_node from "../runtime_commands_node.js";
 import type * as runtime_commands_node_parsers from "../runtime_commands_node_parsers.js";
+import type * as runtime_history from "../runtime_history.js";
 import type * as schedule_reasons from "../schedule_reasons.js";
 import type * as schedule_recipes from "../schedule_recipes.js";
 import type * as schedules from "../schedules.js";
@@ -605,6 +606,7 @@ declare const fullApi: ApiFromModules<{
   runs_native_production: typeof runs_native_production;
   runtime_commands_node: typeof runtime_commands_node;
   runtime_commands_node_parsers: typeof runtime_commands_node_parsers;
+  runtime_history: typeof runtime_history;
   schedule_reasons: typeof schedule_reasons;
   schedule_recipes: typeof schedule_recipes;
   schedules: typeof schedules;

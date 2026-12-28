@@ -89,3 +89,17 @@ describe("size", () => {
     expect(boundReport("short")).toBe("short");
   });
 });
+
+describe("an HTML page answered instead of an MCP response", () => {
+  const page = `<!DOCTYPE html><html><head><meta charSet="utf-8"/><title>OpenGroow Cloud</title></head><body>${"<script>x()</script>".repeat(300)}</body></html>`;
+
+  it("keeps the status, the redirect and the page's title, not its markup", () => {
+    const report = serverReport({ status: 307, statusText: "Temporary Redirect", headers: { location: "/login", "content-type": "text/html; charset=utf-8" }, body: page }, []);
+
+    expect(report).toBe(`HTTP 307 Temporary Redirect\nlocation: /login\n[HTML page "OpenGroow Cloud", ${page.length} characters not kept]`);
+  });
+
+  it("recognises a page that states no content type and has no title", () => {
+    expect(serverReport({ status: 502, body: "<html><body>Bad gateway</body></html>" }, [])).toBe("HTTP 502\n[HTML page, 37 characters not kept]");
+  });
+});

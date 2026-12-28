@@ -3,6 +3,7 @@
 import type { AgentTemplate, ConfigCompletenessStatus, StatusCheckContract } from "@opengroow/agent-templates";
 import { callMcpTool } from "../mcp_client";
 import { resolveTemplateMcpEndpoint } from "../mcp_endpoint";
+import { McpToolError } from "../mcp_errors";
 
 // Bounded timeout for a Config Completeness check (issue #320, ADR-034) — this
 // is a lightweight read-only status call, not a long-running job poll, so it
@@ -40,9 +41,12 @@ export async function checkConfigCompleteness(
   try {
     raw = (await callMcpTool(mcpUrl, contract.mcpTool, {}, { headers, timeoutMs: CONFIG_COMPLETENESS_TIMEOUT_MS })).structuredContent;
   } catch (err) {
+    // Only a 401 or 403 says anything about the key: a wrong URL must not send the user after it.
+    const refused = err instanceof McpToolError && (err.status === 401 || err.status === 403);
+    const what = refused ? `The API key was rejected by ${contract.server}` : `Could not check the configuration with ${contract.server}`;
     return {
       outcome: "key_rejected",
-      message: `The API key was rejected by ${contract.server}: ${err instanceof Error ? err.message : "Unknown error"}`,
+      message: `${what}: ${err instanceof Error ? err.message : "Unknown error"}`,
     };
   }
 

@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { SaveButton } from "@/components/opengroow/save-button"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -70,9 +71,7 @@ function SettingsPanel({
           <Button type="button" variant="outline" size="lg" disabled={saving || !dirty} onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="button" size="lg" loading={saving} disabled={!dirty} onClick={onSave}>
-            Save changes
-          </Button>
+          <SaveButton dirty={dirty} saving={saving} error={error} onSave={onSave} />
         </div>
       </CardContent>
     </Card>

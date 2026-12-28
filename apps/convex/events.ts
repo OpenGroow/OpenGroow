@@ -1,6 +1,7 @@
 import { internalMutation, internalQuery, query } from "./_generated/server.js";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
+import { expireIfListing } from "./runtime_history";
 import {
   RUNTIME_NODES_PENDING_RESULT,
   RUNTIME_NODES_APPROVE_RESULT,
@@ -93,7 +94,7 @@ export const store = internalMutation({
     if (existing) {
       return { status: 200, ok: true, duplicate: true };
     }
-    await ctx.db.insert("events", {
+    const storedId = await ctx.db.insert("events", {
       instanceId: args.instanceId,
       eventId: args.event.id,
       type: args.event.type,
@@ -101,6 +102,7 @@ export const store = internalMutation({
       ts: args.event.ts,
       createdAt: Date.now(),
     });
+    await expireIfListing(ctx, args.event.type, storedId);
 
     if (args.event.type.startsWith("runtime.") && args.event.type.endsWith(".result")) {
       const commandIdPrefix = "runtime-result:";
@@ -158,10 +160,11 @@ export const storeCommandResult = internalMutation({
     if (existing) {
       return { status: 200, ok: true, duplicate: true };
     }
-    await ctx.db.insert("commandResults", {
+    const resultId = await ctx.db.insert("commandResults", {
       ...args,
       createdAt: Date.now(),
     });
+    await expireIfListing(ctx, args.type, resultId);
     return { status: 201, ok: true };
   },
 });

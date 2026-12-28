@@ -292,7 +292,7 @@ export function MissionDetailContent({
   const showDelete = mission.status !== "doing";
   const showStop = mission.status === "doing";
   const skipped = mission.status === "skipped";
-  const canSkip = !mission.cancelling && ["todo", "failed", "blocked", "to_validate", "cancelled"].includes(mission.status);
+  const canSkip = !mission.cancelling && ["todo", "failed", "blocked", "to_validate", "approved", "cancelled"].includes(mission.status);
   const agentSkip = mission.lastResult?.status === "skipped" ? mission.lastResult : undefined;
   const stopped = mission.status === "cancelled";
   const redo = mission.status === "to_validate" || mission.status === "approved";

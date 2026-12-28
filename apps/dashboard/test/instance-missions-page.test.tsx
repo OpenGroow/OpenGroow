@@ -54,6 +54,7 @@ vi.mock("@convex/_generated/api", () => ({
       listDoneByInstance: "missions.listDoneByInstance",
       create: "missions.create",
       deleteMission: "missions.deleteMission",
+      skipMission: "missions.skipMission",
     },
     template_images: {
       agentImages: "template_images.agentImages",
@@ -195,6 +196,34 @@ describe("InstanceMissionsContent — mission list", () => {
     expect(deleteMission).toHaveBeenCalledTimes(2);
     expect(alert).toHaveBeenCalledWith(expect.stringContaining("1 of 2"));
     expect(alert).toHaveBeenCalledWith(expect.stringContaining("This Mission belongs to Strategic Cycle #4: its history is kept, so it cannot be deleted."));
+    expect(document.body.textContent).toContain("1 selected");
+  });
+
+  it("skips the selected missions that can be skipped, and keeps the others selected", async () => {
+    const skipMission = vi.fn(async () => undefined);
+    useMutationMock.mockImplementation((key: string) => (key === "missions.skipMission" ? skipMission : vi.fn()));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const mission = (id: string, status: string) => ({ ...makeMission({ status }), _id: id });
+    useQueryMock.mockImplementation((key: string) => {
+      if (key === "missions.listActiveByInstance") return [mission("m-a", "todo"), mission("m-b", "done"), mission("m-c", "failed")];
+      if (key === "project_agents.listByInstance") return [];
+      return undefined;
+    });
+    await render();
+    const press = async (label: string) => {
+      const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(label));
+      await act(async () => button?.click());
+    };
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')?.click();
+    });
+    await press("Select");
+    for (const id of ["m-a", "m-b", "m-c"]) {
+      await act(async () => document.querySelector<HTMLAnchorElement>(`a[href$="/missions/${id}"]`)?.click());
+    }
+    await press("Skip (2)");
+    expect(confirm).toHaveBeenCalledWith("Skip 2 missions? 1 other selected mission cannot be skipped.");
+    expect(skipMission.mock.calls).toEqual([[{ missionId: "m-a" }], [{ missionId: "m-c" }]]);
     expect(document.body.textContent).toContain("1 selected");
   });
 

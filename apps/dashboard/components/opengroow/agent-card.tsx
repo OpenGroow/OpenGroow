@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AgentImage } from "@/src/components/agent-image";
 import { AGENT_STATUS, agentShortDescription } from "@/components/opengroow/agent-presentation";
@@ -76,6 +76,13 @@ export function AgentCard({ card, image, instanceId, runtimeError, onActivate }:
           <Button variant="outline" type="button" onClick={onActivate} className="mt-auto w-full" size="sm">
             {status === "error" ? "Retry" : "Activate"}
           </Button>
+        )}
+
+        {/* An errored Agent has no card link: a wrong setting (an MCP URL) must stay reachable to be fixed. */}
+        {status === "error" && (
+          <Link href={`${agentHref}/settings`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full")}>
+            Settings
+          </Link>
         )}
 
         {status === "activating" && (

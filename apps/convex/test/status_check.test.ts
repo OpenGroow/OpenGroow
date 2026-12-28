@@ -94,6 +94,12 @@ describe("checkConfigCompleteness (issue #320, ADR-034)", () => {
     }
   });
 
+  it("does not blame the key when the answer is not a refusal (a wrong URL)", async () => {
+    stubFetch(jsonResponse({}, false, 307, "Temporary Redirect"));
+    const result = await checkConfigCompleteness(seo, SEO_CONTRACT, "key-1");
+    expect(result).toMatchObject({ outcome: "key_rejected", message: expect.stringMatching(/^Could not check the configuration with article-mcp: /) });
+  });
+
   it("sends the frozen apiKey as a Bearer Authorization header", async () => {
     const fetchMock = stubFetch(mcpToolSuccess({ configured: true, dashboardUrl: "https://x" }));
     await checkConfigCompleteness(seo, SEO_CONTRACT, "secret-key");

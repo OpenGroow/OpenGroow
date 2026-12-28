@@ -495,7 +495,7 @@ export const skipMission = mutation({
     const mission = await ctx.db.get(missionId);
     if (!mission) throw new Error("Mission not found");
     if (mission.ownerId !== await ownerIdFor(ctx, mission.instanceId)) throw new Error("Forbidden");
-    if (!["todo", "failed", "blocked", "to_validate", "cancelled"].includes(mission.status)
+    if (!["todo", "failed", "blocked", "to_validate", "approved", "cancelled"].includes(mission.status)
       || mission.cancelling || await findLiveRunForMission(ctx, missionId)) {
       throw new ConvexError("Stop any active Run before skipping this Mission.");
     }
@@ -769,9 +769,29 @@ export const listActiveByInstance = query({
           .take(ACTIVE_STATUS_CAP),
       ),
     );
-    return byStatus.flat().sort((a, b) => b.updatedAt - a.updatedAt);
+    const active = byStatus.flat().sort((a, b) => b.updatedAt - a.updatedAt);
+    return await Promise.all(active.map((mission) => withScheduledAt(ctx, mission)));
   },
 });
+
+/**
+ * A Mission stays `approved` until its posts are live: once every chosen channel is scheduled, it carries the first
+ * of those dates so the board can tell it from the ones still to publish.
+ */
+async function withScheduledAt(ctx: QueryCtx, mission: Doc<"missions">): Promise<Doc<"missions"> & { scheduledAt?: number }> {
+  if (mission.status !== "approved") return mission;
+  const publications = await ctx.db
+    .query("publications")
+    .withIndex("by_mission", (q) => q.eq("missionId", mission._id))
+    .collect();
+  const targets = (mission.payload as { publishTargets?: string[] } | null)?.publishTargets ?? [];
+  const allSent =
+    publications.length > 0 &&
+    publications.every((p) => p.status === "scheduled" || p.status === "published") &&
+    targets.every((target) => publications.some((p) => p.target === target));
+  const dates = publications.flatMap((p) => (p.status === "scheduled" && p.scheduledAt !== undefined ? [p.scheduledAt] : []));
+  return allSent && dates.length > 0 ? { ...mission, scheduledAt: Math.min(...dates) } : mission;
+}
 
 // Paginated "Done" kanban column (see `listActiveByInstance` above for why
 // `done` is split out): the board fetches an initial page and loads more on
