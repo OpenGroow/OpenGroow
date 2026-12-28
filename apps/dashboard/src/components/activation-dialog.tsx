@@ -147,11 +147,16 @@ export function ActivationDialog({
             </p>
           ) : null}
 
+          {isSubmitting ? (
+            <p role="status" className="m-0 text-sm text-muted-foreground">
+              This can take a minute.
+            </p>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={submitDisabled}>
+            <Button type="submit" disabled={submitDisabled} loading={isSubmitting}>
               {isSubmitting ? `${submitLabel ?? "Activate"}…` : (submitLabel ?? "Activate")}
             </Button>
           </DialogFooter>

@@ -77,7 +77,16 @@ export const eventDataOf = (body: string): string[] =>
 
 const isEventStream = (answer: ServerAnswer): boolean => (answer.headers?.["content-type"] ?? "").includes("text/event-stream");
 
+/** A web page is no answer from an MCP server: its markup says nothing about the failure, only its title may. */
+function pageSummary(body: string, secrets: readonly string[]): string | undefined {
+  if (!/^\s*<(!doctype html|html)[\s>]/i.test(body)) return undefined;
+  const title = /<title[^>]*>([^<]{1,200})<\/title>/i.exec(body)?.[1]?.trim();
+  return `[HTML page${title ? ` "${filterSecrets(title, secrets)}"` : ""}, ${body.length} characters not kept]`;
+}
+
 function filterBody(body: string, secrets: readonly string[]): string {
+  const page = pageSummary(body, secrets);
+  if (page) return page;
   try {
     return JSON.stringify(filterSecretsInValue(JSON.parse(body), secrets));
   } catch {
@@ -85,7 +94,7 @@ function filterBody(body: string, secrets: readonly string[]): string {
   }
 }
 
-/** The report of an HTTP answer: status, the headers that matter and the whole body, filtered then bounded. */
+/** The report of an HTTP answer: status, the headers that matter and the whole body (a web page by its title only), filtered then bounded. */
 export function serverReport(answer: ServerAnswer, secrets: readonly string[]): string {
   const bodies = isEventStream(answer) ? eventDataOf(answer.body) : [answer.body];
   const lines = [

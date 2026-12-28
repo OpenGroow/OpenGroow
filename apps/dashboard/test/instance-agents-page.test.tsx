@@ -15,7 +15,6 @@ const activateMock = vi.fn();
 const addAgentMock = vi.fn();
 const deactivateMock = vi.fn();
 const updateConfigMock = vi.fn();
-const retryStatusCheckMock = vi.fn();
 const useQueryMock = vi.fn();
 const useActionMock = vi.fn();
 const useMutationMock = vi.fn();
@@ -62,7 +61,6 @@ vi.mock("@convex/_generated/api", () => ({
       deactivateProjectAgent: "project_agents_node.deactivateProjectAgent",
       applyHiddenMissionTypes: "project_agents_node.applyHiddenMissionTypes",
       reconfigureProjectAgent: "project_agents_node.reconfigureProjectAgent",
-      retryProjectAgentStatusCheck: "project_agents_node.retryProjectAgentStatusCheck",
     },
   },
 }));
@@ -419,7 +417,6 @@ describe("InstanceAgentsContent", () => {
     deactivateMock.mockReset();
     useMutationMock.mockReset();
     updateConfigMock.mockReset();
-    retryStatusCheckMock.mockReset();
     useQueryMock.mockReset();
     useActionMock.mockReset();
     useAuthenticatedInstancesMock.mockReset();
@@ -442,7 +439,6 @@ describe("InstanceAgentsContent", () => {
       if (action === "project_agents_node.addProjectAgent") return addAgentMock;
       if (action === "project_agents_node.deactivateProjectAgent") return deactivateMock;
       if (action === "project_agents_node.reconfigureProjectAgent") return updateConfigMock;
-      if (action === "project_agents_node.retryProjectAgentStatusCheck") return retryStatusCheckMock;
       if (action.startsWith("project_templates_node.") || action === "template_images.claim") return vi.fn();
       throw new Error(`Unexpected action: ${action}`);
     });
@@ -675,17 +671,27 @@ describe("InstanceAgentsContent", () => {
     expect(link).not.toBeNull();
   });
 
-  it("Retry calls retryProjectAgentStatusCheck (not the activation dialog) when the Agent already has a stored apiKey", async () => {
+  it("links an errored Agent to its settings, where a wrong MCP URL is fixed", async () => {
     const seoManifest = manifestFixture("seo");
     if (!seoManifest) throw new Error("SEO template not found");
-    retryStatusCheckMock.mockResolvedValue({ status: "active", workspaceKey: "ws-seo", mcpServerKeys: [] });
+    useQueryMock.mockReturnValue([
+      { templateId: "@opengroow/seo", status: "error", mcpServerKeys: [], errorMessage: "Could not check the configuration." },
+    ]);
+
+    await renderPage([seoManifest]);
+
+    expect(document.querySelector('a[href$="/agents/%40opengroow%2Fseo/settings"]')?.textContent).toBe("Settings");
+  });
+
+  it("Retry reopens the activation dialog with the stored apiKey, so it can be changed", async () => {
+    const seoManifest = manifestFixture("seo");
+    if (!seoManifest) throw new Error("SEO template not found");
     useQueryMock.mockReturnValue([
       {
         templateId: "@opengroow/seo",
         status: "error",
         mcpServerKeys: [],
         errorMessage: "The Project is not fully configured yet.",
-        errorLink: "https://article-mcp.example/dashboard/proj-1",
         config: { apiKey: "key-old" },
       },
     ]);
@@ -693,9 +699,9 @@ describe("InstanceAgentsContent", () => {
     await renderPage([seoManifest]);
     await click(getRequiredButton("Retry"));
 
-    expect(retryStatusCheckMock).toHaveBeenCalledWith({ instanceId: "instance-1", templateId: "@opengroow/seo" });
+    const dialog = document.querySelector('[role="dialog"]');
+    expect([...(dialog?.querySelectorAll("input") ?? [])].map((input) => input.value)).toContain("key-old");
     expect(activateMock).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("Retry reopens the activation dialog when the Agent has no stored apiKey (the key itself was rejected)", async () => {
@@ -714,7 +720,6 @@ describe("InstanceAgentsContent", () => {
     await renderPage([seoManifest]);
     await click(getRequiredButton("Retry"));
 
-    expect(retryStatusCheckMock).not.toHaveBeenCalled();
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 });
