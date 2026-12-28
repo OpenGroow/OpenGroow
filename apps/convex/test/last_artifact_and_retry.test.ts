@@ -532,6 +532,15 @@ describe("Mission Skip", () => {
     await expect(t.withIdentity(OWNER).mutation(api.missions.skipMission, { missionId })).rejects.toThrow(/Publication/);
   });
 
+  it("skips an approved Mission that was never published", async () => {
+    const t = convexTest(schema, modules);
+    await seedInstance(t);
+    const { missionId } = await seedFailedMissionWithRun(t);
+    await t.run(ctx => ctx.db.patch(missionId, { status: "approved" }));
+    await t.withIdentity(OWNER).mutation(api.missions.skipMission, { missionId });
+    expect(await t.run(ctx => ctx.db.get(missionId))).toMatchObject({ status: "skipped" });
+  });
+
   it("rejects a stale revision after an operator skips a review", async () => {
     const t = convexTest(schema, modules);
     await seedInstance(t);

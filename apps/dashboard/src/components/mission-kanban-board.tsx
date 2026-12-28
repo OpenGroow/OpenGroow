@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ListChecks,
@@ -41,6 +42,8 @@ type Mission = Pick<
   | "templateId"
 > & {
   _id: string;
+  /** Set on a To publish Mission whose posts are all scheduled: the first date. */
+  scheduledAt?: number;
 };
 
 /** How a card identifies the Agent its Mission belongs to. */
@@ -76,6 +79,10 @@ type Props = {
 
 /** A Mission can be deleted unless its Run is live on the Project (`deleteMission` refuses it). */
 export const isSelectable = (mission: Pick<Mission, "status">): boolean => mission.status !== "doing";
+
+/** The statuses `skipMission` accepts. */
+export const isSkippable = (mission: Pick<Mission, "status">): boolean =>
+  ["todo", "failed", "blocked", "to_validate", "approved", "cancelled"].includes(mission.status);
 
 // `dot` is the column's colour marker (a label always sits next to it); the
 // empty state tells the user what the column is for.
@@ -337,6 +344,10 @@ function MissionCard({
   const detailHref = `/projects/${encodeURIComponent(projectId)}/missions/${encodeURIComponent(mission._id)}`;
   const summary = summaryLine(mission);
   const status = CARD_STATUS[mission.status as keyof typeof CARD_STATUS];
+  const scheduled =
+    mission.scheduledAt !== undefined
+      ? `Scheduled · ${new Date(mission.scheduledAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+      : undefined;
 
   return (
     <Card
@@ -356,7 +367,7 @@ function MissionCard({
         />
       ) : null}
       {/* The card shows only the Mission, its number and a status dot; the status and the summary are on hover. */}
-      <Tooltip disabled={!summary && !status}>
+      <Tooltip disabled={!summary && !status && !scheduled}>
         <TooltipTrigger
           delay={300}
           render={
@@ -389,8 +400,15 @@ function MissionCard({
               <span className="sr-only">{status.label}</span>
             </span>
           ) : null}
+          {scheduled ? (
+            // Same corner as the status dot; the date is on hover.
+            <span data-mission-scheduled className={cn("absolute top-3 right-3 flex text-muted-foreground", selection && "hidden")}>
+              <CalendarClock aria-hidden="true" className="size-4" />
+              <span className="sr-only">{scheduled}</span>
+            </span>
+          ) : null}
           <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 p-3">
-            <span className={cn("min-w-0 truncate text-sm font-semibold text-foreground", (selection || status) && "pr-6")}>{titleCase(mission.type)}</span>
+            <span className={cn("min-w-0 truncate text-sm font-semibold text-foreground", (selection || status || scheduled) && "pr-6")}>{titleCase(mission.type)}</span>
             {summary ? <span data-mission-summary className="sr-only">{summary}</span> : null}
             {mission.number !== undefined ? (
               <span data-mission-number className="text-xs text-muted-foreground">
@@ -399,7 +417,7 @@ function MissionCard({
             ) : null}
           </div>
         </TooltipTrigger>
-        {summary || status ? (
+        {summary || status || scheduled ? (
           <TooltipContent side="bottom" className="grid justify-items-start gap-1 break-words">
             {status ? (
               <span className="flex items-center gap-1.5 font-medium">
@@ -407,6 +425,7 @@ function MissionCard({
                 {status.label}
               </span>
             ) : null}
+            {scheduled ? <span className="font-medium">{scheduled}</span> : null}
             {summary ? <span>{summary}</span> : null}
           </TooltipContent>
         ) : null}

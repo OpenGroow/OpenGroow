@@ -89,6 +89,28 @@ describe("missions.listActiveByInstance", () => {
     expect(list).toEqual([]);
   });
 
+  it.each([
+    ["scheduled", 1_900_000_000_000],
+    ["failed", undefined],
+  ] as const)("dates a To publish mission whose post is %s: %s", async (status, expected) => {
+    const t = convexTest(schema, modules);
+    const { missionId } = await seedAll(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(missionId, { status: "approved" });
+      await ctx.db.insert("publications", {
+        missionId,
+        instanceId: INSTANCE_ID,
+        target: "instagram:me",
+        status,
+        scheduledAt: 1_900_000_000_000,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+    });
+    const [mission] = await t.withIdentity(OWNER).query(api.missions.listActiveByInstance, { instanceId: INSTANCE_ID });
+    expect((mission as { scheduledAt?: number }).scheduledAt).toBe(expected);
+  });
+
   it("excludes done missions", async () => {
     const t = convexTest(schema, modules);
     const { missionId } = await seedAll(t);
