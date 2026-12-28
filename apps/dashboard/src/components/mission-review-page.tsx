@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useAction } from "convex/react";
 import { useRouter } from "next/navigation";
+import { formatDateTime } from "@/src/components/date-time-picker";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { WorkspaceMarkdown } from "@/src/components/workspace-markdown";
@@ -468,6 +469,7 @@ export function MissionReviewContent({
 }) {
   const router = useRouter();
   const mission = useQuery(api.missions.get, { missionId: missionId as Id<"missions"> });
+  const publications = useQuery(api.publications.listForMission, { missionId: missionId as Id<"missions"> });
   const getReview = useAction(api.missions_node.getReview);
   const loadReviewContent = useAction(api.missions_node.loadReviewContent);
 
@@ -633,6 +635,16 @@ export function MissionReviewContent({
     (a) => a.key === "reject" && a.requiredStatus === mission.status && a.enabled,
   );
 
+  // The Mission stays "approved" until the post is live: once every chosen channel is scheduled, there is nothing left to publish.
+  const publishTargets =
+    (mission.payload as { publishTargets?: string[] } | null)?.publishTargets ?? reviewProjection.publish?.targets ?? [];
+  const sent = publishTargets.map((target) =>
+    publications?.find((p) => p.target === target && (p.status === "scheduled" || p.status === "published")),
+  );
+  const isScheduled =
+    mission.status === "approved" && reviewProjection.publish !== undefined && sent.length > 0 && sent.every(Boolean);
+  const scheduledDates = sent.flatMap((p) => (p?.status === "scheduled" && p.scheduledAt !== undefined ? [p.scheduledAt] : []));
+
   // Where it goes: editable while the Mission can still be validated or published (To validate, To publish), a read-only summary after.
   const publishingNode =
     reviewProjection.publish ? (
@@ -660,27 +672,33 @@ export function MissionReviewContent({
             <Clock aria-hidden="true" className="size-6 shrink-0 text-status-warning" />
             <div className="grid gap-0.5">
               <p className="m-0 text-sm font-semibold text-foreground">
-                {mission.status === "approved" ? "Ready to publish" : "Ready for review"}
+                {isScheduled ? "Scheduled" : mission.status === "approved" ? "Ready to publish" : "Ready for review"}
               </p>
               <p className="m-0 text-xs text-muted-foreground">
-                {mission.status === "approved"
+                {isScheduled
+                  ? scheduledDates.length > 0
+                    ? `Nothing left to do: it goes out on ${formatDateTime(Math.min(...scheduledDates))}.`
+                    : "Nothing left to do: it has been sent."
+                  : mission.status === "approved"
                   ? "Choose the channels and the date, then publish."
                   : "Review the generated content before approving it."}
               </p>
             </div>
           </div>
-          <ReviewActionsSection
-            missionId={missionId}
-            instanceId={instanceId}
-            status={mission.status}
-            actions={reviewActions}
-            disabled={carouselReviewBlocked}
-            schedules={
-              mission.plannedContentId !== undefined &&
-              reviewProjection.publish !== undefined &&
-              ((mission.payload as { publishAt?: number } | null)?.publishAt ?? 0) > Date.now()
-            }
-          />
+          {!isScheduled && (
+            <ReviewActionsSection
+              missionId={missionId}
+              instanceId={instanceId}
+              status={mission.status}
+              actions={reviewActions}
+              disabled={carouselReviewBlocked}
+              schedules={
+                mission.plannedContentId !== undefined &&
+                reviewProjection.publish !== undefined &&
+                ((mission.payload as { publishAt?: number } | null)?.publishAt ?? 0) > Date.now()
+              }
+            />
+          )}
           {/* Reject is only available from to_validate, not after approval */}
           {rejectCapability && (
             <RejectSection

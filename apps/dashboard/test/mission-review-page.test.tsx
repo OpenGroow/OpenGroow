@@ -589,6 +589,21 @@ describe("MissionReviewContent", () => {
       expect(document.querySelector('[data-testid="publish-auto"]')?.textContent).toBe("On");
     });
 
+    it.each([
+      ["scheduled", "Scheduled", false],
+      ["failed", "Ready to publish", true],
+    ])("with a %s Publication, the To publish bar reads %s", async (publicationStatus, title, canPublish) => {
+      withPublish({ ...PUBLISH, targets: ["pinterest:pins"] });
+      setStatus("approved");
+      const base = useQueryMock.getMockImplementation()!;
+      const rows = [{ id: "pub-1", target: "pinterest:pins", status: publicationStatus, scheduledAt: Date.UTC(2030, 0, 2, 12) }];
+      useQueryMock.mockImplementation((key: string) => (key === "publications.listForMission" ? rows : base(key)));
+      await renderEmbedded();
+      const bar = document.querySelector('[data-testid="review-bar"]')!;
+      expect(bar.textContent).toContain(title);
+      expect(bar.querySelector("button") !== null).toBe(canPublish);
+    });
+
     it("shows the review bar with Approve / Reject while validating, and the publish bar at To publish", async () => {
       withPublish(PUBLISH);
       setStatus("to_validate");
